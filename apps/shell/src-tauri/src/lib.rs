@@ -37,6 +37,8 @@
 //! - `shell_open_diagnostic_log` opens the diagnostic log's file in the
 //!   system's app for it, or answers why it could not ([`diagnostic_log`],
 //!   FLOW-READ-RAW-LOG-R13). It takes no path: only the Shell knows it.
+//!   - [`opener`]: handing a link or the log's file to the operating
+//!     system, which opens it in the app it uses for it.
 //!   - [`quit`]: shutting Core down, and ending it when it will not stop.
 //!   - [`startup`]: which Core a build reaches, and its window's claim.
 //!   - [`instance`]: one Shell per user; a second launch shows the first's
@@ -46,6 +48,7 @@ pub mod bridge;
 pub mod diagnostic_log;
 pub mod instance;
 pub mod launch;
+pub mod opener;
 pub mod process;
 pub mod quit;
 pub mod startup;
@@ -220,18 +223,38 @@ fn shell_open_link(url: String) -> Result<(), String> {
 
 /// `url` parsed, when it is a link Ersa may open: a web address or an email
 /// address. Any other scheme (a file, a script, another app's) is refused.
+///
+/// The system gives the address to the browser or the mail app on that
+/// app's command line, often inside quotes, where a `"` or a space would
+/// end the address and start an argument of the link's own. A parsed web
+/// address never holds either (parsing escapes them); an email address can,
+/// so they are escaped here as its own rules ask (RFC 6068), which keeps
+/// what it means.
 fn openable_link(url: &str) -> Option<Url> {
     let url = Url::parse(url).ok()?;
-    matches!(url.scheme(), "http" | "https" | "mailto").then_some(url)
+    if !matches!(url.scheme(), "http" | "https" | "mailto") {
+        return None;
+    }
+    let text = url.as_str();
+    if !text.contains(['"', ' ']) {
+        return Some(url);
+    }
+    Url::parse(&text.replace('"', "%22").replace(' ', "%20")).ok()
 }
 
 /// Opens the diagnostic log in the system's app for it, or answers why it
 /// could not, in the user's terms (FLOW-READ-RAW-LOG-R13). The Interface
 /// names no file: the Shell opens only the one its Core writes to.
+/// Asynchronous, so the window's thread does not wait while the system
+/// hands the file over.
 #[tauri::command]
-fn shell_open_diagnostic_log(shell: State<'_, Shell>) -> Result<(), String> {
+async fn shell_open_diagnostic_log(shell: State<'_, Shell>) -> Result<(), String> {
     let log = diagnostic_log::log_file(&shell.location, shell.label.as_deref())?;
-    diagnostic_log::open_file(&log, diagnostic_log::system_open)
+    tauri::async_runtime::spawn_blocking(move || {
+        diagnostic_log::open_file(&log, |path| opener::system_open(path.as_os_str()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Quits: called by the Interface once the user has confirmed, or when
@@ -379,13 +402,15 @@ fn guard_navigation(url: &Url) -> bool {
 }
 
 /// Hands `url` to the operating system's default handler for its scheme: the
-/// browser for http(s), the mail app for mailto. The URL is one argument to
-/// the program, never a shell command line, and is already parsed and its
-/// scheme checked.
+/// browser for http(s), the mail app for mailto ([`opener`]). The URL is
+/// already parsed and its scheme checked.
+///
+/// On a thread of its own, so the window never waits for the hand-off. No
+/// one is told if it fails: the system says so itself when it has no app
+/// for the address.
 fn open_in_browser(url: &Url) {
-    let _ = std::process::Command::new(diagnostic_log::OPENER)
-        .arg(url.as_str())
-        .spawn();
+    let url = url.to_string();
+    std::thread::spawn(move || opener::system_open(std::ffi::OsStr::new(&url)));
 }
 
 /// Whether a label-attached debug window opens without taking focus, from
@@ -567,6 +592,31 @@ mod tests {
         ] {
             assert!(openable_link(url).is_none(), "{url}");
         }
+    }
+
+    // verifies: FLOW-READ-TRANSCRIPT-R03
+    // verifies: FLOW-SIGN-IN-R04
+    #[test]
+    fn a_link_reaches_the_system_as_given_and_as_one_piece() {
+        // A web address with a query string is left exactly as it was given.
+        let sign_in = "https://example.com/oauth/authorize?code=true\
+            &client_id=00000000-0000-4000-8000-000000000000\
+            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback\
+            &scope=org%3Acreate_api_key+user%3Aprofile&state=a,b,c";
+        for address in [sign_in, "https://example.com/?a=1&b=2,3"] {
+            assert_eq!(
+                openable_link(address).map(String::from).as_deref(),
+                Some(address)
+            );
+        }
+        // An email address's quote and space would start an argument of its
+        // own on the mail app's command line, so they arrive escaped.
+        assert_eq!(
+            openable_link("mailto:a\" -x b@example.com?subject=Hi there")
+                .map(String::from)
+                .as_deref(),
+            Some("mailto:a%22%20-x%20b@example.com?subject=Hi%20there")
+        );
     }
 
     #[test]

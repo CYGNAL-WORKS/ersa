@@ -48,14 +48,20 @@ tauri-plugin-dialog = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 
-# Watching and ending the Core process at Quit, used only by src/process.rs:
-# the pipe's server process, and waiting on or terminating it.
+# Watching and ending the Core process at Quit (src/process.rs): the pipe's
+# server process, and waiting on or terminating it. Opening a link or the
+# diagnostic log in the system's app for it (src/opener.rs): ShellExecuteExW,
+# whose arguments name a registry key, with COM set up for it.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_System_Com",
     "Win32_System_Pipes",
+    "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 # The socket's peer process, and signals, used only by src/process.rs.
