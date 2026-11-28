@@ -631,11 +631,13 @@ mod tests {
         let address = "https://example.com/oauth/authorize?code=true&client_id=link-test\
             &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&scope=a+b&state=a,b,c";
         assert_eq!(shell_open_link(address.to_string()), Ok(()));
-        assert!(opener::was_handed(std::ffi::OsStr::new(address)));
+        assert!(opener::fake_system::was_opened(std::ffi::OsStr::new(
+            address
+        )));
         // A web page the window would have shown opens in the browser too.
         let page = "https://example.com/navigation-test?a=1&b=2,3";
         assert!(!guard_navigation(&Url::parse(page).expect("a url")));
-        assert!(opener::was_handed(std::ffi::OsStr::new(page)));
+        assert!(opener::fake_system::was_opened(std::ffi::OsStr::new(page)));
         // Nothing of any other scheme reaches it.
         assert!(shell_open_link("file:///C:/Windows/notepad.exe".to_string()).is_err());
     }
@@ -647,7 +649,21 @@ mod tests {
         let log = dir.path().join("core.log");
         std::fs::write(&log, "WARN something\n").expect("a log");
         assert_eq!(open_diagnostic_log(&log), Ok(()));
-        assert!(opener::was_handed(log.as_os_str()));
+        assert!(opener::fake_system::was_opened(log.as_os_str()));
+
+        // When the system cannot open it, the person is told why.
+        let refused = dir
+            .path()
+            .join(format!("{}.log", opener::fake_system::UNOPENABLE));
+        std::fs::write(&refused, "").expect("a log");
+        assert_eq!(
+            open_diagnostic_log(&refused),
+            Err(format!(
+                "{}: {}",
+                refused.display(),
+                opener::fake_system::refusal()
+            ))
+        );
     }
 
     #[test]
