@@ -260,7 +260,7 @@ fn the_sweep_removes_a_workspace_only_while_no_session_is_there() {
     );
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[test]
 fn a_found_session_and_its_workspaces_removal_in_both_orders() {
     // Recorded first: it does not hold the removal back, and goes with the
@@ -323,7 +323,7 @@ fn a_found_session_and_its_workspaces_removal_in_both_orders() {
     assert!(state.session("s1").is_none());
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[test]
 fn a_found_session_and_its_projects_removal_in_both_orders() {
     // Recorded in the project's own folder first: it does not hold the
@@ -2465,7 +2465,7 @@ fn world_with_found() -> State {
     State::restored(existing)
 }
 
-// verifies: FLOW-RESUME-SESSION-R14
+// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[test]
 fn a_found_session_core_runs_holds_back_removing_its_workspace_and_project() {
     // Running, and while its run winds down: refused. Once Core has let go
@@ -4441,7 +4441,7 @@ impl std::task::Wake for HoldersWhenWoken {
     }
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test]
 async fn a_found_session_is_loaded_before_a_removal_that_waited_for_it_is_answered() {
     let admission = Arc::new(Admission::default());

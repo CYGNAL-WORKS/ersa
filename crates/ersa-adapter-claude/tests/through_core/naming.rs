@@ -592,7 +592,7 @@ async fn turn_end_and_tile_carrying(client: &mut Client, id: &str, backend_id: &
 /// nothing in its own tools, so Core carries none, in the answer or the list.
 /// A turn's end looks for the record, and a tile then carries the id before
 /// any list is read.
-// verifies: FLOW-RESUME-SESSION-R18
+// verifies: FLOW-RESUME-SESSION-R33
 // verifies: FLOW-RESUME-SESSION-R19
 // verifies: FLOW-RESUME-SESSION-R20
 #[tokio::test(flavor = "multi_thread")]
@@ -698,7 +698,7 @@ async fn a_look_that_fails_or_runs_out_of_time_leaves_the_id_carried() {
 /// conversation but has no record of its own until its first message: Core
 /// carries no id for it, in `session.fork`'s answer or the list, until a
 /// list's look finds the fork's own record, and a tile then carries it too.
-// verifies: FLOW-RESUME-SESSION-R18
+// verifies: FLOW-RESUME-SESSION-R33
 // verifies: FLOW-RESUME-SESSION-R19
 // verifies: FLOW-RESUME-SESSION-R20
 #[tokio::test(flavor = "multi_thread")]
