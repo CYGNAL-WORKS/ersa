@@ -1,0 +1,13 @@
+The Claude Code extension for VS Code and past conversations, from the vendor's published documentation, read 2026-11-28.
+Read from "Use Claude Code in VS Code" (https://code.claude.com/docs/en/vs-code, the section on resuming past conversations and the section on a conversation still open somewhere else) as published that day. The page names no version of the extension. Nothing here was observed in the extension, and none of its files were read. What follows restates the page in plain words; it is not its text.
+
+Reaching past conversations
+  A Session history button at the top of the extension's panel opens the person's conversation history. It can be searched by keyword or browsed by time. Choosing a conversation resumes it; when it is already open in another tab of the same window, choosing it goes to that tab.
+  New sessions get a generated title. Under the pointer a row offers Rename and Archive, and archived ones sit in a group at the foot of the list. A session with no activity for 14 days is archived on its own, unless it is open, unread or in a group.
+  The list has a second tab for sessions on the vendor's web app.
+  Sessions that `claude -p` or the Agent SDK started in the workspace are in the list only when a setting that wraps the CLI's process is set.
+
+A conversation still open somewhere else
+  When another Claude Code process has the conversation open, such as one in a terminal, a notice stands in place of the prompt box. It says the conversation is still open somewhere else and that using it in two places at once can mix up its messages, and it stays until the person chooses Open here anyway. The page's advice is to close it in the other place first.
+
+Not observed: the history list itself; what a row shows besides its title, and the order of its rows; whether conversations started in the terminal appear in the list (the page's later part, read only in summary, says the extension and the CLI share one conversation history, while the vendor's page on the CLI says the extension keeps its own session list); and what the extension's list shows for a session that is not running.

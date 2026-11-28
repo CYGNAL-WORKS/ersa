@@ -1,6 +1,6 @@
 # 0033: What Core stores per session, and what it asks the backend
 
-- Status: accepted
+- Status: superseded by 0041
 - Date: 2026-11-09
 - Supersedes: 0026
 - Related briefs: PROTO-CORE-API, PROTO-CLAUDE-CODE-STREAM, FLOW-ORGANIZE-SESSIONS, FLOW-ARCHIVE-DELETE-SESSION, FLOW-FORK-SESSION, FLOW-NEW-SESSION, ARCH-CORE, LAY-SHELL

@@ -480,8 +480,8 @@ fn starting_a_found_session_against_the_removal_of_its_workspace(
     })
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
-// verifies: FLOW-RESUME-SESSION-R14
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
+// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[test]
 fn a_resume_against_the_removal_of_its_workspace() {
     let seen =
@@ -496,8 +496,8 @@ fn a_resume_against_the_removal_of_its_workspace() {
     );
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
-// verifies: FLOW-RESUME-SESSION-R14
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
+// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[test]
 fn a_message_to_a_found_session_against_the_removal_of_its_workspace() {
     let seen = starting_a_found_session_against_the_removal_of_its_workspace(

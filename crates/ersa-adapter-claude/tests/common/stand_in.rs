@@ -39,6 +39,15 @@ pub enum Step {
     /// Waits for the adapter's next stdin line and checks it is this one,
     /// its `request_id` aside.
     Expect(String),
+    /// Waits for the adapter's next stdin line and checks only that it is a
+    /// control request of this subtype: for a request whose fields Ersa's
+    /// adapter fills in beyond what the recorder sent. Its `request_id` is
+    /// mapped from `recorded_id`, so a recorded answer under that id goes
+    /// out under the adapter's.
+    ExpectRequest {
+        subtype: String,
+        recorded_id: String,
+    },
     /// Writes this stdout line, a `control_response`'s `request_id` mapped
     /// to the adapter's own.
     Emit(String),
@@ -110,6 +119,10 @@ impl Script {
                 Step::Expect(line) if parse(line)["request"]["subtype"] == subtype => {
                     parse(line)["request_id"].as_str().map(String::from)
                 }
+                Step::ExpectRequest {
+                    subtype: expected,
+                    recorded_id,
+                } if expected == subtype => Some(recorded_id.clone()),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("the script asks for no {subtype}"))
@@ -213,6 +226,45 @@ impl Script {
     pub fn then(mut self, steps: impl IntoIterator<Item = Step>) -> Script {
         self.steps.extend(steps);
         self
+    }
+
+    /// The recorded step expecting the request `subtype` matched by its
+    /// subtype alone ([`Step::ExpectRequest`]), its recorded id kept.
+    pub fn loosely(mut self, subtype: &str) -> Script {
+        let at = self.expect_at(subtype);
+        self.steps[at] = Step::ExpectRequest {
+            subtype: subtype.to_string(),
+            recorded_id: self.request_id(subtype),
+        };
+        self
+    }
+
+    /// The steps through the `nth` user message the script expects
+    /// (counting from 1), `steps`, then the rest.
+    pub fn after_message(mut self, nth: usize, steps: impl IntoIterator<Item = Step>) -> Script {
+        let at = self
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| matches!(step, Step::Expect(line) if parse(line)["type"] == "user"))
+            .nth(nth - 1)
+            .map(|(at, _)| at + 1)
+            .unwrap_or_else(|| panic!("the script expects fewer than {nth} messages"));
+        self.steps.splice(at..at, steps);
+        self
+    }
+
+    /// The request `subtype` and this script's recorded answer to it, as
+    /// steps to put in another script: for a request Ersa's adapter sends
+    /// that the other's recorder did not.
+    pub fn request_and_answer(&self, subtype: &str) -> [Step; 2] {
+        [
+            Step::ExpectRequest {
+                subtype: subtype.to_string(),
+                recorded_id: self.request_id(subtype),
+            },
+            Step::Emit(self.answer(subtype, |_| {})),
+        ]
     }
 
     /// Also writes these lines to stderr when the process starts.
@@ -603,6 +655,29 @@ impl Stdout {
                         state
                             .failures
                             .push(format!("expected {wanted}\n     got {got}"));
+                        self.steps.clear();
+                    }
+                }
+                Some(Step::ExpectRequest {
+                    subtype,
+                    recorded_id,
+                }) => {
+                    let Some(got) = state.unread.pop_front() else {
+                        return Err(!std::mem::replace(&mut state.waiting, true));
+                    };
+                    state.waiting = false;
+                    let request = parse(&got);
+                    if request["type"] == "control_request"
+                        && request["request"]["subtype"] == subtype.as_str()
+                    {
+                        let actual = request["request_id"].as_str().unwrap_or_default();
+                        state.ids.insert(recorded_id.clone(), actual.to_string());
+                        self.steps.pop_front();
+                    } else {
+                        // As for `Expect`: say so, and play nothing more.
+                        state
+                            .failures
+                            .push(format!("expected a {subtype} request\n     got {got}"));
                         self.steps.clear();
                     }
                 }
