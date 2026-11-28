@@ -9,4 +9,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
-- [ ] 2026-11-28 FLOW-NEW-SESSION: no requirement says the active view stays as it is when sessions arrive in the rail with no session active, and the last sentence of Built so far, "With no session chosen, the window shows the newest", reads as applying whenever none is active, wider than FLOW-ARCHIVE-DELETE-SESSION's "At launch" variation; neither has a requirement ID, so the launch rule's tests cite none. Built meanwhile (#697): the window shows the newest only from the first session list after it starts, and afterwards the active view changes only when the user acts or a requirement names the change; the tests cite FLOW-NEW-SESSION-R27, the nearest requirement.
