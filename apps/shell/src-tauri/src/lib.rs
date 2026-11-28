@@ -599,6 +599,7 @@ mod tests {
     }
 
     // verifies: FLOW-READ-TRANSCRIPT-R03
+    // verifies: FLOW-READ-TRANSCRIPT-R17
     // verifies: FLOW-SIGN-IN-R04
     #[test]
     fn a_link_reaches_the_system_as_given_and_as_one_piece() {

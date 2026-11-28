@@ -8,5 +8,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-11-28 FLOW-READ-TRANSCRIPT: R03 says to open an `http`, `https` or `mailto` link in the system's default handler, and is silent on a `mailto:` address that holds a `"` or a space (parsing keeps both in its path, unlike a web address's). The system puts the address on the mail app's command line, often in quotes, where either would end it and let the link add an argument of its own, such as one of the mail app's options. #694 opens such an address with them escaped as `%22` and `%20` (RFC 6068), which keeps what it means; web addresses reach the browser unchanged.
 
