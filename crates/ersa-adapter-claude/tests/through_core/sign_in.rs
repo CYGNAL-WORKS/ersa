@@ -8,15 +8,19 @@ use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::recording::Recording;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ModelReport, ProcessSpec,
-    Projector, SessionConfig, SignInStartError, StartedSignIn, TitleRules, Transport, async_trait,
+    Projector, RecordEvent, RecordSummary, SessionConfig, SignInStartError, StartedSignIn,
+    TitleRules, Transport, async_trait,
 };
+use ersa_adapter_claude::record::encoded_cwd;
 use ersa_adapter_claude::{ClaudeAdapter, read_models};
 use ersa_core::{CommandTransport, CoreConfig};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::common::stand_in::{Script, StandIn, Step, parse};
+use crate::common::stand_in::{Script, StandIn, Step, parse, without_id};
 use crate::common::{fixtures_root, sign_in_recording};
-use crate::support::{detecting, shut_down, start_with_adapters, tempdir};
+use crate::support::{
+    Client, TestCore, detecting, shut_down, start_with_adapters, tempdir, workspace,
+};
 
 /// The real Claude adapter, its model probe and its sign-in run on the
 /// stand-in instead of the transport Core hands it. It starts no session.
@@ -200,5 +204,462 @@ async fn a_recorded_sign_in_through_core_starts_and_ends_signed_in() {
             let holds = bytes.windows(address.len()).any(|w| w == address);
             assert!(!holds, "{} holds the address", path.display());
         }
+    }
+}
+
+/// The owner's recording of 2026-11-28 (`notes-2026-11-28.txt`): a session
+/// whose message failed as not signed in, a sign-in that ended signed in,
+/// and that session's next message, answered on the process that ran all
+/// along; then the same session stopped and resumed.
+const RUNNING: &str = "30-sign-in-finished-running";
+const RESUMED: &str = "31-sign-in-finished-resumed";
+const SIGN_IN: &str = "29-sign-in-finished";
+
+/// The real Claude adapter, starting its sessions on one stand-in and its
+/// sign-in on another, so a test can tell the session's processes from the
+/// sign-in's. It starts each new session under the recorded session's id,
+/// which every recorded line names.
+struct SessionsAndSignIn {
+    adapter: ClaudeAdapter,
+    sessions: StandIn,
+    sign_ins: StandIn,
+    session_id: String,
+}
+
+#[async_trait]
+impl Adapter for SessionsAndSignIn {
+    fn backend(&self) -> &str {
+        self.adapter.backend()
+    }
+
+    fn label(&self) -> &str {
+        self.adapter.label()
+    }
+
+    fn tested_versions(&self) -> Option<(&'static str, &'static str)> {
+        self.adapter.tested_versions()
+    }
+
+    fn choices(&self) -> BackendChoices {
+        self.adapter.choices()
+    }
+
+    fn set_environment(&self, spec: &mut ProcessSpec) {
+        self.adapter.set_environment(spec)
+    }
+
+    fn title_rules(&self) -> TitleRules {
+        self.adapter.title_rules()
+    }
+
+    fn projector(&self) -> Box<dyn Projector> {
+        self.adapter.projector()
+    }
+
+    fn new_session_id(&self) -> Option<String> {
+        Some(self.session_id.clone())
+    }
+
+    async fn start(
+        &self,
+        _: Arc<dyn Transport>,
+        config: SessionConfig,
+        sink: Arc<dyn AdapterSink>,
+    ) -> Result<Box<dyn AdapterSession>, AdapterError> {
+        self.adapter
+            .start(Arc::new(self.sessions.clone()), config, sink)
+            .await
+    }
+
+    async fn start_sign_in(
+        &self,
+        _: Arc<dyn Transport>,
+    ) -> Result<StartedSignIn, SignInStartError> {
+        self.adapter
+            .start_sign_in(Arc::new(self.sign_ins.clone()))
+            .await
+    }
+
+    // The session records, the adapter's own, read from its Claude home:
+    // whether there is one decides whether Core resumes the session.
+
+    async fn read_record(
+        &self,
+        transport: Arc<dyn Transport>,
+        cwd: &str,
+        backend_session_id: &str,
+    ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
+        self.adapter
+            .read_record(transport, cwd, backend_session_id)
+            .await
+    }
+
+    async fn record_version(
+        &self,
+        transport: Arc<dyn Transport>,
+        cwd: &str,
+        backend_session_id: &str,
+    ) -> Result<Option<String>, AdapterError> {
+        self.adapter
+            .record_version(transport, cwd, backend_session_id)
+            .await
+    }
+
+    async fn summarize_record(
+        &self,
+        transport: Arc<dyn Transport>,
+        cwd: &str,
+        backend_session_id: &str,
+    ) -> Result<Option<RecordSummary>, AdapterError> {
+        self.adapter
+            .summarize_record(transport, cwd, backend_session_id)
+            .await
+    }
+}
+
+fn recording_of(version: &str, name: &str) -> Recording {
+    Recording::load(&fixtures_root().join(version).join(format!("{name}.jsonl")))
+        .expect("the recording loads")
+}
+
+/// A recorded session's script, with what Ersa's adapter sends that the
+/// recorder did not: an `initialize` with more fields, matched by its
+/// subtype, and the request for the session's context
+/// (PROTO-CLAUDE-CODE-STREAM-R72), answered as the CLI answered it in
+/// `2.1.316/44-context-usage`.
+fn session_script(recording: &Recording) -> Script {
+    let context = Script::recorded(&recording_of("2.1.316", "44-context-usage"));
+    Script::recorded(recording)
+        .loosely("initialize")
+        .after_answer(
+            "initialize",
+            context.request_and_answer("get_context_usage"),
+        )
+}
+
+/// The text of each message `recording`'s host sent, in order.
+fn messages_sent(recording: &Recording) -> Vec<String> {
+    recording
+        .sent()
+        .iter()
+        .map(|line| parse(line))
+        .filter(|line| line["type"] == "user")
+        .map(|line| {
+            line["message"]["content"][0]["text"]
+                .as_str()
+                .expect("a message of text")
+                .to_string()
+        })
+        .collect()
+}
+
+/// The user lines `recording`'s host sent, their ids aside.
+fn user_lines_sent(recording: &Recording) -> Vec<Value> {
+    recording
+        .sent()
+        .iter()
+        .map(|line| without_id(line))
+        .filter(|line| line["type"] == "user")
+        .collect()
+}
+
+/// The user lines process `n` of `stand_in` was sent, their ids aside.
+fn user_lines(stand_in: &StandIn, n: usize) -> Vec<Value> {
+    stand_in
+        .host_lines(n)
+        .iter()
+        .map(|line| without_id(line))
+        .filter(|line| line["type"] == "user")
+        .collect()
+}
+
+/// The session id the recorded lines name.
+fn recorded_session_id(recording: &Recording) -> String {
+    recording
+        .stdout()
+        .iter()
+        .map(|line| parse(line))
+        .find(|line| line["type"] == "system" && line["subtype"] == "init")
+        .and_then(|line| line["session_id"].as_str().map(String::from))
+        .expect("the recording names its session")
+}
+
+/// The events among `events` whose type is `kind`.
+fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+    events
+        .iter()
+        .filter(|e| e["event"]["type"] == kind)
+        .collect()
+}
+
+/// The final assistant text among `events`, in order.
+fn replies(events: &[Value]) -> Vec<String> {
+    of_kind(events, "assistant.text")
+        .into_iter()
+        .filter(|e| e["event"]["final"] == true)
+        .map(|e| {
+            e["event"]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        })
+        .collect()
+}
+
+/// Where a replay stands once the sign-in has ended signed in: the
+/// session's first message failed as not signed in, and nothing more has
+/// been sent.
+struct AfterSignIn {
+    core: TestCore,
+    client: Client,
+    sessions: StandIn,
+    sign_ins: StandIn,
+    id: String,
+    /// What fixture 30's host sent: before the sign-in, then after it.
+    messages: Vec<String>,
+    /// Every event of the session read so far.
+    events: Vec<Value>,
+    /// The adapter's Claude home, where the CLI keeps its session records.
+    home: tempfile::TempDir,
+}
+
+/// Replays fixture 30's first turn and fixture 29's sign-in through Core.
+/// The session's stand-in plays fixture 30 for the session's first process
+/// and `then` for any started after it.
+async fn after_sign_in(then: Vec<Script>) -> AfterSignIn {
+    let running = sign_in_recording("2.1.330", RUNNING);
+    let finished = sign_in_recording("2.1.330", SIGN_IN);
+    let title = Script::recorded(&recording_of("2.1.316", "43-session-title"));
+    // A new session's first message is followed by the request to name it
+    // (PROTO-CLAUDE-CODE-STREAM-R49), which the recorder did not send.
+    let session = session_script(&running)
+        .after_message(1, title.request_and_answer("generate_session_title"));
+    let sessions = StandIn::new(std::iter::once(session).chain(then));
+    // The wait's answer is held until the test has read Core's answer.
+    let sign_ins =
+        StandIn::new([Script::recorded(&finished)
+            .before_answer("claude_oauth_wait_for_completion", [Step::Gate])]);
+    // A Claude home of the test's own, so nothing reads the user's session
+    // records.
+    let home = tempdir();
+    let claude: Arc<dyn Adapter> = Arc::new(SessionsAndSignIn {
+        adapter: ClaudeAdapter::new().with_claude_home(home.path().to_path_buf()),
+        sessions: sessions.clone(),
+        sign_ins: sign_ins.clone(),
+        session_id: recorded_session_id(&running),
+    });
+    // Detection is left off: whether the backend is found is not what this
+    // replays, and a probe would take a process from neither stand-in.
+    let core = start_with_adapters(tempdir(), |_| {}, vec![claude]).await;
+    let mut client = core.client().await;
+    let workspace_id = workspace(&mut client, core.dir.path()).await;
+    let id = client
+        .result(
+            "session.create",
+            json!({ "workspace_id": workspace_id, "backend": "claude-code" }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    client
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+
+    // The first message fails as not signed in, the CLI still running.
+    let messages = messages_sent(&running);
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    client
+        .result("session.send", json!({ "id": id, "text": messages[0] }))
+        .await;
+    let events = client.events_until("turn.completed").await;
+    let errors = of_kind(&events, "error");
+    assert_eq!(errors.len(), 1, "{events:#?}");
+    assert_eq!(errors[0]["event"]["code"], "authentication_failed");
+    assert!(replies(&events).is_empty(), "{events:#?}");
+
+    // The person signs in, and the sign-in ends signed in.
+    let started = client
+        .result(
+            "backend.sign_in",
+            json!({ "host_id": "local", "name": "claude-code" }),
+        )
+        .await;
+    assert!(started["url"].is_string(), "{started:#}");
+    sign_ins.release(0);
+    let ended = client
+        .notification_where(|n| n["method"] == "backend.sign_in_ended")
+        .await;
+    assert_eq!(
+        ended["params"],
+        json!({ "host_id": "local", "name": "claude-code", "outcome": "signed_in" })
+    );
+    sign_ins.exited(0).await;
+
+    AfterSignIn {
+        core,
+        client,
+        sessions,
+        sign_ins,
+        id,
+        messages,
+        events,
+        home,
+    }
+}
+
+/// After a sign-in that ends signed in, the next message in a session whose
+/// message had failed as not signed in goes to the process that session
+/// was already running, neither stopped nor started first, and is answered
+/// with the recorded lines (fixtures 29 and 30): the session's stand-in
+/// starts one process all through, the second message is written to it,
+/// and nothing ends the session in between.
+// verifies: FLOW-SIGN-IN-R20
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_after_signing_in_goes_to_the_backend_that_was_running() {
+    let mut replay = after_sign_in(Vec::new()).await;
+    let sessions = replay.sessions.clone();
+
+    // The sign-in left the session's backend as it was.
+    sessions.settled(0).await;
+    assert_eq!(sessions.spawned().len(), 1);
+    assert_eq!(sessions.exit(0), None, "the session's backend was stopped");
+    assert_eq!(user_lines(&sessions, 0).len(), 1);
+
+    // The next message goes to that same process, and is answered.
+    let second = replay.send_second().await;
+    assert_eq!(replies(&second), ["ok"], "{second:#?}");
+    assert!(of_kind(&second, "error").is_empty(), "{second:#?}");
+    let all = &replay.events;
+    assert!(of_kind(all, "session.ended").is_empty(), "{all:#?}");
+
+    let running = sign_in_recording("2.1.330", RUNNING);
+    assert_eq!(user_lines(&sessions, 0), user_lines_sent(&running));
+    sessions.settled(0).await;
+    assert_eq!(sessions.spawned().len(), 1);
+    assert_eq!(sessions.exit(0), None);
+    assert_eq!(replay.sign_ins.spawned().len(), 1);
+    replay.no_failures();
+
+    replay.end().await;
+    assert_eq!(sessions.running(), 0);
+}
+
+/// The same session, stopped after the sign-in and the message answered
+/// after it, and then sent a message, resumes under its own id and answers
+/// with the recorded lines (fixture 31): Ersa neither refuses the resume
+/// nor loses what the transcript held before it.
+// verifies: FLOW-RESUME-SESSION-R02
+#[tokio::test(flavor = "multi_thread")]
+async fn the_session_stopped_after_signing_in_resumes_and_answers() {
+    let resumed = sign_in_recording("2.1.330", RESUMED);
+    let mut replay = after_sign_in(vec![session_script(&resumed)]).await;
+    let sessions = replay.sessions.clone();
+    replay.send_second().await;
+
+    let id = replay.id.clone();
+    replay
+        .client
+        .result("session.stop", json!({ "id": id }))
+        .await;
+    sessions.exited(0).await;
+
+    // The CLI wrote a record of the session as it ran, which a resume needs
+    // and the recording did not keep (`notes-2026-11-28.txt`, Session
+    // records). It stands in here as the record of 2.1.316's resume
+    // recording, under this session's id, where the adapter looks for it.
+    let cwd = sessions.spawned()[0]
+        .cwd
+        .clone()
+        .expect("the session's folder");
+    let folder = replay.home.path().join("projects").join(encoded_cwd(&cwd));
+    std::fs::create_dir_all(&folder).unwrap();
+    let record =
+        std::fs::read_to_string(fixtures_root().join("2.1.316/record/28-resume-original.jsonl"))
+            .unwrap();
+    let session_id = recorded_session_id(&resumed);
+    std::fs::write(
+        folder.join(format!("{session_id}.jsonl")),
+        record.replace("c40e1ae0-6180-4454-acae-6cbc509f659b", &session_id),
+    )
+    .unwrap();
+
+    let message = messages_sent(&resumed).remove(0);
+    replay
+        .client
+        .result("session.send", json!({ "id": id, "text": message }))
+        .await;
+    let third = replay.client.events_until("turn.completed").await;
+    assert_eq!(replies(&third), ["ok"], "{third:#?}");
+    assert!(of_kind(&third, "error").is_empty(), "{third:#?}");
+
+    // Resumed by the session's own id, as the recording's host resumed it.
+    assert_eq!(sessions.spawned().len(), 2);
+    let args = &sessions.spawned()[1].args;
+    let at = args.iter().position(|a| a == "--resume").expect("--resume");
+    assert_eq!(args[at + 1], recorded_session_id(&resumed));
+    assert_eq!(sessions.spawned()[1].cwd.as_deref(), Some(cwd.as_str()));
+    assert_eq!(user_lines(&sessions, 1), user_lines_sent(&resumed));
+
+    // The transcript still holds everything before the resume, in order.
+    replay
+        .client
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    // Three turns: the failed one, the one after the sign-in, the resumed
+    // one. Live events still on their way when the test subscribed again
+    // come first, and are not the transcript from its start.
+    let mut again: Vec<Value> = Vec::new();
+    while of_kind(&again, "turn.completed").len() < 3 {
+        let read = replay.client.events_until("turn.completed").await;
+        again.extend(read);
+        if let Some(start) = again.iter().position(|e| e["seq"] == 0) {
+            again.drain(..start);
+        } else {
+            again.clear();
+        }
+    }
+    let seqs: Vec<u64> = again.iter().map(|e| e["seq"].as_u64().unwrap()).collect();
+    assert_eq!(seqs, (0..again.len() as u64).collect::<Vec<_>>());
+    assert_eq!(replies(&again), ["ok", "ok"], "{again:#?}");
+    let errors = of_kind(&again, "error");
+    assert_eq!(errors.len(), 1, "{again:#?}");
+    assert_eq!(errors[0]["event"]["code"], "authentication_failed");
+    // Every event read live before the stop is in the transcript, under
+    // its own seq, unchanged.
+    for event in &replay.events {
+        let seq = event["seq"].as_u64().unwrap() as usize;
+        assert_eq!(&again[seq], event, "{again:#?}");
+    }
+    replay.no_failures();
+
+    replay.end().await;
+    assert_eq!(sessions.running(), 0);
+}
+
+impl AfterSignIn {
+    /// Sends fixture 30's second message and returns the session's events
+    /// through the end of its turn, which are also kept in `events`.
+    async fn send_second(&mut self) -> Vec<Value> {
+        let text = self.messages[1].clone();
+        self.client
+            .result("session.send", json!({ "id": self.id, "text": text }))
+            .await;
+        let second = self.client.events_until("turn.completed").await;
+        self.events.extend(second.iter().cloned());
+        second
+    }
+
+    /// Every line either stand-in was sent was one its script expected.
+    fn no_failures(&self) {
+        let failures = [self.sessions.failures(), self.sign_ins.failures()].concat();
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// Shuts Core down, which ends every process it started.
+    async fn end(self) {
+        drop(self.client);
+        let _dir = shut_down(self.core).await;
     }
 }
