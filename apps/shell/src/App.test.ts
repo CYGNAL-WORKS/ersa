@@ -210,6 +210,7 @@ describe("adding a project from the new-session screen", () => {
   });
 
   // verifies: FLOW-NEW-SESSION-R27
+  // verifies: FLOW-NEW-SESSION-R55
   it("stays on the screen, the message and focus with it, when the added project's sessions join the rail", async () => {
     // The folder holds sessions the backend recorded before Ersa knew it: listed once the project is added.
     const recorded = [session("r1", "p-new", "2026-11-01T09:00:00Z"), session("r2", "p-new", "2026-11-03T09:00:00Z"), session("r3", "p-new", "2026-11-02T09:00:00Z")];
@@ -1434,10 +1435,21 @@ describe("archiving a session from its tile, and an archived session read-only",
     expect(alert.textContent).toContain("being deleted");
   });
 
+  // verifies: FLOW-NEW-SESSION-R54
   it("opens with the newest session that is not archived", async () => {
     await open({ current: titled({ s2: true }) });
     expect(tileNamed("Write the notes")).toBeUndefined();
     expect(screen.getByRole("heading", { name: "Fix the build" })).toBeTruthy();
+  });
+
+  // verifies: FLOW-NEW-SESSION-R54
+  it("opens with the newest of several by date created, whatever order Core lists them in", async () => {
+    // Core lists oldest first; listed newest first, the pick is the same.
+    for (const listed of [titled(), titled().reverse()]) {
+      await open({ current: listed });
+      expect(screen.getByRole("heading", { name: "Write the notes" })).toBeTruthy();
+      cleanup();
+    }
   });
 
   /** The active session, Write the notes, archived elsewhere: a new session's tile makes App read the list again. */

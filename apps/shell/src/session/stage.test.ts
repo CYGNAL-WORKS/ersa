@@ -197,12 +197,21 @@ describe("the stage", () => {
     expect(stage(sending, { type: "newSession", projectId: "p2" })).toBe(sending);
   });
 
+  // verifies: FLOW-NEW-SESSION-R54
   it("shows the newest session at launch only when none is chosen", () => {
     expect(run([{ type: "listed", newest: "s1" }]).activeId).toBe("s1");
     expect(run([{ type: "select", id: "s2" }, { type: "listed", newest: "s1" }]).activeId).toBe("s2");
   });
 
-  // verifies: FLOW-NEW-SESSION-R27
+  // verifies: FLOW-NEW-SESSION-R54
+  it("keeps the new-session screen in view when New session was chosen before the first list", () => {
+    const state = run([{ type: "newSession", projectId: "p1" }, { type: "listed", newest: "s1" }]);
+    expect(state.composing).toBeDefined();
+    expect(state.launched).toBe(true);
+    expect(showsScreen(state, true)).toBe(true);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R55
   it("leaves the stage as it is for every list after the first, even with no session active", () => {
     // A fresh install: the first list is empty, so the screen shown with no session is up.
     const fresh = run([{ type: "listed" }]);
