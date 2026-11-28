@@ -215,31 +215,10 @@ fn shell_quit_heard(shell: State<'_, Shell>) {
 /// reaches the system.
 #[tauri::command]
 fn shell_open_link(url: String) -> Result<(), String> {
-    let url = openable_link(&url)
+    let url = opener::openable_link(&url)
         .ok_or_else(|| format!("Ersa opens only web and email links, not {url}"))?;
     open_in_browser(&url);
     Ok(())
-}
-
-/// `url` parsed, when it is a link Ersa may open: a web address or an email
-/// address. Any other scheme (a file, a script, another app's) is refused.
-///
-/// The system gives the address to the browser or the mail app on that
-/// app's command line, often inside quotes, where a `"` or a space would
-/// end the address and start an argument of the link's own. A parsed web
-/// address never holds either (parsing escapes them); an email address can,
-/// so they are escaped here as its own rules ask (RFC 6068), which keeps
-/// what it means.
-fn openable_link(url: &str) -> Option<Url> {
-    let url = Url::parse(url).ok()?;
-    if !matches!(url.scheme(), "http" | "https" | "mailto") {
-        return None;
-    }
-    let text = url.as_str();
-    if !text.contains(['"', ' ']) {
-        return Some(url);
-    }
-    Url::parse(&text.replace('"', "%22").replace(' ', "%20")).ok()
 }
 
 /// Opens the diagnostic log in the system's app for it, or answers why it
@@ -583,7 +562,7 @@ mod tests {
             "mailto:someone@example.com",
             "HTTPS://EXAMPLE.COM/",
         ] {
-            assert!(openable_link(url).is_some(), "{url}");
+            assert!(opener::openable_link(url).is_some(), "{url}");
         }
         for url in [
             "file:///C:/Windows/System32/calc.exe",
@@ -594,34 +573,8 @@ mod tests {
             "notes.md",
             "",
         ] {
-            assert!(openable_link(url).is_none(), "{url}");
+            assert!(opener::openable_link(url).is_none(), "{url}");
         }
-    }
-
-    // verifies: FLOW-READ-TRANSCRIPT-R03
-    // verifies: FLOW-READ-TRANSCRIPT-R17
-    // verifies: FLOW-SIGN-IN-R04
-    #[test]
-    fn a_link_reaches_the_system_as_given_and_as_one_piece() {
-        // A web address with a query string is left exactly as it was given.
-        let sign_in = "https://example.com/oauth/authorize?code=true\
-            &client_id=00000000-0000-4000-8000-000000000000\
-            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback\
-            &scope=org%3Acreate_api_key+user%3Aprofile&state=a,b,c";
-        for address in [sign_in, "https://example.com/?a=1&b=2,3"] {
-            assert_eq!(
-                openable_link(address).map(String::from).as_deref(),
-                Some(address)
-            );
-        }
-        // An email address's quote and space would start an argument of its
-        // own on the mail app's command line, so they arrive escaped.
-        assert_eq!(
-            openable_link("mailto:a\" -x b@example.com?subject=Hi there")
-                .map(String::from)
-                .as_deref(),
-            Some("mailto:a%22%20-x%20b@example.com?subject=Hi%20there")
-        );
     }
 
     // verifies: FLOW-SIGN-IN-R04

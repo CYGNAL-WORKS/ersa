@@ -3,9 +3,9 @@
 //! mail app (FLOW-SIGN-IN-R04, FLOW-READ-TRANSCRIPT-R03), and the diagnostic
 //! log's file in the app for its kind of file (FLOW-READ-RAW-LOG-R13).
 //!
-//! What is opened is checked before it gets here: a link's scheme, and the
-//! log's path, which only the Shell knows. This module opens exactly what it
-//! is given, as one piece, and never builds a shell command line from it.
+//! A link is checked here ([`openable_link`]) before it is opened; the log's
+//! path is one only the Shell knows. This module opens exactly what it is
+//! given, as one piece, and never builds a shell command line from it.
 //!
 //! In the Shell's own tests nothing is opened: only the one system function
 //! at the very end (`ShellExecuteExW` on Windows, starting a program
@@ -20,6 +20,29 @@
 use std::ffi::OsStr;
 use std::io;
 use std::thread::JoinHandle;
+
+use tauri::webview::Url;
+
+/// `url` parsed, when it is a link Ersa may open: a web address or an email
+/// address. Any other scheme (a file, a script, another app's) is refused.
+///
+/// The system gives the address to the browser or the mail app on that
+/// app's command line, often inside quotes, where a `"` or a space would
+/// end the address and start an argument of the link's own. A parsed web
+/// address never holds either (parsing escapes them); an email address can,
+/// so they are escaped here as its own rules ask (RFC 6068), which keeps
+/// what it means.
+pub fn openable_link(url: &str) -> Option<Url> {
+    let url = Url::parse(url).ok()?;
+    if !matches!(url.scheme(), "http" | "https" | "mailto") {
+        return None;
+    }
+    let text = url.as_str();
+    if !text.contains(['"', ' ']) {
+        return Some(url);
+    }
+    Url::parse(&text.replace('"', "%22").replace(' ', "%20")).ok()
+}
 
 /// Opening a target: under way on a thread of its own, so whoever asked
 /// need not wait. Dropping it lets the opening go on unwatched.
