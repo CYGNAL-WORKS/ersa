@@ -1,0 +1,22 @@
+The Claude Code CLI's session picker, from the vendor's published documentation, read 2026-11-28.
+Read from "Manage sessions" (https://code.claude.com/docs/en/sessions) and the CLI reference (https://code.claude.com/docs/en/cli-reference) as published that day. The pages name no CLI version for the picker. Nothing here was run: no picker was opened and no session record was read. What follows restates the pages in plain words; it is not their text. The CLI's own help text for these flags, recorded from a real CLI, is `2.1.302/help.txt`.
+
+Opening it
+  `/resume` inside a session, or `claude --resume` with no ID, opens the picker. `claude --resume` with an ID or a name resumes that session, and `claude --continue` loads the most recent conversation in the current folder.
+
+What a row is
+  One row per session. A row is labeled with the first of these that exists: the name the person set, the title the CLI generated, a summary of the conversation, or one of the person's prompts.
+  A session made by branching another, or by resuming with a new session ID, has its own ID and its own row: such sessions are not gathered under the one they came from.
+  A background session is marked as one.
+
+Where it looks
+  Sessions are stored per project folder. By default the picker shows the sessions of the current worktree, and those started elsewhere that added the current folder as a working folder. One key widens it to every worktree of the repository, and another to every project on the machine. Another key narrows it to the current git branch.
+  The picker can be searched, a row can be previewed before it is chosen, and a row can be renamed there.
+
+What it leaves out
+  Sessions made with `claude -p` or the Agent SDK are left out of the picker and out of `claude --continue`. So are sessions whose first prompt was a `/loop` command. Each can still be resumed by passing its ID.
+
+Open in two places
+  One session open in two terminals has both writing to one transcript, and messages from one of them can be missing when it is next resumed.
+
+Not observed: the picker itself; the order of its rows; what a row shows besides its label (a time, a count of messages, a branch); how a record marks a session whose first prompt was `/loop`; and how the picker shows a conversation whose later part was continued under another session ID.
