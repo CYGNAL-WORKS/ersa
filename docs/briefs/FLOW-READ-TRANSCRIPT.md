@@ -37,6 +37,7 @@ The user opens a session, or sends a message (`FLOW-SEND-MESSAGE`) and watches t
 - **A line that turns out to open a construct**: a table's header row reads as a line of the paragraph before it until its delimiter row arrives, then moves into the table. That is the table arriving; the text before that row does not change (R05).
 - **The clipboard refuses Copy**: Copy stays as it was and does not say it copied.
 - **A link with any other scheme** than `http`, `https` or `mailto` shows as text and opens nothing.
+- **An email link whose address holds a quote or a space** opens with each one escaped, which an email address's own rules allow and which keeps what it means. Left as they are, either could end the address where the system hands it to the mail app and let the link add an option of its own; a link is text the agent may have taken from anywhere, so the mail app is given an address to write to and nothing else (R17).
 - **A session opened from its record** shows the same cards with what the record keeps: a call's progress is live only, so a card read from the record shows its duration and no progress, a call still running when the session is opened shows as running with no clock or progress until its result arrives, and a subagent's calls show only live for now (Open questions).
 
 ## Requirements
@@ -44,6 +45,7 @@ The user opens a session, or sends a message (`FLOW-SEND-MESSAGE`) and watches t
 - **FLOW-READ-TRANSCRIPT-R01**: The transcript shall render the agent's text as Markdown with GitHub's extensions (tables, strikethrough, task lists, autolinks), as formatted text and never as HTML.
 - **FLOW-READ-TRANSCRIPT-R02**: Raw HTML in the agent's text shall show as the text it is, and a Markdown image shall show as its alternative text linked to its address, without loading it.
 - **FLOW-READ-TRANSCRIPT-R03**: When the user chooses a link in the agent's text whose scheme is `http`, `https` or `mailto`, Ersa shall open it in the system's default handler; a link with any other scheme shall open nothing.
+- **FLOW-READ-TRANSCRIPT-R17**: A `mailto` address Ersa opens shall reach the system holding no `"` and no space, each one escaped and none removed.
 - **FLOW-READ-TRANSCRIPT-R04**: Each code block shall offer Copy, which puts the block's text on the clipboard exactly, without its fences or language.
 - **FLOW-READ-TRANSCRIPT-R05**: While the agent's text streams, a construct not yet closed (a code block, a list, a table) shall render as far as it has arrived, and the text before it shall not change as the rest arrives.
 - **FLOW-READ-TRANSCRIPT-R06**: Each tool call shall show as a tool card: one row with its state (running, waiting for the user, done or failed), the tool's name, its target when the event carries one, and, once done, its duration, from `tool.result`'s `duration_ms` when the event carries one, else from its `tool.requested` to its `tool.result` by their events' `ts`, or, while it runs live, its latest progress or else its elapsed time.
@@ -60,7 +62,7 @@ The user opens a session, or sends a message (`FLOW-SEND-MESSAGE`) and watches t
 
 ## Built so far
 
-Formatted text (R01 to R05, R14, R15), tool cards and the thinking row (R06 to R08, R10 to R12), diff cards (R09, R13) and the stopped state (R16).
+Formatted text (R01 to R05, R14, R15, R17), tool cards and the thinking row (R06 to R08, R10 to R12), diff cards (R09, R13) and the stopped state (R16).
 
 ## Out of scope
 
@@ -79,6 +81,7 @@ Formatted text (R01 to R05, R14, R15), tool cards and the thinking row (R06 to R
 
 ## Changes
 
+- 2026-11-28: from #695 inbox (#694): R03 has a `mailto` link open in the system's default handler and was silent on an address that holds a `"` or a space, which parsing keeps in an email address where it escapes them in a web address's path and query. The system hands the address to the mail app on that app's command line, often in quotes, where either could end it and let the link add an option of its own. Decided, as #694 built it: such an address reaches the system with each `"` and space escaped, as an email address's own rules allow (RFC 6068), so it still names the same recipient and fields (R17). No fixture records what Claude Desktop does with such a link, so the ground is what serves the people `PRD-ERSA` names: a link is text the agent may have taken from anywhere, and nobody should have to judge one before choosing it. R03 was only silent, so it stands and R17 is added beside it. The requirement says what reaches the system for an email address, which is what the code and its test show, and no more: what a web address may still carry there, and what else of this the tests leave unseen, is #696. FLOW-SIGN-IN-R04 needs nothing added: a sign-in address that is cut is not opened in the browser, which is how #694 was a defect against it as written. A call the owner can overrule. FLOW-READ-TRANSCRIPT-R17 added; no requirement retired or reworded.
 - 2026-11-14: from #394 inbox: Built so far no longer describes the guess from a target's spelling, since `tool.requested` carries `target_kind` (PROTO-AGENT-EVENTS-R26). No requirement IDs changed.
 - 2026-11-14: from #385 inbox: Built so far says diff cards and the stopped state are built; a call whose turn ended with its permission request still open shows as stopped, and whether the turn's end closes the request is FLOW-APPROVE-PERMISSION's open question. No requirement IDs changed.
 - 2026-11-14: from #360 inbox: a call with no result when its turn or session ends shows as stopped (FLOW-READ-TRANSCRIPT-R16 added); a call already running when its session is opened shows as running with no clock until its result, which R06 already says; a target is a path when its event says so (PROTO-AGENT-EVENTS-R26), R08 unchanged; Built so far added.

@@ -43,29 +43,6 @@ pub fn open_file(path: &Path, open: impl FnOnce(&Path) -> io::Result<()>) -> Res
     open(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Hands `path` to the operating system's opener, which opens it in the app
-/// the system uses for its kind of file (Notepad, by default, for a `.log`
-/// on Windows). The path is one argument to the program, never a shell
-/// command line. Only starting the opener can fail here: none of them says
-/// whether the app it chose opened the file.
-pub fn system_open(path: &Path) -> io::Result<()> {
-    std::process::Command::new(OPENER)
-        .arg(path)
-        .spawn()
-        .map(drop)
-}
-
-/// The operating system's opener: given a file or a link, it opens it in
-/// the app the system uses for it. Links from the agent's words go through
-/// it too.
-pub const OPENER: &str = if cfg!(windows) {
-    "explorer.exe"
-} else if cfg!(target_os = "macos") {
-    "open"
-} else {
-    "xdg-open"
-};
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,12 +123,12 @@ mod tests {
         let answer = open_file(&log, |_| {
             Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                "explorer.exe is missing",
+                "the system has no opener",
             ))
         });
         assert_eq!(
             answer,
-            Err(format!("{}: explorer.exe is missing", log.display()))
+            Err(format!("{}: the system has no opener", log.display()))
         );
     }
 }

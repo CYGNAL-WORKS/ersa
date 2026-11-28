@@ -37,6 +37,8 @@
 //! - `shell_open_diagnostic_log` opens the diagnostic log's file in the
 //!   system's app for it, or answers why it could not ([`diagnostic_log`],
 //!   FLOW-READ-RAW-LOG-R13). It takes no path: only the Shell knows it.
+//!   - [`opener`]: handing a link or the log's file to the operating
+//!     system, which opens it in the app it uses for it.
 //!   - [`quit`]: shutting Core down, and ending it when it will not stop.
 //!   - [`startup`]: which Core a build reaches, and its window's claim.
 //!   - [`instance`]: one Shell per user; a second launch shows the first's
@@ -46,6 +48,7 @@ pub mod bridge;
 pub mod diagnostic_log;
 pub mod instance;
 pub mod launch;
+pub mod opener;
 pub mod process;
 pub mod quit;
 pub mod startup;
@@ -212,26 +215,30 @@ fn shell_quit_heard(shell: State<'_, Shell>) {
 /// reaches the system.
 #[tauri::command]
 fn shell_open_link(url: String) -> Result<(), String> {
-    let url = openable_link(&url)
+    let url = opener::openable_link(&url)
         .ok_or_else(|| format!("Ersa opens only web and email links, not {url}"))?;
     open_in_browser(&url);
     Ok(())
 }
 
-/// `url` parsed, when it is a link Ersa may open: a web address or an email
-/// address. Any other scheme (a file, a script, another app's) is refused.
-fn openable_link(url: &str) -> Option<Url> {
-    let url = Url::parse(url).ok()?;
-    matches!(url.scheme(), "http" | "https" | "mailto").then_some(url)
-}
-
 /// Opens the diagnostic log in the system's app for it, or answers why it
 /// could not, in the user's terms (FLOW-READ-RAW-LOG-R13). The Interface
 /// names no file: the Shell opens only the one its Core writes to.
+///
+/// Asynchronous, so the window's thread does not wait while the system
+/// hands the file over.
 #[tauri::command]
-fn shell_open_diagnostic_log(shell: State<'_, Shell>) -> Result<(), String> {
+async fn shell_open_diagnostic_log(shell: State<'_, Shell>) -> Result<(), String> {
     let log = diagnostic_log::log_file(&shell.location, shell.label.as_deref())?;
-    diagnostic_log::open_file(&log, diagnostic_log::system_open)
+    tauri::async_runtime::spawn_blocking(move || open_diagnostic_log(&log))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Opens the diagnostic log's file `log` with the system's opener, and waits
+/// until the system has it (FLOW-READ-RAW-LOG-R13).
+fn open_diagnostic_log(log: &std::path::Path) -> Result<(), String> {
+    diagnostic_log::open_file(log, |path| opener::system_open(path.as_os_str()).wait())
 }
 
 /// Quits: called by the Interface once the user has confirmed, or when
@@ -379,13 +386,14 @@ fn guard_navigation(url: &Url) -> bool {
 }
 
 /// Hands `url` to the operating system's default handler for its scheme: the
-/// browser for http(s), the mail app for mailto. The URL is one argument to
-/// the program, never a shell command line, and is already parsed and its
-/// scheme checked.
+/// browser for http(s), the mail app for mailto ([`opener`]). The URL is
+/// already parsed and its scheme checked.
+///
+/// Not waited on, so the window never waits for the hand-off. No one is
+/// told if it fails: the system says so itself when it has no app for the
+/// address.
 fn open_in_browser(url: &Url) {
-    let _ = std::process::Command::new(diagnostic_log::OPENER)
-        .arg(url.as_str())
-        .spawn();
+    drop(opener::system_open(std::ffi::OsStr::new(url.as_str())));
 }
 
 /// Whether a label-attached debug window opens without taking focus, from
@@ -554,7 +562,7 @@ mod tests {
             "mailto:someone@example.com",
             "HTTPS://EXAMPLE.COM/",
         ] {
-            assert!(openable_link(url).is_some(), "{url}");
+            assert!(opener::openable_link(url).is_some(), "{url}");
         }
         for url in [
             "file:///C:/Windows/System32/calc.exe",
@@ -565,8 +573,51 @@ mod tests {
             "notes.md",
             "",
         ] {
-            assert!(openable_link(url).is_none(), "{url}");
+            assert!(opener::openable_link(url).is_none(), "{url}");
         }
+    }
+
+    // verifies: FLOW-SIGN-IN-R04
+    // verifies: FLOW-READ-TRANSCRIPT-R03
+    #[test]
+    fn a_chosen_link_reaches_the_system_opener_whole() {
+        // The sign-in page and a link in the agent's words both arrive here.
+        let address = "https://example.com/oauth/authorize?code=true&client_id=link-test\
+            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&scope=a+b&state=a,b,c";
+        assert_eq!(shell_open_link(address.to_string()), Ok(()));
+        assert!(opener::fake_system::was_opened(std::ffi::OsStr::new(
+            address
+        )));
+        // A web page the window would have shown opens in the browser too.
+        let page = "https://example.com/navigation-test?a=1&b=2,3";
+        assert!(!guard_navigation(&Url::parse(page).expect("a url")));
+        assert!(opener::fake_system::was_opened(std::ffi::OsStr::new(page)));
+        // Nothing of any other scheme reaches it.
+        assert!(shell_open_link("file:///C:/Windows/notepad.exe".to_string()).is_err());
+    }
+
+    // verifies: FLOW-READ-RAW-LOG-R13
+    #[test]
+    fn the_diagnostic_log_reaches_the_system_opener() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let log = dir.path().join("core.log");
+        std::fs::write(&log, "WARN something\n").expect("a log");
+        assert_eq!(open_diagnostic_log(&log), Ok(()));
+        assert!(opener::fake_system::was_opened(log.as_os_str()));
+
+        // When the system cannot open it, the person is told why.
+        let refused = dir
+            .path()
+            .join(format!("{}.log", opener::fake_system::UNOPENABLE));
+        std::fs::write(&refused, "").expect("a log");
+        assert_eq!(
+            open_diagnostic_log(&refused),
+            Err(format!(
+                "{}: {}",
+                refused.display(),
+                opener::fake_system::refusal()
+            ))
+        );
     }
 
     #[test]
