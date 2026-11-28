@@ -211,16 +211,15 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     return () => running.stop();
   }, [client, shelf, sending, attempt]);
 
-  // With no session chosen, show the newest: reopening the window shows the
-  // session that was running when it closed.
+  // At launch, with no session chosen, show the newest: reopening the window shows the session that was running when
+  // it closed. The stage takes only the first list read (session/stage.ts), so sessions that join the rail later, as
+  // an added project's do, never change what the stage shows.
   const sessions = sessionsOf(view);
   useEffect(() => {
-    if (activeId === undefined && sessions.state === "ready") {
-      // Never an archived one, which the rail does not show.
-      const newest = newestFirst(sessions.sessions.filter((s) => !s.archived))[0];
-      if (newest) dispatch({ type: "showNewest", id: newest.id });
-    }
-  }, [activeId, sessions]);
+    if (sessions.state !== "ready") return;
+    // Never an archived one, which the rail does not show.
+    dispatch({ type: "listed", newest: newestFirst(sessions.sessions.filter((s) => !s.archived))[0]?.id });
+  }, [sessions]);
 
   const shownId = composing ? undefined : activeId;
   // As it is when an archive answers, which may be after the user chose another session.

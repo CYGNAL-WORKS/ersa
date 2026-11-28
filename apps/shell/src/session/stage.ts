@@ -32,6 +32,11 @@ export interface StageState {
   /** The last `composing.key` given. */
   keys: number;
   /**
+   * The window has read its first session list since it started, so launch is over: from then on the active session
+   * changes only when the user acts, never because sessions arrive (FLOW-NEW-SESSION-R27).
+   */
+  launched?: true;
+  /**
    * The page shown in place of the transcript or the new-session screen: the sessions page (FLOW-ORGANIZE-SESSIONS,
    * step 9) or the settings page (LAY-SHELL, The settings page). The rest of this state stands behind it: the active
    * session stays active (FLOW-ORGANIZE-SESSIONS-R20).
@@ -47,8 +52,12 @@ export type StageAction =
   /** The active session was archived or deleted: the new-session screen takes its place, behind a page if one shows. */
   | { type: "activeLeft" }
   | { type: "select"; id: string }
-  /** With no session chosen, the newest: a reopened window shows the session that was running when it closed. */
-  | { type: "showNewest"; id: string }
+  /**
+   * The session list was read. The first time only, with no session chosen, the newest: a reopened window shows the
+   * session that was running when it closed (FLOW-ARCHIVE-DELETE-SESSION, At launch). `newest` is absent when the
+   * list has none to show.
+   */
+  | { type: "listed"; newest?: string }
   | { type: "sending" }
   | { type: "failed"; message: string }
   /** Stop ended the start before the message reached the agent: the screen stays, its message with it, and says nothing. */
@@ -101,10 +110,15 @@ export function stage(state: StageState, action: StageAction): StageState {
         firstSend: state.page !== undefined && !state.composing && action.id === state.activeId ? state.firstSend : undefined,
         page: undefined,
       };
-    case "showNewest":
+    case "listed": {
+      // Every list after the first leaves the stage as it is: sessions joining the rail, as a project added from the
+      // new-session screen brings them, never take the user off what they are doing (FLOW-NEW-SESSION-R27).
+      if (state.launched) return state;
       // Not while a start is on its way or has just failed: the newest session may be the one being started, and
       // the screen, its failure and the message in it stay until the user acts (FLOW-NEW-SESSION-R08).
-      return state.activeId === undefined && state.starting === undefined ? { ...state, activeId: action.id } : state;
+      const show = state.activeId === undefined && state.starting === undefined && action.newest !== undefined;
+      return { ...state, launched: true, ...(show ? { activeId: action.newest } : {}) };
+    }
     case "sending":
       return { ...state, starting: { state: "sending" } };
     case "stopped":

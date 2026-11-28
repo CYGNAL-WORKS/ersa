@@ -38,7 +38,7 @@ The user chooses **Archive**, **Unarchive** or **Delete** in a tile's menu (`LAY
 - **The session can't be stopped**: Ersa says so and deletes nothing.
 - **Another session leaves the shared workspace** between the question and the confirmation, so deleting this one would now delete the files: Ersa asks again.
 - **The active session** archived or deleted by the user in this window: the transcript area shows the new-session screen. A shown session that becomes archived otherwise, as when it is archived in another window, stays shown with the archived note, as an archived session opened on purpose does.
-- **At launch**, the window opens the newest session that is not archived, since the rail hides archived ones.
+- **At launch**, the window opens the newest session that is not archived, since the rail hides archived ones (FLOW-NEW-SESSION-R54).
 - **A session the user brought in** (FLOW-RESUME-SESSION) is archived and deleted as any other, and deleting it deletes it from the backend's own tools too.
 - **An outside session in the workspace's folder** keeps nothing: when the session being deleted is the last of Ersa's there, the folder goes as step 4 said, after the question about its files. The outside session's record stays the backend's, and its folder is gone.
 - **The session is open in another process**, such as the backend's own terminal: Ersa has stopped the session by then, since it can't otherwise tell the other process from its own; it says where, deletes nothing, and the session stays stopped, since the other process would go on writing its record.
