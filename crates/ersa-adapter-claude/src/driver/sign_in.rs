@@ -237,10 +237,6 @@ impl SignIn for ClaudeSignIn {
             // gone means the process has exited, and there is nothing to
             // withdraw.
             match answer.try_recv() {
-                Ok(answer) => self.wait = Wait::Ended(ending(Ok::<_, ()>(answer))),
-                Err(oneshot::error::TryRecvError::Closed) => {
-                    self.wait = Wait::Ended(SignInEnd::Failed(None));
-                }
                 Err(oneshot::error::TryRecvError::Empty) => {
                     let cancel = HostMessage::ControlCancelRequest {
                         request_id: id.clone(),
@@ -252,6 +248,9 @@ impl SignIn for ClaudeSignIn {
                     let grace = self.session.stop_grace;
                     let _ = tokio::time::timeout(grace, self.session.shared.write(&cancel)).await;
                 }
+                // Answered, or the process gone: the ending, as `finished`
+                // reads it.
+                other => self.wait = Wait::Ended(ending(other)),
             }
         }
         // A session's stop never fails; it ends the process either way.
