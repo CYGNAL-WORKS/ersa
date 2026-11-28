@@ -3,6 +3,7 @@
 //! Core agree about when a sign-in has started and when it has ended.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::recording::Recording;
@@ -201,4 +202,83 @@ async fn a_recorded_sign_in_through_core_starts_and_ends_signed_in() {
             assert!(!holds, "{} holds the address", path.display());
         }
     }
+}
+
+/// `backend.cancel_sign_in` ends a sign-in under way `canceled` and leaves
+/// no process: the adapter withdraws the wait, as fixture
+/// 00-sign-in-stopped's host did, and the stand-in exits 0 by itself about
+/// a quarter of a second after its stdin closes, as fixture
+/// 10-sign-in-closed-after-cancel's CLI did. A stop on which Core and the
+/// adapter each waited on the other would end with Core giving up and the
+/// process killed, with no exit code.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R89
+#[tokio::test(flavor = "multi_thread")]
+async fn a_canceled_sign_in_through_core_withdraws_the_wait_and_leaves_nothing() {
+    let signed_out = probe("00-probe-get-settings");
+    let stopped = sign_in_recording("2.1.330", "00-sign-in-stopped");
+    let sign_in = Script::recorded(&stopped).exiting_after_stdin_closed(Duration::from_millis(250));
+    let stand_in = StandIn::new([Script::recorded(&signed_out), sign_in]);
+    let claude: Arc<dyn Adapter> = Arc::new(OnStandIn {
+        adapter: ClaudeAdapter::new(),
+        stand_in: stand_in.clone(),
+    });
+    let configure = |config: &mut CoreConfig| {
+        detecting(config);
+        config.command_transport = Some(CommandTransport(Arc::new(FakeTransport::new([
+            "2.1.330 (Claude Code)",
+        ]))));
+    };
+    let core = start_with_adapters(tempdir(), configure, vec![claude]).await;
+    let mut client = core.client().await;
+    let claude_code = json!({ "host_id": "local", "name": "claude-code" });
+
+    let listed = client
+        .result("backend.list", json!({ "host_id": "local" }))
+        .await;
+    assert_eq!(listed[0]["status"], "signed_out", "{listed:#}");
+    client.result("backend.sign_in", claude_code.clone()).await;
+    stand_in.settled(1).await;
+
+    let canceled = client
+        .result("backend.cancel_sign_in", claude_code.clone())
+        .await;
+    assert_eq!(canceled, json!({}));
+    let ended = client
+        .notification_where(|n| n["method"] == "backend.sign_in_ended")
+        .await;
+    assert_eq!(
+        ended["params"],
+        json!({ "host_id": "local", "name": "claude-code", "outcome": "canceled" })
+    );
+
+    // The recorder's lines, the cancel last, naming the adapter's wait.
+    let sent: Vec<serde_json::Value> = stand_in.host_lines(1).iter().map(|l| parse(l)).collect();
+    assert_eq!(
+        sent.len(),
+        Script::recorded(&stopped).expected().len(),
+        "{sent:#?}"
+    );
+    assert_eq!(
+        sent[3],
+        json!({ "type": "control_cancel_request", "request_id": sent[2]["request_id"] })
+    );
+    assert_eq!(
+        sent[2]["request"]["subtype"],
+        "claude_oauth_wait_for_completion"
+    );
+    assert!(stand_in.failures().is_empty(), "{:#?}", stand_in.failures());
+    assert_eq!(
+        stand_in.running(),
+        0,
+        "the sign-in's process is still running"
+    );
+    assert_eq!(stand_in.exit(1).and_then(|e| e.code), Some(0));
+    assert_eq!(
+        stand_in.killed_at(1),
+        None,
+        "the process was killed, not stopped"
+    );
+
+    drop(client);
+    let _dir = shut_down(core).await;
 }

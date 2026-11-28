@@ -82,11 +82,11 @@ pub(super) async fn start(
         .await
         .map_err(not_launched)?;
     match ask_for_the_page(adapter, &session).await {
-        Ok((url, wait)) => Ok(StartedSignIn {
+        Ok((url, id, answer)) => Ok(StartedSignIn {
             url: Some(url),
             sign_in: Box::new(ClaudeSignIn {
                 session,
-                wait: Wait::Pending(wait),
+                wait: Wait::Pending { id, answer },
             }),
         }),
         Err(error) => {
@@ -97,12 +97,12 @@ pub(super) async fn start(
 }
 
 /// Asks the CLI to start its sign-in, and once it has answered with the
-/// page's address, asks to be told how the sign-in ends: the address, and
-/// the wait for that answer.
+/// page's address, asks to be told how the sign-in ends: the address, the
+/// wait's request id, and the wait for its answer.
 async fn ask_for_the_page(
     adapter: &ClaudeAdapter,
     session: &ClaudeSession,
-) -> Result<(String, oneshot::Receiver<Value>), SignInStartError> {
+) -> Result<(String, String, oneshot::Receiver<Value>), SignInStartError> {
     let could_not = |sentence: &str| SignInStartError::CouldNotStart(sentence.to_string());
     let limit = adapter.handshake_timeout;
     // With a Claude subscription, the CLI's default (R84).
@@ -137,9 +137,9 @@ async fn ask_for_the_page(
     // The wait goes out before the address is handed over, as recorded
     // (R85). Its answer may be minutes away, so nothing waits on it here.
     let (wait_id, wait) = session.await_answer("claude_oauth_wait_for_completion");
-    let request = HostMessage::control_request(wait_id, HostRequest::ClaudeOauthWaitForCompletion);
+    let request = HostMessage::control_request(&wait_id, HostRequest::ClaudeOauthWaitForCompletion);
     match tokio::time::timeout(limit, session.shared.write(&request)).await {
-        Ok(Ok(())) => Ok((url, wait)),
+        Ok(Ok(())) => Ok((url, wait_id, wait)),
         Ok(Err(_)) => Err(could_not(QUIT_EARLY)),
         Err(_) => Err(could_not(NO_ANSWER)),
     }
@@ -181,11 +181,25 @@ struct ClaudeSignIn {
 }
 
 enum Wait {
-    /// The CLI's first answer to `claude_oauth_wait_for_completion`, still
-    /// to come. The read loop drops the sender when the process exits.
-    Pending(oneshot::Receiver<Value>),
+    /// The CLI's first answer to `claude_oauth_wait_for_completion`, the
+    /// request `id`, still to come. The read loop drops the sender when the
+    /// process exits.
+    Pending {
+        id: String,
+        answer: oneshot::Receiver<Value>,
+    },
     /// How it ended, once known.
     Ended(SignInEnd),
+}
+
+/// How the sign-in ended, from the wait's answer: `Err` when the process
+/// ended with the wait unanswered (PROTO-CLAUDE-CODE-STREAM-R87).
+fn ending<E>(answer: Result<Value, E>) -> SignInEnd {
+    match answer {
+        Ok(answer) if answer["subtype"] == "success" => SignInEnd::SignedIn,
+        Ok(answer) => SignInEnd::Failed(error_text(&answer)),
+        Err(_) => SignInEnd::Failed(None),
+    }
 }
 
 #[async_trait]
@@ -200,23 +214,46 @@ impl SignIn for ClaudeSignIn {
     /// Cancellation-safe: the wait is a receiver held here, and a call
     /// dropped part way leaves it as it was.
     async fn finished(&mut self) -> SignInEnd {
-        if let Wait::Pending(answer) = &mut self.wait {
-            let end = match answer.await {
-                Ok(answer) if answer["subtype"] == "success" => SignInEnd::SignedIn,
-                Ok(answer) => SignInEnd::Failed(error_text(&answer)),
-                Err(_) => SignInEnd::Failed(None),
-            };
-            self.wait = Wait::Ended(end);
+        if let Wait::Pending { answer, .. } = &mut self.wait {
+            self.wait = Wait::Ended(ending(answer.await));
         }
         match &self.wait {
             Wait::Ended(end) => end.clone(),
-            Wait::Pending(_) => unreachable!("the wait has just ended"),
+            Wait::Pending { .. } => unreachable!("the wait has just ended"),
         }
     }
 
-    /// Closes the process's stdin and returns once it has exited, ending
-    /// it should it linger, as a session's stop does.
+    /// Stops the sign-in (PROTO-CLAUDE-CODE-STREAM-R89): withdraws the wait
+    /// if the CLI has not answered it, then closes the process's stdin at
+    /// once, waiting for no word about the cancel, since the CLI gives none
+    /// (fixtures 00-sign-in-stopped and 10-sign-in-closed-after-cancel). It
+    /// returns once the process has exited, and ends the process itself
+    /// should it still run 3 seconds after its stdin closed: that is the
+    /// session's stop, whose grace is those 3 seconds.
     async fn stop(&mut self) {
+        if let Wait::Pending { id, answer } = &mut self.wait {
+            // Looked at without waiting: an answer already in means the CLI
+            // has answered, and its ending is kept for `finished`; a sender
+            // gone means the process has exited, and there is nothing to
+            // withdraw.
+            match answer.try_recv() {
+                Ok(answer) => self.wait = Wait::Ended(ending(Ok::<_, ()>(answer))),
+                Err(oneshot::error::TryRecvError::Closed) => {
+                    self.wait = Wait::Ended(SignInEnd::Failed(None));
+                }
+                Err(oneshot::error::TryRecvError::Empty) => {
+                    let cancel = HostMessage::ControlCancelRequest {
+                        request_id: id.clone(),
+                    };
+                    // A CLI that stopped reading must not hold up the stop,
+                    // so the write gets the stop's own grace. A write that
+                    // fails means the process is going away, which the stop
+                    // below waits for anyway.
+                    let grace = self.session.stop_grace;
+                    let _ = tokio::time::timeout(grace, self.session.shared.write(&cancel)).await;
+                }
+            }
+        }
         // A session's stop never fails; it ends the process either way.
         let _ = self.session.stop().await;
     }
