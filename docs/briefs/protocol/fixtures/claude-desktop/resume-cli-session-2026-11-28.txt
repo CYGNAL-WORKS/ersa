@@ -1,0 +1,19 @@
+Claude Desktop and sessions started in the Claude Code CLI, from the vendor's published documentation, read 2026-11-28.
+Read from two pages of the Claude Code documentation as published that day: "Use Claude Code Desktop" (https://code.claude.com/docs/en/desktop, the section "Coming from the CLI?" and the section on organizing and finding sessions) and "Manage sessions" (https://code.claude.com/docs/en/sessions, its opening paragraph). The pages name no version of the app; the one version they give is Claude Code 2.1.285 or later for the `claude --desktop` command. Nothing here was observed in the app itself, and no session was opened or moved. What follows restates the pages in plain words; it is not their text.
+
+Whose list a session is on
+  The desktop app, the web app and the VS Code extension each keep their own session list. The page on the CLI says so in its opening paragraph, and adds that the desktop app can also resume a CLI session.
+  The Desktop page says the same of Desktop and the CLI: both can run at once on one machine, even on one project, each keeps its own session list, and a CLI session can be brought into Desktop. Configuration and project memory are shared.
+  Desktop's sidebar lists the person's sessions. Nothing on the page says a session started in the terminal or in VS Code appears there unasked.
+
+Bringing a CLI session into Desktop
+  From the terminal: the `/desktop` command saves the session, opens it in the desktop app and exits the CLI. From a shell, `claude --desktop` opens Desktop on the current folder; with `--continue` it opens the most recent conversation of that folder, and with `--resume` and a session ID, that session. A session's name does not work in place of its ID.
+  From inside Desktop: the person closes the session in the terminal, then types `/resume` in Desktop's prompt box. Desktop lists the sessions started from the CLI on the computer. The list can be searched by title, folder or branch, and shows a preview of where each session left off. The person selects one, and it continues in the app with its whole conversation and context.
+  Desktop continues the same session, not a copy: the CLI's own resume still finds it afterward.
+  A session that is open in another terminal, or still running in the background, is not moved by the commands run from the terminal.
+  `/resume` in Desktop is offered in local sessions only: not in sessions over SSH, in WSL or in the cloud.
+
+Finding sessions in Desktop
+  Sessions are grouped, sorted and found from a control in the sidebar's session list. View all is the menu's last row, and archived sessions are on its Archived tab.
+
+Not observed: any of this done in the app; what a row of Desktop's `/resume` list shows beyond what the search covers, and the order of its rows; what the sidebar shows for a session that is not running, or for one that another program has open; whether a session brought in can be sent back out of Desktop's list without deleting it; and what Desktop does with a CLI session whose folder is not one of its projects.

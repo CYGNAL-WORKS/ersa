@@ -4,7 +4,7 @@ type: flow
 title: Arrange sessions in the rail
 status: ready
 references: [LAY-SHELL, PROTO-CORE-API]
-adrs: [0026, 0033]
+adrs: [0026, 0033, 0041]
 ---
 
 # Arrange sessions in the rail
@@ -27,7 +27,7 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 6. The user collapses a group's heading. It stays collapsed in that grouping, and only that one.
 7. **Reset to defaults** returns the grouping, sort, filter and collapsed groups to their defaults. Pins and sections stay.
 8. Ersa restarts. The rail shows the same arrangement, pins and sections.
-9. The user chooses **View all**. The transcript area shows the sessions page: every session in one list, whatever the rail's grouping, filter or collapsed groups, with Active and Archived tabs, a search field and New session. Choosing a session makes it the active session and the page gives way to its transcript; choosing a tile or New session in the rail leaves the page too.
+9. The user chooses **View all**. The transcript area shows the sessions page: every session in one list, whatever the rail's grouping, filter or collapsed groups, with Active and Archived tabs, a search field and New session. Choosing a session makes it the active session and the page gives way to its transcript; choosing a tile or New session in the rail leaves the page too. A third tab, Outside Ersa, lists the outside sessions, which are not Ersa's until the user chooses one there; FLOW-RESUME-SESSION says what it lists and what choosing one does (R29, R30).
 
 ## Variations and errors
 
@@ -98,6 +98,7 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 
 ## Changes
 
+- 2026-11-28: for ADR 0041 (the owner's decision of 2026-11-28 that Ersa lists only its own sessions): the sessions page has a third tab, Outside Ersa, whose rules are FLOW-RESUME-SESSION's (R29, R30). "Every session" in this brief is every session of Ersa's, as it always read once the rail holds nothing else; R16 to R20 stand as written for the Active and Archived tabs, and each tab says its own loading and failure. No requirement IDs changed.
 - 2026-11-22: the Trigger names Developer pane beside Settings among the arrange menu's last items, which are `LAY-SHELL`'s. No requirement IDs changed.
 - 2026-11-21: the Trigger names Settings as the arrange menu's last item until the title bar is built, which is `LAY-SHELL`'s. No requirement IDs changed.
 - 2026-11-18: from #337 inbox: Core's last activity for a session changes at a turn's end, when a live session stops (to its record's time, a little earlier) and when work is done outside Ersa (PROTO-CORE-API-R75), so the rule is now the rail's own: a tile moves only for a session's first last activity or a later one, and a stop moves nothing. FLOW-ORGANIZE-SESSIONS-R10 retired; R31 added.

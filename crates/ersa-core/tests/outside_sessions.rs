@@ -105,7 +105,7 @@ fn titled<'a>(sessions: &'a [Value], title: &str) -> Option<&'a Value> {
     sessions.iter().find(|s| s["title"] == title)
 }
 
-// verifies: FLOW-RESUME-SESSION-R12
+// Asserted the retired FLOW-RESUME-SESSION-R12; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn the_list_holds_every_session_recorded_for_a_projects_folders_in_its_workspace() {
     let backend = Backend::default();
@@ -181,7 +181,7 @@ async fn the_list_holds_every_session_recorded_for_a_projects_folders_in_its_wor
     }
 }
 
-// verifies: FLOW-RESUME-SESSION-R05
+// Asserted the retired FLOW-RESUME-SESSION-R05; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_found_in_the_record_keeps_its_id_and_arrangement_across_restarts() {
     let backend = Backend::default();
@@ -225,7 +225,7 @@ async fn a_session_found_in_the_record_keeps_its_id_and_arrangement_across_resta
     assert_eq!(listed[0]["archived"], true);
 }
 
-// verifies: FLOW-RESUME-SESSION-R06
+// Asserted the retired FLOW-RESUME-SESSION-R06; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_found_session_whose_record_is_gone_leaves_the_list_and_one_ersa_started_stays() {
     let backend = Backend::default();
@@ -266,7 +266,7 @@ async fn a_found_session_whose_record_is_gone_leaves_the_list_and_one_ersa_start
     assert_eq!(listed[0]["id"], ersa["id"]);
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_a_workspace_or_project_forgets_its_found_sessions_and_leaves_their_records() {
     let backend = Backend::default();
@@ -316,7 +316,7 @@ async fn removing_a_workspace_or_project_forgets_its_found_sessions_and_leaves_t
     assert_eq!(listed[0]["workspace_id"], root["id"]);
 }
 
-// verifies: FLOW-ARCHIVE-DELETE-SESSION-R05
+// Cited FLOW-ARCHIVE-DELETE-SESSION-R05 for a session Ersa only listed, which no longer counts (ADR 0041); it goes with the ticket that builds FLOW-RESUME-SESSION-R24.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_found_session_uses_its_workspace_so_deleting_another_there_keeps_the_files() {
     let backend = Backend::default();
@@ -359,7 +359,7 @@ async fn a_found_session_uses_its_workspace_so_deleting_another_there_keeps_the_
     assert!(backend.has_record("rec-isolated"));
 }
 
-// verifies: FLOW-RESUME-SESSION-R14
+// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_found_session_core_is_running_holds_back_removing_its_project() {
     let backend = Backend::default();
@@ -389,7 +389,7 @@ async fn a_found_session_core_is_running_holds_back_removing_its_project() {
     assert!(backend.has_record("rec-root"));
 }
 
-// verifies: FLOW-RESUME-SESSION-R14
+// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_found_session_core_is_running_holds_back_removing_its_workspace() {
     let backend = Backend::default();
@@ -429,7 +429,7 @@ async fn listings(backend: &Backend, n: usize) {
     }
 }
 
-// verifies: FLOW-RESUME-SESSION-R12
+// Asserted the retired FLOW-RESUME-SESSION-R12; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_deleted_while_its_folder_is_listed_is_not_found_again() {
     let backend = Backend::default();
@@ -457,7 +457,7 @@ async fn a_session_deleted_while_its_folder_is_listed_is_not_found_again() {
     assert!(sessions(&mut client).await.is_empty());
 }
 
-// verifies: FLOW-RESUME-SESSION-R12
+// Asserted the retired FLOW-RESUME-SESSION-R12; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_still_being_listed_is_not_listed_again() {
     let backend = Backend::default();
@@ -491,7 +491,7 @@ async fn a_folder_still_being_listed_is_not_listed_again() {
     assert!(backend.stats.listings.load(Ordering::SeqCst) >= 2);
 }
 
-// verifies: FLOW-RESUME-SESSION-R13
+// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removal_git_refuses_leaves_its_found_sessions_as_they_were() {
     let backend = Backend::default();
@@ -575,7 +575,7 @@ async fn a_removal_git_refuses_leaves_the_error_a_delete_set() {
 /// folder stay listed once the workspace is put away, under the same id
 /// and with their arrangement, and one recorded there since is listed too:
 /// the records outlive the folder.
-// verifies: PROTO-CORE-API-R123
+// Cited PROTO-CORE-API-R123 for a session Ersa only listed, which no longer counts (ADR 0041); it goes with the ticket that builds FLOW-RESUME-SESSION-R24.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_put_away_workspaces_sessions_stay_listed_with_their_arrangement() {
     let backend = Backend::default();

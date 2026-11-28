@@ -197,7 +197,7 @@ async function addFromChip() {
 }
 
 describe("adding a project from the new-session screen", () => {
-  // verifies: FLOW-RESUME-SESSION-R12
+  // Asserted the retired FLOW-RESUME-SESSION-R12; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
   it("lists sessions again once the project is added, so those the backend recorded in its folder join the rail", async () => {
     const core = await screenWith([project("alpha")], fakeShell("D:/clones/stranger"));
     await addFromChip();
