@@ -12,6 +12,9 @@
 //! here: only a kill, a closed stdin or the script's own exit ends it. So a
 //! test that counts running processes catches an adapter that walks away
 //! from one.
+//!
+//! Times are read from tokio's clock, so a test on a paused clock measures
+//! the adapter's waits exactly and waits none of them out.
 
 use std::collections::{HashMap, VecDeque};
 use std::io;
@@ -24,6 +27,7 @@ use ersa_adapter::{
 };
 use serde_json::Value;
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 /// How long a test waits on the stand-in before failing: generous, since a
 /// busy machine is slow, and never a pause a test needs to pass.
@@ -58,21 +62,32 @@ pub enum Step {
 pub struct Script {
     pub steps: Vec<Step>,
     pub stderr: Vec<String>,
+    pub on_stdin_closed: OnStdinClosed,
+}
+
+/// What the process does once its stdin is closed.
+#[derive(Debug, Clone, Copy)]
+pub enum OnStdinClosed {
+    /// Exits 0 this long afterward, on tokio's clock, as the recorded CLI
+    /// exits whether or not a wait is pending (fixtures 10 and 13).
+    Exit(Duration),
+    /// Goes on running: only a kill ends it.
+    Ignore,
+}
+
+impl Default for OnStdinClosed {
+    fn default() -> Self {
+        OnStdinClosed::Exit(Duration::ZERO)
+    }
 }
 
 impl Script {
-    /// Every line of `recording`, in the order it crossed, up to the host's
-    /// first `control_cancel_request`: stopping is #670's, and this ticket's
-    /// stop only closes stdin, which ends the process (fixture
-    /// 13-sign-in-closed-while-waiting).
+    /// Every line of `recording`, in the order it crossed, the host's
+    /// `control_cancel_request` included.
     pub fn recorded(recording: &Recording) -> Script {
         let steps = recording
             .lines()
             .iter()
-            .take_while(|line| {
-                !(line.dir == Direction::Host
-                    && parse(&line.line)["type"] == "control_cancel_request")
-            })
             .map(|line| match line.dir {
                 Direction::Host => Step::Expect(line.line.clone()),
                 Direction::Backend => Step::Emit(line.line.clone()),
@@ -80,8 +95,20 @@ impl Script {
             .collect();
         Script {
             steps,
-            stderr: Vec::new(),
+            ..Script::default()
         }
+    }
+
+    /// The process exits 0 `after` its stdin is closed.
+    pub fn exiting_after_stdin_closed(mut self, after: Duration) -> Script {
+        self.on_stdin_closed = OnStdinClosed::Exit(after);
+        self
+    }
+
+    /// The process goes on running once its stdin is closed, until killed.
+    pub fn ignoring_stdin_closed(mut self) -> Script {
+        self.on_stdin_closed = OnStdinClosed::Ignore;
+        self
     }
 
     /// The recorded id of the request whose subtype is `subtype`.
@@ -287,14 +314,19 @@ struct Inner {
 /// One process's state, shared by its handle, its streams and the test.
 struct Shared {
     state: Mutex<State>,
+    on_stdin_closed: OnStdinClosed,
     /// Bumped on every change, so whoever waits looks again.
     changed: watch::Sender<u64>,
 }
 
 #[derive(Default)]
 struct State {
-    /// Every line the adapter wrote, in order.
+    /// Every line the adapter wrote, in order, and when.
     host_lines: Vec<String>,
+    written_at: Vec<Instant>,
+    /// When the adapter closed stdin, and when it killed the process.
+    stdin_closed_at: Option<Instant>,
+    killed_at: Option<Instant>,
     /// Lines the script has not taken yet.
     unread: VecDeque<String>,
     /// Recorded request id to the adapter's.
@@ -413,6 +445,21 @@ impl StandIn {
         self.process(n).lock().exit
     }
 
+    /// When the adapter wrote each line to process `n`'s stdin.
+    pub fn written_at(&self, n: usize) -> Vec<Instant> {
+        self.process(n).lock().written_at.clone()
+    }
+
+    /// When the adapter closed process `n`'s stdin, once it has.
+    pub fn stdin_closed_at(&self, n: usize) -> Option<Instant> {
+        self.process(n).lock().stdin_closed_at
+    }
+
+    /// When the adapter killed process `n`, if it did.
+    pub fn killed_at(&self, n: usize) -> Option<Instant> {
+        self.process(n).lock().killed_at
+    }
+
     /// Opens the next gate in process `n`'s script.
     pub fn release(&self, n: usize) {
         let shared = self.process(n);
@@ -455,6 +502,7 @@ impl Transport for StandIn {
             .ok_or_else(|| io::Error::other("the stand-in has no script for another process"))?;
         let shared = Arc::new(Shared {
             state: Mutex::default(),
+            on_stdin_closed: script.on_stdin_closed,
             changed: watch::channel(0).0,
         });
         inner.processes.push((spec, Arc::clone(&shared)));
@@ -502,6 +550,11 @@ impl Process for StandInProcess {
     }
 
     async fn kill(&mut self) -> io::Result<()> {
+        let mut state = self.shared.lock();
+        if state.exit.is_none() && state.killed_at.is_none() {
+            state.killed_at = Some(Instant::now());
+        }
+        drop(state);
         // A killed process has no exit code, as on Unix after a signal.
         self.shared.end(None);
         Ok(())
@@ -518,6 +571,7 @@ impl LineWriter for Stdin {
             return Err(io::Error::from(io::ErrorKind::BrokenPipe));
         }
         state.host_lines.push(line.to_string());
+        state.written_at.push(Instant::now());
         state.unread.push_back(line.to_string());
         drop(state);
         self.0.touch();
@@ -525,11 +579,28 @@ impl LineWriter for Stdin {
     }
 }
 
-/// Closing stdin ends the process with exit 0, as it ends the recorded CLI
-/// whether or not a wait is pending (fixtures 10 and 13).
+/// Closing stdin ends the process as its script says: by default at once
+/// with exit 0, as it ends the recorded CLI whether or not a wait is
+/// pending (fixtures 10 and 13).
 impl Drop for Stdin {
     fn drop(&mut self) {
-        self.0.end(Some(0));
+        self.0.lock().stdin_closed_at = Some(Instant::now());
+        self.0.touch();
+        match self.0.on_stdin_closed {
+            OnStdinClosed::Exit(after) if after.is_zero() => self.0.end(Some(0)),
+            OnStdinClosed::Exit(after) => match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => {
+                    let shared = Arc::clone(&self.0);
+                    runtime.spawn(async move {
+                        tokio::time::sleep(after).await;
+                        shared.end(Some(0));
+                    });
+                }
+                // Dropped outside a runtime: there is no clock to wait on.
+                Err(_) => self.0.end(Some(0)),
+            },
+            OnStdinClosed::Ignore => {}
+        }
     }
 }
 
@@ -566,12 +637,16 @@ impl Stdout {
                     };
                     // Busy again, so the next wait is announced.
                     state.waiting = false;
-                    if without_id(&got) == without_id(wanted) {
-                        if let (Some(recorded), Some(actual)) = (
-                            parse(wanted)["request_id"].as_str(),
-                            parse(&got)["request_id"].as_str(),
-                        ) {
-                            state.ids.insert(recorded.to_string(), actual.to_string());
+                    // A line naming a request the adapter sent before, as a
+                    // wait's cancel does, must name it by the adapter's id
+                    // for it; a new request's id is learned here.
+                    let recorded = parse(wanted)["request_id"].as_str().map(String::from);
+                    let actual = parse(&got)["request_id"].as_str().map(String::from);
+                    let known = recorded.as_ref().and_then(|r| state.ids.get(r));
+                    let same_request = known.is_none_or(|known| actual.as_ref() == Some(known));
+                    if same_request && without_id(&got) == without_id(wanted) {
+                        if let (Some(recorded), Some(actual)) = (recorded, actual) {
+                            state.ids.entry(recorded).or_insert(actual);
                         }
                         self.steps.pop_front();
                     } else {

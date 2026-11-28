@@ -11,6 +11,7 @@ mod common;
 
 use std::io;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use common::stand_in::{Script, StandIn, Step, parse, without_id};
 use common::{Log, fixtures_root, sign_in_recording};
@@ -21,6 +22,7 @@ use ersa_adapter::{
 };
 use ersa_adapter_claude::ClaudeAdapter;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 /// The version the sign-in recordings were made on.
 const VERSION: &str = "2.1.330";
@@ -162,13 +164,14 @@ async fn each_recorded_sign_in_is_asked_for_as_the_recorder_asked() {
         let (stand_in, result) = start(script).await;
         let StartedSignIn { url, sign_in } = started(result);
 
-        // Written before the address was handed over: all three, as recorded.
+        // Written before the address was handed over: the three requests,
+        // as recorded. What the recorder wrote to stop it comes later.
         let sent: Vec<Value> = stand_in
             .host_lines(0)
             .iter()
             .map(|l| without_id(l))
             .collect();
-        assert_eq!(sent, expected, "{name}");
+        assert_eq!(sent, expected[..3], "{name}");
         assert_eq!(
             requests(&stand_in, 0),
             [
@@ -190,8 +193,15 @@ async fn each_recorded_sign_in_is_asked_for_as_the_recorder_asked() {
 
         stand_in.settled(0).await;
         stop(&stand_in, sign_in).await;
-        // Nothing more was written, the callback least of all.
-        assert_eq!(stand_in.host_lines(0).len(), 3, "{name}");
+        // Nothing more was written than the recorder wrote, the callback
+        // least of all.
+        let sent: Vec<Value> = stand_in
+            .host_lines(0)
+            .iter()
+            .map(|l| without_id(l))
+            .collect();
+        assert_eq!(sent, expected, "{name}");
+        assert!(stand_in.failures().is_empty(), "{:#?}", stand_in.failures());
         assert!(
             stand_in
                 .host_lines(0)
@@ -662,4 +672,167 @@ async fn nothing_a_sign_in_exchanges_is_logged_or_handed_on() {
             assert!(!value.contains(marker), "{value} holds {marker}");
         }
     }
+}
+
+/// A recording whose host closed stdin straight after the cancel, as the
+/// adapter does.
+const CLOSED_AFTER_CANCEL: &str = "10-sign-in-closed-after-cancel";
+
+/// How long the recorded CLI took to exit once its stdin closed: about a
+/// quarter of a second (fixture 10-sign-in-closed-after-cancel).
+const EXITS_AFTER: Duration = Duration::from_millis(250);
+
+/// A stop takes the time it takes on a paused clock: none, but for what it
+/// waits on. Anything past this is a wait of its own.
+const AT_ONCE: Duration = Duration::from_millis(100);
+
+/// The id of the wait the adapter sent process `n`.
+fn wait_id(stand_in: &StandIn, n: usize) -> String {
+    stand_in
+        .host_lines(n)
+        .iter()
+        .map(|line| parse(line))
+        .find(|line| line["request"]["subtype"] == WAIT)
+        .and_then(|line| line["request_id"].as_str().map(String::from))
+        .expect("the adapter asked for the wait")
+}
+
+/// Stopped while the CLI has not answered the wait, the adapter withdraws
+/// that wait with `control_cancel_request` naming it, as each recording's
+/// host did, then closes stdin at once, waiting for no answer, and returns
+/// only once the process has exited by itself. On a paused clock, so the
+/// times are exact and nothing is waited out.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R89
+#[tokio::test(start_paused = true)]
+async fn a_stop_withdraws_the_unanswered_wait_then_closes_stdin_at_once() {
+    for name in [STOPPED, CLOSED_AFTER_CANCEL, ABANDONED] {
+        let script = recorded(name).exiting_after_stdin_closed(EXITS_AFTER);
+        let expected: Vec<Value> = script.expected().iter().map(|l| without_id(l)).collect();
+        let (stand_in, result) = start(script).await;
+        let StartedSignIn { mut sign_in, .. } = started(result);
+        stand_in.settled(0).await;
+
+        sign_in.stop().await;
+        let returned = Instant::now();
+
+        // The recorder's lines, the cancel last, and the cancel names the
+        // wait by the adapter's own id for it.
+        assert_eq!(
+            requests(&stand_in, 0),
+            [
+                "control_request/initialize",
+                "control_request/claude_authenticate",
+                "control_request/claude_oauth_wait_for_completion",
+                "control_cancel_request/",
+            ],
+            "{name}"
+        );
+        let sent: Vec<Value> = stand_in
+            .host_lines(0)
+            .iter()
+            .map(|l| without_id(l))
+            .collect();
+        assert_eq!(sent, expected, "{name}");
+        assert_eq!(
+            parse(&stand_in.host_lines(0)[3]),
+            json!({ "type": "control_cancel_request", "request_id": wait_id(&stand_in, 0) }),
+            "{name}"
+        );
+        assert!(stand_in.failures().is_empty(), "{:#?}", stand_in.failures());
+
+        // Stdin closed straight after the cancel, with no answer awaited.
+        let cancel_at = stand_in.written_at(0)[3];
+        let closed_at = stand_in.stdin_closed_at(0).expect("stdin was closed");
+        assert!(
+            closed_at >= cancel_at,
+            "{name}: stdin closed before the cancel"
+        );
+        assert!(
+            closed_at - cancel_at < AT_ONCE,
+            "{name}: stdin closed {:?} after the cancel",
+            closed_at - cancel_at
+        );
+
+        // It returned once the process had exited, by itself and no sooner.
+        assert!(
+            returned >= closed_at + EXITS_AFTER,
+            "{name}: returned {:?} after stdin closed, before the process exited",
+            returned - closed_at
+        );
+        assert_eq!(stand_in.running(), 0, "{name}");
+        assert_eq!(stand_in.exit(0).and_then(|e| e.code), Some(0), "{name}");
+        assert_eq!(stand_in.killed_at(0), None, "{name}: the adapter killed it");
+    }
+}
+
+/// Stopped once the CLI has answered the wait, the adapter withdraws
+/// nothing, whether or not Core has read the ending yet: it closes stdin,
+/// which ends the recorded CLI (fixture 06-sign-in-finished), and the
+/// ending is still the CLI's answer.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R89
+#[tokio::test]
+async fn a_stop_after_the_wait_was_answered_withdraws_nothing() {
+    // The ending read first, as Core reads it.
+    let (stand_in, result) = start(recorded(FINISHED)).await;
+    let StartedSignIn { mut sign_in, .. } = started(result);
+    assert_eq!(end(&mut sign_in).await, SignInEnd::SignedIn);
+    sign_in.stop().await;
+    assert_eq!(
+        requests(&stand_in, 0).len(),
+        3,
+        "{:#?}",
+        stand_in.host_lines(0)
+    );
+    assert!(stand_in.stdin_closed_at(0).is_some());
+    assert_eq!(stand_in.running(), 0);
+    assert_eq!(stand_in.exit(0).and_then(|e| e.code), Some(0));
+
+    // The answer in, and the stop first.
+    let (stand_in, result) = start(recorded(FINISHED)).await;
+    let StartedSignIn { mut sign_in, .. } = started(result);
+    stand_in.settled(0).await;
+    sign_in.stop().await;
+    assert_eq!(
+        requests(&stand_in, 0).len(),
+        3,
+        "{:#?}",
+        stand_in.host_lines(0)
+    );
+    assert!(stand_in.stdin_closed_at(0).is_some());
+    assert_eq!(stand_in.running(), 0);
+    assert_eq!(stand_in.exit(0).and_then(|e| e.code), Some(0));
+    assert_eq!(end(&mut sign_in).await, SignInEnd::SignedIn);
+    assert!(stand_in.failures().is_empty(), "{:#?}", stand_in.failures());
+}
+
+/// A process still running 3 seconds after its stdin closed is ended by
+/// the adapter, not before and not long after, and the stop returns once
+/// it is gone. On a paused clock, so no real 3 seconds are waited.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R89
+#[tokio::test(start_paused = true)]
+async fn a_process_still_running_3_seconds_after_stdin_closed_is_ended() {
+    let (stand_in, result) = start(recorded(STOPPED).ignoring_stdin_closed()).await;
+    let StartedSignIn { mut sign_in, .. } = started(result);
+    stand_in.settled(0).await;
+
+    sign_in.stop().await;
+    let returned = Instant::now();
+
+    assert_eq!(
+        parse(stand_in.host_lines(0).last().unwrap()),
+        json!({ "type": "control_cancel_request", "request_id": wait_id(&stand_in, 0) })
+    );
+    let closed_at = stand_in.stdin_closed_at(0).expect("stdin was closed");
+    let killed_at = stand_in
+        .killed_at(0)
+        .expect("the adapter ended the process");
+    let after = killed_at - closed_at;
+    assert!(
+        after >= Duration::from_secs(3) && after < Duration::from_secs(3) + AT_ONCE,
+        "ended {after:?} after stdin closed"
+    );
+    assert!(returned >= killed_at);
+    assert_eq!(stand_in.running(), 0);
+    assert_eq!(stand_in.exit(0).and_then(|e| e.code), None, "killed");
+    assert!(stand_in.failures().is_empty(), "{:#?}", stand_in.failures());
 }
