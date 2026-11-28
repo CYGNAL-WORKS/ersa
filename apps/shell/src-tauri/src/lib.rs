@@ -245,16 +245,21 @@ fn openable_link(url: &str) -> Option<Url> {
 /// Opens the diagnostic log in the system's app for it, or answers why it
 /// could not, in the user's terms (FLOW-READ-RAW-LOG-R13). The Interface
 /// names no file: the Shell opens only the one its Core writes to.
+///
 /// Asynchronous, so the window's thread does not wait while the system
 /// hands the file over.
 #[tauri::command]
 async fn shell_open_diagnostic_log(shell: State<'_, Shell>) -> Result<(), String> {
     let log = diagnostic_log::log_file(&shell.location, shell.label.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        diagnostic_log::open_file(&log, |path| opener::system_open(path.as_os_str()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || open_diagnostic_log(&log))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Opens the diagnostic log's file `log` with the system's opener, and waits
+/// until the system has it (FLOW-READ-RAW-LOG-R13).
+fn open_diagnostic_log(log: &std::path::Path) -> Result<(), String> {
+    diagnostic_log::open_file(log, |path| opener::system_open(path.as_os_str()).wait())
 }
 
 /// Quits: called by the Interface once the user has confirmed, or when
@@ -405,12 +410,11 @@ fn guard_navigation(url: &Url) -> bool {
 /// browser for http(s), the mail app for mailto ([`opener`]). The URL is
 /// already parsed and its scheme checked.
 ///
-/// On a thread of its own, so the window never waits for the hand-off. No
-/// one is told if it fails: the system says so itself when it has no app
-/// for the address.
+/// Not waited on, so the window never waits for the hand-off. No one is
+/// told if it fails: the system says so itself when it has no app for the
+/// address.
 fn open_in_browser(url: &Url) {
-    let url = url.to_string();
-    std::thread::spawn(move || opener::system_open(std::ffi::OsStr::new(&url)));
+    drop(opener::system_open(std::ffi::OsStr::new(url.as_str())));
 }
 
 /// Whether a label-attached debug window opens without taking focus, from
@@ -617,6 +621,33 @@ mod tests {
                 .as_deref(),
             Some("mailto:a%22%20-x%20b@example.com?subject=Hi%20there")
         );
+    }
+
+    // verifies: FLOW-SIGN-IN-R04
+    // verifies: FLOW-READ-TRANSCRIPT-R03
+    #[test]
+    fn a_chosen_link_reaches_the_system_opener_whole() {
+        // The sign-in page and a link in the agent's words both arrive here.
+        let address = "https://example.com/oauth/authorize?code=true&client_id=link-test\
+            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&scope=a+b&state=a,b,c";
+        assert_eq!(shell_open_link(address.to_string()), Ok(()));
+        assert!(opener::was_handed(std::ffi::OsStr::new(address)));
+        // A web page the window would have shown opens in the browser too.
+        let page = "https://example.com/navigation-test?a=1&b=2,3";
+        assert!(!guard_navigation(&Url::parse(page).expect("a url")));
+        assert!(opener::was_handed(std::ffi::OsStr::new(page)));
+        // Nothing of any other scheme reaches it.
+        assert!(shell_open_link("file:///C:/Windows/notepad.exe".to_string()).is_err());
+    }
+
+    // verifies: FLOW-READ-RAW-LOG-R13
+    #[test]
+    fn the_diagnostic_log_reaches_the_system_opener() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let log = dir.path().join("core.log");
+        std::fs::write(&log, "WARN something\n").expect("a log");
+        assert_eq!(open_diagnostic_log(&log), Ok(()));
+        assert!(opener::was_handed(log.as_os_str()));
     }
 
     #[test]
