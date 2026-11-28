@@ -209,6 +209,33 @@ describe("adding a project from the new-session screen", () => {
     expect(after.lastIndexOf("session.list")).toBeGreaterThan(after.indexOf("project.add"));
   });
 
+  // verifies: FLOW-NEW-SESSION-R27
+  it("stays on the screen, the message and focus with it, when the added project's sessions join the rail", async () => {
+    // The folder holds sessions the backend recorded before Ersa knew it: listed once the project is added.
+    const recorded = [session("r1", "p-new", "2026-11-01T09:00:00Z"), session("r2", "p-new", "2026-11-03T09:00:00Z"), session("r3", "p-new", "2026-11-02T09:00:00Z")];
+    let added = false;
+    await screenWith([], fakeShell("D:/clones/stranger"), {
+      "session.list": () => (added ? recorded : []),
+      "workspace.list": (params: { project_id: string }) => [root(params.project_id)],
+      "project.add": (params: { host_id: string; path: string; trusted: boolean }) => {
+        added = true;
+        return { id: "p-new", host_id: params.host_id, path: params.path, name: "stranger", vcs: "git", trusted: params.trusted } satisfies Project;
+      },
+    });
+    fireEvent.change(words(), { target: { value: "Tidy the readme" } });
+    await addFromChip();
+    fireEvent.click(within(screen.getByRole("region", { name: "Trust stranger?" })).getByRole("button", { name: "Trust" }));
+    await settle();
+    await settle();
+    const rail = screen.getByRole("navigation", { name: "Rail" });
+    // The sessions are in the rail, and none of them is the active one.
+    expect(rail.querySelectorAll("[data-session-id]").length).toBe(3);
+    expect(rail.querySelector("[aria-current]")).toBeNull();
+    expect(words().value).toBe("Tidy the readme");
+    expect(chipValue()).toBe("Project: stranger");
+    expect(rail.contains(document.activeElement)).toBe(false);
+  });
+
   it("lists the projects again when an add got no answer in time, so one Core added after all joins the rail", async () => {
     const known = [project("alpha")];
     const core = await screenWith(known, fakeShell("D:/clones/stranger"), {

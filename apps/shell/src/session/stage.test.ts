@@ -4,7 +4,7 @@ import { type StageAction, type StageState, initialStage, showsScreen, stage } f
 const run = (actions: StageAction[], from: StageState = initialStage) => actions.reduce(stage, from);
 
 describe("the sessions page on the stage", () => {
-  const onPage = run([{ type: "showNewest", id: "s1" }, { type: "allSessions" }]);
+  const onPage = run([{ type: "listed", newest: "s1" }, { type: "allSessions" }]);
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R20
   it("shows over the active session, which stays active", () => {
@@ -28,9 +28,9 @@ describe("the sessions page on the stage", () => {
 
   it("clears that refusal otherwise: with no page open, or with the new-session screen behind the page", () => {
     const firstSend = { id: "s1", text: "hello", sending: { state: "failed" as const, message: "busy" } };
-    const noPage = { ...run([{ type: "showNewest", id: "s1" }]), firstSend };
+    const noPage = { ...run([{ type: "listed", newest: "s1" }]), firstSend };
     expect(stage(noPage, { type: "select", id: "s1" }).firstSend).toBeUndefined();
-    const composing = { ...run([{ type: "showNewest", id: "s1" }, { type: "newSession" }, { type: "allSessions" }]), firstSend };
+    const composing = { ...run([{ type: "listed", newest: "s1" }, { type: "newSession" }, { type: "allSessions" }]), firstSend };
     expect(stage(composing, { type: "select", id: "s1" }).firstSend).toBeUndefined();
   });
 
@@ -56,7 +56,7 @@ describe("the sessions page on the stage", () => {
 // LAY-SHELL, The settings page: it fills the stage as the sessions page does, and a tile, New session or View all
 // leaves it.
 describe("the settings page on the stage", () => {
-  const onSettings = run([{ type: "showNewest", id: "s1" }, { type: "settings" }]);
+  const onSettings = run([{ type: "listed", newest: "s1" }, { type: "settings" }]);
 
   it("shows over the active session, which stays active", () => {
     expect(onSettings.page).toBe("settings");
@@ -119,7 +119,7 @@ describe("the stage", () => {
   // verifies: FLOW-NEW-SESSION-R12
   it("makes a started session the active one, and shows it once the window follows it", () => {
     const started = run([
-      { type: "showNewest", id: "s-old" },
+      { type: "listed", newest: "s-old" },
       { type: "newSession", projectId: "p1" },
       { type: "sending" },
       { type: "started", id: "s-new", text: "Fix the build" },
@@ -136,7 +136,7 @@ describe("the stage", () => {
   it("settles the first session ever started, whose tile arrives before its start does", () => {
     // No session yet: the default screen. While the first message is on its way, Core's tile for the new session
     // makes the window read the list again, which offers the newest session before the start has answered.
-    let state = run([{ type: "sending" }, { type: "showNewest", id: "s-new" }]);
+    let state = run([{ type: "sending" }, { type: "listed", newest: "s-new" }]);
     expect(state.activeId).toBeUndefined();
     state = stage(state, { type: "started", id: "s-new", text: "Fix the build" });
     state = stage(state, { type: "followed", id: "s-new" });
@@ -155,9 +155,9 @@ describe("the stage", () => {
     // The failed start's tile reaches the window before the start answers.
     const state = run([
       { type: "sending" },
-      { type: "showNewest", id: "s-doomed" },
+      { type: "listed", newest: "s-doomed" },
       { type: "failed", message: "the backend could not be started: not logged in" },
-      { type: "showNewest", id: "s-doomed" },
+      { type: "listed", newest: "s-doomed" },
     ]);
     expect(state.activeId).toBeUndefined();
     expect(state.starting).toEqual({ state: "failed", message: "the backend could not be started: not logged in" });
@@ -197,9 +197,24 @@ describe("the stage", () => {
     expect(stage(sending, { type: "newSession", projectId: "p2" })).toBe(sending);
   });
 
-  it("shows the newest session only when none is chosen", () => {
-    expect(run([{ type: "showNewest", id: "s1" }]).activeId).toBe("s1");
-    expect(run([{ type: "select", id: "s2" }, { type: "showNewest", id: "s1" }]).activeId).toBe("s2");
+  it("shows the newest session at launch only when none is chosen", () => {
+    expect(run([{ type: "listed", newest: "s1" }]).activeId).toBe("s1");
+    expect(run([{ type: "select", id: "s2" }, { type: "listed", newest: "s1" }]).activeId).toBe("s2");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R27
+  it("leaves the stage as it is for every list after the first, even with no session active", () => {
+    // A fresh install: the first list is empty, so the screen shown with no session is up.
+    const fresh = run([{ type: "listed" }]);
+    expect(fresh.activeId).toBeUndefined();
+    expect(showsScreen(fresh, true)).toBe(true);
+    // An added project's sessions join the rail: the screen stays.
+    const later = stage(fresh, { type: "listed", newest: "s-recorded" });
+    expect(later).toBe(fresh);
+    expect(showsScreen(later, true)).toBe(true);
+    // Launch is over once, whatever the first list held.
+    const reopened = run([{ type: "listed", newest: "s1" }, { type: "newSession" }]);
+    expect(stage(reopened, { type: "listed", newest: "s2" })).toBe(reopened);
   });
 
   // verifies: FLOW-NEW-SESSION-R08
