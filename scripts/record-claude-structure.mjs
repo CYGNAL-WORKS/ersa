@@ -271,7 +271,10 @@ const READING = {
 // --- The command line -------------------------------------------------------
 
 const CLAUDE = process.env.ERSA_CLAUDE || "claude";
-const [EXE, EXE_ARGS] = /\.[cm]?js$/.test(CLAUDE) ? [process.execPath, [CLAUDE]] : [CLAUDE, []];
+// The program to start for `claude`, and the arguments it needs first: a
+// `.mjs` stand-in runs under Node.
+const commandFor = (claude) => (/\.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []]);
+const [EXE, EXE_ARGS] = commandFor(CLAUDE);
 
 // The environment the scratch CLI runs with: the inherited one without
 // anything of the CLI or the account that started this script, then Ersa's
@@ -326,7 +329,7 @@ function writeFixture(outDir, name, fixture, records) {
 // `exitWaitMs` after that is stopped with everything it started. Answers the
 // session ids its `system/init` lines named, in order.
 export async function runCli({ cwd, env, args, messages, claude = CLAUDE, exitWaitMs = 30_000 }) {
-  const [exe, exeArgs] = /.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []];
+  const [exe, exeArgs] = commandFor(claude);
   // On POSIX the CLI leads its own process group, so a kill of the group
   // reaches whatever it started too (tool shells, MCP servers); on Windows
   // taskkill /T walks the tree instead.
@@ -508,6 +511,10 @@ function project(name, folder, outDir) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // Ctrl+C and a closed terminal end the run through `exit`, whose handlers
+  // stop the CLI and remove the scratch folders: on POSIX the CLI leads its
+  // own process group, so the terminal's signal never reaches it.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(signal, () => process.exit(130));
   const argv = process.argv.slice(2);
   const option = (flag) => {
     const i = argv.indexOf(flag);

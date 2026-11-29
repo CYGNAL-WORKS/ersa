@@ -6,7 +6,7 @@
 // Run: node --test scripts/record-claude-structure.test.mjs
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -406,3 +406,60 @@ test("names each field that holds the record's own session id", () => {
     "custom-title.sessionId": 1,
   });
 });
+
+test(
+  "ends on Ctrl+C with the CLI stopped and its scratch folders gone",
+  { skip: process.platform === "win32" && "a process on Windows cannot be sent SIGINT" },
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
+    const temp = join(root, "temp");
+    mkdirSync(temp);
+    const pidFile = join(root, "cli.pid");
+    const alive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let pid = null;
+    const until = async (ok, ms) => {
+      for (let waited = 0; !ok() && waited < ms; waited += 100) await new Promise((r) => setTimeout(r, 100));
+      return ok();
+    };
+    try {
+      // A stand-in CLI that answers `initialize` and then never answers a
+      // message, so the recorder is waiting on it when Ctrl+C comes.
+      const fake = join(root, "fake-claude.mjs");
+      writeFileSync(
+        fake,
+        [
+          'import { writeFileSync } from "node:fs";',
+          'import { createInterface } from "node:readline";',
+          'if (process.argv.includes("--version")) { console.log("9.9.9 (Claude Code)"); process.exit(0); }',
+          `writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+          'createInterface({ input: process.stdin }).on("line", (line) => {',
+          "  const m = JSON.parse(line);",
+          '  if (m.type === "control_request") console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }));',
+          "});",
+          "setInterval(() => {}, 1000);",
+        ].join("\n") + "\n",
+      );
+      const recorder = spawn(process.execPath, [RECORDER, "test-run", "--scratch", "--out", join(root, "out")], {
+        env: { ...process.env, ERSA_CLAUDE: fake, TMPDIR: temp, TEMP: temp, TMP: temp },
+        stdio: "ignore",
+      });
+      const exited = new Promise((r) => recorder.on("exit", (code, signal) => r({ code, signal })));
+      assert.ok(await until(() => existsSync(pidFile), 30_000), "the stand-in CLI never started");
+      pid = Number(readFileSync(pidFile, "utf8"));
+      recorder.kill("SIGINT");
+      assert.deepEqual(await exited, { code: 130, signal: null });
+      assert.ok(await until(() => !alive(pid), 10_000), "the CLI outlived the recorder");
+      assert.deepEqual(readdirSync(temp).filter((n) => n.startsWith("ersa-rec-")), []);
+    } finally {
+      if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
