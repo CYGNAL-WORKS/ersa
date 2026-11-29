@@ -22,11 +22,20 @@ const millis = (iso: string) => Date.parse(iso) || 0;
  * session has one, and only those whose title, as the page shows it, contains the text, ignoring case.
  */
 export function pageRows<S extends Listed>(sessions: readonly S[], tab: SessionsTab, search: string): S[] {
+  return newestMatching(
+    sessions.filter((s) => s.archived === (tab === "archived")),
+    search,
+  );
+}
+
+/**
+ * Sessions newest first by last activity, taking creation for it until a session has one, and only those whose title,
+ * as Ersa shows it ("Untitled session" for none), contains `search`, ignoring case. The sessions page's rule
+ * (FLOW-ORGANIZE-SESSIONS-R16, R17) and the Resume list's (FLOW-RESUME-SESSION-R34) are the same rule.
+ */
+export function newestMatching<S extends Omit<Listed, "archived">>(sessions: readonly S[], search: string): S[] {
   const wanted = search.toLowerCase();
-  return sessions
-    .filter((s) => s.archived === (tab === "archived"))
-    .filter((s) => titleOf(s).toLowerCase().includes(wanted))
-    .sort((a, b) => millis(timeOf(b)) - millis(timeOf(a)));
+  return sessions.filter((s) => titleOf(s).toLowerCase().includes(wanted)).sort((a, b) => millis(timeOf(b)) - millis(timeOf(a)));
 }
 
 const MINUTE = 60_000;

@@ -1,0 +1,177 @@
+/* The Resume list (docs/design/RAIL.md, The Resume list). Its frame and heading are Page.css's, and its search field
+   is drawn as the sessions page's is once opened (SessionsPage.css). A row is laid out as the sessions page's, led by
+   the backend's icon, with no mark and no More button, so it keeps no gutter for one. */
+
+.resume-list-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.resume-list-search {
+  flex: 1 1 auto;
+  /* Open from the start: it does not fade in as the sessions page's does when opened. */
+  animation: none;
+}
+
+.resume-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resume-list-row {
+  display: grid;
+  min-width: 0;
+}
+
+.resume-list-row + .resume-list-row {
+  border-top: var(--line-hairline) solid var(--color-line);
+}
+
+/* A control without an edge (DESIGN.md, Pointer and press). */
+.resume-list-choice {
+  display: grid;
+  grid-template-columns: var(--size-icon-sm) minmax(var(--size-row-title-min), 1fr) minmax(0, max-content);
+  column-gap: var(--space-sm);
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-md) var(--space-sm);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+  text-align: start;
+  background: transparent;
+  border: var(--line-hairline) solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background var(--motion-quick) var(--motion-ease-out),
+    color var(--motion-quick) var(--motion-ease-out);
+}
+
+.resume-list-choice:hover:not([aria-disabled="true"]),
+.resume-list-choice[data-force="hover"] {
+  background: var(--material-hover);
+}
+
+.resume-list-choice:active:not([aria-disabled="true"]),
+.resume-list-choice[data-force="pressed"] {
+  background: var(--material-pressed);
+}
+
+/* Keyboard focus: the ink edge, and the pointer's fill, as on the sessions page. */
+.resume-list-choice:focus-visible,
+.resume-list-choice[data-force="focus"] {
+  outline: none;
+  border-color: var(--color-ink);
+}
+
+.resume-list-choice:focus-visible:not(:active, [aria-disabled="true"]),
+.resume-list-choice[data-force="focus"] {
+  background: var(--material-hover);
+}
+
+/* While a session is brought in, every row is unavailable: ink-faint throughout, and unchanged under the pointer. The
+   chosen row keeps keyboard focus, so its edge still reads ink. */
+.resume-list-choice[aria-disabled="true"] {
+  cursor: default;
+}
+
+.resume-list-choice[aria-disabled="true"],
+.resume-list-choice[aria-disabled="true"] .resume-list-title,
+.resume-list-choice[aria-disabled="true"] .resume-list-facts,
+.resume-list-choice[aria-disabled="true"] .resume-list-backend {
+  color: var(--color-ink-faint);
+}
+
+.resume-list-backend {
+  display: flex;
+  justify-content: center;
+  color: var(--color-ink-muted);
+}
+
+.resume-list-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume-list-facts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  min-width: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--type-ui-small-size);
+  line-height: var(--type-ui-small-leading);
+  white-space: nowrap;
+}
+
+.resume-list-fact {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The branch is cut before the project is. */
+.resume-list-branch {
+  flex-shrink: 1000;
+  font-family: var(--type-mono-family);
+  font-size: var(--type-mono-size);
+  line-height: var(--type-mono-leading);
+}
+
+.resume-list-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The ring for work of unknown length, at the chosen row's trailing edge: open by a quarter, one turn per
+   motion-loop-ring at constant speed. */
+.resume-list-ring {
+  display: flex;
+  flex: none;
+  color: var(--color-ink-muted);
+  animation: resume-list-turn var(--motion-loop-ring) var(--motion-linear) infinite;
+}
+
+@keyframes resume-list-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* A refusal beneath its row, as a refused archive beneath a tile. */
+.resume-list-refusal {
+  padding-block-end: var(--space-md);
+}
+
+/* Some folders could not be read: a status, not an error, led by a caution glyph. */
+.resume-list-incomplete {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-sm);
+  align-items: baseline;
+  margin: 0;
+  padding-inline: calc(var(--space-sm) + var(--line-hairline));
+  padding-block-end: var(--space-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--type-ui-small-size);
+  line-height: var(--type-ui-small-leading);
+}
+
+/* With reduced motion on, fills change at once and the ring holds still. */
+@media (prefers-reduced-motion: reduce) {
+  .resume-list-choice {
+    transition: none;
+  }
+
+  .resume-list-ring {
+    animation: none;
+  }
+}

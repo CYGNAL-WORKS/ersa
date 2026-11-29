@@ -96,6 +96,10 @@ Reset to defaults
 
 View all
 
+### `rail.arrange.resumeButton`
+
+Resume a session
+
 ### `rail.arrange.settingsButton`
 
 Settings
@@ -1589,6 +1593,60 @@ Couldn't remove {name}.
 ### `settings.storage.cleanUp.changedReason`
 
 It changed since it was checked, so nothing of it was removed.
+
+## `resumeList`
+
+### `resumeList.resumeHeading`
+
+Resume a session
+
+### `resumeList.searchLabel`
+
+Search sessions to resume
+
+### `resumeList.cancelButton`
+
+Cancel
+
+### `resumeList.loadingProgress`
+
+Finding sessions to resume…
+
+### `resumeList.readError`
+
+Ersa can't find sessions to resume.
+
+### `resumeList.incompleteNote`
+
+Some sessions may be missing, because Ersa couldn't read every folder.
+
+### `resumeList.noneEmpty`
+
+No sessions to resume. Sessions you run in Claude Code in one of your projects show here.
+
+### `resumeList.resumeError`
+
+Ersa can't resume this session.
+
+### `resumeList.folderUnreadReason`
+
+Ersa couldn't read its folder in time. Try again in a moment.
+
+### `resumeList.goneReason`
+
+It's no longer in its project.
+
+### `resumeList.busyReason`
+
+Its folder is busy. Try again once the work there is done.
+
+### `resumeList.notReadyReason`
+
+Its folder isn't ready. Try again in a moment.
+
+### `resumeList.boundaryName`
+
+The list of sessions to resume
 
 ## `workbench`
 

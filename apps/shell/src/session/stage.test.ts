@@ -238,3 +238,112 @@ describe("the stage", () => {
     expect(showsScreen(run([{ type: "newSession" }]), false)).toBe(true);
   });
 });
+
+// FLOW-RESUME-SESSION-R37, R35: the Resume list stands over the stage as the settings page does, and Escape or Cancel
+// shows what stands behind it.
+describe("the Resume list on the stage", () => {
+  const onResume = run([{ type: "listed", newest: "s1" }, { type: "resume" }]);
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("shows over the active session, which stays active, and asks for the list to be read", () => {
+    expect(onResume.page).toBe("resume");
+    expect(onResume.activeId).toBe("s1");
+    expect(onResume.composing).toBeUndefined();
+    expect(onResume.resumes).toBe(1);
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("reads the list again when chosen while it shows", () => {
+    const again = stage(onResume, { type: "resume" });
+    expect(again.page).toBe("resume");
+    expect(again.resumes).toBe(2);
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("takes the place of the sessions page or the settings page", () => {
+    expect(run([{ type: "listed", newest: "s1" }, { type: "allSessions" }, { type: "resume" }]).page).toBe("resume");
+    expect(run([{ type: "listed", newest: "s1" }, { type: "settings" }, { type: "resume" }]).page).toBe("resume");
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("shows what stands behind it on Escape or Cancel: the session, or the new-session screen, and never another page", () => {
+    const back = stage(onResume, { type: "back" });
+    expect(back.page).toBeUndefined();
+    expect(back.activeId).toBe("s1");
+    expect(back.composing).toBeUndefined();
+    const fromScreen = run([{ type: "listed", newest: "s1" }, { type: "newSession", projectId: "p1" }, { type: "resume" }, { type: "back" }]);
+    expect(fromScreen.page).toBeUndefined();
+    expect(fromScreen.composing?.projectId).toBe("p1");
+    // Opened over the sessions page, it took that page's place: what is behind it is the session.
+    const fromPage = run([{ type: "listed", newest: "s1" }, { type: "allSessions" }, { type: "resume" }, { type: "back" }]);
+    expect(fromPage.page).toBeUndefined();
+    expect(fromPage.activeId).toBe("s1");
+    // Escape on another page is that page's own.
+    const settings = run([{ type: "listed", newest: "s1" }, { type: "settings" }]);
+    expect(stage(settings, { type: "back" })).toBe(settings);
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("is left by a tile, New session, View all or Settings", () => {
+    expect(stage(onResume, { type: "select", id: "s2" })).toMatchObject({ page: undefined, activeId: "s2" });
+    expect(stage(onResume, { type: "newSession" }).page).toBeUndefined();
+    expect(stage(onResume, { type: "allSessions" }).page).toBe("sessions");
+    expect(stage(onResume, { type: "settings" }).page).toBe("settings");
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("stays as sessions join the rail and the list is read again, and with the new-session screen behind it when the active session leaves", () => {
+    expect(stage(onResume, { type: "listed", newest: "s9" })).toBe(onResume);
+    const left = stage(onResume, { type: "activeLeft" });
+    expect(left.page).toBe("resume");
+    expect(left.composing).toBeDefined();
+    expect(stage(left, { type: "back" }).composing).toBeDefined();
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("does nothing while a first message is on its way", () => {
+    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
+    expect(stage(sending, { type: "resume" })).toBe(sending);
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37, FLOW-RESUME-SESSION-R35
+  it("does nothing while a session chosen on it is being brought in, and Escape and Cancel wait too", () => {
+    const bringing = stage(onResume, { type: "bringingIn" });
+    expect(bringing.bringingIn).toBe(true);
+    expect(stage(bringing, { type: "resume" })).toBe(bringing);
+    expect(stage(bringing, { type: "back" })).toBe(bringing);
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R35
+  it("gives way to the session brought in, which becomes the active one", () => {
+    const opened = run([{ type: "bringingIn" }, { type: "broughtIn", id: "s7" }], onResume);
+    expect(opened).toMatchObject({ page: undefined, activeId: "s7", composing: undefined });
+    expect(opened.bringingIn).toBeUndefined();
+    // Over the new-session screen too.
+    const fromScreen = run([{ type: "newSession", projectId: "p1" }, { type: "resume" }, { type: "bringingIn" }, { type: "broughtIn", id: "s7" }], onResume);
+    expect(fromScreen).toMatchObject({ page: undefined, activeId: "s7", composing: undefined });
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R35
+  it("stays, saying why, when the bring-in is refused", () => {
+    const refused = run([{ type: "bringingIn" }, { type: "broughtIn" }], onResume);
+    expect(refused).toMatchObject({ page: "resume", activeId: "s1" });
+    expect(refused.bringingIn).toBeUndefined();
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R35
+  it("changes nothing in view when the session arrives after the user left the list", () => {
+    for (const leave of [{ type: "select", id: "s2" }, { type: "newSession" }, { type: "allSessions" }, { type: "settings" }] as StageAction[]) {
+      const left = run([{ type: "bringingIn" }, leave], onResume);
+      const arrived = stage(left, { type: "broughtIn", id: "s7" });
+      expect(arrived).toEqual({ ...left, bringingIn: undefined });
+    }
+  });
+
+  // verifies: FLOW-RESUME-SESSION-R37
+  it("can't be chosen again after leaving until the session chosen on it has been brought in", () => {
+    const left = run([{ type: "bringingIn" }, { type: "select", id: "s2" }], onResume);
+    expect(stage(left, { type: "resume" })).toBe(left);
+    expect(run([{ type: "broughtIn", id: "s7" }, { type: "resume" }], left).page).toBe("resume");
+  });
+});

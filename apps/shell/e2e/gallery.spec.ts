@@ -10,6 +10,7 @@ const components = [
   "DeleteQuestion",
   "RailTree",
   "SessionsPage",
+  "ResumeList",
   "SettingsPage",
   "CleanUp",
   "CleanUpQuestion",

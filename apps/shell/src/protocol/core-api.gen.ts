@@ -1451,7 +1451,7 @@ export interface WorkspaceChangesResult {
 }
 export interface SessionListOutsideResult {
   /**
-   * The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the page sorts them.
+   * The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the Resume list sorts them.
    */
   sessions: OutsideSession[];
   /**

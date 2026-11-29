@@ -21,7 +21,7 @@ const TABS = [
 ] as const satisfies readonly { tab: SessionsTab; name: string }[];
 
 /** Now, moved on each minute while the page shows, so "5 minutes ago" keeps true. */
-function useMinute(): Date {
+export function useMinute(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const ticking = setInterval(() => setNow(new Date()), 60_000);

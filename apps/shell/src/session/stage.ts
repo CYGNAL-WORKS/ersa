@@ -1,13 +1,14 @@
 // What the stage shows and how it changes: the active session's transcript, the new-session screen while the user
 // has chosen New session or has no session (LAY-SHELL, FLOW-NEW-SESSION), or a page over either: the sessions page or
-// the settings page. Kept free of React so the tests drive each transition; the window holds it with `useReducer`.
+// the settings page, or the Resume list. Kept free of React so the tests drive each transition; the window holds it
+// with `useReducer`.
 
 import type { Attached } from "./attachments";
 import type { Sending } from "./follow";
 import type { FirstSendFailure } from "./start";
 
 /** What can stand over the stage, in place of the transcript or the new-session screen. */
-export type StagePage = "sessions" | "settings";
+export type StagePage = "sessions" | "settings" | "resume";
 
 export interface StageState {
   /** The session the stage shows when the new-session screen is not up. */
@@ -38,10 +39,17 @@ export interface StageState {
   launched?: true;
   /**
    * The page shown in place of the transcript or the new-session screen: the sessions page (FLOW-ORGANIZE-SESSIONS,
-   * step 9) or the settings page (LAY-SHELL, The settings page). The rest of this state stands behind it: the active
-   * session stays active (FLOW-ORGANIZE-SESSIONS-R20).
+   * step 9), the settings page (LAY-SHELL, The settings page) or the Resume list (FLOW-RESUME-SESSION-R37). The rest
+   * of this state stands behind it: the active session stays active (FLOW-ORGANIZE-SESSIONS-R20).
    */
   page?: StagePage;
+  /** How many times Resume a session has been taken: each time, the Resume list is read again (R34, R37). */
+  resumes: number;
+  /**
+   * A session chosen on the Resume list is being brought in: until Core answers, Resume a session does nothing, and
+   * neither Escape nor Cancel leaves the list (FLOW-RESUME-SESSION-R35, R37).
+   */
+  bringingIn?: true;
 }
 
 export type StageAction =
@@ -49,6 +57,14 @@ export type StageAction =
   | { type: "allSessions" }
   /** Settings, from the arrange menu until the title bar is built (LAY-SHELL, The arrange button). */
   | { type: "settings" }
+  /** Resume a session, from the arrange menu until the title bar is built (FLOW-RESUME-SESSION-R37). */
+  | { type: "resume" }
+  /** Escape with the Resume list's search field empty, or its Cancel: what stands behind the list shows again. */
+  | { type: "back" }
+  /** A session chosen on the Resume list is being brought in. */
+  | { type: "bringingIn" }
+  /** Core answered that bring-in: with the session to open, or with none when it refused (R35). */
+  | { type: "broughtIn"; id?: string }
   /** The active session was archived or deleted: the new-session screen takes its place, behind a page if one shows. */
   | { type: "activeLeft" }
   | { type: "select"; id: string }
@@ -66,7 +82,7 @@ export type StageAction =
   /** The window now follows session `id`, so its transcript can show. */
   | { type: "followed"; id: string };
 
-export const initialStage: StageState = { keys: 0 };
+export const initialStage: StageState = { keys: 0, resumes: 0 };
 
 /** Whether a first message is on its way, during which the stage stays where it is. */
 export const isStarting = (state: StageState) => state.starting?.state === "sending";
@@ -98,6 +114,22 @@ export function stage(state: StageState, action: StageAction): StageState {
     case "settings":
       // As View all; either page takes the other's place.
       return isStarting(state) ? state : { ...state, page: "settings" };
+    case "resume":
+      // As Settings, and not while a session chosen on the list is still being brought in. Taken while the list shows,
+      // it reads the list again.
+      return isStarting(state) || state.bringingIn ? state : { ...state, page: "resume", resumes: state.resumes + 1 };
+    case "back":
+      // Behind the list is the session or the new-session screen, never another page: the list took that page's place.
+      return state.page === "resume" && !state.bringingIn ? { ...state, page: undefined } : state;
+    case "bringingIn":
+      return { ...state, bringingIn: true };
+    case "broughtIn": {
+      const done: StageState = { ...state, bringingIn: undefined };
+      // Left by then (a tile, New session, View all or Settings), what the window shows doesn't change: the session
+      // only joins the rail. Otherwise it opens as a session chosen on the sessions page does.
+      if (action.id === undefined || state.page !== "resume") return done;
+      return { ...done, activeId: action.id, composing: undefined, starting: undefined, firstSend: undefined, page: undefined };
+    }
     case "select":
       // Leaving the screen leaves nothing behind: nothing was created (FLOW-NEW-SESSION-R03).
       if (isStarting(state)) return state;
