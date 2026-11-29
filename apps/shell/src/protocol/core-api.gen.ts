@@ -118,6 +118,12 @@ export type Request =
   | {
       jsonrpc: "2.0";
       id: RequestId;
+      method: "session.list_outside";
+      params?: SessionListOutsideParams;
+    }
+  | {
+      jsonrpc: "2.0";
+      id: RequestId;
       method: "session.create";
       params: SessionCreateParams;
     }
@@ -617,6 +623,10 @@ export interface WorkspaceChangesParams {
  * No fields.
  */
 export interface SessionListParams {}
+/**
+ * No fields.
+ */
+export interface SessionListOutsideParams {}
 export interface SessionCreateParams {
   workspace_id: Id;
   backend: string;
@@ -1424,6 +1434,37 @@ export interface WorkspaceChangesResult {
    * Opaque; changes whenever the uncommitted files or their content, the unshared commits, the set of ignored entries or the counted sessions change. session.delete carries it.
    */
   token: string;
+}
+export interface SessionListOutsideResult {
+  /**
+   * The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the page sorts them.
+   */
+  sessions: OutsideSession[];
+  /**
+   * Present when a folder could not be listed: it did not answer in 5 seconds, its listing failed, or its listing for an earlier call is still under way (PROTO-CORE-API-R172). It carries no reason; Core writes each to the diagnostic log.
+   */
+  incomplete?: true;
+}
+/**
+ * A conversation a backend holds for the folder of one of the user's projects, or of one of its ready workspaces, that Core has no session for (ADR 0041), in the workspace whose folder it ran in. It has no Ersa id: its backend and the backend's id for it name it.
+ */
+export interface OutsideSession {
+  backend: string;
+  backend_session_id: string;
+  workspace_id: Id;
+  host_id: Id;
+  /**
+   * What session.list would report once the session is brought in; absent while the record gives none.
+   */
+  title?: string;
+  /**
+   * What session.list would report once the session is brought in.
+   */
+  created_at: string;
+  /**
+   * What session.list would report once the session is brought in; absent while the record holds no conversation entry.
+   */
+  last_activity_at?: string;
 }
 export interface Session1 {
   id: Id;
@@ -2640,6 +2681,7 @@ export interface CoreApiMethods {
   "workspace.remove": { params: WorkspaceRemoveParams; result: WorkspaceRemoveResult };
   "workspace.changes": { params: WorkspaceChangesParams; result: WorkspaceChangesResult };
   "session.list": { params: SessionListParams; result: SessionListResult };
+  "session.list_outside": { params: SessionListOutsideParams; result: SessionListOutsideResult };
   "session.create": { params: SessionCreateParams; result: SessionCreateResult };
   "session.start": { params: SessionStartParams; result: SessionStartResult };
   "session.stop": { params: SessionStopParams; result: SessionStopResult };

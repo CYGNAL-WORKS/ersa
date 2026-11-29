@@ -9,29 +9,17 @@
 //! other session's.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use ersa_adapter::{Adapter, BackendChoices, Transport};
-use ersa_protocol::core_api::{Workspace, WorkspaceState};
+use ersa_adapter::{BackendChoices, Transport};
+use ersa_protocol::core_api::WorkspaceState;
 
-use super::{Handle, SUMMARY_READ, SessionManager, UNKNOWN_TIME, lock, wait_for_summaries};
+use super::outside::{Folder, list_folders};
+use super::{Handle, SUMMARY_READ, SessionManager, UNKNOWN_TIME, wait_for_summaries};
 use super::{SessionError, read_summary};
 use crate::admission::{Command, Report, UnderWay};
 use crate::persistence::{self, SessionRow};
-use crate::platform;
-
-/// How long asking a backend for the records of one folder may take. A
-/// folder on a file system that stopped answering is skipped for this list,
-/// its sessions kept as they were.
-const FOLDER_LISTING: Duration = Duration::from_secs(5);
-
-/// The folders whose listing is still under way, by backend and path. A
-/// listing past its time keeps its thread until the file system answers, so
-/// a folder still being listed is not listed again: a file system that
-/// stopped answering holds one thread per folder, however often Core lists.
-pub(super) type InFlight = Arc<Mutex<HashSet<(String, String)>>>;
 
 /// The exclusive operations of a workspace's found sessions, held while a
 /// removal takes their rows ([`SessionManager::quiet_found`]).
@@ -41,14 +29,6 @@ pub struct QuietFound {
     /// Core keeps for it when it is loaded, and the operation, which ends
     /// when dropped.
     held: Vec<(SessionRow, Option<Arc<Handle>>, UnderWay)>,
-}
-
-/// One folder to list: a `ready` workspace, for one backend.
-struct Folder {
-    adapter: Arc<dyn Adapter>,
-    transport: Arc<dyn Transport>,
-    workspace: Workspace,
-    host_id: String,
 }
 
 impl SessionManager {
@@ -75,48 +55,13 @@ impl SessionManager {
         // record this listing still holds: what it lists is then not
         // recorded as new this time, and the next list reads again.
         let deletes_before = self.deletes.load(Ordering::SeqCst);
-        let mut folders = Vec::new();
-        for project in self.store.projects().await? {
-            let Some(transport) = transport_for(&project.host_id) else {
-                continue;
-            };
-            for workspace in self.store.workspaces(project.id.clone()).await? {
-                // A workspace still being made, or being removed, gains no
-                // session; one in error is left as it is. A put-away one's
-                // folder held sessions that stay listed (PROTO-CORE-API-R123).
-                if !matches!(
-                    workspace.state,
-                    WorkspaceState::Ready | WorkspaceState::PutAway
-                ) {
-                    continue;
-                }
-                for adapter in &self.adapters {
-                    folders.push(Folder {
-                        adapter: Arc::clone(adapter),
-                        transport: Arc::clone(&transport),
-                        workspace: workspace.clone(),
-                        host_id: project.host_id.clone(),
-                    });
-                }
-            }
-        }
-
-        let mut listings = tokio::task::JoinSet::new();
-        for (index, folder) in folders.iter().enumerate() {
-            let listing = list_folder(
-                Arc::clone(&self.listing_in_flight),
-                Arc::clone(&folder.adapter),
-                Arc::clone(&folder.transport),
-                folder.workspace.clone(),
-            );
-            listings.spawn(async move { (index, listing.await) });
-        }
-        let mut listed: Vec<Option<HashSet<String>>> = vec![None; folders.len()];
-        while let Some(done) = listings.join_next().await {
-            if let Ok((index, records)) = done {
-                listed[index] = records;
-            }
-        }
+        // A workspace still being made, or being removed, gains no session;
+        // one in error is left as it is. A put-away one's folder held
+        // sessions that stay listed (PROTO-CORE-API-R123). A project whose
+        // host can't be reached keeps its sessions as they were.
+        let takes = |state| matches!(state, WorkspaceState::Ready | WorkspaceState::PutAway);
+        let (folders, _) = self.folders(transport_for, takes).await?;
+        let listed = list_folders(&folders, &self.listing_in_flight, None).await;
 
         let mut summaries = tokio::task::JoinSet::new();
         let mut missing = Vec::new();
@@ -352,55 +297,4 @@ impl SessionManager {
         }
         drop(quiet);
     }
-}
-
-/// The sessions `adapter`'s backend holds records of for `workspace`'s
-/// folder, counting only records that name that folder as their own: a
-/// backend may file two folders' records together. `None` when the folder
-/// could not be listed, or is still being listed from an earlier call, so
-/// nothing is concluded from it.
-async fn list_folder(
-    in_flight: InFlight,
-    adapter: Arc<dyn Adapter>,
-    transport: Arc<dyn Transport>,
-    workspace: Workspace,
-) -> Option<HashSet<String>> {
-    let key = (adapter.backend().to_string(), workspace.path.clone());
-    if !lock(&in_flight).insert(key.clone()) {
-        return None;
-    }
-    // Its own task, which lets the folder go only when the listing returns,
-    // past the bound too.
-    let path = workspace.path.clone();
-    let listing = {
-        let adapter = Arc::clone(&adapter);
-        tokio::spawn(async move {
-            let records = adapter.list_records(transport, &path).await;
-            lock(&in_flight).remove(&key);
-            records
-        })
-    };
-    let records = match tokio::time::timeout(FOLDER_LISTING, listing).await {
-        Ok(Ok(Ok(records))) => records,
-        Ok(Ok(Err(e))) => {
-            tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), error = %e, "could not list the backend's sessions for the folder");
-            return None;
-        }
-        Ok(Err(e)) => {
-            tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), error = %e, "listing the backend's sessions for the folder failed");
-            return None;
-        }
-        Err(_) => {
-            tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "listing the backend's sessions for the folder took too long");
-            return None;
-        }
-    };
-    let folder = platform::path_key(&workspace.path);
-    Some(
-        records
-            .into_iter()
-            .filter(|record| platform::path_key(&record.cwd) == folder)
-            .map(|record| record.backend_session_id)
-            .collect(),
-    )
 }

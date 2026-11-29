@@ -110,6 +110,8 @@ pub(crate) fn refusal(core: &Core, method: Method) -> Option<ApiError> {
         | Method::WorkspaceChanges
         | Method::SettingsGet
         | Method::SessionList
+        // Run as Core: the replay's backend lists no records, so none.
+        | Method::SessionListOutside
         | Method::SessionSubscribe
         | Method::SessionUnsubscribe
         | Method::SessionRawLog

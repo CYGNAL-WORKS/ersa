@@ -365,6 +365,7 @@ async fn answer(
         Method::SettingsSet => to_json(handlers::settings_set(core, parse(params)?).await),
 
         Method::SessionList => to_json(sessions::list(core, parse(params)?).await),
+        Method::SessionListOutside => to_json(sessions::list_outside(core, parse(params)?).await),
         Method::SessionCreate => to_json(sessions::create(core, parse(params)?).await),
         Method::SessionStart => to_json(sessions::start(core, parse(params)?).await),
         Method::SessionStop => to_json(sessions::stop(core, parse(params)?).await),
@@ -461,6 +462,8 @@ fn runs_apart(method: Method) -> bool {
         | Method::SessionSubscribe
         | Method::SessionUnsubscribe
         | Method::SessionRawLog
+        // Waits on each backend's listing of the projects' folders.
+        | Method::SessionListOutside
         // Reads a path that may be slow to answer.
         | Method::AttachmentInspect
         // Inspect the folder the user named.
