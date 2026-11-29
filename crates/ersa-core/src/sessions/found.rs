@@ -12,10 +12,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use ersa_adapter::{Adapter, BackendChoices, Transport};
-use ersa_protocol::core_api::{Workspace, WorkspaceState};
+use ersa_adapter::{BackendChoices, Transport};
+use ersa_protocol::core_api::WorkspaceState;
 
-use super::outside::list_folder;
+use super::outside::{Folder, list_folders};
 use super::{Handle, SUMMARY_READ, SessionManager, UNKNOWN_TIME, wait_for_summaries};
 use super::{SessionError, read_summary};
 use crate::admission::{Command, Report, UnderWay};
@@ -29,14 +29,6 @@ pub struct QuietFound {
     /// Core keeps for it when it is loaded, and the operation, which ends
     /// when dropped.
     held: Vec<(SessionRow, Option<Arc<Handle>>, UnderWay)>,
-}
-
-/// One folder to list: a `ready` workspace, for one backend.
-struct Folder {
-    adapter: Arc<dyn Adapter>,
-    transport: Arc<dyn Transport>,
-    workspace: Workspace,
-    host_id: String,
 }
 
 impl SessionManager {
@@ -63,48 +55,13 @@ impl SessionManager {
         // record this listing still holds: what it lists is then not
         // recorded as new this time, and the next list reads again.
         let deletes_before = self.deletes.load(Ordering::SeqCst);
-        let mut folders = Vec::new();
-        for project in self.store.projects().await? {
-            let Some(transport) = transport_for(&project.host_id) else {
-                continue;
-            };
-            for workspace in self.store.workspaces(project.id.clone()).await? {
-                // A workspace still being made, or being removed, gains no
-                // session; one in error is left as it is. A put-away one's
-                // folder held sessions that stay listed (PROTO-CORE-API-R123).
-                if !matches!(
-                    workspace.state,
-                    WorkspaceState::Ready | WorkspaceState::PutAway
-                ) {
-                    continue;
-                }
-                for adapter in &self.adapters {
-                    folders.push(Folder {
-                        adapter: Arc::clone(adapter),
-                        transport: Arc::clone(&transport),
-                        workspace: workspace.clone(),
-                        host_id: project.host_id.clone(),
-                    });
-                }
-            }
-        }
-
-        let mut listings = tokio::task::JoinSet::new();
-        for (index, folder) in folders.iter().enumerate() {
-            let listing = list_folder(
-                Arc::clone(&self.listing_in_flight),
-                Arc::clone(&folder.adapter),
-                Arc::clone(&folder.transport),
-                folder.workspace.clone(),
-            );
-            listings.spawn(async move { (index, listing.await) });
-        }
-        let mut listed: Vec<Option<HashSet<String>>> = vec![None; folders.len()];
-        while let Some(done) = listings.join_next().await {
-            if let Ok((index, records)) = done {
-                listed[index] = records;
-            }
-        }
+        // A workspace still being made, or being removed, gains no session;
+        // one in error is left as it is. A put-away one's folder held
+        // sessions that stay listed (PROTO-CORE-API-R123). A project whose
+        // host can't be reached keeps its sessions as they were.
+        let takes = |state| matches!(state, WorkspaceState::Ready | WorkspaceState::PutAway);
+        let (folders, _) = self.folders(transport_for, takes).await?;
+        let listed = list_folders(&folders, &self.listing_in_flight, None).await;
 
         let mut summaries = tokio::task::JoinSet::new();
         let mut missing = Vec::new();

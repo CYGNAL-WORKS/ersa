@@ -240,9 +240,12 @@ pub struct SessionManager {
     /// and while a delete removes a session's row, so a list never records
     /// a session twice or finds a deleted one again (`found`).
     listing: tokio::sync::Mutex<()>,
-    /// The folders whose listing is still under way (`outside`), for
-    /// `session.list` and `session.list_outside` alike.
+    /// The folders whose listing for `session.list` is still under way
+    /// (`outside`).
     listing_in_flight: outside::InFlight,
+    /// The folders whose listing for `session.list_outside` is still under
+    /// way (`outside`).
+    outside_in_flight: outside::InFlight,
     /// The records whose summary for `session.list_outside` is still being
     /// read (`outside`).
     outside_summaries: outside::InFlight,
@@ -1047,6 +1050,7 @@ impl SessionManager {
             wind_down_pause: Duration::ZERO,
             listing: tokio::sync::Mutex::new(()),
             listing_in_flight: Arc::default(),
+            outside_in_flight: Arc::default(),
             outside_summaries: Arc::default(),
             deletes: AtomicU64::new(0),
         }

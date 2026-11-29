@@ -27,8 +27,10 @@ pub(super) const FOLDER_LISTING: Duration = Duration::from_secs(5);
 /// listing past its time keeps its thread until the file system answers, so
 /// a folder still being listed is not listed again: a file system that
 /// stopped answering holds one thread per folder, however often Core lists.
-/// The record summaries `session.list_outside` reads are kept the same way,
-/// by backend and the backend's id, in a set of their own.
+/// `session.list` and `session.list_outside` each keep a set of their own,
+/// so a listing of one never makes the other skip a folder it must read; the
+/// record summaries `session.list_outside` reads are kept the same way, by
+/// backend and the backend's id.
 pub(super) type InFlight = Arc<Mutex<HashSet<(String, String)>>>;
 
 /// A key held in an [`InFlight`] set until dropped, so a read that ends,
@@ -54,15 +56,48 @@ impl Drop for Mark {
     }
 }
 
-/// One folder to list: a `ready` workspace, for one backend.
-struct Folder {
-    adapter: Arc<dyn Adapter>,
-    transport: Arc<dyn Transport>,
-    workspace: Workspace,
-    host_id: String,
+/// One folder to list: a workspace's, for one backend.
+pub(super) struct Folder {
+    pub(super) adapter: Arc<dyn Adapter>,
+    pub(super) transport: Arc<dyn Transport>,
+    pub(super) workspace: Workspace,
+    pub(super) host_id: String,
 }
 
 impl SessionManager {
+    /// The folder of every workspace whose state `takes` accepts, of every
+    /// project, once for each registered backend; and whether the host of
+    /// some project could not be reached, so its folders are not among them.
+    pub(super) async fn folders(
+        &self,
+        transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
+        takes: impl Fn(WorkspaceState) -> bool,
+    ) -> Result<(Vec<Folder>, bool), SessionError> {
+        let mut unreachable = false;
+        let mut folders = Vec::new();
+        for project in self.store.projects().await? {
+            let Some(transport) = transport_for(&project.host_id) else {
+                tracing::warn!(project = %project.id, host = %project.host_id, "could not reach the project's host to list the backends' sessions");
+                unreachable = true;
+                continue;
+            };
+            for workspace in self.store.workspaces(project.id.clone()).await? {
+                if !takes(workspace.state) {
+                    continue;
+                }
+                for adapter in &self.adapters {
+                    folders.push(Folder {
+                        adapter: Arc::clone(adapter),
+                        transport: Arc::clone(&transport),
+                        workspace: workspace.clone(),
+                        host_id: project.host_id.clone(),
+                    });
+                }
+            }
+        }
+        Ok((folders, unreachable))
+    }
+
     /// The outside sessions, for `session.list_outside`: every record a
     /// registered backend's adapter lists for the folder of each `ready`
     /// workspace of each project (the root workspace's being the project's
@@ -82,49 +117,21 @@ impl SessionManager {
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
     ) -> Result<OutsideSessions, SessionError> {
-        let mut incomplete = false;
-        let mut folders = Vec::new();
-        for project in self.store.projects().await? {
-            let Some(transport) = transport_for(&project.host_id) else {
-                // No way to reach the host: its folders could not be listed.
-                tracing::warn!(project = %project.id, host = %project.host_id, "could not reach the project's host to list the backends' sessions");
-                incomplete = true;
-                continue;
-            };
-            for workspace in self.store.workspaces(project.id.clone()).await? {
-                // Only a `ready` workspace's outside sessions are offered: one
-                // put away has no folder, and one being made or removed, or in
-                // error, takes no session.
-                if workspace.state != WorkspaceState::Ready {
-                    continue;
-                }
-                for adapter in &self.adapters {
-                    folders.push(Folder {
-                        adapter: Arc::clone(adapter),
-                        transport: Arc::clone(&transport),
-                        workspace: workspace.clone(),
-                        host_id: project.host_id.clone(),
-                    });
-                }
-            }
-        }
-
-        let mut listings = tokio::task::JoinSet::new();
-        for (index, folder) in folders.iter().enumerate() {
-            let listing = list_folder(
-                Arc::clone(&self.listing_in_flight),
-                Arc::clone(&folder.adapter),
-                Arc::clone(&folder.transport),
-                folder.workspace.clone(),
-            );
-            listings.spawn(async move { (index, listing.await) });
-        }
-        let mut listed: Vec<Option<HashSet<String>>> = vec![None; folders.len()];
-        while let Some(done) = listings.join_next().await {
-            if let Ok((index, records)) = done {
-                listed[index] = records;
-            }
-        }
+        // Only a `ready` workspace's outside sessions are offered: one put
+        // away has no folder, and one being made or removed, or in error,
+        // takes no session. A host that can't be reached is a folder that
+        // could not be listed.
+        let (folders, mut incomplete) = self
+            .folders(transport_for, |state| state == WorkspaceState::Ready)
+            .await?;
+        // A folder `session.list` is still listing is not listed again here
+        // either, but this listing never holds up one `session.list` makes.
+        let listed = list_folders(
+            &folders,
+            &self.outside_in_flight,
+            Some(&self.listing_in_flight),
+        )
+        .await;
 
         // Every session Core has stored, dormant and deleting ones included,
         // read once the folders are: one stored while they were read is
@@ -213,20 +220,53 @@ impl SessionManager {
     }
 }
 
+/// Lists every one of `folders` at once ([`list_folder`]), each answer in
+/// its folder's place. `busy` is a set of folders another kind of listing
+/// is still reading, which are not listed again.
+pub(super) async fn list_folders(
+    folders: &[Folder],
+    in_flight: &InFlight,
+    busy: Option<&InFlight>,
+) -> Vec<Option<HashSet<String>>> {
+    let mut listings = tokio::task::JoinSet::new();
+    for (index, folder) in folders.iter().enumerate() {
+        let listing = list_folder(
+            Arc::clone(in_flight),
+            busy.map(Arc::clone),
+            Arc::clone(&folder.adapter),
+            Arc::clone(&folder.transport),
+            folder.workspace.clone(),
+        );
+        listings.spawn(async move { (index, listing.await) });
+    }
+    let mut listed: Vec<Option<HashSet<String>>> = vec![None; folders.len()];
+    while let Some(done) = listings.join_next().await {
+        if let Ok((index, records)) = done {
+            listed[index] = records;
+        }
+    }
+    listed
+}
+
 /// The sessions `adapter`'s backend holds records of for `workspace`'s
 /// folder, counting only records that name that folder as their own: a
 /// backend may file two folders' records together. `None` when the folder
 /// could not be listed within [`FOLDER_LISTING`], or is still being listed
-/// from an earlier call, which is not begun again, so nothing is concluded
-/// from it.
-pub(super) async fn list_folder(
+/// from an earlier call, in `in_flight` or in `busy`, which is not begun
+/// again, so nothing is concluded from it. Only `in_flight` is marked.
+async fn list_folder(
     in_flight: InFlight,
+    busy: Option<InFlight>,
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
     workspace: Workspace,
 ) -> Option<HashSet<String>> {
     let key = (adapter.backend().to_string(), workspace.path.clone());
-    let Some(mark) = Mark::take(&in_flight, key) else {
+    let listed_elsewhere = busy.is_some_and(|busy| lock(&busy).contains(&key));
+    let mark = (!listed_elsewhere)
+        .then(|| Mark::take(&in_flight, key))
+        .flatten();
+    let Some(mark) = mark else {
         tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "the backend's sessions for the folder are still being listed from an earlier request");
         return None;
     };

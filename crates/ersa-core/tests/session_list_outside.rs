@@ -2,9 +2,9 @@
 //! conversations the fake backend holds for the folders of a project's
 //! `ready` workspaces that Core has no session for, through the Core API.
 //!
-//! No test here calls `session.list`, which still adds the records it finds
-//! as sessions (until FLOW-RESUME-SESSION-R24 is built), and would so make
-//! them sessions Core holds.
+//! Only the test of the two listings together calls `session.list`, which
+//! still adds the records it finds as sessions (until FLOW-RESUME-SESSION-R24
+//! is built), and would so make them sessions Core holds.
 
 mod support;
 
@@ -383,15 +383,20 @@ async fn folders_are_listed_at_once_each_within_5_seconds_and_one_still_listed_i
         answers["id"]
     );
     assert_eq!(answer["incomplete"], true, "{answer:#}");
-    // Each held folder had its 5 seconds, both at once from the start:
-    // listed one after another, the answer would take 10.
+    // Each held folder had its 5 seconds, no more and no less, both at once
+    // from the start: listed one after another, the answer would take 10.
+    // The paused clock moves only to the next timer, so the answer comes as
+    // the 5 seconds run out.
     assert!(took >= Duration::from_secs(5), "answered after {took:?}");
+    assert!(
+        took < Duration::from_millis(5500),
+        "answered after {took:?}"
+    );
     for held_folder in [&slow, &slower] {
         let asked = backend.listings_of(&path(held_folder));
         assert_eq!(asked.len(), 1, "{asked:?}");
-        assert!(asked[0] - began < Duration::from_secs(1), "{asked:?}");
+        assert!(asked[0] - began < Duration::from_millis(100), "{asked:?}");
     }
-    assert!(took < Duration::from_secs(10), "answered after {took:?}");
 
     // Asked again while both are still being listed: neither is listed a
     // second time, and the answer does not wait for them.
@@ -507,4 +512,53 @@ async fn a_record_gone_once_listed_is_not_offered() {
     let answer = client.response(asked).await["result"].clone();
     assert_eq!(ids(&answer), ["rec-kept"], "{answer:#}");
     assert!(answer.get("incomplete").is_none(), "{answer:#}");
+}
+
+/// Waits until Core has asked for `folder`'s records `n` times in all.
+async fn listed_times(backend: &Backend, folder: &str, n: usize) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while backend.listings_of(folder).len() < n {
+        assert!(std::time::Instant::now() < deadline, "never listed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// `session.list_outside` begins no listing of a folder `session.list` is
+/// still listing (PROTO-CORE-API-R172), and never makes `session.list` skip
+/// one: `session.list` answers what it answered before, the sweep and Clean
+/// up reading what it reads.
+// verifies: PROTO-CORE-API-R172
+#[tokio::test(flavor = "multi_thread")]
+async fn the_two_listings_never_skip_or_repeat_each_others_folders() {
+    let backend = Backend::default();
+    let core = start_with_adapters(tempdir(), |_| {}, vec![backend.adapter(fake::BACKEND)]).await;
+    let mut client = core.client().await;
+    let project = project(&mut client, core.dir.path()).await;
+    let root = path(&workspaces(&mut client, &project["id"]).await[0]);
+    backend.record("rec-a", "found", &root, &root);
+
+    // While `session.list_outside` is listing the folder, `session.list`
+    // still reads it, and finds its record.
+    let gate = backend.hold(&root);
+    let mut other = core.client().await;
+    let outside_asked = other.request("session.list_outside", json!({})).await;
+    listed_times(&backend, &root, 1).await;
+    backend.folders.lock().unwrap().clear();
+    let listed = client.result("session.list", json!({})).await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed:#}");
+    assert_eq!(listed[0]["title"], "found");
+    assert_eq!(backend.listings_of(&root).len(), 2);
+    drop(gate);
+    other.response(outside_asked).await;
+
+    // While `session.list` is listing it, `session.list_outside` leaves it
+    // out, saying so, and does not list it a second time.
+    let gate = backend.hold(&root);
+    let list_asked = other.request("session.list", json!({})).await;
+    listed_times(&backend, &root, 3).await;
+    let answer = outside(&mut client).await;
+    assert_eq!(answer, json!({ "sessions": [], "incomplete": true }));
+    assert_eq!(backend.listings_of(&root).len(), 3);
+    drop(gate);
+    other.response(list_asked).await;
 }
