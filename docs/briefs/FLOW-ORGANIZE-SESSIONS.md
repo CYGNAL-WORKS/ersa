@@ -4,7 +4,7 @@ type: flow
 title: Arrange sessions in the rail
 status: ready
 references: [LAY-SHELL, PROTO-CORE-API]
-adrs: [0026, 0033, 0041, 0044]
+adrs: [0026, 0033, 0041, 0044, 0045]
 ---
 
 # Arrange sessions in the rail
@@ -15,7 +15,7 @@ The rail shows the user's sessions the way they want them: pinned ones first, th
 
 ## Trigger
 
-The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or the arrange menu beside New session (Group by, Sort by, Show, New section, Reset to defaults, View all; Developer pane and Settings, its last items until the title bar is built, are `LAY-SHELL`'s). `LAY-SHELL` (The rail) says where each control is and how it looks.
+The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or the arrange menu beside New session (Group by, Sort by, Show, New section, Reset to defaults, View all; Resume a session, Developer pane and Settings, its last items until the title bar is built, are `LAY-SHELL`'s). `LAY-SHELL` (The rail) says where each control is and how it looks.
 
 ## Steps
 
@@ -98,6 +98,7 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 
 ## Changes
 
+- 2026-11-29: for ADR 0045: the Trigger names Resume a session among the arrange menu's last items, which are `LAY-SHELL`'s; its rules are FLOW-RESUME-SESSION-R37. No requirement IDs changed.
 - 2026-11-29: for ADR 0044 (the owner overruled the Outside Ersa tab): the sessions page has its two tabs again, Active and Archived. A backend's other sessions are reached from the new-session screen's Resume a session (FLOW-RESUME-SESSION-R34 to R36), not from this page. No requirement IDs changed.
 - 2026-11-28: for ADR 0041 (the owner's decision of 2026-11-28 that Ersa lists only its own sessions): the sessions page has a third tab, Outside Ersa, whose rules are FLOW-RESUME-SESSION's (R29, R30). "Every session" in this brief is every session of Ersa's, as it always read once the rail holds nothing else; R16 to R20 stand as written for the Active and Archived tabs, and each tab says its own loading and failure. No requirement IDs changed.
 - 2026-11-22: the Trigger names Developer pane beside Settings among the arrange menu's last items, which are `LAY-SHELL`'s. No requirement IDs changed.
