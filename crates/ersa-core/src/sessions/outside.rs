@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ersa_adapter::{Adapter, Transport};
+use ersa_adapter::{Adapter, RecordSummary, Transport};
 use ersa_protocol::core_api::{OutsideSession, OutsideSessions, Workspace, WorkspaceState};
 
 use super::{SUMMARY_READ, SessionError, SessionManager, UNKNOWN_TIME, is_rfc3339, lock};
@@ -27,9 +27,32 @@ pub(super) const FOLDER_LISTING: Duration = Duration::from_secs(5);
 /// listing past its time keeps its thread until the file system answers, so
 /// a folder still being listed is not listed again: a file system that
 /// stopped answering holds one thread per folder, however often Core lists.
-/// `session.list_outside` keeps a set of its own, so a folder it is still
-/// listing is never skipped by the listing `session.list` makes.
+/// The record summaries `session.list_outside` reads are kept the same way,
+/// by backend and the backend's id, in a set of their own.
 pub(super) type InFlight = Arc<Mutex<HashSet<(String, String)>>>;
+
+/// A key held in an [`InFlight`] set until dropped, so a read that ends,
+/// fails or panics always lets its key go.
+struct Mark {
+    set: InFlight,
+    key: (String, String),
+}
+
+impl Mark {
+    /// Holds `key` in `set`; `None` when it is held already.
+    fn take(set: &InFlight, key: (String, String)) -> Option<Mark> {
+        lock(set).insert(key.clone()).then(|| Mark {
+            set: Arc::clone(set),
+            key,
+        })
+    }
+}
+
+impl Drop for Mark {
+    fn drop(&mut self) {
+        lock(&self.set).remove(&self.key);
+    }
+}
 
 /// One folder to list: a `ready` workspace, for one backend.
 struct Folder {
@@ -51,9 +74,10 @@ impl SessionManager {
     ///
     /// Every folder is listed at once, each within [`FOLDER_LISTING`]; a
     /// folder that did not answer in time, whose listing failed, or whose
-    /// listing for an earlier call is still under way is left out, and the
-    /// answer is then `incomplete` (PROTO-CORE-API-R172). Nothing is stored
-    /// or changed: no row, no admission command, no tile.
+    /// earlier listing is still under way, for this method or for
+    /// `session.list`, is left out, and the answer is then `incomplete`
+    /// (PROTO-CORE-API-R172). Nothing is stored or changed: no row, no
+    /// admission command, no tile.
     pub async fn list_outside(
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
@@ -88,7 +112,7 @@ impl SessionManager {
         let mut listings = tokio::task::JoinSet::new();
         for (index, folder) in folders.iter().enumerate() {
             let listing = list_folder(
-                Arc::clone(&self.outside_in_flight),
+                Arc::clone(&self.listing_in_flight),
                 Arc::clone(&folder.adapter),
                 Arc::clone(&folder.transport),
                 folder.workspace.clone(),
@@ -115,7 +139,10 @@ impl SessionManager {
 
         // Each outside session's title and times are read from its record, as
         // `session.list` reads them once the session is brought in; all at
-        // once, each within its bound.
+        // once, each within its bound. Until then a row is untitled, with no
+        // known creation time, which is what `session.list` would report for
+        // it if its record could not be read.
+        let mut rows = Vec::new();
         let mut summaries = tokio::task::JoinSet::new();
         for (folder, listed) in folders.iter().zip(listed) {
             // A folder that could not be listed says nothing of its sessions.
@@ -128,64 +155,59 @@ impl SessionManager {
                 if known.contains(&(backend.clone(), backend_id.clone())) {
                     continue;
                 }
-                let (adapter, transport) =
-                    (Arc::clone(&folder.adapter), Arc::clone(&folder.transport));
-                let (workspace_id, host_id) = (folder.workspace.id.clone(), folder.host_id.clone());
-                let cwd = folder.workspace.path.clone();
-                summaries.spawn(async move {
-                    let read = adapter.summarize_record(transport, &cwd, &backend_id);
-                    let summary = match tokio::time::timeout(SUMMARY_READ, read).await {
-                        Ok(Ok(summary)) => Ok(summary),
-                        Ok(Err(e)) => Err(e.to_string()),
-                        Err(_) => Err("reading it took too long".to_string()),
-                    };
-                    let session = OutsideSession {
-                        backend: adapter.backend().to_string(),
-                        backend_session_id: backend_id,
-                        workspace_id,
-                        host_id,
-                        title: None,
-                        created_at: UNKNOWN_TIME.to_string(),
-                        last_activity_at: None,
-                    };
-                    (session, summary)
-                });
+                let read = summarize(
+                    Arc::clone(&self.outside_summaries),
+                    Arc::clone(&folder.adapter),
+                    Arc::clone(&folder.transport),
+                    folder.workspace.path.clone(),
+                    backend_id.clone(),
+                );
+                let index = rows.len();
+                summaries.spawn(async move { (index, read.await) });
+                rows.push(Some(OutsideSession {
+                    backend: backend.clone(),
+                    backend_session_id: backend_id,
+                    workspace_id: folder.workspace.id.clone(),
+                    host_id: folder.host_id.clone(),
+                    title: None,
+                    created_at: UNKNOWN_TIME.to_string(),
+                    last_activity_at: None,
+                }));
             }
         }
 
-        let mut sessions = Vec::new();
+        // `summarize` answers for a read that panics too, so every task
+        // answers; a row whose task did not stays untitled.
         while let Some(done) = summaries.join_next().await {
-            let Ok((mut session, summary)) = done else {
-                incomplete = true;
+            let Ok((index, summary)) = done else {
+                continue;
+            };
+            let Some(session) = rows[index].as_mut() else {
                 continue;
             };
             match summary {
                 Ok(Some(summary)) => {
                     // As `session.list` takes a record's summary for a session
                     // that is not running: a time not in Core's own form is
-                    // not used, and a session with no creation time sorts
-                    // first.
+                    // not used.
                     session.title = summary.title;
                     if let Some(at) = summary.created_at.filter(|at| is_rfc3339(at)) {
                         session.created_at = at;
                     }
                     session.last_activity_at = summary.last_activity_at.filter(|at| is_rfc3339(at));
-                    sessions.push(session);
                 }
                 // The record went between the listing and the read: it is no
                 // longer offered.
-                Ok(None) => {}
+                Ok(None) => rows[index] = None,
                 // Listed, but what it is called and when it ran can't be read:
-                // offered untitled and undated, as `session.list` would list
-                // it once brought in, since the folder itself was listed.
+                // offered untitled, since its folder was listed.
                 Err(e) => {
                     tracing::warn!(backend = %session.backend, backend_session_id = %session.backend_session_id, error = %e, "could not read an outside session's record");
-                    sessions.push(session);
                 }
             }
         }
         Ok(OutsideSessions {
-            sessions,
+            sessions: rows.into_iter().flatten().collect(),
             incomplete: incomplete.then_some(true),
         })
     }
@@ -204,19 +226,18 @@ pub(super) async fn list_folder(
     workspace: Workspace,
 ) -> Option<HashSet<String>> {
     let key = (adapter.backend().to_string(), workspace.path.clone());
-    if !lock(&in_flight).insert(key.clone()) {
+    let Some(mark) = Mark::take(&in_flight, key) else {
         tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "the backend's sessions for the folder are still being listed from an earlier request");
         return None;
-    }
-    // Its own task, which lets the folder go only when the listing returns,
+    };
+    // Its own task, which lets the folder go only when the listing ends,
     // past the bound too.
     let path = workspace.path.clone();
     let listing = {
         let adapter = Arc::clone(&adapter);
         tokio::spawn(async move {
-            let records = adapter.list_records(transport, &path).await;
-            lock(&in_flight).remove(&key);
-            records
+            let _mark = mark;
+            adapter.list_records(transport, &path).await
         })
     };
     let records = match tokio::time::timeout(FOLDER_LISTING, listing).await {
@@ -242,4 +263,33 @@ pub(super) async fn list_folder(
             .map(|record| record.backend_session_id)
             .collect(),
     )
+}
+
+/// The summary of record `backend_id` in folder `cwd`, read within
+/// [`SUMMARY_READ`] on a task of its own, so a read that panics is an error
+/// like any other. `Ok(None)` when the backend has no such record. A record
+/// whose summary is still being read from an earlier call is not read again:
+/// a file system that stopped answering holds one thread per record, however
+/// often Core lists.
+async fn summarize(
+    in_flight: InFlight,
+    adapter: Arc<dyn Adapter>,
+    transport: Arc<dyn Transport>,
+    cwd: String,
+    backend_id: String,
+) -> Result<Option<RecordSummary>, String> {
+    let key = (adapter.backend().to_string(), backend_id.clone());
+    let Some(mark) = Mark::take(&in_flight, key) else {
+        return Err("it is still being read from an earlier request".to_string());
+    };
+    let read = tokio::spawn(async move {
+        let _mark = mark;
+        adapter.summarize_record(transport, &cwd, &backend_id).await
+    });
+    match tokio::time::timeout(SUMMARY_READ, read).await {
+        Ok(Ok(Ok(summary))) => Ok(summary),
+        Ok(Ok(Err(e))) => Err(e.to_string()),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err("reading it took too long".to_string()),
+    }
 }

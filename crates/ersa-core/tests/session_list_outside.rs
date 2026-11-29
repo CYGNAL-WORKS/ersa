@@ -28,6 +28,7 @@ struct Backend {
     records: Records,
     filed: Filed,
     folders: FolderListings,
+    list_gate: Arc<tokio::sync::Mutex<()>>,
     summary_gate: Arc<tokio::sync::Mutex<()>>,
     delete_gate: Arc<tokio::sync::Mutex<()>>,
     stats: Arc<fake::Stats>,
@@ -40,6 +41,7 @@ impl Backend {
         adapter.records = Arc::clone(&self.records);
         adapter.filed = Arc::clone(&self.filed);
         adapter.folder_listings = Arc::clone(&self.folders);
+        adapter.list_gate = Arc::clone(&self.list_gate);
         adapter.summary_gate = Arc::clone(&self.summary_gate);
         adapter.delete_gate = Arc::clone(&self.delete_gate);
         adapter.stats = Arc::clone(&self.stats);
@@ -430,7 +432,8 @@ async fn folders_are_listed_at_once_each_within_5_seconds_and_one_still_listed_i
 
 /// A record listed whose summary can't be read in time is offered as
 /// `session.list` would list it once brought in: untitled and undated. Its
-/// folder was listed, so the answer is whole.
+/// folder was listed, so the answer is whole. A summary still being read is
+/// not read again.
 // verifies: FLOW-RESUME-SESSION-R25
 #[tokio::test]
 async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
@@ -438,7 +441,27 @@ async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
     let summaries = backend.summary_gate.lock().await;
 
     tokio::time::pause();
+    let began = tokio::time::Instant::now();
     let answer = outside(&mut client).await;
+    assert!(
+        began.elapsed() >= Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+    let read = backend.stats.summaries.load(Ordering::SeqCst);
+    assert_eq!(read, 4);
+
+    // Asked again while those reads are still held: none is begun again, and
+    // the answer does not wait for them.
+    let began = tokio::time::Instant::now();
+    let again = outside(&mut client).await;
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+    assert_eq!(backend.stats.summaries.load(Ordering::SeqCst), read);
+    assert_eq!(again, answer);
     drop(summaries);
 
     assert_eq!(ids(&answer), ["rec-0", "rec-1", "rec-2", "rec-3"]);
@@ -453,4 +476,35 @@ async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
             "created_at": "1970-01-01T00:00:00.000Z",
         })
     );
+}
+
+/// A record gone between its folder's listing and the read of its summary
+/// is no longer offered, and says nothing is missing: the backend no longer
+/// holds it (FLOW-RESUME-SESSION, Variations).
+// verifies: FLOW-RESUME-SESSION-R25
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_gone_once_listed_is_not_offered() {
+    let backend = Backend::default();
+    let core = start_with_adapters(tempdir(), |_| {}, vec![backend.adapter(fake::BACKEND)]).await;
+    let mut client = core.client().await;
+    let project = project(&mut client, core.dir.path()).await;
+    let root = workspaces(&mut client, &project["id"]).await.remove(0);
+    backend.record("rec-gone", "gone", &path(&root), &path(&root));
+    backend.record("rec-kept", "kept", &path(&root), &path(&root));
+
+    // The folder is read, then held, while the backend's retention removes
+    // one of the records it listed.
+    let held = backend.list_gate.lock().await;
+    let asked = client.request("session.list_outside", json!({})).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while backend.stats.listings.load(Ordering::SeqCst) == 0 {
+        assert!(std::time::Instant::now() < deadline, "never listed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    backend.records.lock().unwrap().remove("rec-gone");
+    drop(held);
+
+    let answer = client.response(asked).await["result"].clone();
+    assert_eq!(ids(&answer), ["rec-kept"], "{answer:#}");
+    assert!(answer.get("incomplete").is_none(), "{answer:#}");
 }
