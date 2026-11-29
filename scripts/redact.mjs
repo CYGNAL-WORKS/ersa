@@ -96,8 +96,9 @@ export function checkWritten(files) {
 // The number a new recording takes in its version folder: one past the
 // highest there, two digits at least. Counting the files instead would give a
 // number already taken once a fixture is removed or the numbers have a gap.
-export function nextFixtureNumber(dir) {
-  const taken = readdirSync(dir).map((f) => /^(\d{2,})-.*\.jsonl$/.exec(f)).filter(Boolean).map((m) => Number(m[1]));
+// A recording that is not a `.jsonl` file names its own `extension`.
+export function nextFixtureNumber(dir, extension = ".jsonl") {
+  const taken = readdirSync(dir).map((f) => (f.endsWith(extension) ? /^(\d{2,})-/.exec(f) : null)).filter(Boolean).map((m) => Number(m[1]));
   return String(Math.max(-1, ...taken) + 1).padStart(2, "0");
 }
 
