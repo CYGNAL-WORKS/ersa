@@ -49,7 +49,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ENV_REMOVED, ENV_SET, ERSA_ARGS, encodeCwd } from "./claude-invocation.mjs";
+import { ENV_REMOVED, ENV_SET, ERSA_ARGS, commandFor, encodeCwd } from "./claude-invocation.mjs";
 import { checkWritten, nextFixtureNumber } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -271,9 +271,6 @@ const READING = {
 // --- The command line -------------------------------------------------------
 
 const CLAUDE = process.env.ERSA_CLAUDE || "claude";
-// The program to start for `claude`, and the arguments it needs first: a
-// `.mjs` stand-in runs under Node.
-const commandFor = (claude) => (/\.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []]);
 const [EXE, EXE_ARGS] = commandFor(CLAUDE);
 
 // The environment the scratch CLI runs with: the inherited one without
@@ -324,6 +321,25 @@ function writeFixture(outDir, name, fixture, records) {
   return file;
 }
 
+// What a run leaves to stop and remove however it ends: the stops of the CLIs
+// still running, and the scratch folders. One `exit` handler does both, in
+// that order, since a folder a CLI still writes into cannot be removed, and
+// a removal that fails says so and stops nothing else. (Node runs `exit`
+// handlers in the order they were added, and one that throws ends the rest.)
+const running = new Set();
+const scratchFolders = [];
+process.on("exit", () => {
+  for (const stop of running) stop();
+  for (const dir of scratchFolders) {
+    try {
+      // A killed process lets go of its files a moment after it dies.
+      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    } catch (error) {
+      console.error(`could not remove the scratch folder ${dir} (${error.code ?? error.message}); remove it by hand`);
+    }
+  }
+});
+
 // One CLI process as Ersa runs one: `initialize`, then each message in turn,
 // waiting for its `result`, then stdin closed. A CLI still running
 // `exitWaitMs` after that is stopped with everything it started. Answers the
@@ -347,7 +363,7 @@ export async function runCli({ cwd, env, args, messages, claude = CLAUDE, exitWa
       // Already gone.
     }
   };
-  process.on("exit", stopTree);
+  running.add(stopTree);
   child.stdin.on("error", () => {});
   const ids = [];
   const results = [];
@@ -394,7 +410,7 @@ export async function runCli({ cwd, env, args, messages, claude = CLAUDE, exitWa
     stopTree();
     await exited;
   }
-  process.off("exit", stopTree);
+  running.delete(stopTree);
   if (!ok) throw new Error(`the CLI did not answer (${args.join(" ") || "a new session"})`);
   return { ids, results };
 }
@@ -406,11 +422,8 @@ const PLANTED = join(FIXTURES, "2.1.316", "record", "27-compact-between-turns.js
 async function scratch(name, outDir) {
   const configDir = mkdtempSync(join(tmpdir(), "ersa-rec-config-"));
   const repo = mkdtempSync(join(tmpdir(), "ersa-rec-"));
-  // However the run ends, the scratch folders go.
-  process.on("exit", () => {
-    rmSync(configDir, { recursive: true, force: true });
-    rmSync(repo, { recursive: true, force: true });
-  });
+  // However the run ends, the scratch folders go, after any CLI is stopped.
+  scratchFolders.push(configDir, repo);
   const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", windowsHide: true });
   git("init", "--quiet");
   git("config", "user.name", "Ersa recorder");

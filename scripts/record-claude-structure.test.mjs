@@ -429,8 +429,10 @@ test(
       return ok();
     };
     try {
-      // A stand-in CLI that answers `initialize` and then never answers a
-      // message, so the recorder is waiting on it when Ctrl+C comes.
+      // A stand-in CLI that answers `initialize`, then never answers a
+      // message and keeps writing into its working folder (the scratch
+      // repository), so the recorder is waiting on it when Ctrl+C comes and
+      // the folder cannot be removed until it is stopped.
       const fake = join(root, "fake-claude.mjs");
       writeFileSync(
         fake,
@@ -443,7 +445,8 @@ test(
           "  const m = JSON.parse(line);",
           '  if (m.type === "control_request") console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }));',
           "});",
-          "setInterval(() => {}, 1000);",
+          "let n = 0;",
+          'setInterval(() => writeFileSync(`busy-${n++}.txt`, "x"), 5);',
         ].join("\n") + "\n",
       );
       const recorder = spawn(process.execPath, [RECORDER, "test-run", "--scratch", "--out", join(root, "out")], {

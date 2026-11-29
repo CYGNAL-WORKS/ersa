@@ -44,3 +44,8 @@ export function encodeCwd(path) {
   for (let i = 0; i < path.length; i++) h = ((h << 5) - h + path.charCodeAt(i)) | 0;
   return `${encoded.slice(0, 200)}-${Math.abs(h).toString(36)}`;
 }
+
+// The program to start for `claude`, and the arguments it needs first: a
+// script (the tests' `.mjs` stand-in, or a package's `.js` bin) runs under
+// this Node; the real CLI runs as itself.
+export const commandFor = (claude) => (/\.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []]);

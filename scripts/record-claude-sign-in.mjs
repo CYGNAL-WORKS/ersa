@@ -106,7 +106,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-import { ENV_REMOVED as ERSA_ENV_REMOVED, ENV_SET, ERSA_ARGS } from "./claude-invocation.mjs";
+import { ENV_REMOVED as ERSA_ENV_REMOVED, ENV_SET, ERSA_ARGS, commandFor } from "./claude-invocation.mjs";
 import { PLACEHOLDER_EMAIL, PLACEHOLDER_ORG, PLACEHOLDER_PLAN, accountDetails, escapeRegExp, nextFixtureNumber, redact, scrubUserName, secretsIn } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -257,9 +257,7 @@ function installCli(wanted) {
 
 const installed = cliVersion ? installCli(cliVersion) : null;
 const CLAUDE = installed?.exe ?? (process.env.ERSA_CLAUDE || "claude");
-// A script (the tests' `.mjs` stand-in, or a package's `.js` bin) is run with
-// this node; the real CLI is run as itself.
-const [EXE, EXE_ARGS] = /\.[cm]?js$/.test(CLAUDE) ? [process.execPath, [CLAUDE]] : [CLAUDE, []];
+const [EXE, EXE_ARGS] = commandFor(CLAUDE);
 
 const version = spawnSync(EXE, [...EXE_ARGS, "--version"], { encoding: "utf8" }).stdout?.trim().split(/\s+/)[0];
 if (!version) {
