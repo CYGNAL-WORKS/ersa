@@ -26,7 +26,15 @@ const workspaces: Workspace[] = [
   { id: "w-iso", project_id: "alpha", kind: "isolated", path: "D:/ws/alpha-1", vcs_ref: "ersa/faster-parser", state: "ready" },
 ];
 
-const claudeCode = { name: "claude-code", label: "Claude Code", status: "available" } as BackendInfo;
+const claudeCode: BackendInfo = {
+  name: "claude-code",
+  label: "Claude Code",
+  status: "available",
+  tested: { min: "2.1.0", max: "2.1.400" },
+  models: [{ id: "default", label: "Default (recommended)", default: true, efforts: [] }],
+  efforts: [],
+  permission_modes: [{ id: "default", label: "Ask before edits", default: true }],
+};
 
 const session = (id: string, title: string, created_at: string, more: Partial<Session> = {}): Session => ({
   id,
@@ -171,7 +179,7 @@ describe("Resume a session in the arrange menu", () => {
   it("is the first item of the menu's last group, above Developer pane, with Settings last", async () => {
     await start(fakeCore());
     const items = arrangeItems();
-    expect(items.slice(-4).map((i) => i.getAttribute("role") ?? i.textContent)).toEqual(["separator", "Resume a session", "Developer pane", "Settings"]);
+    expect(items.slice(-4).map((i) => (i.getAttribute("role") === "separator" ? "separator" : i.textContent))).toEqual(["separator", "Resume a session", "Developer pane", "Settings"]);
   });
 
   // verifies: FLOW-RESUME-SESSION-R37

@@ -120,12 +120,13 @@ async function allSessions() {
 
 describe("the sessions page", () => {
   // verifies: FLOW-ORGANIZE-SESSIONS-R26
-  it("is opened by the arrange menu's View all, the last item before Developer pane and Settings", async () => {
+  it("is opened by the arrange menu's View all, the last item before Resume a session, Developer pane and Settings", async () => {
     await start();
     fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
-    // Developer pane is a checkbox item, so not among these; Settings follows it, apart (LAY-SHELL, The arrange button).
-    expect(items.slice(-2)).toEqual(["View all", "Settings"]);
+    // Developer pane is a checkbox item, so not among these; Resume a session, it and Settings follow, apart (LAY-SHELL,
+    // The arrange button).
+    expect(items.slice(-3)).toEqual(["View all", "Resume a session", "Settings"]);
     expect(items).not.toContain("All sessions");
     fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
     await settle();

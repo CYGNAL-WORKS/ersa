@@ -117,7 +117,7 @@ describe("the rules for every string", () => {
     expect(problems("resumeList.noneEmpty", "No outside sessions yet.")).toEqual([rejected]);
     expect(problems("resumeList.resumeHeading", "Bring in a session")).toEqual([rejected]);
     expect(problems("resumeList.resumeError", "Ersa can't bring this session in.")).toEqual([rejected]);
-    expect(problems("resumeList.resumeError", "Ersa is bringing in the session…")).toEqual([rejected]);
+    expect(problems("resumeList.loadingProgress", "Bringing in the session…")).toEqual([rejected]);
     expect(problems("resumeList.resumeError", "The session was brought in.")).toEqual([rejected]);
     expect(problems("resumeList.resumeHeading", "Import a session")).toEqual([rejected]);
     expect(problems("resumeList.resumeError", "Ersa can't import it.")).toEqual([rejected]);
