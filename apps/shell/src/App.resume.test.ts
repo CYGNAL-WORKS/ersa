@@ -330,18 +330,18 @@ describe("the Resume list", () => {
     const parts = [...first!.children].map((c) => c.className);
     expect(parts).toEqual(["resume-list-backend", "resume-list-title", "resume-list-facts"]);
     expect(first!.querySelector(".resume-list-backend")?.getAttribute("aria-label")).toBe("Claude Code");
-    const facts = [...first!.querySelectorAll(".resume-list-facts > span")].map((f) => f.textContent);
+    const facts = [...first!.querySelectorAll(".resume-list-facts > span:not(.resume-list-ring)")].map((f) => f.textContent);
     expect(facts).toEqual(["alpha", "ersa/faster-parser", "Oct 25, 2026"]);
     // A session in the project's own folder names no branch.
-    expect([...second!.querySelectorAll(".resume-list-facts > span")].map((f) => f.textContent)).toEqual(["alpha", "Oct 20, 2026"]);
-    expect([...third!.querySelectorAll(".resume-list-facts > span")].map((f) => f.textContent)).toEqual(["alpha", "Oct 10, 2026"]);
+    expect([...second!.querySelectorAll(".resume-list-facts > span:not(.resume-list-ring)")].map((f) => f.textContent)).toEqual(["alpha", "Oct 20, 2026"]);
+    expect([...third!.querySelectorAll(".resume-list-facts > span:not(.resume-list-ring)")].map((f) => f.textContent)).toEqual(["alpha", "Oct 10, 2026"]);
   });
 
   // verifies: FLOW-RESUME-SESSION-R34
   it("names a session's host when it is not local", async () => {
     await start(fakeCore({ outsideAnswer: () => ({ sessions: [{ ...rows[0]!, host_id: "devbox" }] }) }));
     await openResume();
-    expect([...rowButtons()[0]!.querySelectorAll(".resume-list-facts > span")].map((f) => f.textContent)).toEqual(["alpha", "devbox", "Oct 20, 2026"]);
+    expect([...rowButtons()[0]!.querySelectorAll(".resume-list-facts > span:not(.resume-list-ring)")].map((f) => f.textContent)).toEqual(["alpha", "devbox", "Oct 20, 2026"]);
   });
 
   // verifies: FLOW-RESUME-SESSION-R34

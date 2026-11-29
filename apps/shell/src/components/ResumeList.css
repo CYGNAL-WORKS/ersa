@@ -69,7 +69,7 @@
 }
 
 .resume-list-choice:focus-visible:not(:active, [aria-disabled="true"]),
-.resume-list-choice[data-force="focus"] {
+.resume-list-choice[data-force="focus"]:not([aria-disabled="true"]) {
   background: var(--material-hover);
 }
 
@@ -132,11 +132,17 @@
 }
 
 /* The ring for work of unknown length, at the chosen row's trailing edge: open by a quarter, one turn per
-   motion-loop-ring at constant speed. */
+   motion-loop-ring at constant speed. Its place is kept on every row, so nothing beside it moves as it fades in. */
 .resume-list-ring {
   display: flex;
   flex: none;
   color: var(--color-ink-muted);
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--motion-ease-out);
+}
+
+.resume-list-ring[data-shown] {
+  opacity: 1;
   animation: resume-list-turn var(--motion-loop-ring) var(--motion-linear) infinite;
 }
 
@@ -167,11 +173,12 @@
 
 /* With reduced motion on, fills change at once and the ring holds still. */
 @media (prefers-reduced-motion: reduce) {
-  .resume-list-choice {
+  .resume-list-choice,
+  .resume-list-ring {
     transition: none;
   }
 
-  .resume-list-ring {
+  .resume-list-ring[data-shown] {
     animation: none;
   }
 }

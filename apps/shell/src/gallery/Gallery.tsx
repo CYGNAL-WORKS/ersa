@@ -1456,6 +1456,7 @@ const entries: Entry[] = [
     wide: true,
     states: [
       ["Sessions to resume", <ResumeList {...resumeList} />],
+      ["As it opens, focus in the search field", <ResumeList {...resumeList} forceSearch />],
       ["Pointer over a row", <ResumeList {...resumeList} force={{ key: resumeKey("b2"), state: "hover" }} />],
       ["Keyboard focus on a row", <ResumeList {...resumeList} force={{ key: resumeKey("b2"), state: "focus" }} />],
       ["Pressed row", <ResumeList {...resumeList} force={{ key: resumeKey("b2"), state: "pressed" }} />],

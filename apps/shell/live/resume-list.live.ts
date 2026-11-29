@@ -1,8 +1,25 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { endTree, expect, test } from "./harness";
+
+/**
+ * Runs a command through the shell, as a person types it, and gives up after `ms`. On giving up it ends the whole
+ * tree, the CLI under the shell included, so nothing goes on writing to the backend's records after the check.
+ */
+function runCli(command: string, cwd: string, env: NodeJS.ProcessEnv, ms: number): Promise<{ status: number | null; stderr: string }> {
+  const child = spawn(command, { cwd, env, shell: true, windowsHide: true });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  const giveUp = setTimeout(() => void endTree(child), ms);
+  return new Promise((resolve) => {
+    child.once("close", (status) => {
+      clearTimeout(giveUp);
+      resolve({ status, stderr });
+    });
+  });
+}
 
 // The Resume list with real Claude Code (#705; FLOW-RESUME-SESSION-R34, R35, R37): a session the CLI ran in a
 // project's folder, which Ersa holds no session for, is on the Resume list, and choosing it shows its transcript with
@@ -30,7 +47,7 @@ test("a session the CLI ran in a project's folder is on the Resume list, and cho
   for (const name of Object.keys(env)) {
     if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_") || name === "CLAUDE_AGENT_SDK_VERSION") delete env[name];
   }
-  const run = spawnSync('claude -p "Reply with only the word resumed."', { cwd: folder, env, shell: true, encoding: "utf8", timeout: 120_000 });
+  const run = await runCli('claude -p "Reply with only the word resumed."', folder, env, 120_000);
   expect(run.status, run.stderr).toBe(0);
   const records = path.join(homedir(), ".claude", "projects", folder.replace(/[^A-Za-z0-9]/g, "-"));
   const [record] = readdirSync(records).filter((f) => f.endsWith(".jsonl"));

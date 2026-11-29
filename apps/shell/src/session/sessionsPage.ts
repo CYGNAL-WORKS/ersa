@@ -3,7 +3,7 @@
 // whatever the rail's grouping, filter or collapsed groups.
 
 import { t } from "../catalog";
-import type { Session } from "../protocol/core-api.gen";
+import type { Project, Session, Workspace } from "../protocol/core-api.gen";
 import { titleOf } from "./tile";
 import { calendarDaysApart } from "./tree";
 
@@ -36,6 +36,27 @@ export function pageRows<S extends Listed>(sessions: readonly S[], tab: Sessions
 export function newestMatching<S extends Omit<Listed, "archived">>(sessions: readonly S[], search: string): S[] {
   const wanted = search.toLowerCase();
   return sessions.filter((s) => titleOf(s).toLowerCase().includes(wanted)).sort((a, b) => millis(timeOf(b)) - millis(timeOf(a)));
+}
+
+/** What a list names a row's place by: the projects and workspaces as last read, and the hosts. */
+export interface Places {
+  projects?: readonly Project[];
+  workspaces: Readonly<Record<string, Pick<Workspace, "project_id">>>;
+  /** The local machine's host id: a row on any other host is named with its host. */
+  localHost?: string;
+  /** Each host's name, by id; a host not listed is named by its id. */
+  hostNames?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Where a row's session ran, as the sessions page and the Resume list name it: its project's name, when the window
+ * knows its workspace and project, and its host when that is not the local machine.
+ */
+export function placeOf(s: Pick<Session, "workspace_id" | "host_id">, places: Places): { project?: string; host?: string } {
+  const workspace = places.workspaces[s.workspace_id];
+  const project = workspace && places.projects?.find((p) => p.id === workspace.project_id)?.name;
+  const local = places.localHost === undefined || s.host_id === places.localHost;
+  return { project, host: local ? undefined : (places.hostNames?.[s.host_id] ?? s.host_id) };
 }
 
 const MINUTE = 60_000;

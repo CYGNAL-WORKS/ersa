@@ -3,7 +3,7 @@ import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "re
 import { t } from "../catalog";
 import type { OutsideSession, Project, Workspace } from "../protocol/core-api.gen";
 import { type ResumeView, rowKey } from "../session/resumeList";
-import { lastActive, newestMatching } from "../session/sessionsPage";
+import { lastActive, newestMatching, placeOf } from "../session/sessionsPage";
 import { backendLabel, titleOf } from "../session/tile";
 import { BackendMark } from "./BackendMark";
 import { Button } from "./Button";
@@ -35,6 +35,7 @@ export function ResumeList({
   now: fixedNow,
   initialSearch = "",
   force,
+  forceSearch,
 }: {
   view: ResumeView;
   /** The projects as last read, to name each row's; a row whose project is not known names none. */
@@ -57,6 +58,8 @@ export function ResumeList({
   now?: Date;
   initialSearch?: string;
   force?: { key: string; state: "hover" | "focus" | "pressed" };
+  /** For the gallery: the search field drawn with keyboard focus, as the list opens. */
+  forceSearch?: boolean;
 }) {
   const minute = useMinute();
   const now = fixedNow ?? minute;
@@ -82,7 +85,7 @@ export function ResumeList({
     field.current?.focus({ preventScroll: true });
   };
 
-  const projectById = new Map(projects?.map((p) => [p.id, p]));
+  const places = { projects, workspaces, localHost, hostNames };
   const rows = view.state === "ready" ? newestMatching(view.sessions, search) : [];
   return (
     <section className="page resume-list" aria-labelledby={headingId} onKeyDown={escape}>
@@ -94,6 +97,7 @@ export function ResumeList({
           <input
             ref={field}
             className="sessions-page-search resume-list-search"
+            data-force={forceSearch ? "focus" : undefined}
             type="search"
             aria-label={t("resumeList.searchLabel")}
             value={search}
@@ -126,8 +130,7 @@ export function ResumeList({
               {rows.map((s) => {
                 const key = rowKey(s);
                 const workspace = workspaces[s.workspace_id];
-                const project = workspace && projectById.get(workspace.project_id)?.name;
-                const host = localHost !== undefined && s.host_id !== localHost ? (hostNames?.[s.host_id] ?? s.host_id) : undefined;
+                const { project, host } = placeOf(s, places);
                 const branch = workspace?.kind === "isolated" ? workspace.vcs_ref : undefined;
                 return (
                   <li key={key} className="resume-list-row">
@@ -149,11 +152,9 @@ export function ResumeList({
                         {host !== undefined && <span className="resume-list-fact">{host}</span>}
                         {branch !== undefined && <span className="resume-list-fact resume-list-branch">{branch}</span>}
                         <span className="resume-list-time">{lastActive(s, now)}</span>
-                        {bringing === key && (
-                          <span className="resume-list-ring" aria-hidden="true">
-                            <Icon icon={LoaderCircle} size="icon-xs" />
-                          </span>
-                        )}
+                        <span className="resume-list-ring" data-shown={bringing === key || undefined} aria-hidden="true">
+                          <Icon icon={LoaderCircle} size="icon-xs" />
+                        </span>
                       </span>
                     </button>
                     {refused?.key === key && (
