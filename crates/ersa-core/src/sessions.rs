@@ -65,6 +65,7 @@ use crate::persistence::{self, SessionRow, Store, now_rfc3339};
 use crate::projection::View;
 use crate::raw_log::RawLog;
 
+mod bring_in;
 mod fork;
 mod found;
 mod inactive;
@@ -184,6 +185,19 @@ pub enum SessionError {
     /// git could not put the session's workspace back (FLOW-CLEAN-UP-R03).
     #[error(transparent)]
     Vcs(#[from] crate::workspace::VcsError),
+    /// A workspace, or a backend's record, that is not there: answered
+    /// `not_found` with this message whole.
+    #[error("{0}")]
+    Missing(String),
+    /// A session Core holds already has the record a `session.bring_in`
+    /// named: answered `invalid_state` with `detail` its id, so the
+    /// Interface can open it (PROTO-CORE-API-R171).
+    #[error("session {session} already has that record")]
+    RecordHeld { session: String },
+    /// A folder's listing did not answer in time, failed, or is still under
+    /// way for an earlier call: answered `permission` (PROTO-CORE-API-R171).
+    #[error("{0}")]
+    Unlisted(String),
     /// A refusal the user meets: answered `invalid_state` with `reason`, so
     /// the Interface can say it in its own words; `message` is for the log
     /// (PROTO-CORE-API, Errors).
@@ -322,6 +336,10 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
         // A send's "not running" is worded where the send is refused, with
         // the backend's own reason when its last start failed.
         | Refusal::NotRunning
+        // A bring-in's, worded where the bring-in is refused.
+        | Refusal::RecordHeld { .. }
+        | Refusal::NotBringingIn
+        | Refusal::BeingBroughtIn
         | Refusal::SessionExists => SessionError::Internal(format!(
             "admission refused session {session_id} in workspace {workspace_id}: {refusal:?}"
         )),
@@ -1377,7 +1395,7 @@ impl SessionManager {
             .command(Command::CreateSession {
                 workspace: row.workspace_id.clone(),
                 session: row.id.clone(),
-                found: false,
+                found: None,
             })
             .await
             .map_err(|refusal| refused_session(refusal, &row.workspace_id, &row.id))?;
@@ -4672,7 +4690,10 @@ mod tests {
         let command = Command::CreateSession {
             workspace: "w".into(),
             session: "s-found".into(),
-            found: true,
+            found: Some(crate::admission::RecordOf {
+                backend: found.backend.clone(),
+                id: "b-found".into(),
+            }),
         };
         let admitted = manager.admission.command(command).await.unwrap();
         let admission = Arc::clone(&manager.admission);

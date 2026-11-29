@@ -18,7 +18,7 @@ use ersa_protocol::core_api::WorkspaceState;
 use super::outside::{Folder, list_folders};
 use super::{Handle, SUMMARY_READ, SessionManager, UNKNOWN_TIME, wait_for_summaries};
 use super::{SessionError, read_summary};
-use crate::admission::{Command, Report, UnderWay};
+use crate::admission::{Command, RecordOf, Report, UnderWay};
 use crate::persistence::{self, SessionRow};
 
 /// The exclusive operations of a workspace's found sessions, held while a
@@ -155,7 +155,10 @@ impl SessionManager {
         let command = Command::CreateSession {
             workspace: row.workspace_id.clone(),
             session: row.id.clone(),
-            found: true,
+            found: Some(RecordOf {
+                backend: row.backend.clone(),
+                id: backend_id.to_string(),
+            }),
         };
         let Ok(admitted) = self.admission.command(command).await else {
             return Ok(None);

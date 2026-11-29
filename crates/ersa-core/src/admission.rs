@@ -107,6 +107,10 @@ pub struct SessionEntry {
     /// Found in the backend's records rather than started by Ersa: it never
     /// holds its workspace back, and goes with it.
     pub found: bool,
+    /// The backend's record it was admitted for, found in the backend's
+    /// records or brought in, until its row is stored: no bring-in of the
+    /// record begins meanwhile, and no second session is found for it.
+    pub arriving_for: Option<RecordOf>,
     /// Its row as last stored: the one copy Core keeps in memory. `None`
     /// until the row is stored.
     pub row: Option<SessionRow>,
@@ -218,6 +222,13 @@ pub struct State {
     /// touches no project, workspace, session or section, so no other row
     /// reads it (PROTO-CORE-API, Signing in).
     sign_ins: BTreeMap<SignInOf, SignInPhase>,
+    /// The backends' records a `session.bring_in` is under way for, from its
+    /// admission until it ends: a second bring-in of one waits to learn
+    /// whether the first made it a session (PROTO-CORE-API-R171). A record
+    /// is no session in any workspace, so nothing else reads this.
+    /// Each one's session, once the folder's listing held the record and
+    /// the session was admitted ([`Command::StoreBroughtIn`]).
+    bringing_in: BTreeMap<RecordOf, Option<Id>>,
     /// Whether Core is shutting down: from then nothing starts.
     closing: bool,
     /// Commands waiting for a report, in the order they arrived.
@@ -245,6 +256,14 @@ pub enum SignInPhase {
 pub struct SignInOf {
     pub host: Id,
     pub backend: Id,
+}
+
+/// A backend's record of a conversation, named as `session.list_outside`
+/// names a backend-only session: by its backend and the backend's id for it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RecordOf {
+    pub backend: Id,
+    pub id: Id,
 }
 
 /// What the store holds when Core starts.
@@ -298,6 +317,7 @@ impl State {
                 SessionEntry {
                     workspace: row.workspace_id.clone(),
                     found: row.started_elsewhere,
+                    arriving_for: None,
                     row: Some(row),
                     removing: false,
                     exclusive: None,
@@ -353,6 +373,30 @@ impl State {
     /// Every sign-in under way, and where it is.
     pub fn sign_ins(&self) -> impl Iterator<Item = (&SignInOf, &SignInPhase)> {
         self.sign_ins.iter()
+    }
+
+    /// The records a `session.bring_in` is under way for, each with its
+    /// session once that is admitted.
+    pub fn bringing_in(&self) -> impl Iterator<Item = (&RecordOf, &Option<Id>)> {
+        self.bringing_in.iter()
+    }
+
+    /// The session whose stored row is for `record`, dormant and deleting
+    /// ones included: a record is one session at most.
+    pub fn holder_of(&self, record: &RecordOf) -> Option<&Id> {
+        self.sessions.iter().find_map(|(id, entry)| {
+            let row = entry.row.as_ref()?;
+            let held = row.backend == record.backend
+                && row.backend_session_id.as_deref() == Some(record.id.as_str());
+            held.then_some(id)
+        })
+    }
+
+    /// The session admitted for `record` whose row is not stored yet.
+    pub fn arriving_for(&self, record: &RecordOf) -> Option<&Id> {
+        self.sessions.iter().find_map(|(id, entry)| {
+            (entry.row.is_none() && entry.arriving_for.as_ref() == Some(record)).then_some(id)
+        })
     }
 
     /// Whether session `id` is being archived: an archive of it is under
@@ -586,11 +630,36 @@ pub enum Command {
         workspace: Id,
     },
     /// A new session in `workspace`: one Ersa starts, or one `found` in the
-    /// backend's records.
+    /// backend's records for that record, refused while a bring-in of the
+    /// record is under way or another session holds it.
     CreateSession {
         workspace: Id,
         session: Id,
-        found: bool,
+        found: Option<RecordOf>,
+    },
+    /// A `session.bring_in` of `record` into `workspace`, before Core lists
+    /// the workspace's folder for it (PROTO-CORE-API-R171): refused, in this
+    /// order, while Core is closing, for a workspace that is not there, for
+    /// a record a session's row already holds, while a delete, a removal or
+    /// a put-away holds the workspace, and for a workspace that is not
+    /// `ready`; held while another bring-in of the record is under way. It
+    /// admits no session: the record is reserved, and the session it
+    /// becomes is a [`Command::StoreBroughtIn`] once the folder's listing
+    /// holds it, so a bring-in whose listing fails counts nowhere as a
+    /// session.
+    BringIn {
+        workspace: Id,
+        record: RecordOf,
+    },
+    /// The session a bring-in of `record` makes in `workspace`, once the
+    /// folder's listing held the record: decided again in R171's order,
+    /// since the workspace may have changed while it was listed, and
+    /// refused unless that bring-in is under way and has no session yet.
+    /// Admitted as a new session's [`Operation::CreateSession`].
+    StoreBroughtIn {
+        workspace: Id,
+        session: Id,
+        record: RecordOf,
     },
     /// `session.delete`: holds the session's workspace until it ends.
     DeleteSession {
@@ -708,6 +777,9 @@ pub enum Operation {
     PutAway(Id),
     PutBack(Id),
     CreateSession(Id),
+    /// A `session.bring_in` of the record, from its admission until the
+    /// session is stored or the bring-in is refused.
+    BringIn(RecordOf),
     DeleteSession(Id),
     RemoveSession(Id),
     Exclusive(Id),
@@ -943,6 +1015,15 @@ pub enum Refusal {
     NotAllArchived,
     /// The id is taken.
     SessionExists,
+    /// A session's row already holds the record: `session` is that one.
+    RecordHeld {
+        session: Id,
+    },
+    /// No bring-in of the record is under way, or it has its session.
+    NotBringingIn,
+    /// A bring-in of the record is under way: it is the bring-in's to make
+    /// a session.
+    BeingBroughtIn,
     NoSession,
     /// Core is shutting down; nothing starts.
     Closing,
@@ -1319,6 +1400,18 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             if state.sessions.contains_key(session) {
                 return Outcome::Refused(Refusal::SessionExists);
             }
+            // A record is one session: none is found for one a session holds
+            // or is arriving for, nor for one being brought in, which then
+            // stays the bring-in's to make a session (PROTO-CORE-API-R171).
+            if let Some(record) = found {
+                if let Some(session) = state.holder_of(record).or(state.arriving_for(record)) {
+                    let session = session.clone();
+                    return Outcome::Refused(Refusal::RecordHeld { session });
+                }
+                if state.bringing_in.contains_key(record) {
+                    return Outcome::Refused(Refusal::BeingBroughtIn);
+                }
+            }
             let Some(entry) = state.workspaces.get(workspace) else {
                 return Outcome::Refused(Refusal::NoWorkspace);
             };
@@ -1332,7 +1425,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 }
                 // The sessions its folder held go on being listed
                 // (PROTO-CORE-API-R123), and none is made there.
-                WorkspacePhase::PutAway if !*found => {
+                WorkspacePhase::PutAway if found.is_none() => {
                     return Outcome::Refused(Refusal::WorkspaceNotReady);
                 }
                 WorkspacePhase::PutAway | WorkspacePhase::Ready => {}
@@ -1355,7 +1448,69 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             }
             let entry = SessionEntry {
                 workspace: workspace.clone(),
-                found: *found,
+                found: found.is_some(),
+                arriving_for: found.clone(),
+                row: None,
+                removing: false,
+                exclusive: None,
+                send: None,
+                start_failure: None,
+                forking: false,
+                run: Run::Stopped,
+            };
+            state.sessions.insert(session.clone(), entry);
+            Outcome::Admitted(Operation::CreateSession(session.clone()))
+        }
+        // R171's order, the listing's own refusals coming after these.
+        Command::BringIn { workspace, record } => {
+            if let Some(refusal) = bring_in_refusal(state, workspace, record) {
+                return refusal;
+            }
+            // Another bring-in of it, or a session found for it and not yet
+            // stored, may make it a session: this one waits to learn whether
+            // it did.
+            if state.bringing_in.contains_key(record) || state.arriving_for(record).is_some() {
+                return Outcome::Held;
+            }
+            if let Some(waits) = held_for_its_project(state, workspace) {
+                return waits;
+            }
+            state.bringing_in.insert(record.clone(), None);
+            Outcome::Admitted(Operation::BringIn(record.clone()))
+        }
+        // The workspace may have changed while its folder was listed, and
+        // `session.list` may have stored the record as a session meanwhile.
+        Command::StoreBroughtIn {
+            workspace,
+            session,
+            record,
+        } => {
+            if let Some(refusal) = bring_in_refusal(state, workspace, record) {
+                return refusal;
+            }
+            if state.sessions.contains_key(session) {
+                return Outcome::Refused(Refusal::SessionExists);
+            }
+            if let Some(arriving) = state.arriving_for(record) {
+                let session = arriving.clone();
+                return Outcome::Refused(Refusal::RecordHeld { session });
+            }
+            match state.bringing_in.get(record) {
+                Some(None) => {}
+                Some(Some(_)) | None => return Outcome::Refused(Refusal::NotBringingIn),
+            }
+            if let Some(waits) = held_for_its_project(state, workspace) {
+                return waits;
+            }
+            state
+                .bringing_in
+                .insert(record.clone(), Some(session.clone()));
+            let entry = SessionEntry {
+                workspace: workspace.clone(),
+                // Stored as one Ersa started is: it holds its workspace
+                // back as any of Core's sessions does.
+                found: false,
+                arriving_for: Some(record.clone()),
                 row: None,
                 removing: false,
                 exclusive: None,
@@ -1865,6 +2020,8 @@ fn note(state: &mut State, report: Report) -> Outcome {
                     && entry.found == row.started_elsewhere =>
             {
                 let mut row = *row;
+                // Stored, it holds its record by its row from now on.
+                entry.arriving_for = None;
                 // A section removed while the row was being stored took the
                 // row out of it in the store: a fork is stored in its
                 // original's section.
@@ -2061,6 +2218,12 @@ fn note(state: &mut State, report: Report) -> Outcome {
                 },
                 None => Outcome::Stale,
             },
+            // The bring-in is over: its session is stored, or it never
+            // will be, and a bring-in of the record waiting may go on.
+            Operation::BringIn(record) => match state.bringing_in.remove(&record) {
+                Some(_) => Outcome::Noted,
+                None => Outcome::Stale,
+            },
             // Core has let go of everything the sign-in started.
             Operation::SignIn(of) => match state.sign_ins.remove(&of) {
                 Some(_) => Outcome::Noted,
@@ -2170,6 +2333,61 @@ fn write(row: &mut SessionRow, change: RowChange) {
             row.forked_from = None;
             row.forked_through = None;
         }
+    }
+}
+
+/// The first of R171's refusals that admission decides which applies to a
+/// bring-in of `record` into `workspace` (PROTO-CORE-API-R171): Core
+/// closing, no such workspace, a session's row holding the record (a
+/// dormant one and one marked deleting included), a delete, a removal or a
+/// put-away holding the workspace, and a workspace that is not `ready`,
+/// one being put back included. `None` when none does.
+fn bring_in_refusal(state: &State, workspace: &str, record: &RecordOf) -> Option<Outcome> {
+    let refused = |refusal| Some(Outcome::Refused(refusal));
+    if state.closing {
+        return refused(Refusal::Closing);
+    }
+    let Some(entry) = state.workspaces.get(workspace) else {
+        return refused(Refusal::NoWorkspace);
+    };
+    if let Some(session) = state.holder_of(record) {
+        return refused(Refusal::RecordHeld {
+            session: session.clone(),
+        });
+    }
+    let project_going = matches!(
+        state.projects.get(&entry.project).map(|p| p.phase),
+        Some(ProjectPhase::Removing)
+    );
+    let (held, ready) = match entry.phase {
+        WorkspacePhase::Removing { .. } | WorkspacePhase::PuttingAway => (true, false),
+        WorkspacePhase::Ready => (false, true),
+        WorkspacePhase::Creating
+        | WorkspacePhase::Error
+        | WorkspacePhase::PutAway
+        | WorkspacePhase::PuttingBack => (false, false),
+    };
+    if held || project_going || entry.deleting.is_some() {
+        return refused(Refusal::WorkspaceHeld);
+    }
+    if !ready {
+        return refused(Refusal::WorkspaceNotReady);
+    }
+    None
+}
+
+/// `Held` while the project of `workspace` is still being added, as a new
+/// session waits for it; `None` once it is there.
+fn held_for_its_project(state: &State, workspace: &str) -> Option<Outcome> {
+    let project = state
+        .workspaces
+        .get(workspace)
+        .and_then(|entry| state.projects.get(&entry.project))
+        .map(|entry| entry.phase);
+    match project {
+        Some(ProjectPhase::Adding) => Some(Outcome::Held),
+        // A removal was refused above; a workspace always has a project.
+        Some(ProjectPhase::Present | ProjectPhase::Removing) | None => None,
     }
 }
 
