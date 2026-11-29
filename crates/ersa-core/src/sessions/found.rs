@@ -160,7 +160,7 @@ impl SessionManager {
         let Ok(admitted) = self.admission.command(command).await else {
             return Ok(None);
         };
-        if !self.store.insert_found_session(row.clone()).await? {
+        if !self.store.insert_session_for_record(row.clone()).await? {
             admitted.end(Report::SessionGone { session: row.id });
             return Ok(None);
         }

@@ -7,8 +7,8 @@ use std::sync::Arc;
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::recording::Recording;
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, AdapterSink, OpenElsewhere, Projector, RecordEvent,
-    RecordSummary, RelaunchSettings, Requested, SessionConfig, Transport, async_trait,
+    Adapter, AdapterError, AdapterSession, AdapterSink, ListedRecord, OpenElsewhere, Projector,
+    RecordEvent, RecordSummary, RelaunchSettings, Requested, SessionConfig, Transport, async_trait,
 };
 use ersa_adapter_claude::ClaudeAdapter;
 use ersa_core::CoreConfig;
@@ -111,6 +111,14 @@ impl Adapter for OnTransport {
 
     fn forget_record(&self, cwd: &str, backend_session_id: &str) {
         self.adapter.forget_record(cwd, backend_session_id)
+    }
+
+    async fn list_records(
+        &self,
+        transport: Arc<dyn Transport>,
+        cwd: &str,
+    ) -> Result<Vec<ListedRecord>, AdapterError> {
+        self.adapter.list_records(transport, cwd).await
     }
 
     async fn summarize_record(

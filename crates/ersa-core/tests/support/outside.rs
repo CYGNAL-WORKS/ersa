@@ -1,0 +1,153 @@
+//! The fake backend's records of conversations had in its own tools, and
+//! what the tests of outside sessions (`session.list_outside`,
+//! `session.bring_in`) read of Core around them.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ersa_adapter::RecordEvent;
+use ersa_core::Adapter;
+use serde_json::{Value, json};
+
+use super::fake::{self, FakeAdapter, Filed, FiledRecord, FolderListing, FolderListings, Records};
+use super::{Client, TestCore};
+
+/// The fake backend's records and where it files them, shared by every Core
+/// of a test.
+#[derive(Default, Clone)]
+pub struct Backend {
+    pub records: Records,
+    pub filed: Filed,
+    pub folders: FolderListings,
+    pub list_gate: Arc<tokio::sync::Mutex<()>>,
+    pub summary_gate: Arc<tokio::sync::Mutex<()>>,
+    pub delete_gate: Arc<tokio::sync::Mutex<()>>,
+    pub stats: Arc<fake::Stats>,
+}
+
+impl Backend {
+    /// The fake adapter for backend `name`, keeping this backend's records.
+    pub fn adapter(&self, name: &'static str) -> Arc<dyn Adapter> {
+        let mut adapter = FakeAdapter::named(name);
+        adapter.records = Arc::clone(&self.records);
+        adapter.filed = Arc::clone(&self.filed);
+        adapter.folder_listings = Arc::clone(&self.folders);
+        adapter.list_gate = Arc::clone(&self.list_gate);
+        adapter.summary_gate = Arc::clone(&self.summary_gate);
+        adapter.delete_gate = Arc::clone(&self.delete_gate);
+        adapter.stats = Arc::clone(&self.stats);
+        Arc::new(adapter)
+    }
+
+    /// A record of a conversation had in the backend's own tools, whose
+    /// first prompt is `prompt`, filed under folder `under` and naming `cwd`
+    /// as its own.
+    pub fn record(&self, id: &str, prompt: &str, under: &str, cwd: &str) {
+        let events = vec![
+            fake::recorded_user("m-1", prompt),
+            fake::recorded_reply("m-1", "done"),
+        ];
+        self.record_of(id, events, under, cwd);
+    }
+
+    pub fn record_of(&self, id: &str, events: Vec<RecordEvent>, under: &str, cwd: &str) {
+        self.records.lock().unwrap().insert(id.into(), events);
+        self.file(id, under, cwd);
+    }
+
+    pub fn file(&self, id: &str, under: &str, cwd: &str) {
+        self.filed.lock().unwrap().insert(
+            id.into(),
+            FiledRecord {
+                under: under.into(),
+                cwd: cwd.into(),
+            },
+        );
+    }
+
+    /// The listing of `folder` is held until the gate it returns is dropped.
+    pub fn hold(&self, folder: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let gate = Arc::new(tokio::sync::Mutex::new(()));
+        let held = Arc::clone(&gate).try_lock_owned().unwrap();
+        self.folders
+            .lock()
+            .unwrap()
+            .insert(folder.into(), FolderListing::Held(gate));
+        held
+    }
+
+    /// How many times Core asked for `folder`'s records, and when.
+    pub fn listings_of(&self, folder: &str) -> Vec<tokio::time::Instant> {
+        let listed = self.stats.folders_listed.lock().unwrap();
+        listed
+            .iter()
+            .filter(|(path, _)| path == folder)
+            .map(|(_, at)| *at)
+            .collect()
+    }
+}
+
+/// A project's workspaces, root first.
+pub async fn workspaces(client: &mut Client, project_id: &Value) -> Vec<Value> {
+    let listed = client
+        .result("workspace.list", json!({ "project_id": project_id }))
+        .await;
+    listed.as_array().unwrap().clone()
+}
+
+pub fn path(workspace: &Value) -> String {
+    workspace["path"].as_str().unwrap().to_string()
+}
+
+/// A session Ersa started in `workspace` with `backend`, sent one message so
+/// its record exists, and stopped. Returns Core's id and the backend's.
+pub async fn ersa_session(
+    core: &TestCore,
+    client: &mut Client,
+    workspace: &Value,
+    backend: &str,
+) -> (Value, String) {
+    let session = client
+        .result(
+            "session.create",
+            json!({ "workspace_id": workspace["id"], "backend": backend }),
+        )
+        .await;
+    client
+        .result(
+            "session.send",
+            json!({ "id": session["id"], "text": "from ersa" }),
+        )
+        .await;
+    client
+        .result("session.stop", json!({ "id": session["id"] }))
+        .await;
+    // The id Core holds for it in the backend, as stored.
+    let rows = core.core().store.sessions().await.unwrap();
+    let row = rows.iter().find(|row| row.id == session["id"]).unwrap();
+    let backend_id = row.backend_session_id.clone().expect("its backend id");
+    (session["id"].clone(), backend_id)
+}
+
+/// What Core holds, read in process: every stored row, and the sessions as
+/// `session.list` would answer them before it looks at any record.
+pub async fn held(core: &TestCore) -> (Vec<ersa_core::persistence::SessionRow>, Value) {
+    let core = core.core();
+    let mut rows = core.store.sessions().await.unwrap();
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut listed = serde_json::to_value(core.sessions.list()).unwrap();
+    listed
+        .as_array_mut()
+        .unwrap()
+        .sort_by_key(|s| s["id"].as_str().unwrap().to_string());
+    (rows, listed)
+}
+
+/// Waits until Core has asked for `folder`'s records `n` times in all.
+pub async fn listed_times(backend: &Backend, folder: &str, n: usize) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while backend.listings_of(folder).len() < n {
+        assert!(std::time::Instant::now() < deadline, "never listed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}

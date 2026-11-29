@@ -486,6 +486,31 @@
               "$ref": "#/$defs/request_id"
             },
             "method": {
+              "const": "session.bring_in"
+            },
+            "params": {
+              "$ref": "#/$defs/session.bring_in.params"
+            }
+          },
+          "description": "Makes an outside session a session in the workspace whose folder it ran in, starting no backend (FLOW-RESUME-SESSION-R26, PROTO-CORE-API-R171)."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "jsonrpc",
+            "id",
+            "method",
+            "params"
+          ],
+          "properties": {
+            "jsonrpc": {
+              "const": "2.0"
+            },
+            "id": {
+              "$ref": "#/$defs/request_id"
+            },
+            "method": {
               "const": "session.create"
             },
             "params": {
@@ -2876,6 +2901,30 @@
           "description": "What session.list would report once the session is brought in; absent while the record holds no conversation entry."
         }
       }
+    },
+    "session.bring_in.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An outside session, named as session.list_outside names it, and the workspace whose folder it ran in.",
+      "required": [
+        "backend",
+        "backend_session_id",
+        "workspace_id"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "backend_session_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "session.bring_in.result": {
+      "$ref": "#/$defs/session"
     },
     "session.create.params": {
       "type": "object",

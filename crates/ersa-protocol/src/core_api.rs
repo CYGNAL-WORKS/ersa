@@ -81,6 +81,7 @@ methods! {
     WorkspaceChanges => "workspace.changes",
     SessionList => "session.list",
     SessionListOutside => "session.list_outside",
+    SessionBringIn => "session.bring_in",
     SessionCreate => "session.create",
     SessionStart => "session.start",
     SessionStop => "session.stop",
@@ -722,6 +723,18 @@ pub struct OutsideSession {
     /// holds no conversation entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_activity_at: Option<String>,
+}
+
+/// `session.bring_in` params: the outside session to make one of Core's,
+/// named as `session.list_outside` names it, and the workspace whose folder
+/// it ran in (FLOW-RESUME-SESSION-R26). The result is the [`Session`], as
+/// `session.list` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BringInParams {
+    pub backend: String,
+    pub backend_session_id: String,
+    pub workspace_id: String,
 }
 
 /// Where a session's delete is (`deleting` in `session.list`).

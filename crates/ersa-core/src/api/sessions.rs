@@ -10,7 +10,7 @@ use ersa_adapter::{
     SessionControl, TitleRules, Transport,
 };
 use ersa_protocol::core_api::{
-    AnswerQuestionParams, ArrangeParams, Attachment, AttachmentKind, Choice,
+    AnswerQuestionParams, ArrangeParams, Attachment, AttachmentKind, BringInParams, Choice,
     DecidePermissionParams, Empty, ErrorReason, IdParams, InspectParams, Inspected, ModelChoice,
     OutsideSessions, Project, RAW_LOG_CLIP_MAX, RAW_LOG_CLIP_MIN, RawDirection, RawLogEntry,
     RawLogParams, Session, SessionCreateParams, SessionSendParams, SessionSendResult,
@@ -58,6 +58,26 @@ pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSession
     Ok(core
         .sessions
         .list_outside(|host| core.session_transport_for(host))
+        .await?)
+}
+
+/// `session.bring_in` (FLOW-RESUME-SESSION-R26): an outside session made one
+/// of Core's, refused in PROTO-CORE-API-R171's order, a backend with no
+/// adapter and a workspace that is not there first. A replay server
+/// refuses it before it gets here.
+pub(super) async fn bring_in(core: &Core, params: BringInParams) -> Result<Session, ApiError> {
+    core.sessions.adapter_of(&params.backend)?;
+    let (workspace, project) = workspace_and_project(core, &params.workspace_id).await?;
+    let transport = core.session_transport_for(&project.host_id);
+    Ok(core
+        .sessions
+        .bring_in(
+            &params.backend,
+            &params.backend_session_id,
+            workspace,
+            project.host_id,
+            transport,
+        )
         .await?)
 }
 

@@ -122,6 +122,7 @@ pub(crate) fn refusal(core: &Core, method: Method) -> Option<ApiError> {
         | Method::CleanupList
         | Method::CleanupInspect => return None,
         Method::SessionCreate
+        | Method::SessionBringIn
         | Method::SessionStart
         | Method::SessionStop
         | Method::SessionResume

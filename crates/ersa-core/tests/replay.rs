@@ -140,6 +140,10 @@ async fn requests_that_would_change_anything_answer_invalid_state_naming_the_rep
             "session.create",
             json!({ "workspace_id": workspace_id, "backend": BACKEND }),
         ),
+        (
+            "session.bring_in",
+            json!({ "backend": BACKEND, "backend_session_id": "b", "workspace_id": workspace_id }),
+        ),
         ("session.start", json!({ "id": id })),
         ("session.stop", json!({ "id": id })),
         ("session.resume", json!({ "id": id })),
