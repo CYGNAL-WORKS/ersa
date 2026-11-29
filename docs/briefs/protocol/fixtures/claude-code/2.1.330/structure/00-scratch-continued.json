@@ -1,0 +1,733 @@
+{
+  "recorded_at": "2026-11-29T03:33:19.916Z",
+  "claude_code_version": "2.1.330",
+  "source": "scratch: records made by this recorder's --scratch run, in a scratch configuration folder signed in nowhere and a scratch git repository, with Ersa's command line",
+  "not_made": [
+    "A compaction by 2.1.330: compaction needs a signed-in CLI, and the scratch configuration is signed in nowhere (the CLI answered /compact with \"Error during compaction: Not logged in\"). Case 4 copies a planted record compacted by 2.1.316 instead, so it shows what 2.1.330 repeats of that record, not what a 2.1.330 compaction writes.",
+    "The CLI's own list of these sessions (its picker): it needs a terminal. In stream mode /resume answers that it isn't available in this environment, and `claude --resume` with no terminal turns into print mode and asks for a session id. No terminal was opened, so as to put no window on the screen.",
+    "Anything signed in: every message here was answered by the CLI's own 'Not logged in' reply, which it writes to the record as a synthetic assistant entry, so no record holds a model's reply, a tool call or a generated title."
+  ],
+  "reading": {
+    "records": "One per record file directly in the folder, by stand-in, in the order their conversations start. Conversation entries are the `user` and `assistant` entries that are not a subagent's (`isSidechain`), in the record's order.",
+    "title_group": "Records the CLI's list would give one title share a letter (the latest custom-title, else ai-title, else the last prompt). title_from says which one titled it. The title itself is not written.",
+    "entries": "Each record's entries counted by `type`, and by `system/<subtype>` for a system entry.",
+    "fields_naming_own_session": "Each field path of the record's entries whose value is its own session id, with how many entries hold it there.",
+    "session_fields_naming_no_record": "Fields whose name holds 'session' and whose value is a session id that is neither the record's own nor any record's in the folder.",
+    "ran_in_folder": "Whether the record's conversation entries name the folder asked about as their working folder (all, some, none).",
+    "pairs": "For each record (record) against another (other) that shares anything with it: whether its first and latest conversation entries are among the other's under the same `uuid`, how many of its conversation entries are, and each field path of its entries whose value is the other's session id or the `uuid` of one of the other's entries, counted in entries both records hold (same `uuid`) and in its own. A path is the entry's kind, then each key (`*` for a key that is not a plain name), with [] for each array level. Pairs not listed share nothing."
+  },
+  "records": [
+    {
+      "name": "r1",
+      "made_as": "case 4: planted, not made here: the committed fixture 2.1.316/record/27-compact-between-turns, a conversation a signed-in 2.1.316 compacted, whose entries the recorder of that day cut to their kind except user, assistant, title, last-prompt and compact_boundary entries",
+      "title_group": "A",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.316"
+      ],
+      "first_conversation_at": "2026-11-14T01:09:12.343Z",
+      "latest_conversation_at": "2026-11-14T01:09:18.577Z",
+      "conversation_entries": 8,
+      "compact_boundary": true,
+      "entries": {
+        "queue-operation": 6,
+        "user": 6,
+        "attachment": 27,
+        "last-prompt": 7,
+        "file-history-snapshot": 2,
+        "atis-latch": 7,
+        "api-request-shape": 2,
+        "api-request-blob": 4,
+        "api-request": 2,
+        "assistant": 2,
+        "system/compact_boundary": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 6,
+        "user.sessionId": 6,
+        "last-prompt.sessionId": 7,
+        "assistant.sessionId": 2,
+        "system/compact_boundary.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "none"
+    },
+    {
+      "name": "r2",
+      "made_as": "case 4: a copy of the planted record, made by 2.1.330 with --resume --fork-session --session-id, with one message",
+      "title_group": "A",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.316",
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-14T01:09:17.549Z",
+      "latest_conversation_at": "2026-11-29T03:33:18.520Z",
+      "conversation_entries": 8,
+      "compact_boundary": true,
+      "entries": {
+        "mode": 3,
+        "atis-latch": 3,
+        "queue-operation": 2,
+        "system/compact_boundary": 1,
+        "user": 6,
+        "attachment": 23,
+        "assistant": 2,
+        "last-prompt": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 4,
+        "api-request": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "mode.sessionId": 3,
+        "atis-latch.sessionId": 3,
+        "queue-operation.sessionId": 2,
+        "system/compact_boundary.sessionId": 1,
+        "user.sessionId": 6,
+        "attachment.sessionId": 23,
+        "assistant.sessionId": 2,
+        "last-prompt.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 4,
+        "api-request.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r3",
+      "made_as": "case 1: a session with two messages, nothing else",
+      "title_group": "B",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:11.781Z",
+      "latest_conversation_at": "2026-11-29T03:33:11.884Z",
+      "conversation_entries": 4,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 4,
+        "user": 2,
+        "attachment": 9,
+        "atis-latch": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 3,
+        "api-request": 2,
+        "assistant": 2,
+        "last-prompt": 2,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 4,
+        "user.sessionId": 2,
+        "attachment.sessionId": 9,
+        "atis-latch.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 3,
+        "api-request.sessionId": 2,
+        "assistant.sessionId": 2,
+        "last-prompt.sessionId": 2,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r4",
+      "made_as": "case 2: the original, not touched after the copy was made",
+      "title_group": "C",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:12.588Z",
+      "latest_conversation_at": "2026-11-29T03:33:12.633Z",
+      "conversation_entries": 2,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 2,
+        "user": 1,
+        "attachment": 9,
+        "atis-latch": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 2,
+        "api-request": 1,
+        "assistant": 1,
+        "last-prompt": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 2,
+        "user.sessionId": 1,
+        "attachment.sessionId": 9,
+        "atis-latch.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 2,
+        "api-request.sessionId": 1,
+        "assistant.sessionId": 1,
+        "last-prompt.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r5",
+      "made_as": "case 2: its copy, by --resume <original> --fork-session --session-id <new>, with one message",
+      "title_group": "C",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:12.588Z",
+      "latest_conversation_at": "2026-11-29T03:33:13.431Z",
+      "conversation_entries": 4,
+      "compact_boundary": false,
+      "entries": {
+        "mode": 2,
+        "atis-latch": 2,
+        "queue-operation": 2,
+        "user": 2,
+        "attachment": 9,
+        "assistant": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 2,
+        "api-request": 1,
+        "last-prompt": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "mode.sessionId": 2,
+        "atis-latch.sessionId": 2,
+        "queue-operation.sessionId": 2,
+        "user.sessionId": 2,
+        "attachment.sessionId": 9,
+        "assistant.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 2,
+        "api-request.sessionId": 1,
+        "last-prompt.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r6",
+      "made_as": "case 3: the original, resumed after the copy was made, with one more message",
+      "title_group": "D",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:14.226Z",
+      "latest_conversation_at": "2026-11-29T03:33:15.980Z",
+      "conversation_entries": 4,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 4,
+        "user": 2,
+        "attachment": 9,
+        "atis-latch": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 3,
+        "api-request": 2,
+        "assistant": 2,
+        "last-prompt": 2,
+        "cost-state": 2,
+        "mode": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 4,
+        "user.sessionId": 2,
+        "attachment.sessionId": 9,
+        "atis-latch.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 3,
+        "api-request.sessionId": 2,
+        "assistant.sessionId": 2,
+        "last-prompt.sessionId": 2,
+        "cost-state.sessionId": 2,
+        "mode.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r7",
+      "made_as": "case 3: its copy, by --resume <original> --fork-session --session-id <new>, with one message",
+      "title_group": "E",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:14.226Z",
+      "latest_conversation_at": "2026-11-29T03:33:15.121Z",
+      "conversation_entries": 4,
+      "compact_boundary": false,
+      "entries": {
+        "mode": 2,
+        "atis-latch": 2,
+        "queue-operation": 2,
+        "user": 2,
+        "attachment": 9,
+        "assistant": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 2,
+        "api-request": 1,
+        "last-prompt": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "mode.sessionId": 2,
+        "atis-latch.sessionId": 2,
+        "queue-operation.sessionId": 2,
+        "user.sessionId": 2,
+        "attachment.sessionId": 9,
+        "assistant.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 2,
+        "api-request.sessionId": 1,
+        "last-prompt.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r8",
+      "made_as": "case 4: a session where /compact was sent; signed out, the CLI answered that compaction failed and wrote no boundary",
+      "title_group": "F",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:16.753Z",
+      "latest_conversation_at": "2026-11-29T03:33:17.543Z",
+      "conversation_entries": 4,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 4,
+        "user": 3,
+        "attachment": 9,
+        "atis-latch": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 2,
+        "api-request": 1,
+        "assistant": 1,
+        "last-prompt": 2,
+        "cost-state": 2,
+        "system/local_command": 1,
+        "mode": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 4,
+        "user.sessionId": 3,
+        "attachment.sessionId": 9,
+        "atis-latch.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 2,
+        "api-request.sessionId": 1,
+        "assistant.sessionId": 1,
+        "last-prompt.sessionId": 2,
+        "cost-state.sessionId": 2,
+        "system/local_command.sessionId": 1,
+        "mode.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r9",
+      "made_as": "case 5: a session cleared with /clear (sent as a message) after one message",
+      "title_group": "G",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:19.319Z",
+      "latest_conversation_at": "2026-11-29T03:33:19.367Z",
+      "conversation_entries": 2,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 4,
+        "user": 1,
+        "attachment": 9,
+        "atis-latch": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 2,
+        "api-request": 1,
+        "assistant": 1,
+        "last-prompt": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 4,
+        "user.sessionId": 1,
+        "attachment.sessionId": 9,
+        "atis-latch.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 2,
+        "api-request.sessionId": 1,
+        "assistant.sessionId": 1,
+        "last-prompt.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r10",
+      "made_as": "case 5: the session /clear started, under the id the CLI gave it, with one message",
+      "title_group": "H",
+      "title_from": "last-prompt",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-29T03:33:19.414Z",
+      "latest_conversation_at": "2026-11-29T03:33:19.659Z",
+      "conversation_entries": 4,
+      "compact_boundary": false,
+      "entries": {
+        "mode": 2,
+        "user": 3,
+        "system/local_command": 1,
+        "queue-operation": 2,
+        "attachment": 9,
+        "atis-latch": 2,
+        "api-request-shape": 1,
+        "api-request-blob": 2,
+        "api-request": 1,
+        "assistant": 1,
+        "last-prompt": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "mode.sessionId": 2,
+        "user.sessionId": 3,
+        "system/local_command.sessionId": 1,
+        "queue-operation.sessionId": 2,
+        "attachment.sessionId": 9,
+        "atis-latch.sessionId": 2,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 2,
+        "api-request.sessionId": 1,
+        "assistant.sessionId": 1,
+        "last-prompt.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    }
+  ],
+  "pairs": [
+    {
+      "record": "r1",
+      "other": "r2",
+      "first_there": false,
+      "latest_there": true,
+      "conversation_entries_there": 6,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 14,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 14,
+          "in_own": 0
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 3
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 5,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 5,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r2",
+      "other": "r1",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 6,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 14,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 14,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 5,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 5,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r4",
+      "other": "r5",
+      "first_there": true,
+      "latest_there": true,
+      "conversation_entries_there": 2,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r5",
+      "other": "r4",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 2,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r6",
+      "other": "r7",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 2,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r7",
+      "other": "r6",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 2,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        }
+      ]
+    }
+  ]
+}
