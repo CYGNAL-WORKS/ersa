@@ -11,9 +11,14 @@ use std::time::Duration;
 use ersa_adapter::Direction;
 use ersa_core::replay::Pace;
 use serde_json::{Value, json};
-use support::fake::{BACKEND, recording, start_replay_with};
+use std::sync::Arc;
+
+use ersa_core::replay::Replay;
+use support::fake::{
+    self, BACKEND, FakeAdapter, FiledRecord, RECORDING_TITLE, recording, start_replay_with,
+};
 use support::suite::{self, Target};
-use support::{Client, TestCore, kind, the_session};
+use support::{Client, TestCore, kind, start_replay_of, the_session};
 
 async fn start_replay(pace: Pace) -> TestCore {
     start_replay_with(|_| {}, pace).await
@@ -192,6 +197,45 @@ async fn requests_that_would_change_anything_answer_invalid_state_naming_the_rep
     assert_eq!(after["pinned"], false);
     // Reading the sections changes nothing, so the replay answers it.
     assert_eq!(client.result("section.list", json!({})).await, json!([]));
+}
+
+/// The replay server reads no backend's records: it answers no outside
+/// session, and says none is missing, even when its backend holds a record
+/// for its folder that Core has no session for.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_replay_server_answers_no_outside_session() {
+    let adapter = FakeAdapter::new(1);
+    let (records, filed, stats) = (
+        Arc::clone(&adapter.records),
+        Arc::clone(&adapter.filed),
+        Arc::clone(&adapter.stats),
+    );
+    let replay = Replay {
+        adapter: Arc::new(adapter),
+        recording: recording(),
+        title: RECORDING_TITLE.to_string(),
+        backend_version: String::new(),
+        pace: Pace::Instant,
+    };
+    let replay = start_replay_of(replay, |_| {}).await;
+    let mut client = replay.client().await;
+    let projects = client.result("project.list", json!({})).await;
+    let folder = projects[0]["path"].as_str().unwrap().to_string();
+    records.lock().unwrap().insert(
+        "rec-outside".into(),
+        vec![fake::recorded_user("m-1", "elsewhere")],
+    );
+    filed.lock().unwrap().insert(
+        "rec-outside".into(),
+        FiledRecord {
+            under: folder.clone(),
+            cwd: folder,
+        },
+    );
+
+    let answer = client.result("session.list_outside", json!({})).await;
+    assert_eq!(answer, json!({ "sessions": [] }));
+    assert_eq!(stats.listings.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 
 // The shared request/response suite Core passes (`core_api.rs`,
