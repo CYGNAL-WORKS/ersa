@@ -141,7 +141,7 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 const rail = () => screen.getByRole("navigation", { name: "Rail" });
 const arrangeButton = () => within(rail()).getByRole("button", { name: "Arrange sessions" });
 const list = () => document.querySelector<HTMLElement>(".resume-list");
-const field = () => within(list()!).getByRole("searchbox", { name: "Search sessions to resume" });
+const field = () => within(list()!).getByRole<HTMLInputElement>("searchbox", { name: "Search sessions to resume" });
 const cancel = () => within(list()!).getByRole("button", { name: "Cancel" });
 const rowButtons = () => [...list()!.querySelectorAll<HTMLButtonElement>(".resume-list-choice")];
 const row = (title: string) => rowButtons().find((b) => b.textContent?.includes(title))!;
