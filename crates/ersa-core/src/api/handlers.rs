@@ -265,6 +265,7 @@ pub(super) fn refused(refusal: Refusal, named: &str) -> ApiError {
         | Refusal::NoSignIn
         | Refusal::RecordHeld { .. }
         | Refusal::NotBringingIn
+        | Refusal::BeingBroughtIn
         | Refusal::GaveUp => ApiError::internal(format!("admission refused {named}: {refusal:?}")),
     }
 }

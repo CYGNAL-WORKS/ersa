@@ -107,6 +107,10 @@ pub struct SessionEntry {
     /// Found in the backend's records rather than started by Ersa: it never
     /// holds its workspace back, and goes with it.
     pub found: bool,
+    /// The backend's record it was admitted for, found in the backend's
+    /// records or brought in, until its row is stored: no bring-in of the
+    /// record begins meanwhile, and no second session is found for it.
+    pub arriving_for: Option<RecordOf>,
     /// Its row as last stored: the one copy Core keeps in memory. `None`
     /// until the row is stored.
     pub row: Option<SessionRow>,
@@ -313,6 +317,7 @@ impl State {
                 SessionEntry {
                     workspace: row.workspace_id.clone(),
                     found: row.started_elsewhere,
+                    arriving_for: None,
                     row: Some(row),
                     removing: false,
                     exclusive: None,
@@ -384,6 +389,13 @@ impl State {
             let held = row.backend == record.backend
                 && row.backend_session_id.as_deref() == Some(record.id.as_str());
             held.then_some(id)
+        })
+    }
+
+    /// The session admitted for `record` whose row is not stored yet.
+    pub fn arriving_for(&self, record: &RecordOf) -> Option<&Id> {
+        self.sessions.iter().find_map(|(id, entry)| {
+            (entry.row.is_none() && entry.arriving_for.as_ref() == Some(record)).then_some(id)
         })
     }
 
@@ -618,11 +630,12 @@ pub enum Command {
         workspace: Id,
     },
     /// A new session in `workspace`: one Ersa starts, or one `found` in the
-    /// backend's records.
+    /// backend's records for that record, refused while a bring-in of the
+    /// record is under way or another session holds it.
     CreateSession {
         workspace: Id,
         session: Id,
-        found: bool,
+        found: Option<RecordOf>,
     },
     /// A `session.bring_in` of `record` into `workspace`, before Core lists
     /// the workspace's folder for it (PROTO-CORE-API-R171): refused, in this
@@ -1008,6 +1021,9 @@ pub enum Refusal {
     },
     /// No bring-in of the record is under way, or it has its session.
     NotBringingIn,
+    /// A bring-in of the record is under way: it is the bring-in's to make
+    /// a session.
+    BeingBroughtIn,
     NoSession,
     /// Core is shutting down; nothing starts.
     Closing,
@@ -1384,6 +1400,18 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             if state.sessions.contains_key(session) {
                 return Outcome::Refused(Refusal::SessionExists);
             }
+            // A record is one session: none is found for one a session holds
+            // or is arriving for, nor for one being brought in, which then
+            // stays the bring-in's to make a session (PROTO-CORE-API-R171).
+            if let Some(record) = found {
+                if let Some(session) = state.holder_of(record).or(state.arriving_for(record)) {
+                    let session = session.clone();
+                    return Outcome::Refused(Refusal::RecordHeld { session });
+                }
+                if state.bringing_in.contains_key(record) {
+                    return Outcome::Refused(Refusal::BeingBroughtIn);
+                }
+            }
             let Some(entry) = state.workspaces.get(workspace) else {
                 return Outcome::Refused(Refusal::NoWorkspace);
             };
@@ -1397,7 +1425,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 }
                 // The sessions its folder held go on being listed
                 // (PROTO-CORE-API-R123), and none is made there.
-                WorkspacePhase::PutAway if !*found => {
+                WorkspacePhase::PutAway if found.is_none() => {
                     return Outcome::Refused(Refusal::WorkspaceNotReady);
                 }
                 WorkspacePhase::PutAway | WorkspacePhase::Ready => {}
@@ -1420,7 +1448,8 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             }
             let entry = SessionEntry {
                 workspace: workspace.clone(),
-                found: *found,
+                found: found.is_some(),
+                arriving_for: found.clone(),
                 row: None,
                 removing: false,
                 exclusive: None,
@@ -1437,9 +1466,10 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             if let Some(refusal) = bring_in_refusal(state, workspace, record) {
                 return refusal;
             }
-            // Another bring-in of it may make it a session: this one waits
-            // to learn whether it did.
-            if state.bringing_in.contains_key(record) {
+            // Another bring-in of it, or a session found for it and not yet
+            // stored, may make it a session: this one waits to learn whether
+            // it did.
+            if state.bringing_in.contains_key(record) || state.arriving_for(record).is_some() {
                 return Outcome::Held;
             }
             if let Some(waits) = held_for_its_project(state, workspace) {
@@ -1461,6 +1491,10 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             if state.sessions.contains_key(session) {
                 return Outcome::Refused(Refusal::SessionExists);
             }
+            if let Some(arriving) = state.arriving_for(record) {
+                let session = arriving.clone();
+                return Outcome::Refused(Refusal::RecordHeld { session });
+            }
             match state.bringing_in.get(record) {
                 Some(None) => {}
                 Some(Some(_)) | None => return Outcome::Refused(Refusal::NotBringingIn),
@@ -1476,6 +1510,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 // Stored as one Ersa started is: it holds its workspace
                 // back as any of Core's sessions does.
                 found: false,
+                arriving_for: Some(record.clone()),
                 row: None,
                 removing: false,
                 exclusive: None,
@@ -1985,6 +2020,8 @@ fn note(state: &mut State, report: Report) -> Outcome {
                     && entry.found == row.started_elsewhere =>
             {
                 let mut row = *row;
+                // Stored, it holds its record by its row from now on.
+                entry.arriving_for = None;
                 // A section removed while the row was being stored took the
                 // row out of it in the store: a fork is stored in its
                 // original's section.

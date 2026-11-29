@@ -8,4 +8,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-11-29 PROTO-CORE-API: R171 does not say what `session.bring_in` answers when a `session.delete` lands while it lists the folder. Until FLOW-RESUME-SESSION-R24 is built, `session.list` can store a found session for the record during that listing and a delete can then remove it and its record, so the record the listing held may be gone. Core does what `session.list` does when a delete overlaps its listing (it records nothing new): the bring-in stores nothing and answers `permission`, "a session was deleted while it was listed; list it again". This also refuses a bring-in when an unrelated session was deleted in those 5 seconds. Once R24 is built no session can hold the record during the listing, and the check can go.
+

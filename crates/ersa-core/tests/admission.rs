@@ -110,7 +110,16 @@ fn create_session(workspace: &str, session: &str) -> Command {
     Command::CreateSession {
         workspace: workspace.into(),
         session: session.into(),
-        found: false,
+        found: None,
+    }
+}
+
+/// The record a session `session` found in the backend's records is for,
+/// other than the one the bring-ins here name.
+fn found_record(session: &str) -> RecordOf {
+    RecordOf {
+        backend: "fake".into(),
+        id: format!("found-{session}"),
     }
 }
 
@@ -118,7 +127,7 @@ fn find_session(workspace: &str, session: &str) -> Command {
     Command::CreateSession {
         workspace: workspace.into(),
         session: session.into(),
-        found: true,
+        found: Some(found_record(session)),
     }
 }
 
@@ -2594,6 +2603,24 @@ fn stored_for_record(workspace: &str, session: &str) -> Report {
     }
 }
 
+/// `session.list` finding record [`R`] in `workspace`'s folder.
+fn find_the_record(workspace: &str, session: &str) -> Command {
+    Command::CreateSession {
+        workspace: workspace.into(),
+        session: session.into(),
+        found: Some(record()),
+    }
+}
+
+/// The row of a session found for record [`R`], stored.
+fn found_for_record(workspace: &str, session: &str) -> Report {
+    let row = SessionRow {
+        started_elsewhere: true,
+        ..row_for_record(session, workspace)
+    };
+    Report::SessionStored { row: Box::new(row) }
+}
+
 /// The world with session `id`'s row in `workspace` holding [`R`].
 fn holding_the_record(id: &str, workspace: &str) -> State {
     let mut existing = existing();
@@ -2845,9 +2872,9 @@ fn expected_refusal(state: &State, workspace: &str, record: &RecordOf) -> Option
 
 /// The session a bring-in makes is decided again once the folder was
 /// listed, in R171's order: a removal or a put-away begun meanwhile is
-/// `busy`, a workspace removed meanwhile is not there, and a session
-/// `session.list` stored for the record meanwhile is the answer. It is
-/// admitted once per bring-in, and only for one under way.
+/// `busy`, and a workspace removed meanwhile is not there; `session.list`
+/// finds no session for the record meanwhile. It is admitted once per
+/// bring-in, and only for one under way.
 // verifies: PROTO-CORE-API-R171
 #[test]
 fn a_bring_ins_session_is_decided_again_after_the_listing() {
@@ -2877,23 +2904,10 @@ fn a_bring_ins_session_is_decided_again_after_the_listing() {
         refused_unchanged(&putting_away, store_brought_in(W, "s1")),
         Outcome::Refused(Refusal::WorkspaceHeld)
     );
-    let mut found_meanwhile = reserved.clone();
-    command(&mut found_meanwhile, find_session(W, "s2"));
-    let found_row = SessionRow {
-        started_elsewhere: true,
-        ..row_for_record("s2", W)
-    };
-    report(
-        &mut found_meanwhile,
-        Report::SessionStored {
-            row: Box::new(found_row),
-        },
-    );
+    // `session.list` finds no session for the record meanwhile.
     assert_eq!(
-        refused_unchanged(&found_meanwhile, store_brought_in(W, "s1")),
-        Outcome::Refused(Refusal::RecordHeld {
-            session: "s2".into()
-        })
+        refused_unchanged(&reserved, find_the_record(W, "s2")),
+        Outcome::Refused(Refusal::BeingBroughtIn)
     );
 
     // Not under way, or under way with its session already: refused.
@@ -2912,9 +2926,64 @@ fn a_bring_ins_session_is_decided_again_after_the_listing() {
     );
     // A session of Core's like any: it holds its workspace back.
     assert!(!state.session("s1").unwrap().found);
+    // Its session is arriving for the record: a second is refused with it.
     assert_eq!(
         refused_unchanged(&state, store_brought_in(W, "s2")),
-        Outcome::Refused(Refusal::NotBringingIn)
+        Outcome::Refused(Refusal::RecordHeld {
+            session: "s1".into()
+        })
+    );
+    report(&mut state, stored_for_record(W, "s1"));
+    report(&mut state, Report::Ended(Operation::BringIn(record())));
+    assert_eq!(
+        refused_unchanged(&state, store_brought_in(W, "s2")),
+        Outcome::Refused(Refusal::RecordHeld {
+            session: "s1".into()
+        })
+    );
+}
+
+/// A record is one session whichever finds it first: while a bring-in of
+/// it is under way, `session.list` finds no session for it, and a bring-in
+/// begun while one `session.list` found is arriving waits, to be answered
+/// with that session once it is stored. So no session for the record can
+/// appear, or be deleted, while its folder is listed for the bring-in.
+// verifies: PROTO-CORE-API-R171
+#[test]
+fn a_record_being_brought_in_is_found_as_no_other_session() {
+    let mut reserved = world();
+    command(&mut reserved, bring_in(W));
+    assert_eq!(
+        refused_unchanged(&reserved, find_the_record(W, "s2")),
+        Outcome::Refused(Refusal::BeingBroughtIn)
+    );
+
+    let mut found = world();
+    command(&mut found, find_the_record(W, "s2"));
+    assert_eq!(command(&mut found, bring_in(W)), Outcome::Held);
+    let stored = step(&mut found, Input::Report(found_for_record(W, "s2")));
+    let held = Outcome::Refused(Refusal::RecordHeld {
+        session: "s2".into(),
+    });
+    assert_eq!(stored.released, [(0, held)]);
+    // Stored, it holds the record by its row: no second session is found.
+    assert_eq!(
+        refused_unchanged(&found, find_the_record(ROOT, "s3")),
+        Outcome::Refused(Refusal::RecordHeld {
+            session: "s2".into()
+        })
+    );
+    // One found that is never stored lets a bring-in waiting go on.
+    let mut gone = world();
+    command(&mut gone, find_the_record(W, "s2"));
+    command(&mut gone, bring_in(W));
+    let ended = step(
+        &mut gone,
+        Input::Report(Report::Ended(Operation::CreateSession("s2".into()))),
+    );
+    assert_eq!(
+        ended.released,
+        [(0, admitted(Operation::BringIn(record())))]
     );
 }
 
@@ -2940,7 +3009,10 @@ fn every_input_in_every_reachable_state_of_a_bring_in_keeps_what_admission_promi
 /// What admission answers a bring-in in `state`: a refusal R171 orders,
 /// else held behind another bring-in of the record, else admitted.
 fn expected_bring_in(state: &State, workspace: &str, record: &RecordOf) -> Outcome {
-    let behind_another = state.bringing_in().any(|(r, _)| r == record);
+    let behind_another = state.bringing_in().any(|(r, _)| r == record)
+        || state
+            .sessions()
+            .any(|(_, s)| s.row.is_none() && s.arriving_for.as_ref() == Some(record));
     match expected_refusal(state, workspace, record) {
         Some(Outcome::Held) | None if behind_another => Outcome::Held,
         Some(outcome) => outcome,
@@ -2964,6 +3036,14 @@ fn expected_store_brought_in(
     if state.session(session).is_some() {
         return Outcome::Refused(Refusal::SessionExists);
     }
+    let arriving = state
+        .sessions()
+        .find(|(_, s)| s.row.is_none() && s.arriving_for.as_ref() == Some(record));
+    if let Some((arriving, _)) = arriving {
+        return Outcome::Refused(Refusal::RecordHeld {
+            session: arriving.clone(),
+        });
+    }
     let reserved = state.bringing_in().find(|(r, _)| *r == record);
     if !matches!(reserved, Some((_, None))) {
         return Outcome::Refused(Refusal::NotBringingIn);
@@ -2985,6 +3065,8 @@ fn brought_in_inputs() -> Vec<Input> {
         inputs.push(Input::Command(bring_in(workspace)));
         inputs.push(Input::Command(store_brought_in(workspace, "s1")));
         inputs.push(Input::Report(stored_for_record(workspace, "s1")));
+        inputs.push(Input::Command(find_the_record(workspace, "s1")));
+        inputs.push(Input::Report(found_for_record(workspace, "s1")));
     }
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(record()))));
     inputs
@@ -3207,6 +3289,8 @@ fn every_input_of_the_whole_world(sessions: &[&str]) -> Vec<Input> {
         for &session in sessions {
             inputs.push(Input::Command(store_brought_in(workspace, session)));
             inputs.push(Input::Report(stored_for_record(workspace, session)));
+            inputs.push(Input::Command(find_the_record(workspace, session)));
+            inputs.push(Input::Report(found_for_record(workspace, session)));
         }
     }
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(record()))));
@@ -3227,13 +3311,8 @@ fn inputs_of(
     for workspace in workspaces {
         inputs.push(Input::Command(remove_workspace(workspace)));
         for &session in sessions {
-            for found in [false, true] {
-                inputs.push(Input::Command(Command::CreateSession {
-                    workspace: workspace.into(),
-                    session: session.into(),
-                    found,
-                }));
-            }
+            inputs.push(Input::Command(create_session(workspace, session)));
+            inputs.push(Input::Command(find_session(workspace, session)));
         }
     }
     for &session in sessions {
@@ -3924,11 +4003,28 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     ) = (input, outcome)
     {
         let entry = before.workspace(workspace).expect("an admitted workspace");
-        let listed_put_away = *found && entry.phase == WorkspacePhase::PutAway;
+        let listed_put_away = found.is_some() && entry.phase == WorkspacePhase::PutAway;
         if !listed_put_away {
             assert_eq!(entry.phase, WorkspacePhase::Ready, "{}", context());
         }
         assert!(!before.workspace_held(workspace), "{}", context());
+        // A record is one session: none is found for one a session holds or
+        // is arriving for, or one being brought in (PROTO-CORE-API-R171).
+        if let Some(record) = found {
+            let arriving = before
+                .sessions()
+                .any(|(_, s)| s.row.is_none() && s.arriving_for.as_ref() == Some(record));
+            assert!(
+                before.holder_of(record).is_none() && !arriving,
+                "{}",
+                context()
+            );
+            assert!(
+                !before.bringing_in().any(|(r, _)| r == record),
+                "{}",
+                context()
+            );
+        }
         assert_eq!(
             before.project(&entry.project).map(|p| p.phase),
             Some(ProjectPhase::Present),

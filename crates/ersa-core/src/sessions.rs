@@ -339,6 +339,7 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
         // A bring-in's, worded where the bring-in is refused.
         | Refusal::RecordHeld { .. }
         | Refusal::NotBringingIn
+        | Refusal::BeingBroughtIn
         | Refusal::SessionExists => SessionError::Internal(format!(
             "admission refused session {session_id} in workspace {workspace_id}: {refusal:?}"
         )),
@@ -1394,7 +1395,7 @@ impl SessionManager {
             .command(Command::CreateSession {
                 workspace: row.workspace_id.clone(),
                 session: row.id.clone(),
-                found: false,
+                found: None,
             })
             .await
             .map_err(|refusal| refused_session(refusal, &row.workspace_id, &row.id))?;
@@ -4689,7 +4690,10 @@ mod tests {
         let command = Command::CreateSession {
             workspace: "w".into(),
             session: "s-found".into(),
-            found: true,
+            found: Some(crate::admission::RecordOf {
+                backend: found.backend.clone(),
+                id: "b-found".into(),
+            }),
         };
         let admitted = manager.admission.command(command).await.unwrap();
         let admission = Arc::clone(&manager.admission);

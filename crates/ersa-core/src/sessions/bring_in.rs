@@ -9,7 +9,6 @@
 //! that ran in another folder, is not found by its id (PROTO-CORE-API-R171).
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use ersa_adapter::{BackendChoices, Transport};
 use ersa_protocol::core_api::{Session, Workspace};
@@ -19,7 +18,7 @@ use super::{
     Handle, SessionError, SessionManager, UNKNOWN_TIME, busy, read_summary, send_current_tile,
     wait_for_summaries,
 };
-use crate::admission::{Command, RecordOf, Refusal, Report};
+use crate::admission::{Command, RecordOf, Refusal};
 use crate::persistence::{self, SessionRow};
 
 impl SessionManager {
@@ -63,11 +62,6 @@ impl SessionManager {
             .await
             .map_err(refused)?;
 
-        // A delete that lands while the folder is listed may remove a
-        // session `session.list` found for this record meanwhile, and the
-        // record with it: as `session.list` records nothing new then, this
-        // stores nothing.
-        let deletes_before = self.deletes.load(Ordering::SeqCst);
         let Some(transport) = transport else {
             return Err(unlisted(&workspace, "its host cannot be reached"));
         };
@@ -126,62 +120,34 @@ impl SessionManager {
             started_elsewhere: false,
             unseen: false,
         };
-        let handle = {
-            let _listing = self.listing.lock().await;
-            if self.deletes.load(Ordering::SeqCst) != deletes_before {
-                return Err(unlisted(
-                    &workspace,
-                    "a session was deleted while it was listed; list it again",
-                ));
-            }
-            // Decided again: the workspace may have changed while it was
-            // listed.
-            let admitted = self
-                .admission
-                .command(Command::StoreBroughtIn {
-                    workspace: workspace.id.clone(),
-                    session: row.id.clone(),
-                    record,
-                })
-                .await
-                .map_err(refused)?;
-            // `session.list` adds the sessions it finds in the backend's
-            // records until FLOW-RESUME-SESSION-R24 is built, and names no
-            // record to admission as it does: the store keeps a record to one
-            // session, and the one that won is the answer.
-            if !self.store.insert_session_for_record(row.clone()).await? {
-                admitted.end(Report::SessionGone {
-                    session: row.id.clone(),
-                });
-                let rows = self.store.sessions().await?;
-                let holder = rows.into_iter().find(|held| {
-                    held.backend == row.backend && held.backend_session_id == row.backend_session_id
-                });
-                return Err(match holder {
-                    Some(held) => SessionError::RecordHeld { session: held.id },
-                    None => SessionError::Internal(format!(
-                        "record {backend_id} of backend {backend} could not be stored"
-                    )),
-                });
-            }
-            // With no request of Core's, the permission mode is the
-            // backend's default until the record says otherwise.
-            let default = BackendChoices::default_of(&adapter.choices().permission_modes);
-            let default = (!default.is_empty()).then_some(default);
-            let handle = Arc::new(Handle::new(
-                &row,
-                UNKNOWN_TIME.to_string(),
-                Arc::clone(&self.admission),
-                default,
-                adapter.as_ref(),
-            ));
-            // Attached in the step that reports its row stored, so whoever
-            // that step lets go finds the session loaded.
-            let mine: Arc<Handle> = Arc::clone(&handle);
-            admitted.end_stored(row.clone(), mine);
-            handle
-        };
-
+        // Decided again: the workspace may have changed while it was
+        // listed. No session can have come to hold the record meanwhile:
+        // while it is reserved, none is found for it (PROTO-CORE-API-R171).
+        let admitted = self
+            .admission
+            .command(Command::StoreBroughtIn {
+                workspace: workspace.id.clone(),
+                session: row.id.clone(),
+                record,
+            })
+            .await
+            .map_err(refused)?;
+        self.store.insert_session(row.clone()).await?;
+        // With no request of Core's, the permission mode is the backend's
+        // default until the record says otherwise.
+        let default = BackendChoices::default_of(&adapter.choices().permission_modes);
+        let default = (!default.is_empty()).then_some(default);
+        let handle = Arc::new(Handle::new(
+            &row,
+            UNKNOWN_TIME.to_string(),
+            Arc::clone(&self.admission),
+            default,
+            adapter.as_ref(),
+        ));
+        // Attached in the step that reports its row stored, so whoever that
+        // step lets go finds the session loaded.
+        let mine: Arc<Handle> = Arc::clone(&handle);
+        admitted.end_stored(row.clone(), mine);
         // Its title, times and settings come from its record, read before
         // the answer, so it shows titled and in its place; never waited on
         // past a bound. The read is the look that finds the record under
@@ -248,6 +214,7 @@ fn bring_in_refused(refusal: Refusal, workspace_id: &str) -> SessionError {
         | Refusal::NotAllArchived
         | Refusal::SessionExists
         | Refusal::NotBringingIn
+        | Refusal::BeingBroughtIn
         | Refusal::NoSession
         | Refusal::Running
         | Refusal::GaveUp

@@ -111,21 +111,20 @@ impl Store {
         .await
     }
 
-    /// Records a session for a backend's record in workspace
-    /// `session.workspace_id`'s folder: one found there for `session.list`,
-    /// marked started elsewhere (ADR 0033), or one the user brought in
-    /// (FLOW-RESUME-SESSION-R26), which has no such mark; either with none
-    /// of the user's arrangement and no request of Core's. In one statement,
-    /// and only while no session of that backend has that backend id: a
-    /// record is one session, whoever stored it first. Whether its workspace
-    /// takes one is admission's to decide before this is called. Answers
-    /// whether it was recorded.
-    pub async fn insert_session_for_record(&self, session: SessionRow) -> Result<bool> {
+    /// Records a session found in its backend's records for workspace
+    /// `session.workspace_id`'s folder (FLOW-RESUME-SESSION-R12), marked
+    /// started elsewhere, with none of the user's arrangement and no request
+    /// of Core's (ADR 0033). In one statement, and only while no session of
+    /// that backend has that backend id: a record is one session, whether
+    /// Ersa started it or found it before. Whether its workspace takes one
+    /// is admission's to decide before this is called. Answers whether it
+    /// was recorded.
+    pub async fn insert_found_session(&self, session: SessionRow) -> Result<bool> {
         self.call(move |conn| {
             let inserted = conn.execute(
                 "INSERT INTO sessions
                  (id, workspace_id, host_id, backend, backend_session_id, started_elsewhere)
-                 SELECT ?1, ?2, ?3, ?4, ?5, ?6
+                 SELECT ?1, ?2, ?3, ?4, ?5, 1
                  WHERE NOT EXISTS (SELECT 1 FROM sessions
                                    WHERE backend = ?4 AND backend_session_id = ?5)",
                 params![
@@ -134,7 +133,6 @@ impl Store {
                     session.host_id,
                     session.backend,
                     session.backend_session_id,
-                    session.started_elsewhere,
                 ],
             )?;
             Ok(inserted > 0)
