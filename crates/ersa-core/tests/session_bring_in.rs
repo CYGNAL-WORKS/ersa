@@ -1,4 +1,4 @@
-//! `session.bring_in` (FLOW-RESUME-SESSION, step 6; ADR 0041): an outside
+//! `session.bring_in` (FLOW-RESUME-SESSION, step 6; ADR 0044): a backend-only
 //! session the fake backend holds for a workspace's folder made one of
 //! Core's, through the Core API. The fake names its sessions itself, so its
 //! id is carried from the moment the session is brought in (R32).
@@ -50,8 +50,8 @@ async fn outside_ids(client: &mut Client) -> Vec<String> {
 /// one Ersa started is, with none of the user's arrangement and no request
 /// of Core's, its backend not started; it is answered as `session.list`
 /// lists it, carrying the id the backend named it by; a window that did not
-/// ask learns of it from a `session.tile`; it is no longer offered as an
-/// outside session; and it keeps its Ersa id across a restart of Core.
+/// ask learns of it from a `session.tile`; it is no longer offered as a
+/// backend-only session; and it keeps its Ersa id across a restart of Core.
 // verifies: FLOW-RESUME-SESSION-R26
 // verifies: FLOW-RESUME-SESSION-R32
 #[tokio::test(flavor = "multi_thread")]

@@ -634,7 +634,7 @@ export interface SessionListParams {}
  */
 export interface SessionListOutsideParams {}
 /**
- * An outside session, named as session.list_outside names it, and the workspace whose folder it ran in.
+ * A backend-only session, named as session.list_outside names it, and the workspace whose folder it ran in.
  */
 export interface SessionBringInParams {
   backend: string;

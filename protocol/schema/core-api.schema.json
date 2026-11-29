@@ -492,7 +492,7 @@
               "$ref": "#/$defs/session.bring_in.params"
             }
           },
-          "description": "Makes an outside session a session in the workspace whose folder it ran in, starting no backend (FLOW-RESUME-SESSION-R26, PROTO-CORE-API-R171)."
+          "description": "Makes a backend-only session a session in the workspace whose folder it ran in, starting no backend (FLOW-RESUME-SESSION-R26, PROTO-CORE-API-R171)."
         },
         {
           "type": "object",
@@ -2905,7 +2905,7 @@
     "session.bring_in.params": {
       "type": "object",
       "additionalProperties": false,
-      "description": "An outside session, named as session.list_outside names it, and the workspace whose folder it ran in.",
+      "description": "A backend-only session, named as session.list_outside names it, and the workspace whose folder it ran in.",
       "required": [
         "backend",
         "backend_session_id",

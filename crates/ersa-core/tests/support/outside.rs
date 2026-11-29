@@ -1,5 +1,5 @@
 //! The fake backend's records of conversations had in its own tools, and
-//! what the tests of outside sessions (`session.list_outside`,
+//! what the tests of backend-only sessions (`session.list_outside`,
 //! `session.bring_in`) read of Core around them.
 
 use std::sync::Arc;

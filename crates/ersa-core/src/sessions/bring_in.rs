@@ -1,4 +1,4 @@
-//! Bringing an outside session in (FLOW-RESUME-SESSION, step 6; ADR 0041):
+//! Bringing a backend-only session in (FLOW-RESUME-SESSION, step 6; ADR 0044):
 //! `session.bring_in` makes a conversation the backend holds for a
 //! workspace's folder one of Core's sessions, stored as one Ersa started is,
 //! with no mark of where it came from. Nothing is copied and no backend

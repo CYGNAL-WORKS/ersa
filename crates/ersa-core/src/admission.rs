@@ -259,7 +259,7 @@ pub struct SignInOf {
 }
 
 /// A backend's record of a conversation, named as `session.list_outside`
-/// names an outside session: by its backend and the backend's id for it.
+/// names a backend-only session: by its backend and the backend's id for it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RecordOf {
     pub backend: Id,

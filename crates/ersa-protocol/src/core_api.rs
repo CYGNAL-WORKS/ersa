@@ -725,7 +725,7 @@ pub struct OutsideSession {
     pub last_activity_at: Option<String>,
 }
 
-/// `session.bring_in` params: the outside session to make one of Core's,
+/// `session.bring_in` params: the backend-only session to make one of Core's,
 /// named as `session.list_outside` names it, and the workspace whose folder
 /// it ran in (FLOW-RESUME-SESSION-R26). The result is the [`Session`], as
 /// `session.list` lists it.
