@@ -402,7 +402,7 @@ function start(program: string, args: string[], env: NodeJS.ProcessEnv, log: str
 }
 
 /** Ends the process and everything it started (the window's WebView2 processes, Core's backend CLIs). */
-async function endTree(child: ChildProcess) {
+export async function endTree(child: ChildProcess) {
   if (ended(child)) return;
   // Fails when the process is already gone; `ended` below says.
   await promisify(execFile)("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }).catch(() => {});

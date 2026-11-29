@@ -3,7 +3,7 @@ import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState
 import { t } from "../catalog";
 import type { SessionsView } from "../core/connection";
 import type { Project, Session, Workspace } from "../protocol/core-api.gen";
-import { type SessionsTab, lastActive, pageRows } from "../session/sessionsPage";
+import { type SessionsTab, lastActive, pageRows, placeOf } from "../session/sessionsPage";
 import { tileOf } from "../session/tile";
 import { Button } from "./Button";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -21,7 +21,7 @@ const TABS = [
 ] as const satisfies readonly { tab: SessionsTab; name: string }[];
 
 /** Now, moved on each minute while the page shows, so "5 minutes ago" keeps true. */
-function useMinute(): Date {
+export function useMinute(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const ticking = setInterval(() => setNow(new Date()), 60_000);
@@ -107,12 +107,7 @@ export function SessionsPage({
     tabButtons.current[other]?.focus();
   };
 
-  const projectById = new Map(projects?.map((p) => [p.id, p]));
-  const hostOf = (s: Session) => (localHost !== undefined && s.host_id !== localHost ? (hostNames?.[s.host_id] ?? s.host_id) : undefined);
-  const projectOf = (s: Session) => {
-    const workspace = workspaces[s.workspace_id];
-    return workspace && projectById.get(workspace.project_id)?.name;
-  };
+  const places = { projects, workspaces, localHost, hostNames };
 
   const rows = sessions.state === "ready" ? pageRows(sessions.sessions, tab, search ?? "") : [];
   return (
@@ -194,8 +189,7 @@ export function SessionsPage({
                     <SessionRow
                       session={s}
                       backends={backends}
-                      project={projectOf(s)}
-                      host={hostOf(s)}
+                      {...placeOf(s, places)}
                       time={lastActive(s, now)}
                       actions={tileActions(s, handlers)}
                       forking={handlers.forking?.[s.id]?.state === "sending"}

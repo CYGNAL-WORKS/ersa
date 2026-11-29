@@ -2851,7 +2851,7 @@
       "properties": {
         "sessions": {
           "type": "array",
-          "description": "The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the page sorts them.",
+          "description": "The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the Resume list sorts them.",
           "items": {
             "$ref": "#/$defs/outside_session"
           }

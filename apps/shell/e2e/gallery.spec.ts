@@ -10,6 +10,7 @@ const components = [
   "DeleteQuestion",
   "RailTree",
   "SessionsPage",
+  "ResumeList",
   "SettingsPage",
   "CleanUp",
   "CleanUpQuestion",
@@ -78,6 +79,9 @@ test("a filtered gallery shows one component in one theme", async ({ page }) => 
 });
 
 test("the gallery shows every component", async ({ page }) => {
+  // The whole gallery draws every state of every component at once, both themes, which takes more than the default
+  // 30 s on a busy runner as sections are added (#702): this test alone gets three times as long.
+  test.slow();
   await page.goto("/gallery.html");
   const shown = await page.locator('[data-theme="light"] [data-component]').evaluateAll((els) =>
     els.map((el) => el.getAttribute("data-component")),

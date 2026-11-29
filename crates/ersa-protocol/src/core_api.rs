@@ -694,7 +694,7 @@ pub struct Session {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutsideSessions {
-    /// In no promised order: the page sorts them.
+    /// In no promised order: the Resume list sorts them.
     pub sessions: Vec<OutsideSession>,
     /// `Some(true)` when some folder could not be listed, so some sessions
     /// may be missing (PROTO-CORE-API-R172); absent otherwise, never
