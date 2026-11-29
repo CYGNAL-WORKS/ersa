@@ -326,11 +326,13 @@ function writeFixture(outDir, name, fixture, records) {
 // that order, since a folder a CLI still writes into cannot be removed, and
 // a removal that fails says so and stops nothing else. (Node runs `exit`
 // handlers in the order they were added, and one that throws ends the rest.)
-const running = new Set();
-const scratchFolders = [];
-process.on("exit", () => {
+// Exported for the tests, which hand them a stop and a folder of their own.
+export const running = new Set();
+export const scratchFolders = [];
+export function cleanUp() {
   for (const stop of running) stop();
-  for (const dir of scratchFolders) {
+  running.clear();
+  for (const dir of scratchFolders.splice(0)) {
     try {
       // A killed process lets go of its files a moment after it dies.
       rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
@@ -338,7 +340,8 @@ process.on("exit", () => {
       console.error(`could not remove the scratch folder ${dir} (${error.code ?? error.message}); remove it by hand`);
     }
   }
-});
+}
+process.on("exit", cleanUp);
 
 // One CLI process as Ersa runs one: `initialize`, then each message in turn,
 // waiting for its `result`, then stdin closed. A CLI still running

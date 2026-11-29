@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { encodeCwd } from "./claude-invocation.mjs";
-import { runCli, structureOf } from "./record-claude-structure.mjs";
+import { cleanUp, runCli, running, scratchFolders, structureOf } from "./record-claude-structure.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const RECORDER = join(HERE, "record-claude-structure.mjs");
@@ -431,8 +431,8 @@ test(
     try {
       // A stand-in CLI that answers `initialize`, then never answers a
       // message and keeps writing into its working folder (the scratch
-      // repository), so the recorder is waiting on it when Ctrl+C comes and
-      // the folder cannot be removed until it is stopped.
+      // repository, a failed write included, so the recorder is waiting on it
+      // when Ctrl+C comes, and it ends only when the recorder stops it.
       const fake = join(root, "fake-claude.mjs");
       writeFileSync(
         fake,
@@ -446,7 +446,7 @@ test(
           '  if (m.type === "control_request") console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }));',
           "});",
           "let n = 0;",
-          'setInterval(() => writeFileSync(`busy-${n++}.txt`, "x"), 5);',
+          'setInterval(() => { try { writeFileSync(`busy-${n++}.txt`, "x"); } catch {} }, 5);',
         ].join("\n") + "\n",
       );
       const recorder = spawn(process.execPath, [RECORDER, "test-run", "--scratch", "--out", join(root, "out")], {
@@ -466,3 +466,22 @@ test(
     }
   },
 );
+
+test("stops every running CLI before it removes the scratch folders, once", () => {
+  const dirs = [mkdtempSync(join(tmpdir(), "ersa-structure-test-")), mkdtempSync(join(tmpdir(), "ersa-structure-test-"))];
+  try {
+    // A stop sees whether the folders are still there when it runs.
+    const seen = [];
+    running.add(() => seen.push(dirs.map((d) => existsSync(d))));
+    running.add(() => seen.push(dirs.map((d) => existsSync(d))));
+    scratchFolders.push(...dirs);
+    cleanUp();
+    assert.deepEqual(seen, [[true, true], [true, true]]);
+    assert.deepEqual(dirs.map((d) => existsSync(d)), [false, false]);
+    // The handler the process runs at exit finds nothing left to do.
+    cleanUp();
+    assert.equal(seen.length, 2);
+  } finally {
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  }
+});
