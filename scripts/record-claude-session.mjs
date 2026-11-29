@@ -95,7 +95,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkWritten, nextFixtureNumber, redact, scrubUserName } from "./redact.mjs";
-import { ENV_REMOVED, ENV_SET, ERSA_ARGS } from "./claude-invocation.mjs";
+import { ENV_REMOVED, ENV_SET, ERSA_ARGS, encodeCwd } from "./claude-invocation.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const CLAUDE = process.env.ERSA_CLAUDE || "claude";
@@ -254,16 +254,6 @@ function scratchRepo() {
 const cwd = givenCwd ?? scratchRepo();
 // Only a directory this script makes may be deleted by it.
 const isScratch = basename(cwd).startsWith("ersa-rec-") && resolve(dirname(cwd)) === resolve(tmpdir());
-
-// The CLI's directory name for a working directory
-// (PROTO-CLAUDE-CODE-STREAM, Session record; long names verified on 2.1.316).
-function encodeCwd(path) {
-  const encoded = path.replace(/[^a-zA-Z0-9]/g, "-");
-  if (encoded.length <= 200) return encoded;
-  let h = 0;
-  for (let i = 0; i < path.length; i++) h = ((h << 5) - h + path.charCodeAt(i)) | 0;
-  return `${encoded.slice(0, 200)}-${Math.abs(h).toString(36)}`;
-}
 
 // The id a new session starts under when the recorder chooses it.
 const chosenId = chooseId ? randomUUID() : null;

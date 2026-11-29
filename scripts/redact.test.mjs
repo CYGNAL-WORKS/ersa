@@ -169,6 +169,11 @@ test("a new fixture takes one past the highest number in its folder, whatever th
     assert.equal(nextFixtureNumber(dir), "06");
     writeFileSync(join(dir, "99-e.jsonl"), "");
     assert.equal(nextFixtureNumber(dir), "100");
+    // A recording of another kind counts only the files of its own
+    // extension, which `00-a.meta.json` has too.
+    assert.equal(nextFixtureNumber(dir, ".json"), "01");
+    writeFileSync(join(dir, "07-f.json"), "");
+    assert.equal(nextFixtureNumber(dir, ".json"), "08");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
