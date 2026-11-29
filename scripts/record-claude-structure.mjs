@@ -195,6 +195,8 @@ export function structureOf(records, { folder } = {}) {
 
     // Every string any entry holds that is another record's session id or
     // entry id, by field, apart for entries both records hold and its own.
+    // A conversation entry's own `uuid` is among them, so this also makes
+    // the pair of every two records that share a conversation entry.
     const elsewhere = {};
     const ownSession = {};
     for (const e of r.entries) {
@@ -216,13 +218,6 @@ export function structureOf(records, { folder } = {}) {
         if (/session/i.test(last) && UUID_RE.test(value) && value !== r.id && !sessionIds.has(value)) elsewhere[path] = (elsewhere[path] ?? 0) + 1;
       });
     }
-    // The conversation entries it shares with each other record.
-    for (const e of r.conversation) {
-      for (const other of owners.get(e.uuid) ?? []) {
-        if (other !== r && other.conversation.some((o) => o.uuid === e.uuid)) pairOf(r, other);
-      }
-    }
-
     const record = {
       name: r.name,
       ...(r.made_as !== undefined && { made_as: r.made_as }),
@@ -327,14 +322,27 @@ function writeFixture(outDir, name, fixture, records) {
 }
 
 // One CLI process as Ersa runs one: `initialize`, then each message in turn,
-// waiting for its `result`, then stdin closed. Answers the session ids its
-// `system/init` lines named, in order.
-async function runCli({ cwd, env, args, messages }) {
-  const child = spawn(EXE, [...EXE_ARGS, ...ERSA_ARGS, ...args], { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+// waiting for its `result`, then stdin closed. A CLI still running
+// `exitWaitMs` after that is stopped with everything it started. Answers the
+// session ids its `system/init` lines named, in order.
+export async function runCli({ cwd, env, args, messages, claude = CLAUDE, exitWaitMs = 30_000 }) {
+  const [exe, exeArgs] = /.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []];
+  // On POSIX the CLI leads its own process group, so a kill of the group
+  // reaches whatever it started too (tool shells, MCP servers); on Windows
+  // taskkill /T walks the tree instead.
+  const detached = process.platform !== "win32";
+  const child = spawn(exe, [...exeArgs, ...ERSA_ARGS, ...args], { cwd, env, detached, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const stopTree = () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
-    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
-    else child.kill("SIGKILL");
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
+      return;
+    }
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
   };
   process.on("exit", stopTree);
   child.stdin.on("error", () => {});
@@ -379,7 +387,7 @@ async function runCli({ cwd, env, args, messages }) {
     }
   }
   child.stdin.end();
-  if ((await Promise.race([exited, new Promise((r) => setTimeout(() => r("late"), 30_000))])) === "late") {
+  if ((await Promise.race([exited, new Promise((r) => setTimeout(() => r("late"), exitWaitMs))])) === "late") {
     stopTree();
     await exited;
   }

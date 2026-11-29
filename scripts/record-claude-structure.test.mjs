@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { encodeCwd } from "./claude-invocation.mjs";
-import { structureOf } from "./record-claude-structure.mjs";
+import { runCli, structureOf } from "./record-claude-structure.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const RECORDER = join(HERE, "record-claude-structure.mjs");
@@ -142,8 +142,9 @@ test("titles an untitled record by its last prompt, as the listing does", () => 
   const prompt = (n, uuid, minute, text, lastPrompt) =>
     lines(
       conv("user", uuid, null, id(n), minute, text),
-      // A tool result is a `user` entry the person did not write.
-      { ...conv("user", `${uuid}r`, uuid, id(n), minute, ""), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "x" }] } },
+      // A tool result is a `user` entry the person did not write, though it
+      // may carry text beside the result.
+      { ...conv("user", `${uuid}r`, uuid, id(n), minute, ""), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "x" }, { type: "text", text: TEXTS[1] }] } },
       ...(lastPrompt ? [{ type: "last-prompt", lastPrompt, sessionId: id(n) }] : []),
     );
   const s = structureOf([
@@ -232,6 +233,8 @@ test("leaves out a pair that shares nothing, and names a session field that poin
   const { r1, r3 } = byName(s);
   assert.deepEqual(r3.session_fields_naming_no_record, { "assistant.forkedFromSessionId": 1 });
   assert.deepEqual(r1.session_fields_naming_no_record, {});
+  // The copy names its original, which is a record of the folder.
+  assert.deepEqual(byName(s).r2.session_fields_naming_no_record, {});
 });
 
 test("writes a key that is not a plain field name as a star", () => {
@@ -278,15 +281,16 @@ test("reads a project's folder in the CLI's configuration and writes only struct
   }
 });
 
-test("writes nothing when a title would reach the fixture after all", () => {
-  // An entrypoint is written as it is; here it is also the record's title.
+// Runs the command on one record whose entrypoint (written as it is) is
+// also a value that must not be written, and answers the run.
+function runOnRecord(entrypoint, extra = []) {
   const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
   try {
     const config = join(root, "config");
     const folder = join(root, "project");
     const records = join(config, "projects", encodeCwd(folder));
     mkdirSync(records, { recursive: true });
-    writeFileSync(join(records, `${ORIGINAL}.jsonl`), lines(conv("user", "u1", null, ORIGINAL, 1, TEXTS[0], { entrypoint: "turnip-mirror" }), { type: "custom-title", customTitle: "turnip-mirror", sessionId: ORIGINAL }));
+    writeFileSync(join(records, `${ORIGINAL}.jsonl`), lines(conv("user", "u1", null, ORIGINAL, 1, TEXTS[0], { entrypoint }), ...extra));
     const fake = join(root, "fake-claude.mjs");
     writeFileSync(fake, 'console.log("9.9.9 (Claude Code)");\n');
     const out = join(root, "out");
@@ -295,11 +299,77 @@ test("writes nothing when a title would reach the fixture after all", () => {
       encoding: "utf8",
       timeout: 60_000,
     });
-    assert.equal(run.status, 1);
-    assert.match(run.stderr, /not written: the fixture would carry a title/);
-    assert.ok(!run.stderr.includes("turnip-mirror"));
-    assert.ok(!existsSync(out) || readdirSync(out).length === 0);
+    return { ...run, written: existsSync(out) ? readdirSync(out) : [] };
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("writes nothing when a title would reach the fixture after all", () => {
+  const run = runOnRecord("turnip-mirror", [{ type: "custom-title", customTitle: "turnip-mirror", sessionId: ORIGINAL }]);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /not written: the fixture would carry a title/);
+  assert.ok(!run.stderr.includes("turnip-mirror"));
+  assert.deepEqual(run.written, []);
+});
+
+test("writes nothing when a session id would reach the fixture after all", () => {
+  const run = runOnRecord(ORIGINAL);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /not written: the fixture would carry a session id/);
+  assert.ok(!run.stderr.includes(ORIGINAL));
+  assert.deepEqual(run.written, []);
+});
+
+test("puts the shorter record first when two conversations start together", () => {
+  // The longer one's id sorts first, so only the length can order them.
+  const longer = "0a1b2c3d-0000-4000-8000-000000000001";
+  const shorter = "0a1b2c3d-ffff-4fff-8fff-ffffffffffff";
+  const s = structureOf([
+    { id: longer, text: lines(conv("user", "g1", null, longer, 1, TEXTS[0]), conv("assistant", "g2", "g1", longer, 2, TEXTS[1]), conv("user", "g3", "g2", longer, 3, TEXTS[2])) },
+    { id: shorter, text: lines(conv("user", "h1", null, shorter, 1, TEXTS[0])) },
+  ]);
+  assert.deepEqual(s.records.map((r) => r.conversation_entries), [1, 3]);
+});
+
+test("stops a CLI that does not end, and what it started", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
+  const pidFile = join(root, "started.pid");
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let pid = null;
+  try {
+    // A stand-in CLI that answers `initialize`, starts a process of its own
+    // and keeps running after its stdin ends, as one stuck in a tool would.
+    const fake = join(root, "fake-claude.mjs");
+    writeFileSync(
+      fake,
+      [
+        'import { spawn } from "node:child_process";',
+        'import { writeFileSync } from "node:fs";',
+        'import { createInterface } from "node:readline";',
+        'const started = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
+        `writeFileSync(${JSON.stringify(pidFile)}, String(started.pid));`,
+        'createInterface({ input: process.stdin }).on("line", (line) => {',
+        '  const m = JSON.parse(line);',
+        '  if (m.type === "control_request") console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }));',
+        "});",
+        "setInterval(() => {}, 1000);",
+      ].join("\n") + "\n",
+    );
+    await runCli({ cwd: root, env: process.env, args: [], messages: [], claude: fake, exitWaitMs: 500 });
+    pid = Number(readFileSync(pidFile, "utf8"));
+    // The kill is asynchronous on some systems: wait for it, up to a limit.
+    for (let waited = 0; alive(pid) && waited < 10_000; waited += 100) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!alive(pid), "a process the CLI started outlived it");
+  } finally {
+    if (pid && alive(pid)) process.kill(pid, "SIGKILL");
     rmSync(root, { recursive: true, force: true });
   }
 });
