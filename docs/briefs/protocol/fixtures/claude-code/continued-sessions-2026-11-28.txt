@@ -1,0 +1,19 @@
+Conversations that go on under another session ID in the Claude Code CLI, from the vendor's published documentation, read 2026-11-28.
+Read from "Manage sessions" (https://code.claude.com/docs/en/sessions), the Agent SDK's page on sessions (https://code.claude.com/docs/en/agent-sdk/sessions), the page on checkpointing (https://code.claude.com/docs/en/checkpointing), the page on interactive mode (https://code.claude.com/docs/en/interactive-mode) and the first part of the page on Claude Desktop (https://code.claude.com/docs/en/desktop), as published that day, and from the CLI's release notes for versions 2.1.327 to 2.1.332. The pages name no version for what they describe. Nothing here was run, and no session record was read. What follows restates the pages in plain words; it is not their text. What a copied conversation's record holds was recorded from a real CLI, in `2.1.316/record/13-fork-original` and `14-fork-session`.
+
+What gives a conversation a new session ID
+  Branching: the `/branch` command, or resuming with the option that makes a new session ID. The pages say it makes a copy of the conversation so far and moves the person into the copy; the original is left as it was, and the copy has its own session ID. The Agent SDK's fork is described the same way: a new session that starts with a copy of the original's history and goes its own way from there.
+  Clearing: `/clear` starts a new session. The earlier one is saved and can be resumed. The pages do not say that anything of the earlier conversation is copied into the new one.
+  In Claude Desktop, continuing a local session in the cloud carries the conversation over as a summary, and starting a task the agent suggests starts it in another session.
+
+What keeps the session it had
+  Resuming a session, compacting it, rewinding it and summarizing part of it are not described as making a new session. Bringing a CLI session into Claude Desktop continues the same session, not a copy (`claude-desktop/resume-cli-session-2026-11-28.txt`).
+
+What ties one session to another
+  The pages document no field, link or marker in a session's record that names the session it came from. They call the record's format internal to the CLI and liable to change between versions. Branching prints both session IDs, the new one and the original's, when it is done.
+
+How the lists show them
+  The CLI's picker gives a session made by branching its own row. No page describes rows gathered under the session they came from, or two sessions shown as one. The release notes read hold nothing on it.
+  Claude Desktop's list is described as grouped and sorted by the person's choice, by folder by default. Nothing read says one entry in it can stand for several of the CLI's sessions.
+
+Not observed: any of this in a running CLI or app; what wrote several records that carry one title in one folder, and how such records are tied; whether the CLI's picker shows a copy whose original was not touched again as one row or two; whether Claude Desktop ever continues one of its sessions under a new session ID, and what its list shows then; and the middle of the page on Claude Desktop and the release notes before 2.1.327, which were not read.
