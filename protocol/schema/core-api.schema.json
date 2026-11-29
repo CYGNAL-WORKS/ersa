@@ -452,6 +452,29 @@
           "required": [
             "jsonrpc",
             "id",
+            "method"
+          ],
+          "properties": {
+            "jsonrpc": {
+              "const": "2.0"
+            },
+            "id": {
+              "$ref": "#/$defs/request_id"
+            },
+            "method": {
+              "const": "session.list_outside"
+            },
+            "params": {
+              "$ref": "#/$defs/session.list_outside.params"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "jsonrpc",
+            "id",
             "method",
             "params"
           ],
@@ -2786,6 +2809,72 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/session"
+      }
+    },
+    "session.list_outside.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "No fields."
+    },
+    "session.list_outside.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessions"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "description": "The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the page sorts them.",
+          "items": {
+            "$ref": "#/$defs/outside_session"
+          }
+        },
+        "incomplete": {
+          "const": true,
+          "description": "Present when a folder could not be listed: it did not answer in 5 seconds, its listing failed, or its listing for an earlier call is still under way (PROTO-CORE-API-R172). It carries no reason; Core writes each to the diagnostic log."
+        }
+      }
+    },
+    "outside_session": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A conversation a backend holds for the folder of one of the user's projects, or of one of its ready workspaces, that Core has no session for (ADR 0041), in the workspace whose folder it ran in. It has no Ersa id: its backend and the backend's id for it name it.",
+      "required": [
+        "backend",
+        "backend_session_id",
+        "workspace_id",
+        "host_id",
+        "created_at"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "backend_session_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/id"
+        },
+        "host_id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "description": "What session.list would report once the session is brought in; absent while the record gives none."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "What session.list would report once the session is brought in."
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "What session.list would report once the session is brought in; absent while the record holds no conversation entry."
+        }
       }
     },
     "session.create.params": {

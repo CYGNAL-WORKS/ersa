@@ -80,6 +80,7 @@ methods! {
     WorkspaceRemove => "workspace.remove",
     WorkspaceChanges => "workspace.changes",
     SessionList => "session.list",
+    SessionListOutside => "session.list_outside",
     SessionCreate => "session.create",
     SessionStart => "session.start",
     SessionStop => "session.stop",
@@ -684,6 +685,43 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleting: Option<Deleting>,
     pub tile: Tile,
+}
+
+/// `session.list_outside` result: the outside sessions, the conversations a
+/// backend holds for the folders of the user's projects that Core has no
+/// session for (FLOW-RESUME-SESSION-R25, ADR 0041). Params are [`Empty`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutsideSessions {
+    /// In no promised order: the page sorts them.
+    pub sessions: Vec<OutsideSession>,
+    /// `Some(true)` when some folder could not be listed, so some sessions
+    /// may be missing (PROTO-CORE-API-R172); absent otherwise, never
+    /// `false`. It carries no reason: Core writes each to the diagnostic log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incomplete: Option<bool>,
+}
+
+/// An outside session. It has no Ersa id: it is named by its backend and the
+/// backend's id for it, since Core stores nothing about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutsideSession {
+    pub backend: String,
+    pub backend_session_id: String,
+    /// The workspace whose folder the session ran in.
+    pub workspace_id: String,
+    pub host_id: String,
+    /// What `session.list` would report once the session is brought in:
+    /// the record's title, absent while the record gives none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// RFC 3339, as `session.list` would report it.
+    pub created_at: String,
+    /// RFC 3339, as `session.list` would report it; absent while the record
+    /// holds no conversation entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_activity_at: Option<String>,
 }
 
 /// Where a session's delete is (`deleting` in `session.list`).

@@ -208,6 +208,46 @@ fn result_examples() -> Vec<(Method, Value)> {
             }),
         ),
         (Method::SessionList, to_value(&vec![session()])),
+        // Every field, then one with none of those the record may not give,
+        // in an answer saying a folder could not be listed (PROTO-CORE-API-R172).
+        (
+            Method::SessionListOutside,
+            to_value(&OutsideSessions {
+                sessions: vec![OutsideSession {
+                    backend: "claude-code".into(),
+                    backend_session_id: "3f1c9a52-7e0b-4d6e-9a1f-2b8c4d5e6f70".into(),
+                    workspace_id: "w-5e6f7a8b".into(),
+                    host_id: "local".into(),
+                    title: Some("Fix the login form".into()),
+                    created_at: "2026-11-27T09:14:03.120Z".into(),
+                    last_activity_at: Some("2026-11-27T10:02:41.007Z".into()),
+                }],
+                incomplete: None,
+            }),
+        ),
+        (
+            Method::SessionListOutside,
+            to_value(&OutsideSessions {
+                sessions: vec![OutsideSession {
+                    backend: "claude-code".into(),
+                    backend_session_id: "a".into(),
+                    workspace_id: "w-1".into(),
+                    host_id: "local".into(),
+                    title: None,
+                    created_at: "1970-01-01T00:00:00.000Z".into(),
+                    last_activity_at: None,
+                }],
+                incomplete: Some(true),
+            }),
+        ),
+        // The replay server's answer.
+        (
+            Method::SessionListOutside,
+            to_value(&OutsideSessions {
+                sessions: Vec::new(),
+                incomplete: None,
+            }),
+        ),
         (Method::SessionCreate, to_value(&session())),
         (Method::SessionSetArchived, to_value(&session())),
         (Method::SessionFork, to_value(&session())),
@@ -947,6 +987,24 @@ fn an_extra_field_on_a_closed_object_fails() {
     let mut value = to_value(&host());
     value["backends"][0]["vendor_field"] = json!(1);
     assert!(validate_core_api("host", &value).is_err());
+}
+
+/// `session.list_outside` says a folder could not be listed with
+/// `incomplete: true` alone: absent is whole, and `false` is never sent.
+#[test]
+fn an_outside_list_is_incomplete_only_as_true() {
+    let whole = json!({ "sessions": [] });
+    assert!(validate_core_api("session.list_outside.result", &whole).is_ok());
+    let marked = json!({ "sessions": [], "incomplete": true });
+    assert!(validate_core_api("session.list_outside.result", &marked).is_ok());
+    let unmarked = json!({ "sessions": [], "incomplete": false });
+    assert!(validate_core_api("session.list_outside.result", &unmarked).is_err());
+    // An outside session has no Ersa id.
+    let with_id = json!({ "sessions": [{
+        "id": "s-1", "backend": "claude-code", "backend_session_id": "a",
+        "workspace_id": "w-1", "host_id": "local", "created_at": "2026-11-27T09:14:03Z",
+    }] });
+    assert!(validate_core_api("session.list_outside.result", &with_id).is_err());
 }
 
 /// A permission mode's `description` is optional: the schema takes a mode

@@ -118,6 +118,9 @@ pub struct Stats {
     pub record_renames: AtomicUsize,
     /// How many times Core asked the backend for a folder's records.
     pub listings: AtomicUsize,
+    /// Every folder Core asked the backend for the records of, in order,
+    /// with when it asked on tokio's clock.
+    pub folders_listed: Mutex<Vec<(String, tokio::time::Instant)>>,
     /// How many times Core asked the backend for a record's summary.
     pub summaries: AtomicUsize,
     /// For every time Core asked whether another process has a session
@@ -378,6 +381,8 @@ pub struct FakeAdapter {
     /// Held by a test to hold every folder listing, once read, until it
     /// lets go.
     pub list_gate: Arc<tokio::sync::Mutex<()>>,
+    /// The folders whose listing fails or is held, by path.
+    pub folder_listings: FolderListings,
     /// Held by a test to hold every record summary, once read, until it
     /// lets go, as a slow file system would.
     pub summary_gate: Arc<tokio::sync::Mutex<()>>,
@@ -502,6 +507,18 @@ pub type Printed = Arc<Mutex<Vec<(String, String)>>>;
 /// Where the fake files its records, shared like [`Records`].
 pub type Filed = Arc<Mutex<HashMap<String, FiledRecord>>>;
 
+/// How the listing of a folder goes, by its path, when not as usual.
+#[derive(Debug, Clone)]
+pub enum FolderListing {
+    /// It fails, as a folder that can't be read does.
+    Fails,
+    /// It is read, then held until the test lets go of this gate, as on a
+    /// file system that stopped answering.
+    Held(Arc<tokio::sync::Mutex<()>>),
+}
+
+pub type FolderListings = Arc<Mutex<HashMap<String, FolderListing>>>;
+
 /// Where one record is filed.
 #[derive(Debug, Clone)]
 pub struct FiledRecord {
@@ -545,6 +562,7 @@ impl FakeAdapter {
             recorded_settings: Arc::default(),
             filed: Arc::default(),
             list_gate: Arc::default(),
+            folder_listings: Arc::default(),
             summary_gate: Arc::default(),
             image_limits: ImageLimits {
                 media_types: &["image/png", "image/gif"],
@@ -1020,6 +1038,16 @@ impl Adapter for FakeAdapter {
         cwd: &str,
     ) -> Result<Vec<ersa_adapter::ListedRecord>, AdapterError> {
         self.stats.listings.fetch_add(1, Ordering::SeqCst);
+        let now = tokio::time::Instant::now();
+        self.stats
+            .folders_listed
+            .lock()
+            .unwrap()
+            .push((cwd.to_string(), now));
+        let listing = self.folder_listings.lock().unwrap().get(cwd).cloned();
+        if let Some(FolderListing::Fails) = listing {
+            return Err(AdapterError::Protocol(format!("could not read {cwd}")));
+        }
         let mut listed: Vec<ersa_adapter::ListedRecord> = {
             let records = self.records.lock().unwrap();
             self.filed
@@ -1037,7 +1065,11 @@ impl Adapter for FakeAdapter {
         listed.sort_by(|a, b| a.backend_session_id.cmp(&b.backend_session_id));
         // Read, then held: what was listed may be gone by the time it is
         // answered, as on a slow file system.
-        let _held = self.list_gate.lock().await;
+        drop(self.list_gate.lock().await);
+        // A folder held on its own holds no other folder's listing.
+        if let Some(FolderListing::Held(gate)) = listing {
+            drop(gate.lock().await);
+        }
         Ok(listed)
     }
 

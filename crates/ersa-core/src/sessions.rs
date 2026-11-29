@@ -68,6 +68,7 @@ use crate::raw_log::RawLog;
 mod fork;
 mod found;
 mod inactive;
+mod outside;
 mod put_back;
 mod resume;
 mod send;
@@ -239,8 +240,15 @@ pub struct SessionManager {
     /// and while a delete removes a session's row, so a list never records
     /// a session twice or finds a deleted one again (`found`).
     listing: tokio::sync::Mutex<()>,
-    /// The folders whose listing is still under way (`found`).
-    listing_in_flight: found::InFlight,
+    /// The folders whose listing for `session.list` is still under way
+    /// (`outside`).
+    listing_in_flight: outside::InFlight,
+    /// The folders whose listing for `session.list_outside` is still under
+    /// way (`outside`).
+    outside_in_flight: outside::InFlight,
+    /// The records whose summary for `session.list_outside` is still being
+    /// read (`outside`).
+    outside_summaries: outside::InFlight,
     /// How many deletes have removed a session's row, counted under the
     /// listing turn (`found`).
     deletes: AtomicU64,
@@ -1042,6 +1050,8 @@ impl SessionManager {
             wind_down_pause: Duration::ZERO,
             listing: tokio::sync::Mutex::new(()),
             listing_in_flight: Arc::default(),
+            outside_in_flight: Arc::default(),
+            outside_summaries: Arc::default(),
             deletes: AtomicU64::new(0),
         }
     }

@@ -12,10 +12,11 @@ use ersa_adapter::{
 use ersa_protocol::core_api::{
     AnswerQuestionParams, ArrangeParams, Attachment, AttachmentKind, Choice,
     DecidePermissionParams, Empty, ErrorReason, IdParams, InspectParams, Inspected, ModelChoice,
-    Project, RAW_LOG_CLIP_MAX, RAW_LOG_CLIP_MIN, RawDirection, RawLogEntry, RawLogParams, Session,
-    SessionCreateParams, SessionSendParams, SessionSendResult, SetArchivedParams, SetEffortParams,
-    SetModeParams, SetModelParams, SetPermissionModeParams, SetTitleParams, SubscribeParams,
-    SubscribeResult, Workspace, WorkspaceCreateParams, WorkspaceKind, WorkspaceState,
+    OutsideSessions, Project, RAW_LOG_CLIP_MAX, RAW_LOG_CLIP_MIN, RawDirection, RawLogEntry,
+    RawLogParams, Session, SessionCreateParams, SessionSendParams, SessionSendResult,
+    SetArchivedParams, SetEffortParams, SetModeParams, SetModelParams, SetPermissionModeParams,
+    SetTitleParams, SubscribeParams, SubscribeResult, Workspace, WorkspaceCreateParams,
+    WorkspaceKind, WorkspaceState,
 };
 use serde_json::Value;
 
@@ -48,6 +49,16 @@ pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError
         .reread_records(|host| core.session_transport_for(host))
         .await;
     Ok(core.sessions.list())
+}
+
+/// The outside sessions (FLOW-RESUME-SESSION-R25, PROTO-CORE-API-R172).
+/// A replay server's backend lists no records (`replay::Recordless`), so it
+/// answers none.
+pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSessions, ApiError> {
+    Ok(core
+        .sessions
+        .list_outside(|host| core.session_transport_for(host))
+        .await?)
 }
 
 async fn find(core: &Core, id: &str) -> Result<Session, ApiError> {
