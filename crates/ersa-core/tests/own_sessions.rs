@@ -293,6 +293,8 @@ async fn a_conversation_core_has_no_session_for_keeps_no_folder() {
         &path(&isolated),
     );
     let (ersa, _) = ersa_session(&core, &mut client, &isolated, fake::BACKEND).await;
+    // The window reads the list first, as it does before the delete question.
+    assert_eq!(listed_ids(&mut client).await, [ersa.clone()]);
     let before = listings(&backend);
 
     let changes = client
