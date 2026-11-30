@@ -31,7 +31,7 @@ const checks = [
   ...(scriptTests.length ? [{ name: "script tests", cmd: "node", args: ["--test", ...scriptTests] }] : []),
   // The interface's TypeScript types, design tokens and catalog export are
   // generated from the protocol schemas, DESIGN.md and the string catalog; a
-  // schema change in a Rust ticket makes them stale. Needs the interface's packages installed (`pnpm install` in apps/shell).
+  // schema change in a Rust ticket makes them stale. Needs the interface's packages installed (`node scripts/install-packages.mjs`).
   ...(existsSync(join(ROOT, "apps", "shell", "node_modules"))
     ? [
         { name: "interface types", cmd: "node", args: ["scripts/gen-types.mjs", "--check"], cwd: join(ROOT, "apps", "shell") },
