@@ -60,7 +60,7 @@ pub(super) async fn list(
             params.inactive_days
         )));
     }
-    let world = World::read(core, true).await?;
+    let world = World::read(core).await?;
     let mut items = Vec::new();
     let mut unread = Vec::new();
 
@@ -109,7 +109,7 @@ pub(super) async fn inspect(core: &Core, params: IdParams) -> Result<CleanupInsp
 /// [`inspect`] while one of the places R116 counts is held.
 pub(super) async fn inspect_held(core: &Core, id: &str) -> Result<CleanupInspection, ApiError> {
     let gone = || ApiError::not_found(format!("no Clean up item {id}"));
-    let world = World::read(core, true).await?;
+    let world = World::read(core).await?;
     if let Some(workspace_id) = id.strip_prefix(WORKSPACE_ID) {
         let Some(workspace) = world.workspaces.iter().find(|w| w.id == workspace_id) else {
             return Err(gone());
@@ -204,13 +204,13 @@ pub(super) async fn inspect_held(core: &Core, id: &str) -> Result<CleanupInspect
 /// would lose and its token, as [`inspect`] gives it but for its size; or
 /// `None` when it is no item now. For `cleanup.remove`, which holds the
 /// workspace and the project's turn: `workspace` is as it was before that
-/// hold, and the sessions found in the backend's own tools are the ones
-/// found before it, since none can join a held workspace.
+/// hold, and its sessions are the ones it had then, since none can join a
+/// held workspace.
 pub(super) async fn judge_held(
     core: &Core,
     workspace: &Workspace,
 ) -> Result<Option<CleanupInspection>, ApiError> {
-    let world = World::read(core, false).await?;
+    let world = World::read(core).await?;
     let project = find_project(core, &workspace.project_id).await?;
     let survey = if workspace.state == WorkspaceState::PutAway {
         Some(survey(core, &project).await?)
@@ -325,22 +325,16 @@ struct World {
     projects: Vec<Project>,
     /// Every project's workspaces.
     workspaces: Vec<Workspace>,
-    /// Every stored session, dormant ones and those found in the backend's
-    /// own tools included.
+    /// Every stored session, dormant ones included.
     rows: Vec<SessionRow>,
     /// The sessions Core has loaded, as `session.list` gives them.
     sessions: Vec<Session>,
 }
 
 impl World {
-    /// With `find`, the sessions started in the backend's own tools are
-    /// found first.
-    async fn read(core: &Core, find: bool) -> Result<World, ApiError> {
-        // A session started in the backend's own tools counts as any other
-        // (FLOW-CLEAN-UP, Variations): found first, as the sweep finds them.
-        if find {
-            find_elsewhere(core).await?;
-        }
+    /// Only Core's own sessions count: no backend's records are read
+    /// (FLOW-CLEAN-UP, Variations).
+    async fn read(core: &Core) -> Result<World, ApiError> {
         let projects = core.store.projects().await?;
         let mut workspaces = Vec::new();
         for project in &projects {
@@ -386,15 +380,6 @@ impl World {
         let paths: Vec<String> = self.workspaces.iter().map(|w| w.path.clone()).collect();
         Ok(workspace::location_keys(paths).await?.into_iter().collect())
     }
-}
-
-/// Finds the sessions started in the backend's own tools, so they count as
-/// any other session does.
-pub(super) async fn find_elsewhere(core: &Core) -> Result<(), ApiError> {
-    core.sessions
-        .find_elsewhere(|host| core.session_transport_for(host))
-        .await?;
-    Ok(())
 }
 
 /// `workspace` as a `workspace` or `leftover` item, if it is one now.

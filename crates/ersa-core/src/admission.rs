@@ -78,8 +78,7 @@ pub enum WorkspacePhase {
         replaced: Replaced,
     },
     /// Its folder was removed, the workspace and its branch kept
-    /// (FLOW-CLEAN-UP-R02). Sessions found in the backend's records for its
-    /// folder still join it; no other does.
+    /// (FLOW-CLEAN-UP-R02). No session joins it.
     PutAway,
     /// A put-away holds it, or a try at its folder that the put-away gave
     /// up on and that has not ended: nothing else removes the folder or the
@@ -104,12 +103,8 @@ pub struct WorkspaceEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SessionEntry {
     pub workspace: Id,
-    /// Found in the backend's records rather than started by Ersa: it never
-    /// holds its workspace back, and goes with it.
-    pub found: bool,
-    /// The backend's record it was admitted for, found in the backend's
-    /// records or brought in, until its row is stored: no bring-in of the
-    /// record begins meanwhile, and no second session is found for it.
+    /// The backend's record it was brought in for, until its row is stored:
+    /// no other bring-in of the record begins meanwhile.
     pub arriving_for: Option<RecordOf>,
     /// Its row as last stored: the one copy Core keeps in memory. `None`
     /// until the row is stored.
@@ -311,12 +306,13 @@ impl State {
         for section in existing.sections {
             state.sections.insert(section, SectionPhase::Present);
         }
+        // Every stored session is one Core holds, wherever it was started
+        // (FLOW-RESUME-SESSION-R24): each holds its workspace alike.
         for row in existing.sessions {
             state.sessions.insert(
                 row.id.clone(),
                 SessionEntry {
                     workspace: row.workspace_id.clone(),
-                    found: row.started_elsewhere,
                     arriving_for: None,
                     row: Some(row),
                     removing: false,
@@ -437,36 +433,6 @@ impl State {
         self.sign_ins.get(of).copied()
     }
 
-    /// Whether a session found in the backend's records in `workspace` has
-    /// an exclusive operation under way, which may be a start: a removal
-    /// waits to see what it comes to.
-    fn has_busy_found_session(&self, workspace: &str) -> bool {
-        self.sessions.values().any(|session| {
-            session.workspace == workspace && session.found && session.exclusive.is_some()
-        })
-    }
-
-    /// Whether Core runs a session found in the backend's records in
-    /// `workspace`, its run winding down included, which holds back
-    /// removing the workspace as a session Ersa started does.
-    fn runs_found_session(&self, workspace: &str) -> bool {
-        self.sessions.values().any(|session| {
-            session.workspace == workspace
-                && session.found
-                && match session.run {
-                    Run::Running | Run::Ending => true,
-                    Run::Stopped => false,
-                }
-        })
-    }
-
-    /// Whether a session Ersa started is in `workspace`, stored or not.
-    fn has_started_session(&self, workspace: &str) -> bool {
-        self.sessions
-            .values()
-            .any(|session| session.workspace == workspace && !session.found)
-    }
-
     /// Whether anything is under way on a session in `workspace`, or may
     /// begin there: one not stored yet, being removed, with an exclusive
     /// operation (a start among them), a message, a fork starting or a run,
@@ -563,7 +529,10 @@ impl State {
             .map(|(id, _)| id)
     }
 
-    /// Forgets `project`, its workspaces and every session in them.
+    /// Forgets `project` and its workspaces. No session is in them: a
+    /// removal is refused while one is (FLOW-RESUME-SESSION-R28), and no
+    /// session joins a workspace a removal, a delete or a failed make has
+    /// left nothing of.
     fn drop_project(&mut self, project: &str) {
         self.projects.remove(project);
         let workspaces: Vec<Id> = self
@@ -577,11 +546,10 @@ impl State {
         }
     }
 
-    /// Forgets `workspace` and every session in it.
+    /// Forgets `workspace`, which holds no session ([`State::drop_project`]):
+    /// no session is ever forgotten with its workspace.
     fn drop_workspace(&mut self, workspace: &str) {
         self.workspaces.remove(workspace);
-        self.sessions
-            .retain(|_, session| session.workspace != workspace);
     }
 }
 
@@ -605,10 +573,11 @@ pub enum Command {
     },
     RemoveWorkspace {
         workspace: Id,
-        /// The sweep removing a leftover (FLOW-CLEAN-UP-R23): refused, never
-        /// held, while any session is there, stored or arriving, found or
-        /// started, or a delete holds the workspace. Decided here, so a
-        /// session made after the sweep read the rows keeps the workspace.
+        /// The sweep removing a leftover (FLOW-CLEAN-UP-R23): refused, as
+        /// any removal is, while any session is there, stored or arriving,
+        /// and refused too while a delete holds the workspace, ahead of its
+        /// sessions. Decided here, so a session made after the sweep read the
+        /// rows keeps the workspace.
         leftover_only: bool,
     },
     /// Putting an isolated workspace away (FLOW-CLEAN-UP-R02): never held,
@@ -629,13 +598,11 @@ pub enum Command {
     PutBack {
         workspace: Id,
     },
-    /// A new session in `workspace`: one Ersa starts, or one `found` in the
-    /// backend's records for that record, refused while a bring-in of the
-    /// record is under way or another session holds it.
+    /// A new session Ersa starts in `workspace`: `session.create`, or a
+    /// fork's session.
     CreateSession {
         workspace: Id,
         session: Id,
-        found: Option<RecordOf>,
     },
     /// A `session.bring_in` of `record` into `workspace`, before Core lists
     /// the workspace's folder for it (PROTO-CORE-API-R171): refused, in this
@@ -808,8 +775,7 @@ pub enum Report {
     ProjectStored {
         project: Id,
     },
-    /// The project's rows are gone, with its root workspace's and those of
-    /// the sessions found there.
+    /// The project's rows are gone, with its root workspace's.
     ProjectRemoved {
         project: Id,
     },
@@ -825,7 +791,7 @@ pub enum Report {
         workspace: Id,
         kept: bool,
     },
-    /// The workspace's row is gone, with those of the sessions found there.
+    /// The workspace's row is gone.
     WorkspaceRemoved {
         workspace: Id,
     },
@@ -973,8 +939,8 @@ pub enum Refusal {
     ProjectBusy {
         root: Option<Id>,
     },
-    /// A session Ersa started is in its folder, or one found in the
-    /// backend's records that Core runs.
+    /// A session is in its folder, stored or arriving, running or not
+    /// (FLOW-RESUME-SESSION-R28).
     ProjectHasSessions,
     ProjectHasWorkspaces,
     NoWorkspace,
@@ -1021,9 +987,6 @@ pub enum Refusal {
     },
     /// No bring-in of the record is under way, or it has its session.
     NotBringingIn,
-    /// A bring-in of the record is under way: it is the bring-in's to make
-    /// a session.
-    BeingBroughtIn,
     NoSession,
     /// Core is shutting down; nothing starts.
     Closing,
@@ -1207,38 +1170,26 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 Some(ProjectPhase::Adding) => Outcome::Held,
                 Some(ProjectPhase::Removing) => Outcome::Refused(Refusal::ProjectBusy { root }),
                 Some(ProjectPhase::Present) => {
-                    let sessions = root
-                        .as_ref()
-                        .is_some_and(|root| state.has_started_session(root));
+                    // Any session in its own folder, stored or arriving,
+                    // running or not: a removal forgets no session
+                    // (FLOW-RESUME-SESSION-R28).
+                    let sessions = root.as_ref().is_some_and(|root| state.has_session(root));
                     let isolated = state
                         .workspaces
                         .values()
                         .any(|workspace| &workspace.project == project && !workspace.root);
-                    let arriving = root
-                        .as_ref()
-                        .is_some_and(|root| state.has_arriving_session(root));
+                    // A delete holds the folder until it ends, past the step
+                    // that took its session's row.
                     let deleting = root
                         .as_ref()
                         .and_then(|root| state.workspaces.get(root))
                         .is_some_and(|root| root.deleting.is_some());
-                    let busy_found = root
-                        .as_ref()
-                        .is_some_and(|root| state.has_busy_found_session(root));
-                    let runs_found = root
-                        .as_ref()
-                        .is_some_and(|root| state.runs_found_session(root));
                     if sessions {
                         Outcome::Refused(Refusal::ProjectHasSessions)
                     } else if isolated {
                         Outcome::Refused(Refusal::ProjectHasWorkspaces)
                     } else if deleting {
-                        // A delete of a session found there holds the folder.
                         Outcome::Refused(Refusal::ProjectBusy { root })
-                    } else if arriving || busy_found {
-                        Outcome::Held
-                    } else if runs_found {
-                        // One found there that Core runs holds it back too.
-                        Outcome::Refused(Refusal::ProjectHasSessions)
                     } else {
                         if let Some(entry) = state.projects.get_mut(project) {
                             entry.phase = ProjectPhase::Removing;
@@ -1290,33 +1241,20 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 WorkspacePhase::Error => Replaced::Error,
                 WorkspacePhase::PutAway => Replaced::PutAway,
             };
-            // A leftover is a workspace no session refers to: any session
-            // there, whatever it is doing, keeps it from the sweep.
-            if *leftover_only {
-                if entry.deleting.is_some() {
-                    return Outcome::Refused(Refusal::WorkspaceHeld);
-                }
-                if state.sessions.values().any(|s| s.workspace == *workspace) {
-                    return Outcome::Refused(Refusal::WorkspaceHasSessions);
-                }
-            }
-            if state.has_started_session(workspace) {
-                return Outcome::Refused(Refusal::WorkspaceHasSessions);
-            }
-            // A delete of a session found there holds it.
-            if entry.deleting.is_some() {
+            // The sweep says a delete's hold first: a leftover is a
+            // workspace no session refers to, and a delete's is on its way.
+            if *leftover_only && entry.deleting.is_some() {
                 return Outcome::Refused(Refusal::WorkspaceHeld);
             }
-            // What a session found there is about to be is not known yet:
-            // one still being stored, or one with an operation under way,
-            // which may be a start.
-            if state.has_arriving_session(workspace) || state.has_busy_found_session(workspace) {
-                return Outcome::Held;
-            }
-            // One found there that Core runs holds it back, as one Ersa
-            // started does: no backend is left running in a removed folder.
-            if state.runs_found_session(workspace) {
+            // Any session there, stored or arriving, running or not, keeps
+            // it: a removal forgets no session (FLOW-RESUME-SESSION-R28).
+            if state.has_session(workspace) {
                 return Outcome::Refused(Refusal::WorkspaceHasSessions);
+            }
+            // A delete holds it until it ends, past the step that took its
+            // session's row.
+            if entry.deleting.is_some() {
+                return Outcome::Refused(Refusal::WorkspaceHeld);
             }
             if let Some(entry) = state.workspaces.get_mut(workspace) {
                 entry.phase = WorkspacePhase::Removing { replaced };
@@ -1389,46 +1327,28 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 | WorkspacePhase::Removing { .. } => Outcome::Done,
             }
         }
-        Command::CreateSession {
-            workspace,
-            session,
-            found,
-        } => {
+        Command::CreateSession { workspace, session } => {
             if state.closing {
                 return Outcome::Refused(Refusal::Closing);
             }
             if state.sessions.contains_key(session) {
                 return Outcome::Refused(Refusal::SessionExists);
             }
-            // A record is one session: none is found for one a session holds
-            // or is arriving for, nor for one being brought in, which then
-            // stays the bring-in's to make a session (PROTO-CORE-API-R171).
-            if let Some(record) = found {
-                if let Some(session) = state.holder_of(record).or(state.arriving_for(record)) {
-                    let session = session.clone();
-                    return Outcome::Refused(Refusal::RecordHeld { session });
-                }
-                if state.bringing_in.contains_key(record) {
-                    return Outcome::Refused(Refusal::BeingBroughtIn);
-                }
-            }
             let Some(entry) = state.workspaces.get(workspace) else {
                 return Outcome::Refused(Refusal::NoWorkspace);
             };
             match entry.phase {
+                // A put-away workspace has no folder to start a session in
+                // (PROTO-CORE-API-R123).
                 WorkspacePhase::Creating
                 | WorkspacePhase::Error
                 | WorkspacePhase::Removing { .. }
+                | WorkspacePhase::PutAway
                 | WorkspacePhase::PuttingAway
                 | WorkspacePhase::PuttingBack => {
                     return Outcome::Refused(Refusal::WorkspaceNotReady);
                 }
-                // The sessions its folder held go on being listed
-                // (PROTO-CORE-API-R123), and none is made there.
-                WorkspacePhase::PutAway if found.is_none() => {
-                    return Outcome::Refused(Refusal::WorkspaceNotReady);
-                }
-                WorkspacePhase::PutAway | WorkspacePhase::Ready => {}
+                WorkspacePhase::Ready => {}
             }
             // A delete holds it: what the delete counted must not change.
             if entry.deleting.is_some() {
@@ -1436,8 +1356,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             }
             match state.projects.get(&entry.project).map(|entry| entry.phase) {
                 Some(ProjectPhase::Present) => {}
-                // The folder is on its way out: nothing joins it, a session
-                // found in the backend's records no more than one Ersa starts.
+                // The folder is on its way out: nothing joins it.
                 Some(ProjectPhase::Removing) => {
                     return Outcome::Refused(Refusal::WorkspaceHeld);
                 }
@@ -1448,8 +1367,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             }
             let entry = SessionEntry {
                 workspace: workspace.clone(),
-                found: found.is_some(),
-                arriving_for: found.clone(),
+                arriving_for: None,
                 row: None,
                 removing: false,
                 exclusive: None,
@@ -1466,9 +1384,9 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             if let Some(refusal) = bring_in_refusal(state, workspace, record) {
                 return refusal;
             }
-            // Another bring-in of it, or a session found for it and not yet
-            // stored, may make it a session: this one waits to learn whether
-            // it did.
+            // Another bring-in of it, or the session one brought it in as and
+            // not yet stored, may make it a session: this one waits to learn
+            // whether it did.
             if state.bringing_in.contains_key(record) || state.arriving_for(record).is_some() {
                 return Outcome::Held;
             }
@@ -1478,8 +1396,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             state.bringing_in.insert(record.clone(), None);
             Outcome::Admitted(Operation::BringIn(record.clone()))
         }
-        // The workspace may have changed while its folder was listed, and
-        // `session.list` may have stored the record as a session meanwhile.
+        // The workspace may have changed while its folder was listed.
         Command::StoreBroughtIn {
             workspace,
             session,
@@ -1505,11 +1422,10 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             state
                 .bringing_in
                 .insert(record.clone(), Some(session.clone()));
+            // A session of Core's like any other: it holds its workspace
+            // back as every session does (FLOW-RESUME-SESSION-R28).
             let entry = SessionEntry {
                 workspace: workspace.clone(),
-                // Stored as one Ersa started is: it holds its workspace
-                // back as any of Core's sessions does.
-                found: false,
                 arriving_for: Some(record.clone()),
                 row: None,
                 removing: false,
@@ -2014,11 +1930,7 @@ fn note(state: &mut State, report: Report) -> Outcome {
         // row of the session that was admitted, in its workspace. A second
         // report for one session never replaces its row.
         Report::SessionStored { row } => match state.sessions.get_mut(&row.id) {
-            Some(entry)
-                if !entry.stored()
-                    && entry.workspace == row.workspace_id
-                    && entry.found == row.started_elsewhere =>
-            {
+            Some(entry) if !entry.stored() && entry.workspace == row.workspace_id => {
                 let mut row = *row;
                 // Stored, it holds its record by its row from now on.
                 entry.arriving_for = None;
@@ -3011,19 +2923,6 @@ impl Admission {
     /// Session `id`'s row as last stored; `None` once the session is gone.
     pub fn row(&self, id: &str) -> Option<SessionRow> {
         self.lock().state.row(id).cloned()
-    }
-
-    /// The rows of the sessions found in workspace `workspace`'s folder
-    /// rather than started by Ersa.
-    pub fn found_in(&self, workspace: &str) -> Vec<SessionRow> {
-        let inner = self.lock();
-        let rows = inner
-            .state
-            .sessions()
-            .filter_map(|(_, entry)| entry.row.as_ref());
-        rows.filter(|row| row.started_elsewhere && row.workspace_id == workspace)
-            .cloned()
-            .collect()
     }
 
     /// Says a change to session `session`'s row is stored. False when the

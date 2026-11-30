@@ -69,6 +69,79 @@ async fn told_nothing(watcher: &mut Client) {
     assert!(told.iter().all(about_sessions), "{told:#?}");
 }
 
+/// The fake backend's records and where it files them, kept by the test
+/// while the adapter is Core's.
+struct Records {
+    records: support::fake::Records,
+    filed: support::fake::Filed,
+}
+
+impl Records {
+    fn of(adapter: &FakeAdapter) -> Records {
+        Records {
+            records: Arc::clone(&adapter.records),
+            filed: Arc::clone(&adapter.filed),
+        }
+    }
+
+    /// A conversation had in the backend's own tools in `workspace`'s
+    /// folder, which Core has no session for.
+    fn in_folder_of(&self, id: &str, workspace: &Value) {
+        let folder = workspace["path"].as_str().unwrap().to_string();
+        let record = vec![support::fake::recorded_user("m-1", "in the terminal")];
+        self.records.lock().unwrap().insert(id.into(), record);
+        let under = folder.clone();
+        let filed = support::fake::FiledRecord { under, cwd: folder };
+        self.filed.lock().unwrap().insert(id.into(), filed);
+    }
+}
+
+fn listings(s: &Setup) -> usize {
+    s.stats.listings.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+// -- What the backend holds counts for nothing (FLOW-CLEAN-UP, Variations) --
+
+/// A conversation the backend holds for a folder that Core has no session
+/// for keeps no folder from being put away once every one of Core's
+/// sessions there is archived, and the sweep asks the backend for no
+/// folder's records.
+// verifies: FLOW-CLEAN-UP-R22
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversation_core_has_no_session_for_keeps_no_folder_from_being_put_away() {
+    let adapter = FakeAdapter::new(1);
+    let records = Records::of(&adapter);
+    let (mut s, clock) = swept_with(adapter, |_| {}).await;
+    let (workspace, session) = used(&mut s).await;
+    records.in_folder_of("rec-terminal", &workspace);
+    let before = listings(&s);
+
+    archive(&mut s, &clock, &session).await;
+
+    put_away(&mut s, &workspace).await;
+    assert_eq!(listings(&s), before, "the sweep listed a folder");
+}
+
+/// A workspace none of Core's sessions refers to is a leftover whatever
+/// conversations the backend holds for its folder: the sweep removes it
+/// once it is an hour old, asking the backend for no folder's records.
+// verifies: FLOW-CLEAN-UP-R23
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversation_core_has_no_session_for_keeps_no_leftover() {
+    let adapter = FakeAdapter::new(1);
+    let records = Records::of(&adapter);
+    let (mut s, clock) = swept_with(adapter, |_| {}).await;
+    let workspace = s.workspace().await;
+    records.in_folder_of("rec-terminal", &workspace);
+    let before = listings(&s);
+
+    later(&clock, NOT_AN_HOUR).await;
+    left(&mut s, &workspace, "README.md").await;
+    later(&clock, Duration::from_secs(60)).await;
+    removed(&mut s, &workspace).await;
+    assert_eq!(listings(&s), before, "the sweep listed a folder");
+    assert!(records.records.lock().unwrap().contains_key("rec-terminal"));
+}
 // -- After an archive (FLOW-CLEAN-UP-R22, R06, R08) ------------------------
 
 /// A session alone in a clean folder is archived: the pass the archive

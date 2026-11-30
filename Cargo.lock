@@ -955,6 +955,7 @@ dependencies = [
  "ersa-core",
  "ersa-protocol",
  "libc",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

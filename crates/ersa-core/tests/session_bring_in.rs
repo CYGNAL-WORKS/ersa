@@ -174,8 +174,8 @@ async fn a_session_brought_in_resumes_in_its_folder_when_written_to() {
     assert_eq!(started[1].resume.as_deref(), Some("rec-1"));
     client.result("session.stop", json!({ "id": id })).await;
 
-    // `session.list` still adds a record it finds, and never adds the one
-    // brought in a second time.
+    // `session.list` lists the one brought in once, and adds no record the
+    // backend holds (FLOW-RESUME-SESSION-R24).
     backend.record("rec-2", "found", &path(&root), &path(&root));
     let sessions = client.result("session.list", json!({})).await;
     let sessions = sessions.as_array().unwrap();
@@ -185,7 +185,7 @@ async fn a_session_brought_in_resumes_in_its_folder_when_written_to() {
             .filter(|s| s["backend_session_id"] == backend_id)
             .count()
     };
-    assert_eq!((of("rec-1"), of("rec-2")), (1, 1), "{sessions:#?}");
+    assert_eq!((of("rec-1"), of("rec-2")), (1, 0), "{sessions:#?}");
     drop(core);
 }
 

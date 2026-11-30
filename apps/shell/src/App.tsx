@@ -975,10 +975,10 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
       setAdding({ state: "failed", message: describeError(error) });
       return undefined;
     } finally {
-      // Read again either way: an add that timed out may have finished in Core all the same.
+      // Read again either way: an add that timed out may have finished in Core all the same. The sessions are not: a
+      // new project holds none of Ersa's, and the backend's own conversations there are on the Resume list
+      // (FLOW-RESUME-SESSION-R24).
       connection.current?.reload("projects");
-      // The folder's sessions started in the backend's own tools are listed now (FLOW-RESUME-SESSION-R12).
-      connection.current?.reload("sessions");
     }
   };
 

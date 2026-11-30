@@ -57,8 +57,10 @@ fn existing() -> Existing {
 }
 
 /// Session `id`'s row as it is first stored, in workspace `workspace`;
-/// `found` when it was found in the backend's records.
-fn row(id: &str, workspace: &str, found: bool) -> SessionRow {
+/// `listed` when Core stored it from the backend's records, as
+/// `session.list` once did: a session Core holds like any other
+/// (FLOW-RESUME-SESSION-R24).
+fn row(id: &str, workspace: &str, listed: bool) -> SessionRow {
     SessionRow {
         id: id.into(),
         workspace_id: workspace.into(),
@@ -79,7 +81,7 @@ fn row(id: &str, workspace: &str, found: bool) -> SessionRow {
         section_id: None,
         forked_from: None,
         forked_through: None,
-        started_elsewhere: found,
+        started_elsewhere: listed,
         unseen: false,
     }
 }
@@ -91,10 +93,10 @@ fn session_stored(session: &str) -> Report {
 }
 
 /// The report that session `session` in workspace `workspace` has its row
-/// stored; `found` as [`row`] takes it.
-fn stored_in(workspace: &str, session: &str, found: bool) -> Report {
+/// stored; `listed` as [`row`] takes it.
+fn stored_in(workspace: &str, session: &str, listed: bool) -> Report {
     Report::SessionStored {
-        row: Box::new(row(session, workspace, found)),
+        row: Box::new(row(session, workspace, listed)),
     }
 }
 
@@ -110,24 +112,6 @@ fn create_session(workspace: &str, session: &str) -> Command {
     Command::CreateSession {
         workspace: workspace.into(),
         session: session.into(),
-        found: None,
-    }
-}
-
-/// The record a session `session` found in the backend's records is for,
-/// other than the one the bring-ins here name.
-fn found_record(session: &str) -> RecordOf {
-    RecordOf {
-        backend: "fake".into(),
-        id: format!("found-{session}"),
-    }
-}
-
-fn find_session(workspace: &str, session: &str) -> Command {
-    Command::CreateSession {
-        workspace: workspace.into(),
-        session: session.into(),
-        found: Some(found_record(session)),
     }
 }
 
@@ -223,19 +207,14 @@ fn a_removal_admitted_first_refuses_a_session_in_the_workspace() {
         command(&mut state, create_session(W, "s1")),
         Outcome::Refused(Refusal::WorkspaceNotReady)
     );
-    // A found session is not recorded there either.
-    assert_eq!(
-        command(&mut state, find_session(W, "s2")),
-        Outcome::Refused(Refusal::WorkspaceNotReady)
-    );
-    assert!(state.session("s1").is_none() && state.session("s2").is_none());
+    assert!(state.session("s1").is_none());
 }
 
 // -- The sweep removing a leftover (FLOW-CLEAN-UP-R23) ---------------------
 
 /// A leftover is a workspace no session refers to: the sweep's removal is
 /// refused, never held, while any session is there, arriving or stored,
-/// found in the backend's records or started by Ersa, and while a delete
+/// one Core stored from the backend's records included, and while a delete
 /// holds it. With none, it is admitted as any removal, and a session asked
 /// for after it is refused.
 // verifies: FLOW-CLEAN-UP-R23
@@ -248,10 +227,10 @@ fn the_sweep_removes_a_workspace_only_while_no_session_is_there() {
         command(&mut state, remove_leftover(W)),
         Outcome::Refused(Refusal::WorkspaceHasSessions)
     );
-    // Found and stored, which a `workspace.remove` would take with it.
-    let mut state = world();
-    command(&mut state, find_session(W, "s1"));
-    report(&mut state, stored_in(W, "s1", true));
+    // Stored from the backend's records, as `session.list` once did.
+    let mut listed = existing();
+    listed.sessions.push(row("s1", W, true));
+    let mut state = State::restored(listed);
     assert_eq!(
         command(&mut state, remove_leftover(W)),
         Outcome::Refused(Refusal::WorkspaceHasSessions)
@@ -269,15 +248,77 @@ fn the_sweep_removes_a_workspace_only_while_no_session_is_there() {
     );
 }
 
-// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
+/// A removal of a workspace or a project forgets no session: any session
+/// in it refuses the removal, stored or still arriving, stopped, starting,
+/// running or winding down, one brought in and one Core stored from the
+/// backend's records alike, and the session stays as it was. Once no
+/// session is there, the removal is admitted.
+// verifies: FLOW-RESUME-SESSION-R28
+// verifies: ARCH-CORE-R14
 #[test]
-fn a_found_session_and_its_workspaces_removal_in_both_orders() {
-    // Recorded first: it does not hold the removal back, and goes with the
-    // workspace.
+fn any_session_refuses_the_removal_of_its_workspace_and_its_project() {
+    let workspace = || Outcome::Refused(Refusal::WorkspaceHasSessions);
+    let project = || Outcome::Refused(Refusal::ProjectHasSessions);
+    // The project's own folder alone, so only a session there refuses it.
+    let bare = |sessions: &[SessionRow]| {
+        let mut existing = existing();
+        existing.workspaces.truncate(1);
+        existing.sessions.extend(sessions.iter().cloned());
+        State::restored(existing)
+    };
+    let isolated = |sessions: &[SessionRow]| {
+        let mut existing = existing();
+        existing.sessions.extend(sessions.iter().cloned());
+        State::restored(existing)
+    };
+
+    // Stored, started in Ersa or stored from the backend's records.
+    for listed in [false, true] {
+        let state = isolated(&[row("s1", W, listed)]);
+        assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+        let state = bare(&[row("s1", ROOT, listed)]);
+        assert_eq!(refused_unchanged(&state, remove_project()), project());
+    }
+    // Brought in, its row holding the backend's record.
+    let state = isolated(&[row_for_record("s1", W)]);
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    let state = bare(&[row_for_record("s1", ROOT)]);
+    assert_eq!(refused_unchanged(&state, remove_project()), project());
+
+    // Arriving: admitted, its row not stored yet, a bring-in's included.
     let mut state = world();
-    command(&mut state, find_session(W, "s1"));
-    let stored = stored_in(W, "s1", true);
-    report(&mut state, stored.clone());
+    command(&mut state, create_session(W, "s1"));
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    let mut state = world();
+    command(&mut state, bring_in(W));
+    command(&mut state, store_brought_in(W, "s1"));
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    let mut state = bare(&[]);
+    command(&mut state, create_session(ROOT, "s1"));
+    assert_eq!(refused_unchanged(&state, remove_project()), project());
+
+    // Starting, running and winding down: refused throughout, and still
+    // once Core has let go of the run.
+    let mut state = isolated(&[row("s1", W, true)]);
+    command(&mut state, begin_start("s1"));
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    command(&mut state, launch("s1"));
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    report(&mut state, run_ending("s1"));
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    step(&mut state, run_ended("s1"));
+    report(&mut state, Report::Ended(Operation::Exclusive("s1".into())));
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    assert!(state.row("s1").is_some());
+
+    // Gone, by its own removal: the workspace is removed, and then the
+    // project, with nothing forgotten.
+    report(
+        &mut state,
+        Report::SessionGone {
+            session: "s1".into(),
+        },
+    );
     assert_eq!(
         command(&mut state, remove_workspace(W)),
         admitted(Operation::RemoveWorkspace(W.into()))
@@ -288,101 +329,11 @@ fn a_found_session_and_its_workspaces_removal_in_both_orders() {
             workspace: W.into(),
         },
     );
-    assert!(state.workspace(W).is_none());
-    assert!(state.session("s1").is_none(), "left listed: {state:#?}");
-    // What is left of a workspace that went stays held: until Core has let
-    // go of the sessions it had loaded there, none of them may start.
-    assert!(state.workspace_held(W));
-
-    // Still being stored when the removal is asked for: the removal waits
-    // for its row, so the row is there to go with the workspace's.
-    let mut state = world();
-    command(&mut state, find_session(W, "s1"));
-    assert_eq!(command(&mut state, remove_workspace(W)), Outcome::Held);
-    let reported = step(&mut state, Input::Report(stored));
-    assert_eq!(
-        reported.released,
-        [(0, admitted(Operation::RemoveWorkspace(W.into())))]
-    );
-
-    // A session Ersa starts, admitted meanwhile, answers the waiting
-    // removal: it is refused.
-    let mut state = world();
-    command(&mut state, find_session(W, "s1"));
-    command(&mut state, remove_workspace(W));
-    let created = step(&mut state, Input::Command(create_session(W, "s2")));
-    assert_eq!(
-        created.released,
-        [(0, Outcome::Refused(Refusal::WorkspaceHasSessions))]
-    );
-
-    // The removal first: the session is never recorded.
-    let mut state = world();
-    command(&mut state, remove_workspace(W));
-    assert_eq!(
-        command(&mut state, find_session(W, "s1")),
-        Outcome::Refused(Refusal::WorkspaceNotReady)
-    );
-    report(
-        &mut state,
-        Report::WorkspaceRemoved {
-            workspace: W.into(),
-        },
-    );
-    assert!(state.session("s1").is_none());
-}
-
-// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
-#[test]
-fn a_found_session_and_its_projects_removal_in_both_orders() {
-    // Recorded in the project's own folder first: it does not hold the
-    // removal back, and goes with the project.
-    let mut state = bare_project();
-    command(&mut state, find_session(ROOT, "s1"));
-    report(&mut state, stored_in(ROOT, "s1", true));
     assert_eq!(
         command(&mut state, remove_project()),
         admitted(Operation::RemoveProject(P.into()))
     );
-    report(&mut state, Report::ProjectRemoved { project: P.into() });
-    assert!(state.project(P).is_none());
-    assert!(state.session("s1").is_none(), "left listed: {state:#?}");
-
-    // Still being stored when the removal is asked for: the removal waits
-    // for its row. One that was not recorded after all lets it go on too.
-    let mut state = bare_project();
-    command(&mut state, find_session(ROOT, "s1"));
-    assert_eq!(command(&mut state, remove_project()), Outcome::Held);
-    let gone = step(
-        &mut state,
-        Input::Report(Report::SessionGone {
-            session: "s1".into(),
-        }),
-    );
-    assert_eq!(
-        gone.released,
-        [(0, admitted(Operation::RemoveProject(P.into())))]
-    );
-
-    // The removal first: the session is never recorded, and when the
-    // removal is then refused the next list records it.
-    let mut state = bare_project();
-    command(&mut state, remove_project());
-    assert_eq!(
-        command(&mut state, find_session(ROOT, "s1")),
-        Outcome::Refused(Refusal::WorkspaceHeld)
-    );
-    assert!(state.session("s1").is_none());
-    report(
-        &mut state,
-        Report::ProjectRemovalRefused { project: P.into() },
-    );
-    assert_eq!(
-        command(&mut state, find_session(ROOT, "s1")),
-        admitted(Operation::CreateSession("s1".into()))
-    );
 }
-
 #[test]
 fn a_workspace_being_made_or_removed_is_busy_for_a_removal() {
     let mut state = world();
@@ -463,10 +414,8 @@ fn an_error_mark_set_before_a_removal_is_admitted_stays_when_git_refuses() {
 #[test]
 fn an_error_mark_set_while_a_removal_holds_the_workspace_stays_when_it_is_refused() {
     let mut state = world();
-    // Only a found session is there, so the removal is admitted; its delete
-    // then marks the workspace.
-    command(&mut state, find_session(W, "s1"));
-    report(&mut state, stored_in(W, "s1", true));
+    // A report fits any state: one that marks the workspace while the
+    // removal holds it is kept, though no delete is admitted meanwhile.
     command(&mut state, remove_workspace(W));
     report(
         &mut state,
@@ -852,7 +801,6 @@ fn a_session_s_row_enters_the_state_when_it_is_stored_and_leaves_with_the_sessio
         report(&mut state, stored_in(ROOT, "s1", false)),
         Outcome::Stale
     );
-    assert_eq!(report(&mut state, stored_in(W, "s1", true)), Outcome::Stale);
     assert_eq!(state.row("s1"), None);
     assert_eq!(report(&mut state, session_stored("s1")), Outcome::Noted);
     assert_eq!(state.row("s1"), Some(&row("s1", W, false)));
@@ -868,22 +816,20 @@ fn a_session_s_row_enters_the_state_when_it_is_stored_and_leaves_with_the_sessio
     assert_eq!(report(&mut state, gone), Outcome::Noted);
     assert_eq!(state.row("s1"), None);
 
-    // What the store held when Core started is there from the start, and
-    // goes with its workspace.
+    // What the store held when Core started is there from the start, one
+    // Core stored from the backend's records included, and no removal of
+    // its workspace takes it (FLOW-RESUME-SESSION-R28).
     let mut stored = existing();
-    let mut found = row("s2", W, true);
-    found.archived = true;
-    stored.sessions.push(found.clone());
+    let mut listed = row("s2", W, true);
+    listed.archived = true;
+    stored.sessions.push(listed.clone());
     let mut state = State::restored(stored);
-    assert_eq!(state.row("s2"), Some(&found));
-    command(&mut state, remove_workspace(W));
-    report(
-        &mut state,
-        Report::WorkspaceRemoved {
-            workspace: W.into(),
-        },
+    assert_eq!(state.row("s2"), Some(&listed));
+    assert_eq!(
+        command(&mut state, remove_workspace(W)),
+        Outcome::Refused(Refusal::WorkspaceHasSessions)
     );
-    assert_eq!(state.row("s2"), None);
+    assert_eq!(state.row("s2"), Some(&listed));
 }
 
 // verifies: ARCH-CORE-R14
@@ -1917,9 +1863,8 @@ fn a_delete_admitted_first_refuses_what_would_change_its_workspace() {
     assert!(state.workspace_held(W));
     let held = state.clone();
 
-    // `session.create` and a fork's session; a session found in the
-    // backend's records is not recorded there either.
-    for new in [create_session(W, "s3"), find_session(W, "s3")] {
+    // `session.create` and a fork's session, and a bring-in.
+    for new in [create_session(W, "s3"), bring_in(W)] {
         assert_eq!(
             command(&mut state, new),
             Outcome::Refused(Refusal::WorkspaceHeld)
@@ -2021,55 +1966,52 @@ fn a_delete_of_a_session_being_removed_waits_and_then_finds_no_session() {
 
 // verifies: ARCH-CORE-R14
 #[test]
-fn a_delete_and_a_removal_of_its_workspace_or_project_in_both_orders() {
-    // Only a session found in the backend's records is there, so the
-    // removal is not refused for sessions: it is busy while the delete
-    // holds the workspace.
-    let mut found_in_isolated = existing();
-    found_in_isolated.sessions.push(row("s1", W, true));
-    let mut state = State::restored(found_in_isolated.clone());
-    command(&mut state, delete_session("s1"));
-    assert_eq!(
-        command(&mut state, remove_workspace(W)),
-        Outcome::Refused(Refusal::WorkspaceHeld)
-    );
-    // The removal first: the delete is busy.
-    let mut state = State::restored(found_in_isolated);
-    command(&mut state, remove_workspace(W));
-    assert_eq!(
-        command(&mut state, delete_session("s1")),
-        Outcome::Refused(Refusal::WorkspaceHeld)
-    );
-
-    // The same in a project's own folder.
-    let mut found_in_root = existing();
-    found_in_root.workspaces.truncate(1);
-    found_in_root.sessions.push(row("s1", ROOT, true));
-    let mut state = State::restored(found_in_root.clone());
-    command(&mut state, delete_session("s1"));
-    assert_eq!(
-        command(&mut state, remove_project()),
-        Outcome::Refused(Refusal::ProjectBusy {
-            root: Some(ROOT.into())
-        })
-    );
-    let mut state = State::restored(found_in_root);
-    command(&mut state, remove_project());
-    assert_eq!(
-        command(&mut state, delete_session("s1")),
-        Outcome::Refused(Refusal::WorkspaceHeld)
-    );
-
-    // A session Ersa started there refuses the removal for sessions first,
-    // as before the delete was asked for.
+fn a_delete_holds_back_the_removal_of_its_workspace_or_project_until_it_ends() {
+    // The session there refuses the removal first, as before the delete
+    // was asked for (FLOW-RESUME-SESSION-R28).
     let mut state = world_with(&["s1"]);
     command(&mut state, delete_session("s1"));
     assert_eq!(
         command(&mut state, remove_workspace(W)),
         Outcome::Refused(Refusal::WorkspaceHasSessions)
     );
-}
+    // Once the delete has taken the session's row it still holds the
+    // workspace, until it ends.
+    let gone = Report::SessionGone {
+        session: "s1".into(),
+    };
+    report(&mut state, gone.clone());
+    assert_eq!(
+        command(&mut state, remove_workspace(W)),
+        Outcome::Refused(Refusal::WorkspaceHeld)
+    );
+    report(
+        &mut state,
+        Report::Ended(Operation::DeleteSession("s1".into())),
+    );
+    assert_eq!(
+        command(&mut state, remove_workspace(W)),
+        admitted(Operation::RemoveWorkspace(W.into()))
+    );
 
+    // The same in a project's own folder.
+    let mut in_root = existing();
+    in_root.workspaces.truncate(1);
+    in_root.sessions.push(row("s1", ROOT, false));
+    let mut state = State::restored(in_root);
+    command(&mut state, delete_session("s1"));
+    assert_eq!(
+        command(&mut state, remove_project()),
+        Outcome::Refused(Refusal::ProjectHasSessions)
+    );
+    report(&mut state, gone);
+    assert_eq!(
+        command(&mut state, remove_project()),
+        Outcome::Refused(Refusal::ProjectBusy {
+            root: Some(ROOT.into())
+        })
+    );
+}
 // -- A session's one exclusive operation ------------------------------------
 
 fn begin_exclusive(session: &str) -> Command {
@@ -2466,101 +2408,6 @@ fn a_stop_waits_for_a_start_and_a_start_and_a_view_opening_wait_for_each_other()
     assert_eq!(state.held().len(), 1);
 }
 
-/// [`world`] with `s1` found in the backend's records, stored, in the
-/// isolated workspace.
-fn world_with_found() -> State {
-    let mut existing = existing();
-    existing.sessions.push(row("s1", W, true));
-    State::restored(existing)
-}
-
-// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
-#[test]
-fn a_found_session_core_runs_holds_back_removing_its_workspace_and_project() {
-    // Running, and while its run winds down: refused. Once Core has let go
-    // of the run: admitted.
-    let mut state = world_with_found();
-    command(&mut state, launch("s1"));
-    assert_eq!(
-        command(&mut state, remove_workspace(W)),
-        Outcome::Refused(Refusal::WorkspaceHasSessions)
-    );
-    report(&mut state, run_ending("s1"));
-    assert_eq!(
-        command(&mut state, remove_workspace(W)),
-        Outcome::Refused(Refusal::WorkspaceHasSessions)
-    );
-    step(&mut state, run_ended("s1"));
-    assert_eq!(
-        command(&mut state, remove_workspace(W)),
-        admitted(Operation::RemoveWorkspace(W.into()))
-    );
-
-    // A start under way when the removal is asked for: the removal waits
-    // to see what it comes to. It launches: refused.
-    let mut state = world_with_found();
-    command(&mut state, begin_start("s1"));
-    assert_eq!(command(&mut state, remove_workspace(W)), Outcome::Held);
-    command(&mut state, launch("s1"));
-    let started = step(
-        &mut state,
-        Input::Report(Report::Ended(Operation::Exclusive("s1".into()))),
-    );
-    assert_eq!(
-        started.released,
-        [(0, Outcome::Refused(Refusal::WorkspaceHasSessions))]
-    );
-    // It ends without launching: admitted.
-    let mut state = world_with_found();
-    command(&mut state, begin_start("s1"));
-    command(&mut state, remove_workspace(W));
-    let failed = step(
-        &mut state,
-        Input::Report(Report::Ended(Operation::Exclusive("s1".into()))),
-    );
-    assert_eq!(
-        failed.released,
-        [(0, admitted(Operation::RemoveWorkspace(W.into())))]
-    );
-
-    // The removal first: no backend starts in the folder on its way out.
-    let mut state = world_with_found();
-    command(&mut state, remove_workspace(W));
-    command(&mut state, begin_start("s1"));
-    assert_eq!(
-        command(&mut state, launch("s1")),
-        Outcome::Refused(Refusal::WorkspaceHeld)
-    );
-
-    // Any one of several found there holds it back.
-    let mut two_found = existing();
-    two_found.sessions.push(row("s1", W, true));
-    two_found.sessions.push(row("s2", W, true));
-    let mut state = State::restored(two_found);
-    command(&mut state, launch("s2"));
-    assert_eq!(
-        command(&mut state, remove_workspace(W)),
-        Outcome::Refused(Refusal::WorkspaceHasSessions)
-    );
-
-    // The same for a project and a session found in its own folder.
-    let mut found_in_root = existing();
-    found_in_root.workspaces.truncate(1);
-    found_in_root.sessions.push(row("s1", ROOT, true));
-    let mut state = State::restored(found_in_root.clone());
-    command(&mut state, launch("s1"));
-    assert_eq!(
-        command(&mut state, remove_project()),
-        Outcome::Refused(Refusal::ProjectHasSessions)
-    );
-    let mut state = State::restored(found_in_root);
-    command(&mut state, remove_project());
-    assert_eq!(
-        command(&mut state, launch("s1")),
-        Outcome::Refused(Refusal::WorkspaceHeld)
-    );
-}
-
 // -- Bringing a session in (PROTO-CORE-API-R171) ----------------------------
 
 /// The fake backend's record `r1`, which the bring-ins here name.
@@ -2601,24 +2448,6 @@ fn stored_for_record(workspace: &str, session: &str) -> Report {
     Report::SessionStored {
         row: Box::new(row_for_record(session, workspace)),
     }
-}
-
-/// `session.list` finding record [`R`] in `workspace`'s folder.
-fn find_the_record(workspace: &str, session: &str) -> Command {
-    Command::CreateSession {
-        workspace: workspace.into(),
-        session: session.into(),
-        found: Some(record()),
-    }
-}
-
-/// The row of a session found for record [`R`], stored.
-fn found_for_record(workspace: &str, session: &str) -> Report {
-    let row = SessionRow {
-        started_elsewhere: true,
-        ..row_for_record(session, workspace)
-    };
-    Report::SessionStored { row: Box::new(row) }
 }
 
 /// The world with session `id`'s row in `workspace` holding [`R`].
@@ -2872,9 +2701,8 @@ fn expected_refusal(state: &State, workspace: &str, record: &RecordOf) -> Option
 
 /// The session a bring-in makes is decided again once the folder was
 /// listed, in R171's order: a removal or a put-away begun meanwhile is
-/// `busy`, and a workspace removed meanwhile is not there; `session.list`
-/// finds no session for the record meanwhile. It is admitted once per
-/// bring-in, and only for one under way.
+/// `busy`, and a workspace removed meanwhile is not there. It is admitted
+/// once per bring-in, and only for one under way.
 // verifies: PROTO-CORE-API-R171
 #[test]
 fn a_bring_ins_session_is_decided_again_after_the_listing() {
@@ -2904,11 +2732,6 @@ fn a_bring_ins_session_is_decided_again_after_the_listing() {
         refused_unchanged(&putting_away, store_brought_in(W, "s1")),
         Outcome::Refused(Refusal::WorkspaceHeld)
     );
-    // `session.list` finds no session for the record meanwhile.
-    assert_eq!(
-        refused_unchanged(&reserved, find_the_record(W, "s2")),
-        Outcome::Refused(Refusal::BeingBroughtIn)
-    );
 
     // Not under way, or under way with its session already: refused.
     assert_eq!(
@@ -2925,7 +2748,10 @@ fn a_bring_ins_session_is_decided_again_after_the_listing() {
         [(&record(), &Some("s1".to_string()))]
     );
     // A session of Core's like any: it holds its workspace back.
-    assert!(!state.session("s1").unwrap().found);
+    assert_eq!(
+        refused_unchanged(&state, remove_workspace(W)),
+        Outcome::Refused(Refusal::WorkspaceHasSessions)
+    );
     // Its session is arriving for the record: a second is refused with it.
     assert_eq!(
         refused_unchanged(&state, store_brought_in(W, "s2")),
@@ -2940,50 +2766,6 @@ fn a_bring_ins_session_is_decided_again_after_the_listing() {
         Outcome::Refused(Refusal::RecordHeld {
             session: "s1".into()
         })
-    );
-}
-
-/// A record is one session whichever finds it first: while a bring-in of
-/// it is under way, `session.list` finds no session for it, and a bring-in
-/// begun while one `session.list` found is arriving waits, to be answered
-/// with that session once it is stored. So no session for the record can
-/// appear, or be deleted, while its folder is listed for the bring-in.
-// verifies: PROTO-CORE-API-R171
-#[test]
-fn a_record_being_brought_in_is_found_as_no_other_session() {
-    let mut reserved = world();
-    command(&mut reserved, bring_in(W));
-    assert_eq!(
-        refused_unchanged(&reserved, find_the_record(W, "s2")),
-        Outcome::Refused(Refusal::BeingBroughtIn)
-    );
-
-    let mut found = world();
-    command(&mut found, find_the_record(W, "s2"));
-    assert_eq!(command(&mut found, bring_in(W)), Outcome::Held);
-    let stored = step(&mut found, Input::Report(found_for_record(W, "s2")));
-    let held = Outcome::Refused(Refusal::RecordHeld {
-        session: "s2".into(),
-    });
-    assert_eq!(stored.released, [(0, held)]);
-    // Stored, it holds the record by its row: no second session is found.
-    assert_eq!(
-        refused_unchanged(&found, find_the_record(ROOT, "s3")),
-        Outcome::Refused(Refusal::RecordHeld {
-            session: "s2".into()
-        })
-    );
-    // One found that is never stored lets a bring-in waiting go on.
-    let mut gone = world();
-    command(&mut gone, find_the_record(W, "s2"));
-    command(&mut gone, bring_in(W));
-    let ended = step(
-        &mut gone,
-        Input::Report(Report::Ended(Operation::CreateSession("s2".into()))),
-    );
-    assert_eq!(
-        ended.released,
-        [(0, admitted(Operation::BringIn(record())))]
     );
 }
 
@@ -3065,8 +2847,6 @@ fn brought_in_inputs() -> Vec<Input> {
         inputs.push(Input::Command(bring_in(workspace)));
         inputs.push(Input::Command(store_brought_in(workspace, "s1")));
         inputs.push(Input::Report(stored_for_record(workspace, "s1")));
-        inputs.push(Input::Command(find_the_record(workspace, "s1")));
-        inputs.push(Input::Report(found_for_record(workspace, "s1")));
     }
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(record()))));
     inputs
@@ -3085,52 +2865,6 @@ fn every_input(sessions: &[&str], runs: bool, sections: bool, sends: bool) -> Ve
     inputs_of(sessions, runs, sections, sends, !sends)
 }
 
-/// The inputs of two sessions found in the isolated workspace: their
-/// recording, their runs and exclusive operations, and the removals of the
-/// workspace and of the project, with every report those have.
-fn found_pair_inputs() -> Vec<Input> {
-    let mut inputs = Vec::new();
-    for session in ["s1", "s2"] {
-        inputs.push(Input::Command(find_session(W, session)));
-        inputs.push(Input::Command(begin_exclusive(session)));
-        inputs.push(Input::Command(begin_start(session)));
-        inputs.push(Input::Command(launch(session)));
-        let id = || session.to_string();
-        for report in [
-            stored_in(W, session, true),
-            run_ending(session),
-            Report::Ended(Operation::CreateSession(id())),
-            Report::Ended(Operation::Exclusive(id())),
-            Report::Ended(Operation::Run(id())),
-            Report::SessionGone { session: id() },
-        ] {
-            inputs.push(Input::Report(report));
-        }
-    }
-    inputs.push(Input::Command(remove_workspace(W)));
-    inputs.push(Input::Command(remove_project()));
-    let workspace = || W.to_string();
-    for report in [
-        Report::WorkspaceRemoved {
-            workspace: workspace(),
-        },
-        Report::WorkspaceRemovalRefused {
-            workspace: workspace(),
-        },
-        Report::WorkspaceRemovalFailed {
-            workspace: workspace(),
-        },
-        Report::Ended(Operation::RemoveWorkspace(workspace())),
-        Report::ProjectRemoved { project: P.into() },
-        Report::ProjectRemovalRefused { project: P.into() },
-        Report::Ended(Operation::RemoveProject(P.into())),
-        Report::GaveUp { place: 0 },
-    ] {
-        inputs.push(Input::Report(report));
-    }
-    inputs
-}
-
 /// The inputs of each world explored on every check, by name. Together
 /// they hold every input of the table (`every_input_is_in_a_world`); each
 /// leaves out a kind of input only where no row of an input it keeps reads
@@ -3141,8 +2875,6 @@ fn worlds() -> Vec<(&'static str, Vec<Input>)> {
         ("small", every_input(&["s1"], true, false, false)),
         // Two sessions in the workspaces they share, without their runs.
         ("pairs", every_input(&["s1", "s2"], false, false, false)),
-        // Two found sessions, their runs, and the removals that read them.
-        ("found pair", found_pair_inputs()),
         // Archive, arrange and a section, without a run.
         ("arranged", every_input(&["s1"], false, true, false)),
         // The send slot, the fork's mark, the run and the archive, in a
@@ -3289,8 +3021,6 @@ fn every_input_of_the_whole_world(sessions: &[&str]) -> Vec<Input> {
         for &session in sessions {
             inputs.push(Input::Command(store_brought_in(workspace, session)));
             inputs.push(Input::Report(stored_for_record(workspace, session)));
-            inputs.push(Input::Command(find_the_record(workspace, session)));
-            inputs.push(Input::Report(found_for_record(workspace, session)));
         }
     }
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(record()))));
@@ -3312,7 +3042,6 @@ fn inputs_of(
         inputs.push(Input::Command(remove_workspace(workspace)));
         for &session in sessions {
             inputs.push(Input::Command(create_session(workspace, session)));
-            inputs.push(Input::Command(find_session(workspace, session)));
         }
     }
     for &session in sessions {
@@ -3430,9 +3159,7 @@ fn inputs_of(
         let session = session.to_string();
         // Its row, as any of the commands that admit it would store it.
         for workspace in workspaces {
-            for found in [false, true] {
-                reports.push(stored_in(workspace, &session, found));
-            }
+            reports.push(stored_in(workspace, &session, false));
         }
         // Every kind of write, checked and not explored from; in a world
         // with sends, the writes a send's row reads are explored, above.
@@ -3525,11 +3252,12 @@ fn about_a_place(input: &Input) -> bool {
     }
 }
 
-/// The sessions Ersa started in `workspace`.
-fn started_in(state: &State, workspace: &str) -> usize {
+/// The sessions in `workspace`, stored or arriving: every one is a session
+/// Core holds (FLOW-RESUME-SESSION-R24).
+fn sessions_in(state: &State, workspace: &str) -> usize {
     state
         .sessions()
-        .filter(|(_, s)| s.workspace == workspace && !s.found)
+        .filter(|(_, s)| s.workspace == workspace)
         .count()
 }
 
@@ -3558,8 +3286,8 @@ fn check_state(state: &State) {
         }
         // A row is the row of the session it is kept for.
         if let Some(row) = &session.row {
-            let named = (&row.id, &row.workspace_id, row.started_elsewhere);
-            let kept = (id, &session.workspace, session.found);
+            let named = (&row.id, &row.workspace_id);
+            let kept = (id, &session.workspace);
             assert_eq!(named, kept, "{state:#?}");
         }
     }
@@ -3597,13 +3325,13 @@ fn check_state(state: &State) {
                 )),
             "root workspace {id} is put away: {state:#?}"
         );
-        // No workspace is held for removal with a session Ersa started in it.
+        // No workspace is held for removal with a session in it, whoever
+        // started it (FLOW-RESUME-SESSION-R28).
         assert!(
-            !removal || started_in(state, id) == 0,
-            "workspace {id} is held with a session Ersa started: {state:#?}"
+            !removal || sessions_in(state, id) == 0,
+            "workspace {id} is held for removal with a session: {state:#?}"
         );
-        // No backend runs in a folder on its way out: every session found
-        // there is stopped.
+        // No backend runs in a folder on its way out.
         let runs = state
             .sessions()
             .any(|(_, s)| &s.workspace == id && s.run != Run::Stopped);
@@ -3954,6 +3682,23 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
         let was = before.session(session).and_then(|entry| entry.send);
         assert!(was.is_some_and(|send| !send.canceled), "{}", context());
     }
+    // No session is forgotten (FLOW-RESUME-SESSION-R28): one leaves only
+    // when it is reported gone, or when it was never stored and its
+    // admission ended.
+    for (id, entry) in before.sessions() {
+        let let_go = match input {
+            Input::Report(Report::SessionGone { session }) => session == id,
+            Input::Report(Report::Ended(Operation::CreateSession(session))) => {
+                session == id && !entry.stored()
+            }
+            Input::Command(_) | Input::Report(_) => false,
+        };
+        assert!(
+            after.session(id).is_some() || let_go,
+            "session {id} was forgotten: {}",
+            context()
+        );
+    }
     // No input takes a workspace from `error` to `ready`.
     for (id, workspace) in before.workspaces() {
         let was_error = matches!(
@@ -3969,10 +3714,11 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
             "{id} went from error to ready: {}",
             context()
         );
-        // No workspace goes with a session Ersa started in it.
+        // No workspace goes with a session in it: no session is forgotten
+        // (FLOW-RESUME-SESSION-R28).
         assert!(
-            now.is_some() || started_in(before, id) == 0,
-            "{id} went with a session Ersa started: {}",
+            now.is_some() || sessions_in(before, id) == 0,
+            "{id} went with a session: {}",
             context()
         );
     }
@@ -3991,40 +3737,14 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
         let removing = before.section(id) == Some(SectionPhase::Removing);
         assert!(after.section(id).is_some() || removing, "{}", context());
     }
-    // No session, found ones included, is admitted into a workspace that is
-    // not ready or is held: by its removal, by its project's, by a put-away
-    // or by a delete. The one exception: a session found in the folder of a
-    // put-away workspace goes on being listed there (PROTO-CORE-API-R123).
-    if let (
-        Input::Command(Command::CreateSession {
-            workspace, found, ..
-        }),
-        Outcome::Admitted(_),
-    ) = (input, outcome)
+    // No session is admitted into a workspace that is not ready or is
+    // held: by its removal, by its project's, by a put-away or by a delete.
+    if let Input::Command(Command::CreateSession { workspace, .. }) = input
+        && matches!(outcome, Outcome::Admitted(_))
     {
         let entry = before.workspace(workspace).expect("an admitted workspace");
-        let listed_put_away = found.is_some() && entry.phase == WorkspacePhase::PutAway;
-        if !listed_put_away {
-            assert_eq!(entry.phase, WorkspacePhase::Ready, "{}", context());
-        }
+        assert_eq!(entry.phase, WorkspacePhase::Ready, "{}", context());
         assert!(!before.workspace_held(workspace), "{}", context());
-        // A record is one session: none is found for one a session holds or
-        // is arriving for, or one being brought in (PROTO-CORE-API-R171).
-        if let Some(record) = found {
-            let arriving = before
-                .sessions()
-                .any(|(_, s)| s.row.is_none() && s.arriving_for.as_ref() == Some(record));
-            assert!(
-                before.holder_of(record).is_none() && !arriving,
-                "{}",
-                context()
-            );
-            assert!(
-                !before.bringing_in().any(|(r, _)| r == record),
-                "{}",
-                context()
-            );
-        }
         assert_eq!(
             before.project(&entry.project).map(|p| p.phase),
             Some(ProjectPhase::Present),
@@ -4441,8 +4161,8 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
     // the workspace they share: a delete's hold, a row still being stored,
     // a removal that waits or is refused. Those are explored with two
     // sessions and one command held at a time, without the inputs of a
-    // run, which act on one session alone (a removal's "does any found
-    // session run" over several is a fed sequence).
+    // run, which act on one session alone: a removal reads whether any
+    // session is there, never whether one runs.
     let pairs = explore_with(world_inputs("pairs"), 1, false);
     assert!(pairs.len() > 1_000, "only {} states", pairs.len());
     assert!(
@@ -4451,30 +4171,6 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
             .any(|s| s.sessions().filter(|(_, session)| session.stored()).count() == 2)
     );
 
-    // What the pairs leave out, a run, a removal reads across every
-    // session found in the folder: it waits while any is not stored or has
-    // an operation under way, and is refused while any runs. Two sessions
-    // found in the isolated workspace, with their runs, their exclusive
-    // operations and both removals, one command held at a time.
-    let found = explore_with(world_inputs("found pair"), 1, false);
-    assert!(found.len() > 500, "only {} states", found.len());
-    let both =
-        |wanted: fn(&State, &str) -> bool| found.iter().any(|s| wanted(s, "s1") && wanted(s, "s2"));
-    assert!(both(|s, id| run_of(s, id) == Some(Run::Running)));
-    assert!(both(exclusive));
-    // A removal waiting on one of them while the other runs, and one let
-    // through with both stopped.
-    let removal = |c: &Command| matches!(c, Command::RemoveWorkspace { .. });
-    assert!(
-        found
-            .iter()
-            .any(|s| { s.held().iter().any(removal) && run_of(s, "s2") == Some(Run::Running) })
-    );
-    assert!(found.iter().any(|s| {
-        let removing = matches!(phase(s, W), Some(WorkspacePhase::Removing { .. }));
-        removing && s.sessions().filter(|(_, e)| e.stored()).count() == 2
-    }));
-
     // A fork against the removals: its row reads whether the session's
     // workspace is held, which the send's world below never changes by a
     // removal. One session, one command held at a time.
@@ -4482,17 +4178,14 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
     assert!(forked.len() > 500, "only {} states", forked.len());
     let with_fork =
         |wanted: fn(&State) -> bool| forked.iter().any(|s| forking(s, "s1") && wanted(s));
-    // A fork under way while its workspace is removed, while its project
-    // is, and while the session's own delete holds the workspace: each
-    // began before the hold, and none begins under one (`check_step`).
+    // A fork under way while another workspace is removed, and while the
+    // session's own delete holds its workspace: each began before the hold,
+    // and none begins under one (`check_step`). Its project is never
+    // removed meanwhile: the session refuses that (FLOW-RESUME-SESSION-R28).
     assert!(with_fork(|s| matches!(
         phase(s, W),
         Some(WorkspacePhase::Removing { .. })
     )));
-    assert!(with_fork(|s| {
-        let removing = ersa_core::admission::ProjectPhase::Removing;
-        s.projects().any(|(_, project)| project.phase == removing)
-    }));
     assert!(with_fork(|s| s
         .workspaces()
         .any(|(_, w)| w.deleting.is_some())));
@@ -4962,7 +4655,7 @@ async fn what_core_attaches_to_a_session_is_found_there_and_goes_with_it() {
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
     stored.sessions.push(row("s1", W, false));
-    stored.sessions.push(row("s2", W, true));
+    stored.sessions.push(row("s2", ROOT, true));
     admission.restore(stored);
 
     // Attached to a session admission has, and found again; nothing is
@@ -4992,73 +4685,14 @@ async fn what_core_attaches_to_a_session_is_found_there_and_goes_with_it() {
     assert_eq!(Arc::strong_count(&first), 1);
     assert_eq!(label(admission.attached("s2")), Some("second".into()));
 
-    // And with its workspace: a found session goes with a removal.
-    let removing = admit(&admission, remove_workspace(W)).await;
-    assert_eq!(label(admission.attached("s2")), Some("second".into()));
-    removing.end(Report::WorkspaceRemoved {
-        workspace: W.into(),
+    // A session Core stored from the backend's records is one like any
+    // other: what is attached to it goes with it alone.
+    admission.report(Report::SessionGone {
+        session: "s2".into(),
     });
     assert_eq!(label(admission.attached("s2")), None);
     assert_eq!(Arc::strong_count(&second), 1);
     assert!(admission.all_attached().is_empty());
-}
-
-/// Notes, when it is woken, how many hold `mine`.
-struct HoldersWhenWoken {
-    mine: Arc<String>,
-    holders: std::sync::atomic::AtomicUsize,
-}
-
-impl std::task::Wake for HoldersWhenWoken {
-    fn wake(self: Arc<Self>) {
-        let holders = Arc::strong_count(&self.mine);
-        self.holders
-            .store(holders, std::sync::atomic::Ordering::SeqCst);
-    }
-}
-
-// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
-#[tokio::test]
-async fn a_found_session_is_loaded_before_a_removal_that_waited_for_it_is_answered() {
-    let admission = Arc::new(Admission::default());
-    admission.restore(existing());
-    // A list records a session it found; a removal of its workspace waits.
-    let finding = admit(&admission, find_session(W, "s1")).await;
-    let mut removal = std::pin::pin!(admission.ask(remove_workspace(W)));
-    // The removal is woken inside the step that lets it go. Its waker
-    // notes who holds the session's own at that moment.
-    let found = mine("found");
-    let woken = Arc::new(HoldersWhenWoken {
-        mine: Arc::clone(&found),
-        holders: Default::default(),
-    });
-    let waker = std::task::Waker::from(Arc::clone(&woken));
-    let mut context = std::task::Context::from_waker(&waker);
-    assert!(removal.as_mut().poll(&mut context).is_pending());
-
-    finding.end_stored(row("s1", W, true), found.clone());
-    // When the removal was woken, admission had taken its own hold on it:
-    // the test's, the waker's, the one given to the call, and admission's.
-    // Attached only after the step, there would be three. The removal,
-    // whenever it runs, so finds the session with what Core keeps for it.
-    let holders = woken.holders.load(std::sync::atomic::Ordering::SeqCst);
-    assert_eq!(
-        holders, 4,
-        "admission did not hold it when the removal was let go"
-    );
-    let removing = admitted(Operation::RemoveWorkspace(W.into()));
-    assert_eq!(removal.await, removing);
-    assert_eq!(label(admission.attached("s1")), Some("found".into()));
-    assert!(admission.row("s1").is_some_and(|row| row.started_elsewhere));
-
-    // The removal takes the session, and what was attached goes with it:
-    // only the test and the waker hold it now.
-    admission.report(Report::WorkspaceRemoved {
-        workspace: W.into(),
-    });
-    assert!(admission.row("s1").is_none());
-    assert_eq!(label(admission.attached("s1")), None);
-    assert_eq!(Arc::strong_count(&found), 2);
 }
 
 // verifies: ARCH-CORE-R14
@@ -5066,12 +4700,12 @@ async fn a_found_session_is_loaded_before_a_removal_that_waited_for_it_is_answer
 async fn a_row_reported_stored_for_a_session_that_went_attaches_nothing() {
     let admission = Arc::new(Admission::default());
     admission.restore(existing());
-    let late = admit(&admission, find_session(ROOT, "s2")).await;
+    let late = admit(&admission, create_session(ROOT, "s2")).await;
     admission.report(Report::SessionGone {
         session: "s2".into(),
     });
     let nobody = mine("nobody's");
-    late.end_stored(row("s2", ROOT, true), nobody.clone());
+    late.end_stored(row("s2", ROOT, false), nobody.clone());
     assert_eq!(label(admission.attached("s2")), None);
     assert_eq!(Arc::strong_count(&nobody), 1);
 }
@@ -5425,7 +5059,7 @@ fn a_put_away_holds_its_workspace_against_every_other_removal() {
         (remove_session("s1"), Refusal::WorkspaceHeld),
         (fork("s1"), Refusal::WorkspaceHeld),
         (create_session(W, "s2"), Refusal::WorkspaceNotReady),
-        (find_session(W, "s2"), Refusal::WorkspaceNotReady),
+        (bring_in(W), Refusal::WorkspaceHeld),
     ] {
         let mut asked_now = state.clone();
         assert_eq!(
@@ -5594,9 +5228,8 @@ fn a_put_away_for_the_sweep_needs_every_session_there_archived() {
     );
 }
 
-/// A put-away workspace takes no new session of Ersa's, but goes on taking
-/// those found in its folder's records; a fork of a session there and its
-/// delete go on; no backend starts there until its folder is back.
+/// A put-away workspace takes no new session; a fork of a session there and
+/// its delete go on; no backend starts there until its folder is back.
 // verifies: PROTO-CORE-API-R123
 #[test]
 fn what_a_put_away_workspace_takes() {
@@ -5610,11 +5243,7 @@ fn what_a_put_away_workspace_takes() {
         command(&mut asked, create_session(W, "s2")),
         Outcome::Refused(Refusal::WorkspaceNotReady)
     );
-    let mut asked = state.clone();
-    assert_eq!(
-        command(&mut asked, find_session(W, "s2")),
-        admitted(Operation::CreateSession("s2".into()))
-    );
+
     let mut asked = state.clone();
     assert_eq!(
         command(&mut asked, fork("s1")),
@@ -5697,7 +5326,6 @@ fn a_put_back_holds_its_workspace_until_the_folder_is_back() {
         (remove_session("s1"), Refusal::WorkspaceHeld),
         (fork("s1"), Refusal::WorkspaceHeld),
         (create_session(W, "s2"), Refusal::WorkspaceNotReady),
-        (find_session(W, "s2"), Refusal::WorkspaceNotReady),
         (launch("s1"), Refusal::WorkspaceHeld),
     ] {
         let mut asked_now = state.clone();

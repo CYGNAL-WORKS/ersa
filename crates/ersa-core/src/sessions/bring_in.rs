@@ -72,14 +72,9 @@ impl SessionManager {
             host_id: host_id.clone(),
         };
         // As `session.list_outside` lists it: within its 5 seconds, and not
-        // begun again while a listing of the folder for it, for an earlier
-        // bring-in or for `session.list` is still under way.
-        let listed = list_folders(
-            std::slice::from_ref(&folder),
-            &self.outside_in_flight,
-            Some(&self.listing_in_flight),
-        )
-        .await;
+        // begun again while a listing of the folder for it or for an earlier
+        // bring-in is still under way.
+        let listed = list_folders(std::slice::from_ref(&folder), &self.outside_in_flight).await;
         let Some(Some(listed)) = listed.into_iter().next() else {
             return Err(unlisted(
                 &workspace,
@@ -214,7 +209,6 @@ fn bring_in_refused(refusal: Refusal, workspace_id: &str) -> SessionError {
         | Refusal::NotAllArchived
         | Refusal::SessionExists
         | Refusal::NotBringingIn
-        | Refusal::BeingBroughtIn
         | Refusal::NoSession
         | Refusal::Running
         | Refusal::GaveUp

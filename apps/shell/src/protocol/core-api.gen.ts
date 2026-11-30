@@ -3,7 +3,7 @@
 import type * as AgentEvents from "./agent-events.gen";
 
 /** The Core API version these types describe (the schema's `x-api-version`). */
-export const CORE_API_VERSION = 8;
+export const CORE_API_VERSION = 9;
 
 /**
  * Any line on the socket.
