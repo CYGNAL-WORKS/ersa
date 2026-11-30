@@ -1077,6 +1077,59 @@ async fn many_inspects_of_one_workspace_at_once_each_judge_where_the_path_lies()
     }
 }
 
+/// At most 8 reads run at once across a Core, a further one refused until
+/// one returns (PROTO-CORE-API, Sending), and the places are that Core's
+/// own: another Core in the same process still reads. Tests run many Cores
+/// in one process, and one test's reads must not take another's places.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_core_reads_up_to_eight_paths_at_once_in_places_of_its_own() {
+    let gate = Arc::new(ersa_core::Gate::default());
+    let _let_go = support::put_away::LetGo(Arc::clone(&gate));
+    let held = Arc::clone(&gate);
+    let s = setup_with(FakeAdapter::new(1), move |config| {
+        config.inspect_gate = Some(held)
+    })
+    .await;
+    let other = setup(FakeAdapter::new(1)).await;
+    let ask = |s: &Setup, name: &str| {
+        let inside = file(&s.workspace, name, b"x\n");
+        json!({ "path": path(&inside), "workspace_id": s.workspace_id })
+    };
+
+    // Eight reads, each stopped at the gate, holding its place.
+    let mut stuck = Vec::new();
+    for i in 0..8 {
+        let mut client = s.core.client().await;
+        let params = ask(&s, &format!("f{i}.md"));
+        stuck.push(tokio::spawn(async move {
+            client.call("attachment.inspect", params).await
+        }));
+        tokio::time::timeout(Duration::from_secs(60), gate.reached())
+            .await
+            .expect("the read reached the gate");
+    }
+    let mut client = s.core.client().await;
+    let refused = client
+        .error("attachment.inspect", ask(&s, "ninth.md"))
+        .await;
+    // `invalid_params`, JSON-RPC's own code.
+    assert_eq!(refused["code"], json!(-32602), "{refused}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("too many paths"),
+        "{refused}"
+    );
+
+    let mut client = other.core.client().await;
+    let read = client
+        .result("attachment.inspect", ask(&other, "elsewhere.md"))
+        .await;
+    assert_eq!(read["copied"], json!(false), "{read}");
+    drop(stuck);
+}
+
 /// A backend that takes no images is named as such, by path and pasted, and
 /// never as an image larger than "0 bytes at most".
 // verifies: PROTO-CORE-API-R23
