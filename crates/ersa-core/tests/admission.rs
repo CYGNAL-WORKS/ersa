@@ -2852,7 +2852,7 @@ fn brought_in_inputs() -> Vec<Input> {
     inputs
 }
 
-// -- Every input in every state (ARCH-CORE-R19) -----------------------------
+// -- Every input in every state (ARCH-CORE-R22) -----------------------------
 
 /// Every command and report over a world of one project in one folder, its
 /// root and one isolated workspace, and `sessions`. Without `runs`, those
@@ -4010,7 +4010,7 @@ fn of_the_first_session(input: &Input) -> String {
     format!("{input:?}").replace("\"s2\"", "\"s1\"")
 }
 
-// verifies: ARCH-CORE-R19
+// verifies: ARCH-CORE-R22
 #[test]
 fn every_input_is_in_a_world() {
     let explored: HashSet<String> = worlds()
@@ -4113,7 +4113,7 @@ fn every_input_is_in_a_world() {
     }
 }
 
-// verifies: ARCH-CORE-R19
+// verifies: ARCH-CORE-R22
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
