@@ -122,7 +122,8 @@ size:
   # A row of the developer pane's list: one line of `mono` with room to tell rows apart.
   log-row: 24px
 stack:
-  # Custom group. Stacking orders, lowest first: a menu sits above the page it opens over; a dialog above everything.
+  # Custom group. Stacking orders, lowest first. The workbench's resize edge is the one lasting layer: it lies over the pane beside it, which is placed too, and under every transient layer. A menu sits above the page it opens over; a dialog above everything.
+  edge: 1
   menu: 10
   # The shelf lies over the transcript and above a menu.
   shelf: 20
@@ -248,7 +249,7 @@ Each of these is a token, built from color roles so it follows the theme and the
 
 **Pointer and press.** A control with an edge (a button) shows the pointer by its edge turning `ink-faint` and its fill stepping up a surface, and sinks to `canvas` when pressed. A control without an edge (a tile, a project heading, a quiet row, an icon button, a chip, an option in a chip's list) takes `material-hover` under the pointer and `material-pressed` when pressed, inside `radius-md` corners (a chip's are `radius-pill`), and with keyboard focus its edge turns `ink`.
 
-Shadows are kept for transient layers (menus, popovers, drag previews), soft and short: `shadow-transient`, with `radius-lg` corners. A transient layer stacks above the page it opens over by a `stack` token (`stack-menu`), never a bare number.
+Shadows are kept for transient layers (menus, popovers, drag previews), soft and short: `shadow-transient`, with `radius-lg` corners. A transient layer stacks above the page it opens over by a `stack` token (`stack-menu`), never a bare number. So does the one lasting layer, the workbench's resize edge (`stack-edge`): its strip lies over the pane beside it and under every transient layer, as VS Code's sashes lie over the views they divide and under its menus, so the whole strip takes the pointer and an open menu still covers it.
 
 **Motion.** Each moving thing has one motion, reviewed live in the design system's Motion card:
 
