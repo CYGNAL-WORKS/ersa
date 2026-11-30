@@ -25,7 +25,7 @@ Docket holds the request until your head reaches a state in the table below, or 
 
 ## Fixing findings
 
-- Fix each with the smallest change that removes the defect and a test that fails without the fix, proven as step 3 says: the review blocks a fix no test reaches, which costs a round. When no test can reach it, say why in the pull request. Fix low ones when trivial and list the rest as follow-ups in the pull request.
+- Fix each with the smallest change that removes the defect and a test that fails without the fix, proven as step 3 says: the review blocks a fix no test reaches, which costs a round. When no test can reach it, say why in the pull request. Then search the change and its neighbors for the same shape, such as a twin test on the same gate or a second copy of the call, and fix each one in the same push. Fix low ones when trivial and list the rest as follow-ups in the pull request.
 - A fix that needs a new mechanism (a cache, a background task, a protocol field, a state machine or reducer) becomes its own ticket unless the branch is unsafe to merge without it: new mechanisms bring their own defects. So does a reshape the review names that is larger than the ticket. A gap the brief does not cover gets an inbox line when your code depends on it, and is a follow-up otherwise.
 - State you are already patching is the exception. When a round finds a defect in the last round's fix, or a second order of the same two events, another flag opens a third: list every state and every event that can arrive in it as a table in the plan, test each row, and rebuild the fix from the table, removing the flags it replaces. Between two of Core's operations the table exists: add an input and its rows to admission, never a lock, flag or guard (ADR 0037).
 - A finding on a planning-only path, or a contradiction between two harness rules, needs a planning pass (ADR 0039). Fix and push the round's other findings first, then message the session that started you as the `waits-on-planning` row says, with the finding in place of inbox lines, and report and stop: never spend a round trying to fix it.
@@ -34,6 +34,6 @@ Docket holds the request until your head reaches a state in the table below, or 
 
 ## Pushing
 
-- Never force-push: a re-review reads the commits since the last reviewed head. Bring `main` in with `git merge origin/main`.
+- Never force-push: a re-review reads the commits since the last reviewed head. Bring `main` in with `git merge origin/main`. A tidy-up that would rewrite pushed commits goes on a new branch from `origin/main`, in a new pull request that replaces this one.
 - While your head is `queued` or `reviewing`, push nothing: a new head cancels the running review, and the next one restates the same findings. Hold the commit (an inbox line closed, baselines, a merge of main) and push it with the fixes. A push that is not meant to be reviewed goes behind `gh pr ready --undo` first, since Docket skips a draft; `gh pr ready` does not rerun CI. A turn never ends on a draft.
 - Always put the head you just pushed in the request's `head=`: Docket syncs about once a minute, and until then it still describes the old head.

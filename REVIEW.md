@@ -32,6 +32,7 @@ Ersa abstracts what the backend CLIs do into one common shape; it never adds to 
 
 - Confirm a finding by reproducing it with a test or a probe in your own detached worktree, or by citing the line that shows it. Reasoning alone neither confirms nor dismisses.
 - Dismiss a finding only with a reproduction or a cited line that shows it false, and record the evidence. "Pre-existing" and "best effort" are not evidence: the dismissed case can be the defect the ticket exists to fix.
+- A finding that no test cites a requirement, or that a line has no citing test, needs a repository-wide search first: run `node scripts/manifest.mjs --verifies <ID>`, since the citing test can sit in a file the diff never touches.
 - Report each confirmed finding once, with its location (`file:line`), severity, the defect and a one-line failure scenario.
 
 ## Scope

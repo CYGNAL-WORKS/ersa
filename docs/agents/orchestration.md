@@ -13,6 +13,7 @@ How the orchestration session runs the engineering loop: cut tickets, start impl
 - The prompt is short: "Implement issue #n with the `implement-ticket` skill", plus anything the issue cannot carry (a merged PR to build on, a decision from the owner).
 - Start the next unblocked `ready-for-agent` tickets as slots free, about four implementing sessions at once, without asking the owner.
 - Archive a session you started once its pull request has merged; never delete one.
+- Never ask a session to rewrite a pushed branch. A tidy-up of one is a new branch and a new pull request (`merge-review.md`, Pushing).
 
 ## Review a pull request
 
@@ -28,7 +29,7 @@ The merge gate holds a pull request while its inbox has an open entry (ADR 0025)
 
 1. `git worktree add --detach ../ersa-plan origin/<branch>`, then `node scripts/role.mjs planning` inside it.
 2. `git merge origin/main` if the branch is behind. Briefs, `docs/MANIFEST.md` and the ADR index merge with the union driver (`.gitattributes`), so two planning commits adding a Changes line or a requirement keep both; read the merged section once, then regenerate the manifest.
-3. Update the briefs as `docs/briefs/README.md` (Changing a brief) says, delete the resolved inbox lines, run `node scripts/manifest.mjs --check`, commit, `git push origin HEAD:<branch>`. When the pass adds or retires a requirement ID the ticket builds, edit the issue's Requirements list in the same step (`gh issue edit <n> --body-file`): the spec check runs on the IDs the issue lists, and fails every round on a retired one. When the pass adds or changes a requirement the branch's code does not meet yet, mark the pull request a draft before you push (`gh pr ready <n> --undo`): Docket skips a draft, so it reviews no head whose requirement is still unbuilt.
+3. Update the briefs as `docs/briefs/README.md` (Changing a brief) says, delete the resolved inbox lines, run `node scripts/manifest.mjs --check`, commit, `git push origin HEAD:<branch>`. When the pass adds or retires a requirement ID the ticket builds, edit the issue's Requirements list in the same step (`gh issue edit <n> --body-file`): the spec check runs on the IDs the issue lists, and fails every round on a retired one. Before you push, run `node scripts/manifest.mjs --verifies <the issue's list>`. Each ID it fails needs building or citing: one the code meets but cites only from a source file's test module does not count. If any fail, mark the pull request a draft before you push (`gh pr ready <n> --undo`). Docket skips a draft, so it reviews no head that is still missing one.
 4. Tell the implementing session the pass is pushed, naming each requirement it added or changed: the session pulls, builds and cites them, marks a draft ready, and waits on Docket for the new head (`implement-ticket` step 6). Remove the worktree when done.
 
 ## Merge

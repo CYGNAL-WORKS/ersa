@@ -4,7 +4,7 @@ A live check is a Playwright test that drives the real Ersa window on Windows. W
 
 ## Run one
 
-From `apps/shell`, on Windows, with `pnpm install` done:
+From `apps/shell`, on Windows, with the interface's packages installed (`node scripts/install-packages.mjs` from the repository root, which works in a worktree too):
 
 - `pnpm live live/smoke.live.ts` runs one file; `pnpm live` runs them all.
 
