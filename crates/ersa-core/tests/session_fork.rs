@@ -1258,7 +1258,10 @@ async fn a_fork_that_fails_to_start_leaves_no_workspace_folder_or_branch() {
     // so the test reads the repository with git only then, never beside
     // Core's git: `git branch -D` replaces `.git/config`, and on Windows a
     // git reading it at that moment is refused (#677).
-    until(&fork.store, "the fork's workspace to go", |rows| rows.len() == 2).await;
+    until(&fork.store, "the fork's workspace to go", |rows| {
+        rows.len() == 2
+    })
+    .await;
     assert_eq!(workspace_folders(&fork.original), fork.folders_before);
     let branches = git(&fork.repo, &["branch", "--list", "--format=%(refname)"]);
     assert_eq!(branches, fork.branches_before);
