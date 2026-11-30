@@ -741,7 +741,10 @@ async fn retries_while_a_folder_removal_is_stuck_begin_no_second_one() {
             let gate = Arc::clone(&gate);
             move |config| {
                 config.folder_gate = Some(gate);
-                config.folder_removal_limit = Duration::from_millis(200);
+                // Each try at the folder has this long: enough for the last
+                // one's real removal of it on a busy machine, and short enough
+                // to wait out for the try stuck at the gate (#723).
+                config.folder_removal_limit = Duration::from_secs(5);
             }
         },
         adapters,
