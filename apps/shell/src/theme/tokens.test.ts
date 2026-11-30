@@ -57,7 +57,10 @@ const FONT_FILES = join("theme", "fonts.css");
 
 // A keyframe's selector, such as `50% {`, says when in its animation a step falls, not a size: the animation's
 // duration is the token.
-const KEYFRAME = /^\s*\d*\.?\d+%(\s*,\s*\d*\.?\d+%)*\s*\{\s*$/;
+// A percentage is written one way only (digits with an optional fraction, or a bare fraction), so a line that is
+// not a selector is rejected in one pass: two ways to split the same digits would be retried at every step.
+const PERCENT = String.raw`(?:\d+(?:\.\d+)?|\.\d+)%`;
+const KEYFRAME = new RegExp(String.raw`^\s*${PERCENT}(?:\s*,\s*${PERCENT})*\s*\{\s*$`);
 const raw = (line: string) => (KEYFRAME.test(line) ? [] : RAW.flatMap(({ pattern }) => [...line.matchAll(pattern)].map((m) => m[0])));
 const flagged = (text: string) => [...raw(text), ...scaled(text)];
 
@@ -147,6 +150,21 @@ describe("the raw-value check", () => {
     expect(flagged("  50% {")).toEqual([]);
     expect(flagged("  0%, 100% {")).toEqual([]);
     expect(flagged("  50% { width: 22%; }")).toEqual(["50%", "22%"]);
+  });
+
+  it("reads a keyframe selector in every number form", () => {
+    expect(flagged("  .5%{")).toEqual([]);
+    expect(flagged("  12.5% , 0.5%  {  ")).toEqual([]);
+  });
+
+  // A selector list with no brace after it once took time that doubled with each step: 30 steps took most of a
+  // minute. Reading it now takes no measurable time, so five seconds is a limit only the old doubling reaches,
+  // however busy the machine.
+  it("rejects a long line that is nearly a keyframe selector without retrying it", () => {
+    const line = "0%," + "00%,".repeat(30);
+    const started = performance.now();
+    expect(flagged(line)).toHaveLength(31);
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 
   it("catches a stacking order that is not a token", () => {

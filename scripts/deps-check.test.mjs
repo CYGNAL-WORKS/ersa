@@ -13,6 +13,7 @@ import {
   findVulnException,
   isDate,
   lockfilesFrom,
+  npmRegistryUrl,
   osvFindings,
   parseCargoLock,
   parseLockfile,
@@ -467,4 +468,12 @@ packages:
       ["@scope/gitdep", "git+https://github.com/x/gitdep.git#abc"],
     ],
   );
+});
+
+test("npmRegistryUrl encodes the whole package name, keeping a scope's @", () => {
+  assert.equal(npmRegistryUrl("left-pad"), "https://registry.npmjs.org/left-pad");
+  assert.equal(npmRegistryUrl("@scope/name"), "https://registry.npmjs.org/@scope%2Fname");
+  // No valid name has a second slash or a query; neither may reach the address as written.
+  assert.equal(npmRegistryUrl("@a/b/c"), "https://registry.npmjs.org/@a%2Fb%2Fc");
+  assert.equal(npmRegistryUrl("a?x=1#y"), "https://registry.npmjs.org/a%3Fx%3D1%23y");
 });
