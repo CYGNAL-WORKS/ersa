@@ -4,7 +4,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { INSTALL_ARGS, OFFLINE_ENV, explain, install, newEnough } from "./install-packages.mjs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { INSTALL_ARGS, OFFLINE_ENV, explain, install, newEnough, spawnOptions } from "./install-packages.mjs";
+
+test("starts pnpm from the repository root with the offline settings over whatever the caller set", () => {
+  const opts = spawnOptions({ PATH: "x", COREPACK_ENABLE_NETWORK: "1", COREPACK_DEFAULT_TO_LATEST: "1" });
+  assert.equal(opts.cwd, join(fileURLToPath(import.meta.url), "..", ".."));
+  assert.equal(opts.env.PATH, "x");
+  for (const [name, value] of Object.entries(OFFLINE_ENV)) assert.equal(opts.env[name], value, name);
+});
 
 // A stand-in pnpm: answers `--version` with `version`, and the install with `installed`.
 function pnpm(version, installed = { status: 0, output: "Done" }) {

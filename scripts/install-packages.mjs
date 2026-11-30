@@ -63,13 +63,13 @@ export function explain(status, output) {
   return "pnpm install failed (its output is above). Don't retry it online or with a check turned off.";
 }
 
+/** How pnpm is started: from the repository root, with OFFLINE_ENV over the caller's environment. */
+export function spawnOptions(env = process.env) {
+  return { cwd: ROOT, encoding: "utf8", env: { ...env, ...OFFLINE_ENV }, shell: process.platform === "win32" };
+}
+
 function defaultRun(args) {
-  const r = spawnSync("pnpm", args, {
-    cwd: ROOT,
-    encoding: "utf8",
-    env: { ...process.env, ...OFFLINE_ENV },
-    shell: process.platform === "win32",
-  });
+  const r = spawnSync("pnpm", args, spawnOptions());
   if (r.error) return { status: 1, output: String(r.error.message) };
   return { status: r.status ?? 1, output: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
