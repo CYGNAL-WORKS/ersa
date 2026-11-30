@@ -1,0 +1,4 @@
+stack:
+  # The workbench's resize edge lies over the pane beside it, whose list is placed, so the whole strip takes the
+  # pointer. Below a menu.
+  edge: 1
