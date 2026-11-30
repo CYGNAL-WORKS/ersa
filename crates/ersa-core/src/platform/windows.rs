@@ -171,16 +171,17 @@ pub fn path_key(path: &str) -> String {
 /// a busy machine, and a client that attaches meanwhile waits in
 /// [`ACCEPTED_BACKLOG`] as a socket's backlog would hold it (#712).
 pub struct Listener {
-    /// The clients that connected, in order, for [`Listener::accept`].
-    accepted: tokio::sync::mpsc::Receiver<io::Result<NamedPipeServer>>,
-    /// The task holding the instance that listens. Ending it closes that
+    /// The instances clients connected to, in order, for
+    /// [`Listener::accept`].
+    accepted: tokio::sync::mpsc::Receiver<NamedPipeServer>,
+    /// The task holding the instance that listens. Ending it drops that
     /// instance and every one connected and not yet accepted.
     listening: tokio::task::JoinHandle<()>,
 }
 
 /// How many connected clients wait for Core to accept them before the pipe
-/// stops creating instances for more: as many as a socket's backlog holds by
-/// default on Linux.
+/// stops creating instances for more: as many as a Linux socket's backlog
+/// holds by default.
 const ACCEPTED_BACKLOG: usize = 128;
 
 impl Listener {
@@ -222,38 +223,39 @@ impl Listener {
     /// Waits for the next client.
     pub async fn accept(&mut self) -> io::Result<BoxStream> {
         match self.accepted.recv().await {
-            Some(connected) => Ok(Box::new(connected?)),
+            Some(connected) => Ok(Box::new(connected)),
             // The task ends only when this listener drops its receiver, or
             // if it panicked.
             None => Err(io::Error::other("the pipe stopped listening")),
         }
     }
 
-    /// Stops listening, and waits until the pipe's instances are closed, so
-    /// no new client reaches this Core and another can claim the name.
+    /// Stops listening: waits until the task holding the pipe's instances
+    /// has dropped them, as dropping the listener used to drop its one
+    /// instance. Windows then closes an instance still waiting for a client
+    /// once its cancelled wait completes, a moment later.
     pub async fn close(mut self) {
         self.listening.abort();
-        // Ends once the task is dropped, with its instances; the error says
-        // only that it was aborted.
+        // The error says only that the task was aborted.
         let _ = (&mut self.listening).await;
     }
 }
 
 impl Drop for Listener {
-    /// A listener dropped without [`Listener::close`] still ends its task;
-    /// the instances close as soon as the runtime drops it.
+    /// A listener dropped without [`Listener::close`] still ends its task,
+    /// as soon as the runtime gets to it.
     fn drop(&mut self) {
         self.listening.abort();
     }
 }
 
 /// Keeps an instance of the pipe at `endpoint` listening, and hands each one
-/// a client connects to on to `connected`, until the listener is gone.
+/// a client connected to on to `connected`, until the listener is gone.
 async fn listen(
     endpoint: String,
     security: SecurityDescriptor,
     mut next: NamedPipeServer,
-    connected: tokio::sync::mpsc::Sender<io::Result<NamedPipeServer>>,
+    connected: tokio::sync::mpsc::Sender<NamedPipeServer>,
 ) {
     loop {
         let result = next.connect().await;
@@ -261,22 +263,27 @@ async fn listen(
         // once makes `connect` fail), this instance is used up. Put a fresh
         // one in its place first, so the pipe always has an instance
         // listening. One that cannot be made is tried again after a pause,
-        // the failure passed on to be logged, so a failure that repeats does
-        // not become a busy loop.
+        // so a failure that repeats does not become a busy loop.
         let fresh = loop {
             match create_instance(&endpoint, &security, false) {
                 Ok(fresh) => break fresh,
                 Err(e) => {
-                    if connected.send(Err(e)).await.is_err() {
-                        return;
-                    }
+                    tracing::warn!(error = %e, "could not create the next pipe instance");
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
             }
         };
         let used = std::mem::replace(&mut next, fresh);
-        if connected.send(result.map(|()| used)).await.is_err() {
-            return;
+        // A client that left before it was connected has nothing to serve,
+        // and is not passed on: the clients queued behind it are served as
+        // soon as Core accepts them.
+        match result {
+            Ok(()) => {
+                if connected.send(used).await.is_err() {
+                    return;
+                }
+            }
+            Err(e) => tracing::debug!(error = %e, "a client left before it was connected"),
         }
     }
 }
