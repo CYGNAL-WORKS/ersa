@@ -1357,8 +1357,11 @@ async fn a_removal_holds_the_workspace_while_a_try_it_gave_up_on_is_stuck() {
     assert!(path.exists());
 
     // The stuck try returns, and the try again that follows goes through.
-    gate.go();
-    gate.go();
+    // The gate opens for good: the try again may need more than one try at
+    // the folder, one that meets a file still busy among them (#723).
+    for _ in 0..16 {
+        gate.go();
+    }
     let started = std::time::Instant::now();
     loop {
         let answer = client.call("workspace.remove", remove.clone()).await;

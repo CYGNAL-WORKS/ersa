@@ -792,8 +792,11 @@ async fn retries_while_a_folder_removal_is_stuck_begin_no_second_one() {
     }
 
     // The stuck try returns, and the try again that follows goes through.
-    gate.go();
-    gate.go();
+    // The gate opens for good: the try again may need more than one try at
+    // the folder, one that meets a file still busy among them (#723).
+    for _ in 0..16 {
+        gate.go();
+    }
     let shown = token(&mut client, &workspace).await;
     deleted_once_let_go(&mut client, json!({ "id": id, "token": shown })).await;
     assert!(!folder.exists());
