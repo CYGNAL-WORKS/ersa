@@ -150,6 +150,12 @@ impl Listener {
         let (stream, _) = self.inner.accept().await?;
         Ok(Box::new(stream))
     }
+
+    /// Stops listening: the socket closes and its file goes as the
+    /// listener drops, so no new client reaches this Core and another can
+    /// claim the name. Asynchronous as Windows' is, whose pipe instances a
+    /// task holds.
+    pub async fn close(self) {}
 }
 
 impl Drop for Listener {
