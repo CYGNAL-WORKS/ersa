@@ -9,4 +9,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
-- [ ] 2026-11-30 none: `DESIGN.md` has no stacking token for the workbench's resize edge, and WORKBENCH.md's "a strip `space-sm` wide, centered on the line, takes the pointer" needs one, now that the raw log's list and its area are positioned and paint over the strip's inner half (#762). Meanwhile `stack-edge: 1` (below `stack-menu`) is in `tokens.pending.yaml`, and `.workbench-edge` uses it; a planning pass moves it into DESIGN.md's `stack` group, or says how the edge should stack instead.
