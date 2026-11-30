@@ -315,8 +315,14 @@ async fn not_begun(
     answer: ApiError,
 ) {
     drop(under_way);
-    started.send_replace(Some(Err(answer)));
-    // In tests, a task slow to end after it answered (`CoreConfig::sign_in_end_gate`).
+    answer_waiting(core, started, Err(answer)).await;
+}
+
+/// Sends `answer` to the requests waiting on the sign-in's start. In tests,
+/// the task then stops at [`crate::CoreConfig::sign_in_end_gate`], as a task
+/// slow to go on would: whatever it still holds, it holds while it waits.
+async fn answer_waiting(core: &Core, started: &watch::Sender<Option<Started>>, answer: Started) {
+    started.send_replace(Some(answer));
     if let Some(gate) = &core.config.sign_in_end_gate {
         gate.stop().await;
     }
