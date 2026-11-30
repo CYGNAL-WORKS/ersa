@@ -58,7 +58,7 @@ function role() {
 if (guarded && !inbox && role() !== "planning") {
   process.stderr.write(
     "Blocked: briefs, ADRs, the glossary, CLAUDE.md, REVIEW.md, .claude/skills, .claude/agents, .claude/settings.json, .claude/review.json and scripts/hooks " +
-      "are edited only in planning sessions. Record what should change as one line in docs/briefs/INBOX.md and continue.\n"
+      "are edited only in planning sessions. Record what should change as docs/briefs/INBOX.md says, as an inbox line or a note in the pull request, and continue.\n"
   );
   process.exit(2);
 }
