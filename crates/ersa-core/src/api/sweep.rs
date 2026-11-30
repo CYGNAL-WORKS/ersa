@@ -69,17 +69,8 @@ pub(crate) async fn run(core: Arc<Core>) {
 /// One pass: each isolated workspace, one at a time, then the project's
 /// folder under the worktrees root when that is left empty.
 async fn sweep(core: &Core, said: &mut HashSet<String>) {
-    // Sessions started in the backend's own tools use a folder as any
-    // other does (FLOW-CLEAN-UP, Variations): found first, as `session.list`
-    // finds them, so the pass at start, before any list, counts them too.
-    if let Err(e) = core
-        .sessions
-        .find_elsewhere(|host| core.session_transport_for(host))
-        .await
-    {
-        tracing::warn!(error = %e, "the sweep could not list the sessions; it put nothing away");
-        return;
-    }
+    // Only Core's own sessions use a folder (FLOW-CLEAN-UP, Variations): no
+    // backend's records are read to judge one.
     // First, so a folder an archive frees is put away by this same pass.
     inactive::archive(core).await;
     let projects = match core.store.projects().await {
@@ -150,8 +141,8 @@ async fn judge(core: &Core, id: &str, said: &mut HashSet<String>) {
             return;
         }
     };
-    // Every row counts, whatever its session is doing: archived, dormant,
-    // found in the backend's own tools or marked deleting.
+    // Every row counts, whatever its session is doing: archived, dormant
+    // or marked deleting.
     let there: Vec<SessionRow> = rows.into_iter().filter(|r| r.workspace_id == *id).collect();
     if there.is_empty() {
         leftover::judge(core, &workspace, said).await;

@@ -60,10 +60,10 @@ pub async fn hello_reports_versions_and_the_local_host(target: Target) {
     let hello = client
         .result(
             "core.hello",
-            json!({ "client": "test", "client_version": "0", "api_versions": [8, 9] }),
+            json!({ "client": "test", "client_version": "0", "api_versions": [9, 10] }),
         )
         .await;
-    assert_eq!(hello["api_version"], json!(8), "the highest shared version");
+    assert_eq!(hello["api_version"], json!(9), "the highest shared version");
     assert_eq!(hello["event_projection_version"], json!(PROJECTION_VERSION));
     assert_eq!(hello["host"]["id"], json!("local"));
     assert_eq!(hello["host"]["platform"], json!(std::env::consts::OS));
@@ -73,7 +73,7 @@ pub async fn hello_reports_versions_and_the_local_host(target: Target) {
     let error = client
         .error(
             "core.hello",
-            json!({ "client": "test", "client_version": "0", "api_versions": [8] }),
+            json!({ "client": "test", "client_version": "0", "api_versions": [9] }),
         )
         .await;
     assert_eq!(kind(&error), "invalid_state");
@@ -82,21 +82,21 @@ pub async fn hello_reports_versions_and_the_local_host(target: Target) {
 pub async fn hello_without_a_shared_version_names_the_supported_ones_and_closes(target: Target) {
     let core = target.start().await;
     let mut client = Client::connect(&core.endpoint).await;
-    // A client of a version before `signed_out` was added speaks no
-    // version Core does.
+    // A client of a version from before `session.list` held only the
+    // sessions Core holds speaks no version Core does.
     let error = client
         .error(
             "core.hello",
-            json!({ "client": "test", "client_version": "0", "api_versions": [6, 7] }),
+            json!({ "client": "test", "client_version": "0", "api_versions": [7, 8] }),
         )
         .await;
     assert_eq!(kind(&error), "invalid_state");
     let message = error["message"].as_str().unwrap();
-    assert!(message.contains("supports [8]"), "{message}");
-    assert!(message.contains("[6, 7]"), "{message}");
+    assert!(message.contains("supports [9]"), "{message}");
+    assert!(message.contains("[7, 8]"), "{message}");
     assert_eq!(
         error["data"]["detail"],
-        json!("supported api_versions: [8]"),
+        json!("supported api_versions: [9]"),
         "the detail names them too"
     );
 

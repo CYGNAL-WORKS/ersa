@@ -217,11 +217,11 @@ pub(super) fn refused(refusal: Refusal, named: &str) -> ApiError {
         }
         Refusal::NoProject => ApiError::not_found(format!("no project {named}")),
         // The project's own folder is held, by another removal of the
-        // project or by a delete of a session found there.
+        // project or by a delete of a session there.
         Refusal::ProjectBusy { root } => {
             crate::sessions::busy(root.as_deref().unwrap_or(named)).into()
         }
-        // A delete of a session found there holds the workspace.
+        // A removal, a put-away or a delete holds the workspace.
         Refusal::WorkspaceHeld => crate::sessions::busy(named).into(),
         Refusal::ProjectHasSessions => ApiError::invalid_state(format!(
             "project {named} has sessions in its own folder; stop and remove them first"
@@ -265,7 +265,6 @@ pub(super) fn refused(refusal: Refusal, named: &str) -> ApiError {
         | Refusal::NoSignIn
         | Refusal::RecordHeld { .. }
         | Refusal::NotBringingIn
-        | Refusal::BeingBroughtIn
         | Refusal::GaveUp => ApiError::internal(format!("admission refused {named}: {refusal:?}")),
     }
 }
@@ -515,19 +514,12 @@ pub(super) async fn project_set_trust(
 /// root workspace; it never cascades. Its root workspace goes with it.
 pub(super) async fn project_remove(core: &Core, params: IdParams) -> Result<Project, ApiError> {
     let project = find_project(core, &params.id).await?;
-    let root = core
-        .store
-        .workspaces(project.id.clone())
-        .await?
-        .into_iter()
-        .find(|workspace| workspace.kind == WorkspaceKind::Root)
-        .map(|workspace| workspace.id);
     // Admission decides it against whatever else is asked of the project:
     // a workspace or session admitted before refuses it, and one asked for
-    // after waits or is refused (ARCH-CORE-R14). A session found in its own
-    // folder that Core runs refuses it too (FLOW-RESUME-SESSION-R14), and
-    // one whose start is under way has the removal wait to see. Admitted,
-    // the removal holds the folder: no backend starts there.
+    // after waits or is refused (ARCH-CORE-R14). Any session in its own
+    // folder refuses it, running or not, so none is forgotten
+    // (FLOW-RESUME-SESSION-R28). Admitted, the removal holds the folder: no
+    // session joins it and no backend starts there.
     let removing = core
         .admission
         .command(Command::RemoveProject {
@@ -538,13 +530,6 @@ pub(super) async fn project_remove(core: &Core, params: IdParams) -> Result<Proj
     let not_removed = Report::ProjectRemovalRefused {
         project: project.id.clone(),
     };
-    // The rows of the sessions found in its folder go with it, their
-    // records left: whatever is under way on one finishes first, and
-    // nothing begins on them until Core has let go of them.
-    let quiet = match &root {
-        Some(root) => Some(core.sessions.quiet_found(root).await),
-        None => None,
-    };
     // One transaction: on a failure nothing of the project went.
     if let Err(e) = core.store.delete_project(project.id.clone()).await {
         removing.end(not_removed);
@@ -553,9 +538,6 @@ pub(super) async fn project_remove(core: &Core, params: IdParams) -> Result<Proj
     removing.end(Report::ProjectRemoved {
         project: project.id.clone(),
     });
-    if let Some(quiet) = quiet {
-        core.sessions.forget_found(quiet).await;
-    }
     Ok(project)
 }
 
@@ -611,8 +593,8 @@ pub(super) async fn changes_of(
         .transport_for(&project.host_id)
         .ok_or_else(|| unreachable_host(&project.host_id))?;
 
-    // A session started in the backend's own tools that the list holds
-    // counts too: it uses the workspace like any other (FLOW-ARCHIVE-DELETE-SESSION).
+    // Only the sessions Core holds count: a conversation the backend holds
+    // for the folder and Core does not is no session (ADR 0045).
     let sessions = core
         .store
         .sessions_counted_in_workspace(workspace.id.clone())
@@ -903,13 +885,11 @@ pub(super) async fn remove_workspace(
         .ok_or_else(|| unreachable_host(&project.host_id))?;
 
     // Admission decides the removal in one step: refused while the
-    // workspace is being made or removed, or has a session Ersa started or
-    // one Core runs (FLOW-RESUME-SESSION-R14), as a project with workspaces
-    // is, since removal never cascades and no backend may be left running
-    // in a deleted directory; for the sweep, while any session is there.
-    // Once admitted it holds the workspace: no session is created in it,
-    // none of its found sessions is sent to or resumed, no delete marks it
-    // and no second removal starts (ARCH-CORE-R14). So from here to the
+    // workspace is being made or removed, or has any session, running or
+    // not (FLOW-RESUME-SESSION-R28), as a project with workspaces is, since
+    // removal never cascades and forgets no session. Once admitted it holds
+    // the workspace: no session is created or brought in there, no delete
+    // marks it and no second removal starts (ARCH-CORE-R14). So from here to the
     // end, only this removal writes the workspace's state. A workspace in
     // `error` from a failed removal may be retried.
     let id = workspace.id.clone();
@@ -1025,8 +1005,7 @@ pub(super) async fn remove_workspace(
             // without `force`, or no turn at the worktrees in time) leaves the
             // worktree as it was, so it goes back to the state it had; any other
             // failure leaves it in an unknown state.
-            // Stored, then said: with the report the hold goes, and the found
-            // sessions are theirs again.
+            // Stored, then said: with the report the hold goes.
             if e.is_refusal() {
                 core.store.set_workspace_state(id, replaced).await?;
                 end_held(removing, not_removed);
@@ -1046,12 +1025,8 @@ pub(super) async fn remove_workspace(
             return Err(e.into());
         }
     };
-    // The rows of the sessions found in its folder go with it, their
-    // records left. A failure leaves the row `removing` for the next start
-    // to mark `error`, which is how admission then holds it.
-    // Whatever is under way on one of those sessions finishes first, and
-    // nothing begins on them until Core has let go of them.
-    let quiet = core.sessions.quiet_found(&id).await;
+    // A failure leaves the row `removing` for the next start to mark
+    // `error`, which is how admission then holds it.
     core.store.delete_workspace(id.clone()).await?;
     end_held(
         removing,
@@ -1059,7 +1034,6 @@ pub(super) async fn remove_workspace(
             workspace: id.clone(),
         },
     );
-    core.sessions.forget_found(quiet).await;
     Ok(branch_kept)
 }
 

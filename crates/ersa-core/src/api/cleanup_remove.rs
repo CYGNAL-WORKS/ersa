@@ -123,8 +123,6 @@ async fn workspace_item(
     token: String,
     discard: bool,
 ) -> Result<Option<String>, ApiError> {
-    // Found first, as the list finds them, so admission sees them.
-    cleanup::find_elsewhere(core).await?;
     let workspace = core
         .store
         .workspace(workspace_id.to_string())

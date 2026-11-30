@@ -67,7 +67,6 @@ use crate::raw_log::RawLog;
 
 mod bring_in;
 mod fork;
-mod found;
 mod inactive;
 mod outside;
 mod put_back;
@@ -250,22 +249,12 @@ pub struct SessionManager {
     copy_pause: Duration,
     /// A pause before Core lets go of a run that has ended, for tests.
     wind_down_pause: Duration,
-    /// Held while Core lists the sessions found in the backends' records,
-    /// and while a delete removes a session's row, so a list never records
-    /// a session twice or finds a deleted one again (`found`).
-    listing: tokio::sync::Mutex<()>,
-    /// The folders whose listing for `session.list` is still under way
-    /// (`outside`).
-    listing_in_flight: outside::InFlight,
-    /// The folders whose listing for `session.list_outside` is still under
-    /// way (`outside`).
+    /// The folders whose listing for `session.list_outside` or
+    /// `session.bring_in` is still under way (`outside`).
     outside_in_flight: outside::InFlight,
     /// The records whose summary for `session.list_outside` is still being
     /// read (`outside`).
     outside_summaries: outside::InFlight,
-    /// How many deletes have removed a session's row, counted under the
-    /// listing turn (`found`).
-    deletes: AtomicU64,
 }
 
 /// Whether the session is starting, a turn is running in it (one waiting
@@ -339,7 +328,6 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
         // A bring-in's, worded where the bring-in is refused.
         | Refusal::RecordHeld { .. }
         | Refusal::NotBringingIn
-        | Refusal::BeingBroughtIn
         | Refusal::SessionExists => SessionError::Internal(format!(
             "admission refused session {session_id} in workspace {workspace_id}: {refusal:?}"
         )),
@@ -857,10 +845,12 @@ impl Handle {
             workspace_id: row.workspace_id.clone(),
             admission,
             permission_default,
-            // A backend that starts sessions under an id its host chooses
-            // runs every session Ersa starts under one; a session found in
-            // its records was named there (FLOW-RESUME-SESSION-R17).
-            id_chosen: !row.started_elsewhere && adapter.new_session_id().is_some(),
+            // One rule per backend, whoever started the session: for a
+            // backend whose host chooses its sessions' ids, Core carries the
+            // id only while the backend's record is found under it
+            // (FLOW-RESUME-SESSION-R33), so a session whose record is gone,
+            // which stays listed (R27), offers no id that leads nowhere.
+            id_chosen: adapter.new_session_id().is_some(),
             presented: Mutex::new(Presented {
                 title: None,
                 created_at,
@@ -1066,11 +1056,9 @@ impl SessionManager {
             tiles: Arc::default(),
             copy_pause: Duration::ZERO,
             wind_down_pause: Duration::ZERO,
-            listing: tokio::sync::Mutex::new(()),
-            listing_in_flight: Arc::default(),
+
             outside_in_flight: Arc::default(),
             outside_summaries: Arc::default(),
-            deletes: AtomicU64::new(0),
         }
     }
 
@@ -1395,7 +1383,6 @@ impl SessionManager {
             .command(Command::CreateSession {
                 workspace: row.workspace_id.clone(),
                 session: row.id.clone(),
-                found: None,
             })
             .await
             .map_err(|refusal| refused_session(refusal, &row.workspace_id, &row.id))?;
@@ -2143,7 +2130,6 @@ impl SessionManager {
         workspace_id: Option<String>,
     ) -> Result<(), SessionError> {
         let handle = self.handle(id)?;
-        let _listing = self.listing.lock().await;
         let _exclusive = self.exclusive(id).await?;
         // Read before the session is gone: admission keeps no row after.
         let row = handle.row()?;
@@ -2158,7 +2144,6 @@ impl SessionManager {
             self.admission
                 .report(Report::WorkspaceDeleted { workspace });
         }
-        self.deletes.fetch_add(1, Ordering::SeqCst);
         self.let_go(&handle, &row).await;
         Ok(())
     }
@@ -4674,54 +4659,6 @@ mod tests {
             matches!(marked, Err(SessionError::NotFound(_))),
             "{marked:?}"
         );
-    }
-
-    // verifies: FLOW-RESUME-SESSION-R13
-    #[tokio::test]
-    async fn found_sessions_whose_rows_went_with_their_workspace_are_let_go_of() {
-        let adapter = Arc::new(GatedReads::default());
-        let dir = tempfile::tempdir().unwrap();
-        let manager = gated_manager(dir.path(), &adapter);
-        // A session found in the same folder, stored and loaded.
-        let mut found = manager.row("s-gated").unwrap();
-        found.id = "s-found".into();
-        found.backend_session_id = Some("b-found".into());
-        found.started_elsewhere = true;
-        let command = Command::CreateSession {
-            workspace: "w".into(),
-            session: "s-found".into(),
-            found: Some(crate::admission::RecordOf {
-                backend: found.backend.clone(),
-                id: "b-found".into(),
-            }),
-        };
-        let admitted = manager.admission.command(command).await.unwrap();
-        let admission = Arc::clone(&manager.admission);
-        let handle = Arc::new(Handle::new(
-            &found,
-            now_rfc3339(),
-            admission,
-            None,
-            adapter.as_ref(),
-        ));
-        // As a list does: attached in the step that reports it stored.
-        let mine: Arc<Handle> = Arc::clone(&handle);
-        admitted.end_stored(found.clone(), mine);
-
-        // As a removal does: quiet them, take their rows, then let go.
-        let quiet = manager.quiet_found("w").await;
-        manager.admission.report(Report::SessionGone {
-            session: "s-found".into(),
-        });
-        manager.forget_found(quiet).await;
-        assert!(matches!(
-            manager.handle("s-found"),
-            Err(SessionError::NotFound(_))
-        ));
-        // What the adapter kept of its record went too, by the row as it was.
-        assert_eq!(adapter.forgets.load(Ordering::SeqCst), 1);
-        // One Ersa started is not theirs to take.
-        assert!(manager.handle("s-gated").is_ok());
     }
 
     // verifies: ARCH-CORE-R14

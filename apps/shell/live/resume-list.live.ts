@@ -23,8 +23,7 @@ function runCli(command: string, cwd: string, env: NodeJS.ProcessEnv, ms: number
 
 // The Resume list with real Claude Code (#705; FLOW-RESUME-SESSION-R34, R35, R37): a session the CLI ran in a
 // project's folder, which Ersa holds no session for, is on the Resume list, and choosing it shows its transcript with
-// nothing started. Until #706 the rail's own reading of the sessions still adds such a session, so the CLI runs only
-// after the project is added and its sessions read, and nothing reads them again before the list is opened.
+// nothing started.
 test.use({ backend: "claude" });
 
 test("a session the CLI ran in a project's folder is on the Resume list, and choosing it opens it with nothing started", async ({ ersa }) => {

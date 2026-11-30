@@ -279,19 +279,9 @@ impl Store {
     /// the deletes, and nothing is removed.
     pub async fn delete_project(&self, id: String) -> Result<()> {
         self.call(move |conn| {
+            // No session is forgotten (FLOW-RESUME-SESSION-R28): one in the
+            // project's own folder refuses the delete.
             let tx = conn.transaction()?;
-            // Sessions found in the backend's records for the project's
-            // folder go with it, their records left (FLOW-RESUME-SESSION-R13).
-            let root: Option<String> = tx
-                .query_row(
-                    "SELECT id FROM workspaces WHERE project_id = ?1 AND kind = 'root'",
-                    [&id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            if let Some(root) = root {
-                sessions::forget_found_sessions_unless_others(&tx, &root)?;
-            }
             tx.execute(
                 "DELETE FROM workspaces WHERE project_id = ?1 AND kind = 'root'",
                 [&id],
@@ -495,14 +485,11 @@ impl Store {
     /// Deletes a workspace's row. Fails with [`Error::Conflict`] when a
     /// session refers to it.
     pub async fn delete_workspace(&self, id: String) -> Result<()> {
+        // No session is forgotten (FLOW-RESUME-SESSION-R28): one that refers
+        // to the workspace refuses the delete.
         self.call(move |conn| {
-            let tx = conn.transaction()?;
-            // Sessions found in the backend's records for the workspace's
-            // folder go with it, their records left (FLOW-RESUME-SESSION-R13).
-            sessions::forget_found_sessions_unless_others(&tx, &id)?;
-            tx.execute("DELETE FROM workspaces WHERE id = ?1", [&id])
+            conn.execute("DELETE FROM workspaces WHERE id = ?1", [&id])
                 .map_err(|e| conflict(e, "a session was created in the workspace meanwhile"))?;
-            tx.commit()?;
             Ok(())
         })
         .await

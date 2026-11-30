@@ -37,12 +37,10 @@ use crate::workspace;
 pub const RAW_LOG_LIMIT: usize = 1000;
 pub const RAW_LOG_BYTES: usize = 8 * 1024 * 1024;
 
+/// The sessions Core holds, and no other (FLOW-RESUME-SESSION-R24): no
+/// backend's folder is listed here. A session whose record is gone stays
+/// (R27); the backend's other conversations are `list_outside`'s.
 pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError> {
-    // Sessions started in the backend's own tools join the list, and leave
-    // it once their record is gone (FLOW-RESUME-SESSION-R12, R06).
-    core.sessions
-        .find_elsewhere(|host| core.session_transport_for(host))
-        .await?;
     // Turns taken outside Ersa show in the list, by each record
     // (PROTO-CORE-API-R75).
     core.sessions

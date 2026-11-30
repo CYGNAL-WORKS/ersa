@@ -15,7 +15,7 @@ use ersa_adapter::RecordEvent;
 use ersa_protocol::events::{BackendPassthrough, Event};
 use serde_json::{Value, json};
 use support::fake::{self, FolderListing};
-use support::outside::{Backend, ersa_session, held, listed_times, path, workspaces};
+use support::outside::{Backend, ersa_session, held, path, workspaces};
 use support::{Client, TestCore, project, start_with_adapters, tempdir};
 
 /// A record entry that is neither a prompt, a reply nor a title, at `ts`:
@@ -378,44 +378,4 @@ async fn a_record_gone_once_listed_is_not_offered() {
     let answer = client.response(asked).await["result"].clone();
     assert_eq!(ids(&answer), ["rec-kept"], "{answer:#}");
     assert!(answer.get("incomplete").is_none(), "{answer:#}");
-}
-
-/// `session.list_outside` begins no listing of a folder `session.list` is
-/// still listing (PROTO-CORE-API-R172), and never makes `session.list` skip
-/// one: `session.list` answers what it answered before, the sweep and Clean
-/// up reading what it reads.
-// verifies: PROTO-CORE-API-R172
-#[tokio::test(flavor = "multi_thread")]
-async fn the_two_listings_never_skip_or_repeat_each_others_folders() {
-    let backend = Backend::default();
-    let core = start_with_adapters(tempdir(), |_| {}, vec![backend.adapter(fake::BACKEND)]).await;
-    let mut client = core.client().await;
-    let project = project(&mut client, core.dir.path()).await;
-    let root = path(&workspaces(&mut client, &project["id"]).await[0]);
-    backend.record("rec-a", "found", &root, &root);
-
-    // While `session.list_outside` is listing the folder, `session.list`
-    // still reads it, and finds its record.
-    let gate = backend.hold(&root);
-    let mut other = core.client().await;
-    let outside_asked = other.request("session.list_outside", json!({})).await;
-    listed_times(&backend, &root, 1).await;
-    backend.folders.lock().unwrap().clear();
-    let listed = client.result("session.list", json!({})).await;
-    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed:#}");
-    assert_eq!(listed[0]["title"], "found");
-    assert_eq!(backend.listings_of(&root).len(), 2);
-    drop(gate);
-    other.response(outside_asked).await;
-
-    // While `session.list` is listing it, `session.list_outside` leaves it
-    // out, saying so, and does not list it a second time.
-    let gate = backend.hold(&root);
-    let list_asked = other.request("session.list", json!({})).await;
-    listed_times(&backend, &root, 3).await;
-    let answer = outside(&mut client).await;
-    assert_eq!(answer, json!({ "sessions": [], "incomplete": true }));
-    assert_eq!(backend.listings_of(&root).len(), 3);
-    drop(gate);
-    other.response(list_asked).await;
 }

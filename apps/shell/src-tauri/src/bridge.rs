@@ -40,7 +40,7 @@ pub const SEND_SILENCE: Duration = Duration::from_secs(30);
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The Core API versions this Shell's Interface speaks.
-pub const API_VERSIONS: &[u32] = &[8];
+pub const API_VERSIONS: &[u32] = &[9];
 
 /// The longest line we read from Core: the same cap Core puts on the lines it reads.
 const MAX_LINE_BYTES: usize = ersa_core::state::MAX_LINE_BYTES;
@@ -484,6 +484,18 @@ async fn next_line<R: AsyncBufRead + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The window speaks the Core API version this build's Core speaks, and
+    /// no other: 9, from when `session.list` held only Core's own sessions
+    /// (PROTO-CORE-API, Versioning).
+    #[test]
+    fn the_window_speaks_the_version_core_speaks() {
+        assert_eq!(API_VERSIONS, [9]);
+        assert_eq!(
+            API_VERSIONS,
+            ersa_protocol::core_api::SUPPORTED_API_VERSIONS
+        );
+    }
 
     async fn lines_of(input: &[u8], max: usize) -> Vec<std::io::Result<Option<String>>> {
         let mut read = BufReader::new(input);
