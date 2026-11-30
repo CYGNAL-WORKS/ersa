@@ -198,7 +198,7 @@ impl Server {
         }
         // Release the endpoint first, so no new client connects to a Core
         // that is going away, and a new Core can start while this one drains.
-        drop(listener);
+        listener.close().await;
         // Stop every session cleanly before the process exits: an Interface
         // closing never stops sessions, but `core.shutdown` does (ADR 0011).
         tracing::info!("shutting down");

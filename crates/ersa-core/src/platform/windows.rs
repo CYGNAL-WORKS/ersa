@@ -163,17 +163,29 @@ pub fn path_key(path: &str) -> String {
 ///
 /// A named pipe server is a set of pipe instances, one per client. Each
 /// instance waits for one client; once a client connects, the next instance
-/// must already exist or a second client would find no pipe. So the listener
-/// always holds one unconnected instance and creates the next as soon as a
-/// client takes it.
+/// must already exist or a second client finds the pipe busy. So a task the
+/// listener starts as it binds always holds one unconnected instance, and
+/// creates the next as soon as a client takes it, whether or not anything is
+/// accepting yet: Core claims its endpoint before it opens its database and
+/// ends the sessions a previous Core left running, which can take seconds on
+/// a busy machine, and a client that attaches meanwhile waits in
+/// [`ACCEPTED_BACKLOG`] as a socket's backlog would hold it (#712).
 pub struct Listener {
-    endpoint: String,
-    security: SecurityDescriptor,
-    next: NamedPipeServer,
+    /// The clients that connected, in order, for [`Listener::accept`].
+    accepted: tokio::sync::mpsc::Receiver<io::Result<NamedPipeServer>>,
+    /// The task holding the instance that listens. Ending it closes that
+    /// instance and every one connected and not yet accepted.
+    listening: tokio::task::JoinHandle<()>,
 }
 
+/// How many connected clients wait for Core to accept them before the pipe
+/// stops creating instances for more: as many as a socket's backlog holds by
+/// default on Linux.
+const ACCEPTED_BACKLOG: usize = 128;
+
 impl Listener {
-    /// Creates the first instance of the pipe.
+    /// Creates the first instance of the pipe, and starts the task that
+    /// keeps one listening.
     ///
     /// When the name is taken, fails with `io::ErrorKind::AddrInUse` if the
     /// owner runs as this user (another Core, most likely), and with
@@ -199,23 +211,73 @@ impl Listener {
             }
             Err(e) => return Err(e),
         };
+        let (connected, accepted) = tokio::sync::mpsc::channel(ACCEPTED_BACKLOG);
+        let listening = tokio::spawn(listen(endpoint.to_string(), security, first, connected));
         Ok(Listener {
-            endpoint: endpoint.to_string(),
-            security,
-            next: first,
+            accepted,
+            listening,
         })
     }
 
     /// Waits for the next client.
     pub async fn accept(&mut self) -> io::Result<BoxStream> {
-        let connected = self.next.connect().await;
-        // Whether or not the client got through (one that disconnects at once
-        // makes `connect` fail), this instance is used up. Put a fresh one in
-        // its place first, so the pipe always has an instance listening.
-        let fresh = create_instance(&self.endpoint, &self.security, false)?;
-        let used = std::mem::replace(&mut self.next, fresh);
-        connected?;
-        Ok(Box::new(used))
+        match self.accepted.recv().await {
+            Some(connected) => Ok(Box::new(connected?)),
+            // The task ends only when this listener drops its receiver, or
+            // if it panicked.
+            None => Err(io::Error::other("the pipe stopped listening")),
+        }
+    }
+
+    /// Stops listening, and waits until the pipe's instances are closed, so
+    /// no new client reaches this Core and another can claim the name.
+    pub async fn close(mut self) {
+        self.listening.abort();
+        // Ends once the task is dropped, with its instances; the error says
+        // only that it was aborted.
+        let _ = (&mut self.listening).await;
+    }
+}
+
+impl Drop for Listener {
+    /// A listener dropped without [`Listener::close`] still ends its task;
+    /// the instances close as soon as the runtime drops it.
+    fn drop(&mut self) {
+        self.listening.abort();
+    }
+}
+
+/// Keeps an instance of the pipe at `endpoint` listening, and hands each one
+/// a client connects to on to `connected`, until the listener is gone.
+async fn listen(
+    endpoint: String,
+    security: SecurityDescriptor,
+    mut next: NamedPipeServer,
+    connected: tokio::sync::mpsc::Sender<io::Result<NamedPipeServer>>,
+) {
+    loop {
+        let result = next.connect().await;
+        // Whether or not the client got through (one that disconnects at
+        // once makes `connect` fail), this instance is used up. Put a fresh
+        // one in its place first, so the pipe always has an instance
+        // listening. One that cannot be made is tried again after a pause,
+        // the failure passed on to be logged, so a failure that repeats does
+        // not become a busy loop.
+        let fresh = loop {
+            match create_instance(&endpoint, &security, false) {
+                Ok(fresh) => break fresh,
+                Err(e) => {
+                    if connected.send(Err(e)).await.is_err() {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            }
+        };
+        let used = std::mem::replace(&mut next, fresh);
+        if connected.send(result.map(|()| used)).await.is_err() {
+            return;
+        }
     }
 }
 
