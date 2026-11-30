@@ -420,7 +420,7 @@ async fn clients_that_attach_before_core_serves_are_answered_once_it_does() {
     }
     let serving = tokio::spawn(server.run());
     for client in &mut clients {
-        assert_eq!(client.hello().await["api_version"], json!(8));
+        assert_eq!(client.hello().await["api_version"], json!(9));
     }
     clients[0].result("core.shutdown", json!({})).await;
     serving
