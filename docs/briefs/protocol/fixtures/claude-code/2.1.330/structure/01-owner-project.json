@@ -1,0 +1,1493 @@
+{
+  "recorded_at": "2026-11-30T19:01:30.090Z",
+  "claude_code_version": "2.1.330",
+  "source": "a project's folder: the CLI's records for it, read as they were; claude_code_version is the CLI installed when they were read, and each record's own versions are under it",
+  "reading": {
+    "records": "One per record file directly in the folder, by stand-in, in the order their conversations start. Conversation entries are the `user` and `assistant` entries that are not a subagent's (`isSidechain`), in the record's order.",
+    "title_group": "Records the CLI's list would give one title share a letter (the latest custom-title, else ai-title, else the last prompt). title_from says which one titled it. The title itself is not written.",
+    "entries": "Each record's entries counted by `type`, and by `system/<subtype>` for a system entry.",
+    "fields_naming_own_session": "Each field path of the record's entries whose value is its own session id, with how many entries hold it there.",
+    "session_fields_naming_no_record": "Fields whose name holds 'session' and whose value is a session id that is neither the record's own nor any record's in the folder.",
+    "ran_in_folder": "Whether the record's conversation entries name the folder asked about as their working folder (all, some, none).",
+    "pairs": "For each record (record) against another (other) that shares anything with it: whether its first and latest conversation entries are among the other's under the same `uuid`, how many of its conversation entries are, and each field path of its entries whose value is the other's session id or the `uuid` of one of the other's entries, counted in entries both records hold (same `uuid`) and in its own. A path is the entry's kind, then each key (`*` for a key that is not a plain name), with [] for each array level. Pairs not listed share nothing."
+  },
+  "records": [
+    {
+      "name": "r1",
+      "title_group": "A",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-23T17:48:29.752Z",
+      "latest_conversation_at": "2026-11-24T20:03:14.369Z",
+      "conversation_entries": 570,
+      "compact_boundary": true,
+      "entries": {
+        "queue-operation": 52,
+        "user": 235,
+        "attachment": 163,
+        "data-flow-records": 218,
+        "last-prompt": 85,
+        "custom-title": 87,
+        "agent-name": 84,
+        "file-history-snapshot": 21,
+        "atis-latch": 84,
+        "api-request-shape": 8,
+        "api-request-blob": 115,
+        "api-request": 138,
+        "tools-used": 20,
+        "assistant": 335,
+        "bridge-session": 79,
+        "file-history-delta": 10,
+        "system/stop_hook_summary": 24,
+        "mode": 46,
+        "derived-from": 1,
+        "system/compact_boundary": 1,
+        "system/informational": 1,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 52,
+        "user.sessionId": 235,
+        "attachment.sessionId": 163,
+        "data-flow-records.sessionId": 218,
+        "last-prompt.sessionId": 85,
+        "custom-title.sessionId": 87,
+        "agent-name.sessionId": 84,
+        "atis-latch.sessionId": 84,
+        "api-request-shape.sessionId": 8,
+        "api-request-blob.sessionId": 115,
+        "api-request.sessionId": 138,
+        "tools-used.sessionId": 20,
+        "assistant.sessionId": 335,
+        "bridge-session.sessionId": 79,
+        "system/stop_hook_summary.sessionId": 24,
+        "mode.sessionId": 46,
+        "derived-from.sessionId": 1,
+        "derived-from.sessions[].id": 1,
+        "system/compact_boundary.sessionId": 1,
+        "system/informational.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "some"
+    },
+    {
+      "name": "r2",
+      "title_group": "A",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-24T17:52:19.432Z",
+      "latest_conversation_at": "2026-11-24T20:20:13.306Z",
+      "conversation_entries": 250,
+      "compact_boundary": true,
+      "entries": {
+        "custom-title": 15,
+        "agent-name": 13,
+        "mode": 13,
+        "atis-latch": 13,
+        "tools-used": 3,
+        "derived-from": 1,
+        "file-history-snapshot": 8,
+        "queue-operation": 8,
+        "system/compact_boundary": 1,
+        "data-flow-records": 35,
+        "attachment": 62,
+        "user": 101,
+        "assistant": 149,
+        "system/stop_hook_summary": 12,
+        "system/informational": 1,
+        "last-prompt": 13,
+        "api-request-shape": 2,
+        "api-request-blob": 53,
+        "api-request": 18,
+        "bridge-session": 11,
+        "cost-state": 1
+      },
+      "fields_naming_own_session": {
+        "custom-title.sessionId": 15,
+        "agent-name.sessionId": 13,
+        "mode.sessionId": 13,
+        "atis-latch.sessionId": 13,
+        "tools-used.sessionId": 3,
+        "derived-from.sessionId": 1,
+        "derived-from.sessions[].started": 1,
+        "queue-operation.sessionId": 8,
+        "system/compact_boundary.sessionId": 1,
+        "data-flow-records.sessionId": 35,
+        "attachment.sessionId": 62,
+        "user.sessionId": 101,
+        "assistant.sessionId": 149,
+        "system/stop_hook_summary.sessionId": 12,
+        "system/informational.sessionId": 1,
+        "last-prompt.sessionId": 13,
+        "api-request-shape.sessionId": 2,
+        "api-request-blob.sessionId": 53,
+        "api-request.sessionId": 18,
+        "bridge-session.sessionId": 11,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r3",
+      "title_group": "A",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-24T17:52:19.432Z",
+      "latest_conversation_at": "2026-11-27T22:43:08.076Z",
+      "conversation_entries": 2179,
+      "compact_boundary": true,
+      "entries": {
+        "custom-title": 286,
+        "agent-name": 280,
+        "mode": 280,
+        "atis-latch": 280,
+        "tools-used": 7,
+        "derived-from": 4,
+        "file-history-snapshot": 99,
+        "queue-operation": 274,
+        "system/compact_boundary": 4,
+        "data-flow-records": 837,
+        "attachment": 315,
+        "user": 917,
+        "assistant": 1262,
+        "system/stop_hook_summary": 140,
+        "system/informational": 4,
+        "last-prompt": 282,
+        "api-request-shape": 7,
+        "api-request-blob": 432,
+        "api-request": 489,
+        "bridge-session": 280,
+        "cost-state": 3,
+        "system/api_error": 3,
+        "file-history-delta": 1
+      },
+      "fields_naming_own_session": {
+        "custom-title.sessionId": 286,
+        "agent-name.sessionId": 280,
+        "mode.sessionId": 280,
+        "atis-latch.sessionId": 280,
+        "tools-used.sessionId": 7,
+        "derived-from.sessionId": 4,
+        "derived-from.sessions[].started": 8,
+        "queue-operation.sessionId": 274,
+        "system/compact_boundary.sessionId": 4,
+        "data-flow-records.sessionId": 837,
+        "attachment.sessionId": 315,
+        "user.sessionId": 917,
+        "assistant.sessionId": 1262,
+        "system/stop_hook_summary.sessionId": 140,
+        "system/informational.sessionId": 4,
+        "last-prompt.sessionId": 282,
+        "api-request-shape.sessionId": 7,
+        "api-request-blob.sessionId": 432,
+        "api-request.sessionId": 489,
+        "bridge-session.sessionId": 280,
+        "derived-from.sessions[].id": 3,
+        "cost-state.sessionId": 3,
+        "system/api_error.sessionId": 3
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "some"
+    },
+    {
+      "name": "r4",
+      "title_group": "B",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-26T20:54:13.528Z",
+      "latest_conversation_at": "2026-11-26T20:57:39.410Z",
+      "conversation_entries": 48,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 2,
+        "user": 18,
+        "attachment": 16,
+        "data-flow-records": 16,
+        "last-prompt": 14,
+        "relocated": 13,
+        "file-history-snapshot": 1,
+        "atis-latch": 13,
+        "custom-title": 13,
+        "agent-name": 12,
+        "api-request-shape": 2,
+        "api-request-blob": 11,
+        "api-request": 14,
+        "tools-used": 5,
+        "assistant": 30,
+        "system/stop_hook_summary": 1,
+        "cost-state": 4,
+        "mode": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 2,
+        "user.sessionId": 18,
+        "attachment.sessionId": 16,
+        "data-flow-records.sessionId": 16,
+        "last-prompt.sessionId": 14,
+        "relocated.sessionId": 13,
+        "atis-latch.sessionId": 13,
+        "custom-title.sessionId": 13,
+        "agent-name.sessionId": 12,
+        "api-request-shape.sessionId": 2,
+        "api-request-blob.sessionId": 11,
+        "api-request.sessionId": 14,
+        "tools-used.sessionId": 5,
+        "assistant.sessionId": 30,
+        "system/stop_hook_summary.sessionId": 1,
+        "cost-state.sessionId": 4,
+        "mode.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r5",
+      "title_group": "A",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-26T23:16:03.869Z",
+      "latest_conversation_at": "2026-11-30T19:01:22.347Z",
+      "conversation_entries": 1277,
+      "compact_boundary": true,
+      "entries": {
+        "custom-title": 167,
+        "agent-name": 165,
+        "mode": 165,
+        "atis-latch": 165,
+        "tools-used": 5,
+        "derived-from": 2,
+        "file-history-snapshot": 72,
+        "queue-operation": 174,
+        "system/compact_boundary": 5,
+        "data-flow-records": 534,
+        "attachment": 297,
+        "user": 547,
+        "assistant": 730,
+        "system/stop_hook_summary": 89,
+        "system/informational": 5,
+        "last-prompt": 164,
+        "bridge-session": 164,
+        "api-request-shape": 5,
+        "api-request-blob": 279,
+        "api-request": 259
+      },
+      "fields_naming_own_session": {
+        "custom-title.sessionId": 167,
+        "agent-name.sessionId": 165,
+        "mode.sessionId": 165,
+        "atis-latch.sessionId": 165,
+        "tools-used.sessionId": 5,
+        "derived-from.sessionId": 2,
+        "derived-from.sessions[].started": 6,
+        "queue-operation.sessionId": 174,
+        "system/compact_boundary.sessionId": 5,
+        "data-flow-records.sessionId": 534,
+        "attachment.sessionId": 297,
+        "user.sessionId": 547,
+        "assistant.sessionId": 730,
+        "system/stop_hook_summary.sessionId": 89,
+        "system/informational.sessionId": 5,
+        "last-prompt.sessionId": 164,
+        "bridge-session.sessionId": 164,
+        "api-request-shape.sessionId": 5,
+        "api-request-blob.sessionId": 279,
+        "api-request.sessionId": 259,
+        "derived-from.sessions[].id": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r6",
+      "title_group": "C",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-11-30T18:53:12.360Z",
+      "latest_conversation_at": "2026-11-30T18:55:57.191Z",
+      "conversation_entries": 71,
+      "compact_boundary": false,
+      "entries": {
+        "queue-operation": 2,
+        "user": 25,
+        "attachment": 18,
+        "data-flow-records": 26,
+        "last-prompt": 14,
+        "relocated": 14,
+        "file-history-snapshot": 1,
+        "atis-latch": 14,
+        "custom-title": 14,
+        "agent-name": 13,
+        "api-request-shape": 3,
+        "api-request-blob": 15,
+        "api-request": 21,
+        "tools-used": 7,
+        "assistant": 46,
+        "file-history-delta": 1,
+        "system/stop_hook_summary": 1
+      },
+      "fields_naming_own_session": {
+        "queue-operation.sessionId": 2,
+        "user.sessionId": 25,
+        "attachment.sessionId": 18,
+        "data-flow-records.sessionId": 26,
+        "last-prompt.sessionId": 14,
+        "relocated.sessionId": 14,
+        "atis-latch.sessionId": 14,
+        "custom-title.sessionId": 14,
+        "agent-name.sessionId": 13,
+        "api-request-shape.sessionId": 3,
+        "api-request-blob.sessionId": 15,
+        "api-request.sessionId": 21,
+        "tools-used.sessionId": 7,
+        "assistant.sessionId": 46,
+        "system/stop_hook_summary.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    }
+  ],
+  "pairs": [
+    {
+      "record": "r1",
+      "other": "r2",
+      "first_there": false,
+      "latest_there": false,
+      "conversation_entries_there": 179,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 105,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "file-history-delta.messageId",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "file-history-delta.snapshotMessageId",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 27
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 9,
+          "in_own": 1
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 73,
+          "in_own": 0
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 63,
+          "in_own": 0
+        },
+        {
+          "field": "user.turnAttributionKey",
+          "in_shared": 6,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 73,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r1",
+      "other": "r3",
+      "first_there": false,
+      "latest_there": false,
+      "conversation_entries_there": 179,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 105,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "file-history-delta.messageId",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "file-history-delta.snapshotMessageId",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 27
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 9,
+          "in_own": 1
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 73,
+          "in_own": 0
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 63,
+          "in_own": 0
+        },
+        {
+          "field": "user.turnAttributionKey",
+          "in_shared": 6,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 73,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r2",
+      "other": "r1",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 179,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.attachment.surfacedDefinitions[].sameAs",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "derived-from.sessions[].id",
+          "in_shared": 0,
+          "in_own": 3
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 7
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 7
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 73,
+          "in_own": 1
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 63,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 73,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r2",
+      "other": "r3",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 232,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 139,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 139,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.attachment.surfacedDefinitions[].sameAs",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 58,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 58,
+          "in_own": 0
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 7
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 7
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 9
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 11,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 11,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 93,
+          "in_own": 3
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 80,
+          "in_own": 3
+        },
+        {
+          "field": "user.turnAttributionKey",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 93,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r3",
+      "other": "r1",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 179,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 106,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.attachment.surfacedDefinitions[].sameAs",
+          "in_shared": 0,
+          "in_own": 2
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 44,
+          "in_own": 0
+        },
+        {
+          "field": "derived-from.sessions[].id",
+          "in_shared": 0,
+          "in_own": 16
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 9,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 73,
+          "in_own": 1
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 63,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 73,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r3",
+      "other": "r2",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 232,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 139,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 33,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 139,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.attachment.surfacedDefinitions[].sameAs",
+          "in_shared": 1,
+          "in_own": 1
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 58,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 58,
+          "in_own": 0
+        },
+        {
+          "field": "derived-from.sessions[].id",
+          "in_shared": 0,
+          "in_own": 8
+        },
+        {
+          "field": "derived-from.sessions[].started",
+          "in_shared": 0,
+          "in_own": 4
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 7
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 7
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 11,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 11,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 93,
+          "in_own": 1
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 80,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 93,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r3",
+      "other": "r5",
+      "first_there": false,
+      "latest_there": false,
+      "conversation_entries_there": 229,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 130,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 131,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 48,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 48,
+          "in_own": 0
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 13
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 13
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 35
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.runningTurnSends.openerUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.runningTurnSends.summarisedOnly[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 17,
+          "in_own": 1
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 17,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 98,
+          "in_own": 0
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 80,
+          "in_own": 0
+        },
+        {
+          "field": "user.summarizedTurnPromptUuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.turnAttributionKey",
+          "in_shared": 13,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 98,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r5",
+      "other": "r1",
+      "first_there": false,
+      "latest_there": false,
+      "conversation_entries_there": 0,
+      "fields_naming_other": [
+        {
+          "field": "derived-from.sessions[].id",
+          "in_shared": 0,
+          "in_own": 10
+        }
+      ]
+    },
+    {
+      "record": "r5",
+      "other": "r2",
+      "first_there": false,
+      "latest_there": false,
+      "conversation_entries_there": 0,
+      "fields_naming_other": [
+        {
+          "field": "derived-from.sessions[].id",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "derived-from.sessions[].started",
+          "in_shared": 0,
+          "in_own": 2
+        }
+      ]
+    },
+    {
+      "record": "r5",
+      "other": "r3",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 229,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 131,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 131,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 131,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.attachment.surfacedDefinitions[].sameAs",
+          "in_shared": 0,
+          "in_own": 1
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 48,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 48,
+          "in_own": 0
+        },
+        {
+          "field": "derived-from.sessions[].id",
+          "in_shared": 0,
+          "in_own": 6
+        },
+        {
+          "field": "derived-from.sessions[].started",
+          "in_shared": 0,
+          "in_own": 4
+        },
+        {
+          "field": "file-history-snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 14
+        },
+        {
+          "field": "file-history-snapshot.snapshot.messageId",
+          "in_shared": 0,
+          "in_own": 14
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.runningTurnSends.openerUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.runningTurnSends.summarisedOnly[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.parentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/informational.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.parentUuid",
+          "in_shared": 17,
+          "in_own": 0
+        },
+        {
+          "field": "system/stop_hook_summary.uuid",
+          "in_shared": 17,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 98,
+          "in_own": 1
+        },
+        {
+          "field": "user.sourceToolAssistantUUID",
+          "in_shared": 80,
+          "in_own": 0
+        },
+        {
+          "field": "user.summarizedTurnPromptUuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 98,
+          "in_own": 0
+        }
+      ]
+    }
+  ]
+}
