@@ -4,7 +4,7 @@ description: Break a plan, spec, or the current conversation into a set of trace
 disable-model-invocation: true
 ---
 
-> **Ersa adaptation.** The tracker is GitHub Issues: conventions in `docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`. In Ersa, tickets are cut from briefs: each one names the brief, the requirement IDs it implements and verifies, the crates or area it touches, and what done looks like, and is built by an implementing session running the `implement-ticket` skill. Brief and requirement IDs are stable, so include them (unlike file paths). Before showing the breakdown, check that every field, id, code and default a ticket's tests will assert is named in a brief; a shape the brief does not name gets its planning pass before the ticket is cut. Size: a ticket that would change more than about 500 lines is two tickets. A check that needs the running app is a live check the implementing session runs with Playwright against the real window (`docs/agents/orchestration.md`, Cut tickets); only a check that needs the owner's own judgment is marked "owner check". Ask the owner to approve the breakdown before publishing.
+> **Ersa adaptation.** The tracker is GitHub Issues: conventions in `docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`. In Ersa, tickets are cut from briefs: each one names the brief, the requirement IDs it implements and verifies, the crates or area it touches, and what done looks like, and is built by an implementing session running the `implement-ticket` skill. Brief and requirement IDs are stable, so include them (unlike file paths). Before showing the breakdown, apply `docs/agents/orchestration.md` (Cut tickets): its checks on the names a ticket's tests assert, on size and on live checks, and the planning each ticket names for its branch. Ask the owner to approve the breakdown before publishing.
 
 # To Tickets
 
@@ -105,6 +105,10 @@ The public interfaces the tests sit at, one line each: what each catches and wha
 
 - [ ] Every listed requirement has a test citing `verifies: <ID>`
 - [ ] Any further criteria in terms of the brief
+
+## Planning on this branch
+
+Each brief whose Built so far this ticket changes, and each brief change a Changes line promises for this ticket's branch, or "None". The orchestrator writes it when the pull request opens; the implementing session writes no inbox line for it.
 
 ## Blocked by
 
