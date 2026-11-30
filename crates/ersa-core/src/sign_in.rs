@@ -217,13 +217,16 @@ impl Interrupted {
 
 impl Task {
     async fn run(self) {
+        // Bound in this order so that, should the task panic, admission lets
+        // go of the sign-in (`under_way`, dropped first as bound later)
+        // before its waiters hear it ended, as `not_begun` does (#662).
         let Task {
             core,
             of,
             adapter,
             deadline,
-            under_way,
             started,
+            under_way,
             stopped,
             mut canceled,
         } = self;
