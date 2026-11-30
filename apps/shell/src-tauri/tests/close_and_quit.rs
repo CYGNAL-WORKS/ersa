@@ -422,10 +422,13 @@ async fn helper_wedged_core() {
         .spawn()
         .expect("start a child");
     write_pids(std::process::id(), child.id());
-    // Wedged before it ever accepts: whoever connects takes the one waiting
-    // pipe instance, and nobody else gets in.
+    // Wedged before it ever accepts, its runtime stuck: this thread blocks
+    // and never yields, so the listener's task never makes the next pipe
+    // instance. Whoever connects takes the one instance made as it bound,
+    // and nobody else gets in. A Core whose runtime still ran would keep an
+    // instance listening, and could be reached and told which process it is.
     let _listener = listener;
-    tokio::time::sleep(Duration::from_secs(600)).await;
+    std::thread::sleep(Duration::from_secs(600));
 }
 
 /// A Shell that launches Core, completes the handshake with it, says
