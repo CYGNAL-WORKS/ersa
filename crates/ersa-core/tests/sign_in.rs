@@ -324,6 +324,39 @@ async fn a_sign_in_held_behind_one_that_is_ending_answers_within_its_limit() {
     assert_eq!(listed(&mut other).await.get("signing_in"), None);
 }
 
+/// A sign-in asked for once one that did not start has answered starts
+/// afresh, however long that one's task takes to end after its answer: it is
+/// not told the earlier answer (#662).
+// verifies: PROTO-CORE-API-R156
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_after_one_that_did_not_start_starts_afresh() {
+    let gate = Arc::new(ersa_core::Gate::default());
+    let _let_go = support::put_away::LetGo(Arc::clone(&gate));
+    let held = Arc::clone(&gate);
+    let (_core, fake, mut client) = core_with(SignInMode::NotFound, move |config| {
+        config.sign_in_end_gate = Some(held);
+    })
+    .await;
+
+    let error = client.error("backend.sign_in", the_fake()).await;
+    assert!(
+        error["message"].as_str().unwrap().contains("wasn't found"),
+        "{error}"
+    );
+    // The task of the sign-in that did not start is still ending.
+    tokio::time::timeout(Duration::from_secs(60), gate.reached())
+        .await
+        .expect("the sign-in's task reached the gate");
+
+    let reason = "The vendor's sign-in is closed for maintenance.";
+    *fake.sign_ins.mode.lock().unwrap() = SignInMode::Refuses(reason.into());
+    let error = client.error("backend.sign_in", the_fake()).await;
+    assert_eq!(kind(&error), "invalid_state");
+    assert_eq!(error["message"], json!(reason), "{error}");
+    assert_eq!(fake.sign_ins.starts.load(Ordering::SeqCst), 2);
+    eventually_gone(fake.sign_ins.latest_process().await).await;
+}
+
 /// `backend_missing` for a backend Core has no adapter for, and
 /// `invalid_state` when its command is not found, when its adapter has no
 /// sign-in, when the backend refuses, with its own reason, and when the
