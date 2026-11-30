@@ -2176,6 +2176,9 @@ const entries: Entry[] = [
   },
 ];
 
+/** Each section's name, in the gallery's order, as its `data-component` attribute carries it. */
+export const sectionNames = entries.map((entry) => entry.name);
+
 // Narrows the gallery to one component and/or one theme. The screenshot tests
 // photograph each component on its own page, so a change in one component's
 // height cannot move another component's section and change its pixels.
