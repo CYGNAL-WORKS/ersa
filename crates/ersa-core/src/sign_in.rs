@@ -233,8 +233,11 @@ impl Task {
         // The handler answered `transport_error` for a host Core cannot
         // reach, so this is the local host.
         let Some(transport) = core.session_transport_for(&of.host) else {
-            started.send_replace(Some(Err(ApiError::internal("no transport for the host"))));
-            return;
+            return not_begun(
+                under_way,
+                &started,
+                ApiError::internal("no transport for the host"),
+            );
         };
         let start = tokio::time::timeout_at(deadline, adapter.start_sign_in(transport));
         // A start that is dropped, whichever way, drops what it started,
@@ -242,19 +245,17 @@ impl Task {
         let start = tokio::select! {
             start = start => start,
             interrupted = interrupted(&core, &mut canceled) => {
-                started.send_replace(Some(Err(interrupted.before_start(adapter.label()))));
-                return;
+                return not_begun(under_way, &started, interrupted.before_start(adapter.label()));
             }
         };
         let StartedSignIn { url, mut sign_in } = match start {
             Ok(Ok(started)) => started,
             Ok(Err(e)) => {
-                started.send_replace(Some(Err(not_started(adapter.label(), e))));
+                not_begun(under_way, &started, not_started(adapter.label(), e));
                 return;
             }
             Err(_) => {
-                started.send_replace(Some(Err(too_slow(&core, adapter.as_ref()))));
-                return;
+                return not_begun(under_way, &started, too_slow(&core, adapter.as_ref()));
             }
         };
         // Admission decides whether a cancel came first: then it never
@@ -263,8 +264,7 @@ impl Task {
             let _ = tokio::time::timeout(SIGN_IN_STOP_LIMIT, sign_in.stop()).await;
             drop(sign_in);
             let canceled = Interrupted::Canceled.before_start(adapter.label());
-            started.send_replace(Some(Err(canceled)));
-            return;
+            return not_begun(under_way, &started, canceled);
         }
         started.send_replace(Some(Ok(url)));
 
@@ -290,6 +290,16 @@ impl Task {
         stopped.send_replace(true);
         finish(&core, of, under_way, outcome).await;
     }
+}
+
+/// Answers the requests waiting on a sign-in that did not start with
+/// `answer`, once admission has let go of it (`under_way`). In that order, a
+/// sign-in asked for after the answer starts afresh, rather than joining
+/// this one and being told its answer (#662). What the start started went
+/// with the start, which was dropped before this.
+fn not_begun(under_way: UnderWay, started: &watch::Sender<Option<Started>>, answer: ApiError) {
+    drop(under_way);
+    started.send_replace(Some(Err(answer)));
 }
 
 /// Raises its flag when dropped.
