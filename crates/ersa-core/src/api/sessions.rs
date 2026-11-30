@@ -696,13 +696,6 @@ fn well_formed(attachment: &Attachment) -> Result<(), &'static str> {
 /// How long `attachment.inspect` may take.
 const INSPECT_LIMIT: Duration = Duration::from_secs(30);
 
-/// The most inspects that may be reading a path at once, Core-wide. An
-/// inspect answered at its limit leaves its thread waiting on the file
-/// system, holding its place here until the read returns, so a path that
-/// hangs, asked about again and again, takes this many threads, never all
-/// of Core's.
-static INSPECTING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
-
 /// A workspace folder's resolution, once it is done: its canonical path, or
 /// why it can't be read.
 type Resolution = Option<Result<std::path::PathBuf, ()>>;
@@ -788,11 +781,13 @@ pub(super) async fn inspect(core: &Core, params: InspectParams) -> Result<Inspec
     };
     let images = core.sessions.image_types();
     let path = params.path;
-    let place = INSPECTING.try_acquire().map_err(|_| {
-        ApiError::invalid_params(
-            "too many paths asked about are not answering; try again once they do",
-        )
-    })?;
+    let place = Arc::clone(&core.attachment_reads)
+        .try_acquire_owned()
+        .map_err(|_| {
+            ApiError::invalid_params(
+                "too many paths asked about are not answering; try again once they do",
+            )
+        })?;
     // A blocking thread: a network drive that no longer answers holds that
     // thread, never the request, which is answered at the limit. The path is
     // read and answered first, then whether sending copies it is judged, so a
@@ -806,8 +801,16 @@ pub(super) async fn inspect(core: &Core, params: InspectParams) -> Result<Inspec
         _ => None,
     };
     let judged_path = path.clone();
+    let (gate, runtime) = (
+        core.config.inspect_gate.clone(),
+        tokio::runtime::Handle::current(),
+    );
     tokio::task::spawn_blocking(move || {
         let _place = place;
+        // In tests, the path that does not answer.
+        if let Some(gate) = gate {
+            runtime.block_on(gate.stop());
+        }
         let read = attachments::inspect(&path, &images);
         let kind = match &read {
             Ok(i) if i.kind != AttachmentKind::Image => Some(i.kind),

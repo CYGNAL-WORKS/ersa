@@ -54,6 +54,10 @@ pub struct CoreConfig {
     /// own thread before it touches the folder, until a test lets it go: a
     /// folder that does not answer. `None`, except in tests.
     pub folder_gate: Option<Arc<Gate>>,
+    /// Where each `attachment.inspect` read stops, on its thread before it
+    /// reads the path, until a test lets it go: a path that does not answer.
+    /// `None`, except in tests.
+    pub inspect_gate: Option<Arc<Gate>>,
     /// How long the folder inspection of `project.add` and `project.find`
     /// may take before they answer `permission` (PROTO-CORE-API-R93).
     /// [`FOLDER_INSPECTION_LIMIT`], except in tests that let it run out.
@@ -303,6 +307,12 @@ pub const FAILED_DETECTION_TTL: Duration = Duration::from_secs(30);
 /// reads may hold.
 pub const FOLDER_INSPECTIONS: usize = 8;
 
+/// How many `attachment.inspect` reads of a path may be under way at once,
+/// the ones answered at their limit and still waiting on the file system
+/// included. A path that hangs, asked about again and again, takes this many
+/// threads, never all of Core's.
+pub const ATTACHMENT_READS: usize = 8;
+
 /// The default for [`CoreConfig::folder_inspection_limit`]: a folder on a
 /// share that stopped answering never answers (PROTO-CORE-API-R93).
 pub const FOLDER_INSPECTION_LIMIT: Duration = Duration::from_secs(10);
@@ -326,6 +336,7 @@ impl CoreConfig {
             copy_pause: Duration::ZERO,
             wind_down_pause: Duration::ZERO,
             folder_gate: None,
+            inspect_gate: None,
             folder_inspection_limit: FOLDER_INSPECTION_LIMIT,
             record_deletion_limit: RECORD_DELETION_LIMIT,
             folder_removal_limit: crate::workspace::GIT_TIMEOUT,
@@ -394,6 +405,10 @@ pub struct Core {
     /// past its time limit too, so folders that never answer take at most
     /// [`FOLDER_INSPECTIONS`] threads, never more.
     pub(crate) folder_inspections: Arc<Semaphore>,
+    /// The places for `attachment.inspect`'s reads ([`ATTACHMENT_READS`]). Each
+    /// Core has its own: a test process running several Cores at once must not
+    /// have one's reads take another's places.
+    pub(crate) attachment_reads: Arc<Semaphore>,
     /// The inspections `project.find` has under way, by host and path as
     /// asked, each kept until its file system call returns: a find of the
     /// same folder meanwhile joins it rather than take another place.
@@ -454,6 +469,7 @@ impl Core {
             started: Instant::now(),
             local_backends: Mutex::new(Vec::new()),
             folder_inspections: Arc::new(Semaphore::new(FOLDER_INSPECTIONS)),
+            attachment_reads: Arc::new(Semaphore::new(ATTACHMENT_READS)),
             finding: Arc::default(),
             shutdown: watch::Sender::new(false),
             replay_audience: watch::Sender::new(false),
