@@ -1254,20 +1254,17 @@ async fn a_fork_that_fails_to_start_leaves_no_workspace_folder_or_branch() {
     let _let_go = LetAddsGo(Arc::clone(&fork.adds));
 
     // The fork's cleanup runs on: its workspace's folder, branch and row go.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
-    loop {
-        let rows = workspace_rows(&fork.store).await.len();
-        let folders = workspace_folders(&fork.original);
-        let branches = git(&fork.repo, &["branch", "--list", "--format=%(refname)"]);
-        if rows == 2 && folders == fork.folders_before && branches == fork.branches_before {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "left behind: {rows} workspaces, folders {folders:?}, branches {branches}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    // Core removes the row only once its git calls for the cleanup are done,
+    // so the test reads the repository with git only then, never beside
+    // Core's git: `git branch -D` replaces `.git/config`, and on Windows a
+    // git reading it at that moment is refused (#677).
+    until(&fork.store, "the fork's workspace to go", |rows| {
+        rows.len() == 2
+    })
+    .await;
+    assert_eq!(workspace_folders(&fork.original), fork.folders_before);
+    let branches = git(&fork.repo, &["branch", "--list", "--format=%(refname)"]);
+    assert_eq!(branches, fork.branches_before);
     let worktrees = git(&fork.repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(worktrees.matches("worktree ").count(), 2, "{worktrees}");
     drop(fork.core);
