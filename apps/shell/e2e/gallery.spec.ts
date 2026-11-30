@@ -1,40 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-
-// Every component section in the gallery, photographed in both themes. Each is
-// photographed on a page showing it alone, so its baseline depends only on it.
-const components = [
-  "Menu",
-  "RailTop",
-  "RailFoot",
-  "QuitQuestion",
-  "DeleteQuestion",
-  "RailTree",
-  "SessionsPage",
-  "ResumeList",
-  "SettingsPage",
-  "CleanUp",
-  "CleanUpQuestion",
-  "QuestionForm",
-  "Shelf",
-  "AttachmentChip",
-  "AgentText",
-  "Transcript",
-  "ToolCard",
-  "DiffCard",
-  "ThinkingRow",
-  "SessionTitle",
-  "ErrorBoundary",
-  "NewSessionScreen",
-  "Chip",
-  "ContextRing",
-  "Workbench",
-  "DeveloperPane",
-  "SignInNote",
-  "ArchivedNote",
-  "Composer",
-  "Icon",
-  "Button",
-];
+import { components } from "./components";
 
 // Each section is photographed in a window as tall as its page, so the page does not scroll (#390, #502, #532). In a
 // page that scrolls, what is fixed in the window (an open list, a tooltip) is laid out and drawn one of two ways,
@@ -69,24 +34,15 @@ for (const theme of ["light", "dark"]) {
 }
 
 // The screenshots above depend on this: a section photographed alone cannot be moved by its neighbours. Every check
-// below opens only the sections it reads, too: the whole gallery, its open shelves and menus each laying out a page
-// tens of thousands of pixels tall as they mount, takes most of a test's 30 seconds to draw on CI (#649).
+// below opens only the sections it reads, too. The whole gallery is a page over 100,000 pixels tall, and each of its
+// open shelves and menus lays all of it out again as it takes focus or shows, so it takes 20 seconds to draw on a
+// developer's machine and more than 30 on CI (#649, #702). Gallery.test.ts checks every section is photographed
+// without drawing any.
 test("a filtered gallery shows one component in one theme", async ({ page }) => {
   await page.goto("/gallery.html?component=Chip&theme=dark");
   await expect(page.locator("[data-theme]")).toHaveCount(1);
   await expect(page.locator('[data-theme="dark"] [data-component="Chip"]')).toHaveCount(1);
   await expect(page.locator("[data-component]")).toHaveCount(1);
-});
-
-test("the gallery shows every component", async ({ page }) => {
-  // The whole gallery draws every state of every component at once, both themes, which takes more than the default
-  // 30 s on a busy runner as sections are added (#702): this test alone gets three times as long.
-  test.slow();
-  await page.goto("/gallery.html");
-  const shown = await page.locator('[data-theme="light"] [data-component]').evaluateAll((els) =>
-    els.map((el) => el.getAttribute("data-component")),
-  );
-  expect(shown).toEqual(components);
 });
 
 // The safety surface: nothing in an open permission request may sit below a scrollbar.
