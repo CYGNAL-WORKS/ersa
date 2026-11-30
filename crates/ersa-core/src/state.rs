@@ -116,6 +116,10 @@ pub struct CoreConfig {
     /// [`crate::sign_in::SIGN_IN_START_LIMIT`], except in tests that let it
     /// run out.
     pub sign_in_start_limit: Duration,
+    /// Where the task of a sign-in that did not start stops once it has
+    /// answered, until a test lets it go: a task slow to end. `None`, except
+    /// in tests.
+    pub sign_in_end_gate: Option<Arc<Gate>>,
     /// How long a backend's sign-in may run once started
     /// (PROTO-CORE-API-R161). [`crate::sign_in::SIGN_IN_LIMIT`], except in
     /// tests that let it run out.
@@ -336,6 +340,7 @@ impl CoreConfig {
             backend_look_limit: LOOK_LIMIT,
             sweeps: Sweeps::Hourly,
             sign_in_start_limit: crate::sign_in::SIGN_IN_START_LIMIT,
+            sign_in_end_gate: None,
             sign_in_limit: crate::sign_in::SIGN_IN_LIMIT,
         })
     }
