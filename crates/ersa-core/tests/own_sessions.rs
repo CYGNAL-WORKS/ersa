@@ -523,34 +523,126 @@ async fn a_kept_session_of_a_backend_that_names_its_sessions_carries_its_id() {
     );
 }
 
+/// How a test leaves the app log beside a store from before the change.
+#[derive(Clone, Copy, Debug)]
+enum AppLogLeft {
+    /// The previous app log's name taken by a folder: Core can't read it.
+    Unreadable,
+    /// The file Core writes the app log to is gone.
+    Missing,
+}
+
 /// When Core can't read the whole app log on the first start on such a
-/// store, it can't tell which sessions Ersa ran, so it forgets none of
-/// them, and the change is still made once.
-// verifies: FLOW-RESUME-SESSION-R31
+/// store, because a file of it can't be read or the file Core writes to is
+/// missing, it can't tell which sessions Ersa ran, so it forgets none of
+/// them, and the change is still made once: a whole read on a later start
+/// changes nothing.
+// verifies: FLOW-RESUME-SESSION-R38
 #[tokio::test(flavor = "multi_thread")]
 async fn an_app_log_not_read_whole_forgets_no_session() {
+    for left in [AppLogLeft::Unreadable, AppLogLeft::Missing] {
+        let backend = Backend::default();
+        let (core, mut client, _project, root, _isolated) = setup(&backend).await;
+        backend.record("rec-plain", "never touched", &path(&root), &path(&root));
+        let plain = client
+            .result("session.bring_in", bring_in("rec-plain", &root))
+            .await["id"]
+            .clone();
+        drop(client);
+        let data = core.data_dir();
+        let core = restart_after(core, &backend, |conn| {
+            as_written_before_the_change(conn, &[&plain]);
+            match left {
+                AppLogLeft::Unreadable => {
+                    std::fs::create_dir(data.join("app-log.1.jsonl")).unwrap()
+                }
+                AppLogLeft::Missing => std::fs::remove_file(data.join("app-log.jsonl")).unwrap(),
+            }
+        })
+        .await;
+        let mut client = core.client().await;
+        let listed = listed_ids(&mut client).await;
+        assert_eq!(listed, std::slice::from_ref(&plain), "{left:?}");
+        drop(client);
+
+        // Read whole on the next start, it changes nothing: the change ran.
+        if let AppLogLeft::Unreadable = left {
+            std::fs::remove_dir(core.data_dir().join("app-log.1.jsonl")).unwrap();
+        }
+        let core = restart(core, &backend).await;
+        let mut client = core.client().await;
+        assert_eq!(listed_ids(&mut client).await, [plain], "{left:?}");
+    }
+}
+
+/// The copies of the store kept beside `db`, by file name.
+fn copies_beside(db: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(db.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".bak"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The schema version of the store at `db`, and how many sessions it holds.
+fn version_and_sessions(db: &std::path::Path) -> (i64, i64) {
+    let conn = rusqlite::Connection::open(db).unwrap();
+    let version = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    let sessions = conn
+        .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
+        .unwrap();
+    (version, sessions)
+}
+
+/// Before R31's change, which deletes what no later Core can rebuild, Core
+/// writes one whole copy of the store as it stood, beside it and named for
+/// schema 15, replacing a copy of that name; it writes none for a new
+/// store and none on a later start, and leaves the copy where it is; and
+/// when the copy can't be written it applies no migration. (That no copy
+/// is written when only migrations that delete nothing lie ahead is
+/// checked in `persistence.rs`, since no such store exists today.)
+// verifies: ARCH-CORE-R23
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_of_the_store_is_kept_before_the_change() {
+    use ersa_core::persistence::{Store, backup_path};
     let backend = Backend::default();
     let (core, mut client, _project, root, _isolated) = setup(&backend).await;
+    let db = core.data_dir().join("ersa.db");
+    // A new store: no copy.
+    assert_eq!(copies_beside(&db), Vec::<String>::new());
     backend.record("rec-plain", "never touched", &path(&root), &path(&root));
     let plain = client
         .result("session.bring_in", bring_in("rec-plain", &root))
         .await["id"]
         .clone();
     drop(client);
-    let data = core.data_dir();
-    let core = restart_after(core, &backend, |conn| {
-        as_written_before_the_change(conn, &[&plain]);
-        // The previous app log's name taken by a folder: Core can't read it.
-        std::fs::create_dir(data.join("app-log.1.jsonl")).unwrap();
-    })
-    .await;
-    let mut client = core.client().await;
-    assert_eq!(listed_ids(&mut client).await, std::slice::from_ref(&plain));
-    drop(client);
+    let TestCore { dir, task, .. } = core;
+    task.abort();
+    let _ = task.await;
 
-    // Read whole on the next start, it changes nothing: the change ran.
-    std::fs::remove_dir(core.data_dir().join("app-log.1.jsonl")).unwrap();
-    let core = restart(core, &backend).await;
-    let mut client = core.client().await;
-    assert_eq!(listed_ids(&mut client).await, [plain]);
+    // The copy's name taken by a folder: no migration is applied.
+    as_written_before_the_change(&rusqlite::Connection::open(&db).unwrap(), &[&plain]);
+    let copy = backup_path(&db, 15);
+    std::fs::create_dir(&copy).unwrap();
+    assert!(Store::open_with_app_log(&db, &|_| false).is_err());
+    assert_eq!(version_and_sessions(&db), (15, 1));
+
+    // An older copy of that name is replaced by a whole one, written
+    // before the change forgets the session.
+    std::fs::remove_dir(&copy).unwrap();
+    std::fs::write(&copy, b"an older copy").unwrap();
+    drop(Store::open_with_app_log(&db, &|_| false).unwrap());
+    assert_eq!(version_and_sessions(&db), (16, 0));
+    assert_eq!(version_and_sessions(&copy), (15, 1));
+    assert_eq!(copies_beside(&db), ["ersa.db.v15.bak"]);
+
+    // A later start writes none, and the copy stays as it was.
+    let core = start(&backend, dir).await;
+    drop(core.client().await);
+    assert_eq!(copies_beside(&db), ["ersa.db.v15.bak"]);
+    assert_eq!(version_and_sessions(&copy), (15, 1));
 }

@@ -171,7 +171,12 @@ impl AppLog {
         let path = data_dir.join(FILE_NAME);
         let previous = data_dir.join(PREVIOUS_FILE_NAME);
         let mut facts = HashMap::new();
-        let mut read_whole = true;
+        // The file Core writes to must be there: every Core that kept
+        // sessions wrote its app log from its first start, so a missing one
+        // was lost, not never written (FLOW-RESUME-SESSION-R38). The file
+        // moved aside before it need not be: it exists only once the log
+        // has grown past the rotation size.
+        let mut read_whole = path.is_file();
         for file in [&previous, &path] {
             match read_into(file, &mut facts) {
                 Ok(to_the_end) => read_whole &= to_the_end,
@@ -232,10 +237,13 @@ impl AppLog {
         }
     }
 
-    /// Whether opening the log read every line of both its files, so the
-    /// facts it returned are all it holds. A missing file counts as read: a
-    /// log never written holds nothing. A file that could not be opened, or
-    /// whose read failed partway, did not; nor did a log that writes nowhere.
+    /// Whether opening the log read it whole, so the facts it returned are
+    /// all it holds (FLOW-RESUME-SESSION-R38): the file Core writes to was
+    /// there, and every file of the log that was there was read to its end,
+    /// a line that is not a fact this Core knows counting as read. A missing
+    /// log, a file that could not be opened, and a read that failed partway
+    /// are not read whole; nor is a log that writes nowhere. The file moved
+    /// aside at rotation may be missing.
     pub fn read_whole(&self) -> bool {
         self.read_whole
     }
@@ -629,18 +637,38 @@ mod tests {
         assert!(left_live(&facts).is_empty());
     }
 
-    /// A log never written, and one whose files were read, are read whole;
-    /// one with a file Core could not read, and one that writes nowhere,
-    /// are not, so Core weighs no session by what they returned
-    /// (FLOW-RESUME-SESSION-R31).
+    /// A log whose file is there and was read is read whole, with or without
+    /// the file moved aside at rotation; a missing log, one with only the
+    /// file moved aside, one with a file Core could not read, and one that
+    /// writes nowhere are not, so Core weighs no session by what they
+    /// returned.
+    // verifies: FLOW-RESUME-SESSION-R38
     #[test]
     fn the_log_says_whether_it_was_read_whole() {
         let dir = tempfile::tempdir().unwrap();
         let (log, _) = AppLog::open(dir.path()).unwrap();
-        assert!(log.read_whole(), "a missing log");
+        assert!(!log.read_whole(), "a missing log");
         drop(log);
+        // Opening it made the file, so it is there now, and the rotated one
+        // is not.
         let (log, _) = AppLog::open(dir.path()).unwrap();
         assert!(log.read_whole(), "a log that was read");
+        drop(log);
+        fs::write(
+            dir.path().join(PREVIOUS_FILE_NAME),
+            "not a fact
+",
+        )
+        .unwrap();
+        let (log, _) = AppLog::open(dir.path()).unwrap();
+        assert!(log.read_whole(), "both files read, one line not a fact");
+        drop(log);
+
+        // Only the file moved aside: the one Core writes to was lost.
+        let rotated_only = tempfile::tempdir().unwrap();
+        fs::write(rotated_only.path().join(PREVIOUS_FILE_NAME), "").unwrap();
+        let (log, _) = AppLog::open(rotated_only.path()).unwrap();
+        assert!(!log.read_whole(), "the current file missing");
         drop(log);
 
         // The previous log's name taken by a folder: opening it, or reading
