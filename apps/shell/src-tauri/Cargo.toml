@@ -51,10 +51,12 @@ tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-t
 # Watching and ending the Core process at Quit (src/process.rs): the pipe's
 # server process, and waiting on or terminating it. Opening a link or the
 # diagnostic log in the system's app for it (src/opener.rs): ShellExecuteExW,
-# whose arguments name a registry key, with COM set up for it.
+# whose arguments name a registry key, with COM set up for it. Cloaking a
+# live check's window (src/out_of_sight.rs): DwmSetWindowAttribute.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Pipes",

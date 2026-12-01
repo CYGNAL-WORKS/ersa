@@ -33,6 +33,39 @@ export type Backend =
 /** What a system dialog answers: a path, several paths, or `null` for Cancel. */
 export type DialogAnswer = string | string[] | null;
 
+/** A rectangle of the desktop in physical pixels, as Windows gives it: `right` and `bottom` lie just outside it. */
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** A shown top-level window, as Windows' own window list has it. */
+export interface ShownWindow extends Rect {
+  /** The process that owns it. */
+  pid: number;
+  title: string;
+  /** Its window class's name. */
+  className: string;
+  /** Its extended window styles (GWL_EXSTYLE). */
+  exStyle: number;
+  /** Whether Windows' compositor draws it nowhere (DWMWA_CLOAKED). */
+  cloaked: boolean;
+}
+
+/** Where Windows has the shown windows of the Shell's process tree, and its monitors. */
+export interface Placement {
+  /** The Shell's process. */
+  shell: number;
+  /** The process that owns the foreground window: the one the owner's keys go to. */
+  foreground: number;
+  /** Each monitor's whole area. */
+  monitors: Rect[];
+  /** Every shown top-level window of the Shell and the processes below it (the window's WebView2 processes). */
+  windows: ShownWindow[];
+}
+
 /** A dialog the Interface opened, as the test answered it. */
 export interface AnsweredDialog {
   /** `open` (files or a folder) or `save`. */
@@ -78,8 +111,10 @@ export interface Ersa {
   installBackend(): void;
   /** With `signedOut`: the stand-in reports it can run from Core's next look, as after a sign-in in a terminal. */
   signInElsewhere(): void;
-  /** Whether the window is on screen: the Shell's process has a visible top-level window titled Ersa. */
+  /** Whether Windows shows the window: the Shell's process has a visible top-level window titled Ersa. */
   windowShown(): Promise<boolean>;
+  /** The shown windows of the Shell's process tree, the foreground window's process, and the monitors, as Windows has them now. */
+  placement(): Promise<Placement & { tree: number[] }>;
   /** Whether the Shell's process and Core's are both still running. */
   running(): boolean;
 }
@@ -99,30 +134,57 @@ const LET_GO_MS = 30_000;
 
 let counter = 0;
 
-// PowerShell, given the Shell's process as `$p`: True when that process owns a visible top-level window titled Ersa.
-// Read through Windows' own window list, since a hidden window leaves the Interface's page reporting itself visible.
-const WINDOW_SHOWN = `Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices; using System.Text;
+// PowerShell, given process ids as `$ids`: every monitor's area, and every shown top-level window those processes own,
+// as JSON. Read through Windows' own window list, since a hidden window leaves the Interface's page reporting itself
+// visible. Per-monitor DPI aware, so every rectangle is in the physical pixels the Shell placed its window in.
+const WINDOWS = `Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public class ErsaRect { public int left, top, right, bottom; }
+public class ErsaWindow : ErsaRect { public int pid; public string title; public string className; public long exStyle; public bool cloaked; }
+public class ErsaPlacement { public int foreground; public List<ErsaRect> monitors = new List<ErsaRect>(); public List<ErsaWindow> windows = new List<ErsaWindow>(); }
 public static class ErsaWindows {
-  public delegate bool Each(IntPtr window, IntPtr data);
-  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  public delegate bool EachWindow(IntPtr window, IntPtr data);
+  public delegate bool EachMonitor(IntPtr monitor, IntPtr dc, ref RECT area, IntPtr data);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, EachMonitor each, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr data);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT area);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
-  public static bool Shown(int process, string title) {
-    bool shown = false;
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+  [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+  public static ErsaPlacement Read(int[] processes) {
+    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2.
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    var placement = new ErsaPlacement();
+    uint front; GetWindowThreadProcessId(GetForegroundWindow(), out front); placement.foreground = (int)front;
+    EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr dc, ref RECT area, IntPtr data) => {
+      placement.monitors.Add(new ErsaRect { left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom });
+      return true;
+    }, IntPtr.Zero);
     EnumWindows((window, data) => {
       uint owner; GetWindowThreadProcessId(window, out owner);
-      if (owner == process && IsWindowVisible(window)) {
+      if (Array.IndexOf(processes, (int)owner) >= 0 && IsWindowVisible(window)) {
         var text = new StringBuilder(256); GetWindowText(window, text, 256);
-        if (text.ToString() == title) shown = true;
+        var name = new StringBuilder(256); GetClassName(window, name, 256);
+        RECT area; GetWindowRect(window, out area);
+        // DWMWA_CLOAKED: nonzero when cloaked, for any reason.
+        int cloaked; if (DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0) cloaked = 0;
+        placement.windows.Add(new ErsaWindow { pid = (int)owner, title = text.ToString(), className = name.ToString(),
+          // GWL_EXSTYLE.
+          exStyle = GetWindowLongPtr(window, -20).ToInt64(), cloaked = cloaked != 0,
+          left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom });
       }
       return true;
     }, IntPtr.Zero);
-    return shown;
+    return placement;
   }
 }
-'@; [ErsaWindows]::Shown($p.Id, "Ersa")`;
+'@; ConvertTo-Json -Compress -Depth 4 -InputObject ([ErsaWindows]::Read([int[]]$ids))`;
 
 // What this worker started and has not yet ended. If the worker exits without a fixture's cleanup (Ctrl+C, a crash),
 // this ends them as the process exits.
@@ -177,6 +239,16 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
       // Where Core looks for the stand-in when it is installed later: nothing is there until `installBackend()`.
       const later = path.join(dir, "later", path.basename(bin.standIn));
       const signedOutFile = path.join(dir, "signed-out");
+      // The shown windows of `pids` (the Shell's by default), and the monitors, as Windows has them now.
+      const windowsOf = async (pids = [shell?.pid as number]): Promise<Placement> => {
+        const { stdout } = await promisify(execFile)(
+          "powershell",
+          ["-NoProfile", "-NonInteractive", "-Command", `$ids = @(${pids.join(",")}); ${WINDOWS}`],
+          { windowsHide: true },
+        );
+        const read = JSON.parse(stdout) as Omit<Placement, "shell">;
+        return { shell: shell?.pid as number, foreground: read.foreground, monitors: read.monitors ?? [], windows: read.windows ?? [] };
+      };
       // Runs a PowerShell expression about the Shell's process and returns what it printed.
       const aboutShell = async (expression: string) => {
         const { stdout } = await promisify(execFile)(
@@ -217,7 +289,8 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         shellEnv = {
           ...process.env,
           ERSA_ATTACH: label,
-          // The window opens without taking focus: Playwright drives it over CDP, which needs none.
+          // The window opens out of the owner's sight, and never takes the focus: Playwright drives it over CDP, which
+          // needs neither (apps/shell/src-tauri/src/out_of_sight.rs).
           ERSA_BACKGROUND: "1",
           // WebView2 reads both: the remote debugging port Playwright attaches to, and a profile of the test's own,
           // so it never shares the browser process of the owner's Ersa or of another run.
@@ -275,7 +348,11 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
           async closeWindow() {
             await aboutShell("[void]$p.CloseMainWindow()");
           },
-          windowShown: async () => (await aboutShell(WINDOW_SHOWN)) === "True",
+          windowShown: async () => (await windowsOf()).windows.some((w) => w.pid === shell?.pid && w.title === "Ersa"),
+          async placement() {
+            const tree = (await processTrees([shell?.pid as number])).map((p) => p.pid);
+            return { ...(await windowsOf(tree)), tree };
+          },
           async openWindow() {
             // The second launch asks the first to show its window, then exits on its own.
             await promisify(execFile)(bin.shell, [], { env: shellEnv, windowsHide: true, timeout: 30_000 });
