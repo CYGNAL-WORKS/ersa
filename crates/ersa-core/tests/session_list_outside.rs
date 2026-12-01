@@ -14,8 +14,8 @@ use std::time::Duration;
 use ersa_adapter::RecordEvent;
 use ersa_protocol::events::{BackendPassthrough, Event};
 use serde_json::{Value, json};
+use support::backend_only::{Backend, ersa_session, held, path, workspaces};
 use support::fake::{self, FolderListing};
-use support::outside::{Backend, ersa_session, held, path, workspaces};
 use support::{Client, TestCore, project, start_with_adapters, tempdir};
 
 /// A record entry that is neither a prompt, a reply nor a title, at `ts`:
@@ -37,7 +37,7 @@ async fn outside(client: &mut Client) -> Value {
     client.result("session.list_outside", json!({})).await
 }
 
-/// The outside session the backend knows by `id`.
+/// The backend-only session the backend knows by `id`.
 fn by_id<'a>(answer: &'a Value, id: &str) -> Option<&'a Value> {
     let sessions = answer["sessions"].as_array().unwrap();
     sessions.iter().find(|s| s["backend_session_id"] == id)

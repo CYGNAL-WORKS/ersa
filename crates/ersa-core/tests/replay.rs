@@ -207,7 +207,7 @@ async fn requests_that_would_change_anything_answer_invalid_state_naming_the_rep
 /// session, and says none is missing, even when its backend holds a record
 /// for its folder that Core has no session for.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_replay_server_answers_no_outside_session() {
+async fn the_replay_server_answers_no_backend_only_session() {
     let adapter = FakeAdapter::new(1);
     let (records, filed, stats) = (
         Arc::clone(&adapter.records),

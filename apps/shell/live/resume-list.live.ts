@@ -40,8 +40,8 @@ test("a session the CLI ran in a project's folder is on the Resume list, and cho
   const rail = page.getByRole("navigation", { name: "Rail" });
   await expect(rail.getByText("resume-check", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
-  // The CLI's own run, in print mode, as outside-sessions.live.ts runs it: one reply, no tools. Its record is given
-  // the entrypoint a run typed at the CLI's prompt records, since the backend's own list hides print-mode runs.
+  // The CLI's own run, in print mode: one reply, no tools. Its record is given the entrypoint a run typed at the
+  // CLI's prompt records, since the backend's own list hides print-mode runs.
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_") || name === "CLAUDE_AGENT_SDK_VERSION") delete env[name];
