@@ -146,12 +146,13 @@ impl SessionManager {
             transport,
         };
         let reading = tokio::spawn(async move { read_for_fork(reads, for_reads).await });
-        let record = match tokio::time::timeout(RECORD_READ, reading).await {
+        let record = match tokio::time::timeout(self.limits.record_read, reading).await {
             Ok(Ok(record)) => record?,
             Ok(Err(e)) => return Err(SessionError::Internal(format!("the adapter failed: {e}"))),
             Err(_) => {
                 return Err(SessionError::InvalidState(format!(
-                    "the record of session {id} could not be read within {RECORD_READ:?}"
+                    "the record of session {id} could not be read within {:?}",
+                    self.limits.record_read
                 )));
             }
         };

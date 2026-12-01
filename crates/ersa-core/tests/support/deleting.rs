@@ -107,10 +107,24 @@ pub struct FailingGit {
     /// When set, every `git worktree add` stops here, before git runs,
     /// until the test lets it go.
     adds: Option<Arc<Gate>>,
+    /// When each removal git was asked for began.
+    removals: std::sync::Mutex<Vec<std::time::Instant>>,
     inner: LocalTreeTransport,
 }
 
+/// The first wait between a removal's tries in a Core whose git is a
+/// [`FailingGit`]: far shorter than Core's own quarter second, since every
+/// one of git's tries fails. The tries are the same, only closer together.
+pub const SHORT_RETRY_WAIT: Duration = Duration::from_millis(10);
+
 impl FailingGit {
+    /// Makes this Core's git, its removals' retries [`SHORT_RETRY_WAIT`]
+    /// apart.
+    pub fn install(self: Arc<Self>, config: &mut ersa_core::CoreConfig) {
+        config.command_transport = Some(ersa_core::CommandTransport(self));
+        config.removal_first_wait = SHORT_RETRY_WAIT;
+    }
+
     /// Fails removals as `removal` says, holding a file in use for `hold`
     /// when set.
     pub fn new(removal: Removal, hold: Option<Duration>) -> FailingGit {
@@ -121,8 +135,19 @@ impl FailingGit {
             stop: None,
             stopped: std::sync::Mutex::new(std::collections::HashSet::new()),
             adds: None,
+            removals: std::sync::Mutex::new(Vec::new()),
             inner: LocalTreeTransport::for_commands(),
         }
+    }
+
+    /// How many times git has been asked to remove a worktree.
+    pub fn removals(&self) -> usize {
+        self.removals.lock().unwrap().len()
+    }
+
+    /// When each of those removals began.
+    pub fn removals_began(&self) -> Vec<std::time::Instant> {
+        self.removals.lock().unwrap().clone()
     }
 
     /// Every `git worktree add` also stops at `gate`, before git runs,
@@ -155,6 +180,10 @@ impl ersa_adapter::Transport for FailingGit {
             .windows(2)
             .any(|pair| pair == ["worktree", "remove"]);
         if spec.program == "git" && removes {
+            self.removals
+                .lock()
+                .unwrap()
+                .push(std::time::Instant::now());
             let first = self
                 .stopped
                 .lock()

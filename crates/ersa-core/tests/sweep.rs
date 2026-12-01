@@ -914,7 +914,7 @@ async fn the_sweep_removes_a_leftover_as_every_removal_does() {
         None,
     ));
     let (mut s, clock) = swept_with(FakeAdapter::new(1), move |config| {
-        config.command_transport = Some(ersa_core::CommandTransport(drops));
+        drops.install(config);
     })
     .await;
     let workspace = s.workspace().await;

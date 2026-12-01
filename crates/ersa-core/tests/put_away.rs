@@ -83,7 +83,7 @@ async fn the_workspace_is_put_away_before_anything_is_removed() {
     let git_stops =
         Arc::new(FailingGit::new(Removal::Fails, None).stopping_removals(Arc::clone(&gate)));
     let mut s = setup_with(|config| {
-        config.command_transport = Some(ersa_core::CommandTransport(git_stops));
+        git_stops.install(config);
     })
     .await;
     let workspace = s.workspace().await;
@@ -278,7 +278,7 @@ async fn a_folder_whose_submodule_was_never_checked_out_is_put_away() {
 async fn putting_away_goes_on_to_the_folder_when_git_fails_after_dropping_its_record() {
     let git_drops = Arc::new(FailingGit::new(Removal::DropsRecordThenFails, None));
     let mut s = setup_with(|config| {
-        config.command_transport = Some(ersa_core::CommandTransport(git_drops));
+        git_drops.install(config);
     })
     .await;
     let workspace = s.workspace().await;
@@ -705,7 +705,7 @@ async fn a_put_away_stopped_part_way_is_put_away_after_a_restart() {
     let git_stops =
         Arc::new(FailingGit::new(Removal::Fails, None).stopping_removals(Arc::clone(&gate)));
     let mut s = setup_with(|config| {
-        config.command_transport = Some(ersa_core::CommandTransport(git_stops));
+        git_stops.install(config);
     })
     .await;
     let workspace = s.workspace().await;

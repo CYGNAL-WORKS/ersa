@@ -545,7 +545,7 @@ async fn stopping_put_away(gate: &Arc<Gate>, wait: Duration) -> Setup {
         FailingGit::new(Removal::DropsRecordThenFails, None).stopping_removals(Arc::clone(gate));
     let git = Arc::new(git);
     setup_with(move |config| {
-        config.command_transport = Some(ersa_core::CommandTransport(git));
+        git.install(config);
         config.worktree_turn_wait = wait;
     })
     .await
