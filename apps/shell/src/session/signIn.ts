@@ -3,10 +3,12 @@
 // and follows what the host's listing and Core's `backend.sign_in_ended` say. Nothing a sign-in exchanges passes
 // through here but the page's address, which is opened and never written anywhere.
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type CoreClient, describeError } from "../core/client";
 import type { ShellControl } from "../core/shell";
 import type { BackendInfo, BackendSignInEndedNotification, Session } from "../protocol/core-api.gen";
+import { runs } from "./change";
+import { backendLabel } from "./tile";
 import type { Item } from "./transcript";
 
 /** What a failure adds to the note, kept until the person chooses Sign in or the note goes (FLOW-SIGN-IN-R15). */
@@ -87,7 +89,7 @@ export function sessionNoteFailure(items: readonly Item[], cleared: number): num
  * while the session stays live on this connection: `keep` drops the rest, and a lost connection drops them all, so a
  * window that reconnects shows a session's note again (FLOW-SIGN-IN, Open questions).
  */
-export function useNoteClears() {
+function useNoteClears() {
   const [clears, setClears] = useState<Readonly<Record<string, number>>>({});
   /** Clears a session's note through `seq`, never back. */
   const clear = useCallback((marks: Readonly<Record<string, number>>) => {
@@ -244,4 +246,89 @@ export function useSignIns(client: Pick<CoreClient, "call">, openLink: ShellCont
   }, []);
 
   return { signIns, signIn, cancel, ended, listed, forget };
+}
+
+/**
+ * The sign-in note under the shown session (FLOW-SIGN-IN-R17): while the session is live, not archived, and its latest
+ * failure as not signed in has no message of the person's after it and was not cleared since, the note for the
+ * session's backend on its host. It follows the session's own failure, not the listing, which may still say available.
+ * `listed` is what a reading of a host's backends tells the window's sign-ins (R15), `ended` Core's word that a
+ * sign-in ended (R09, R12), and `sent` a message of the person's that Core accepted, which clears the note through the
+ * events known as it was sent, so a failure of that message that arrives before Core's answer still shows.
+ */
+export function useSessionNote(
+  client: Pick<CoreClient, "call">,
+  signIns: ReturnType<typeof useSignIns>,
+  backends: Readonly<Record<string, readonly BackendInfo[]>>,
+  sessions: readonly Session[] | undefined,
+  shown: { id: string; transcript: { items: readonly Item[]; lastSeq: number } } | undefined,
+  connected: boolean,
+) {
+  const noteClears = useNoteClears();
+  const listed = shown && sessions?.find((s) => s.id === shown.id);
+  const failure = shown && listed && !listed.archived && runs(listed) ? sessionNoteFailure(shown.transcript.items, noteClears.clears[shown.id] ?? -1) : undefined;
+  const key = listed && failure !== undefined ? signInKey(listed.host_id, listed.backend) : undefined;
+  // Read when a reading or a sign-in's end arrives, after this render: the note's backend, the sessions as listed,
+  // and the shown session's latest event.
+  const current = { key, sessions, shownSeq: shown && { id: shown.id, lastSeq: shown.transcript.lastSeq } };
+  const now = useRef(current);
+  now.current = current;
+
+  const onListed = (hostId: string, listing: readonly BackendInfo[]) => signIns.listed(hostId, listing, now.current.key);
+  const ended = (ending: BackendSignInEndedNotification): Promise<void> => {
+    // Signed in: every session of that backend on that host loses its note, until a failure after this one (R17), once
+    // the host's backends read on this end no longer report it signed out; until that reading answers, every note stays
+    // as it was, and while it says signed out the notes stay, the shown one saying so (R12). A reading that fails clears
+    // as one that says it can run. The marks are taken as the sign-in ends: the shown session through what it held then;
+    // the others through their latest event as Core lists it now, since the window's list only learns a session's
+    // latest event when it is read, and one out of view may have failed since.
+    const reading = signIns.ended(ending);
+    if (ending.outcome !== "signed_in") return reading.then(() => {});
+    const shownThen = now.current.shownSeq;
+    const atEnd = signedInClears(ending.host_id, ending.name, now.current.sessions ?? [], shownThen, false);
+    const listedAfter = client.call("session.list").then(
+      (listing) => signedInClears(ending.host_id, ending.name, listing, shownThen, true),
+      () => undefined,
+    );
+    return reading.then(async (listing) => {
+      if (listing?.find((b) => b.name === ending.name)?.status === "signed_out") return;
+      noteClears.clear(atEnd);
+      const after = await listedAfter;
+      if (after) noteClears.clear(after);
+    });
+  };
+  const sent = (id: string, through: number) => noteClears.clear({ [id]: through });
+
+  // A failure the shown session's note has not shown for before starts it afresh, so it says nothing of an earlier
+  // sign-in (R15). Before the page is painted, so the earlier words never show with it.
+  const shownFor = useRef(new Map<string, number>());
+  const forget = signIns.forget;
+  const shownId = shown?.id;
+  useLayoutEffect(() => {
+    if (shownId === undefined) return;
+    // While the note is not shown, the next failure is new to it, whatever its number in whichever view.
+    if (failure === undefined || key === undefined) return void shownFor.current.delete(shownId);
+    if (shownFor.current.get(shownId) === failure) return;
+    shownFor.current.set(shownId, failure);
+    forget(key);
+  }, [shownId, failure, key, forget]);
+  // A mark holds only while its session stays live on this connection (useNoteClears).
+  const liveIds = sessions?.filter((s) => runs(s)).map((s) => s.id).sort().join(" ");
+  const keep = noteClears.keep;
+  useEffect(() => {
+    if (!connected) keep(new Set());
+    else if (liveIds !== undefined) keep(new Set(liveIds.split(" ").filter(Boolean)));
+  }, [connected, liveIds, keep]);
+
+  const note =
+    listed && key !== undefined
+      ? {
+      label: backendLabel(listed, backends),
+      // The sign-in under way, as the host's listing reports it, whatever it says of the backend's status (R06).
+      state: noteState({ signing_in: backends[listed.host_id]?.find((b) => b.name === listed.backend)?.signing_in }, signIns.signIns[key]),
+      onSignIn: () => void signIns.signIn(listed.host_id, listed.backend),
+      onCancel: () => void signIns.cancel(listed.host_id, listed.backend),
+        }
+      : undefined;
+  return { note, listed: onListed, ended, sent };
 }

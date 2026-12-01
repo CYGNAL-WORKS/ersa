@@ -5,6 +5,11 @@ export function reducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Whether what leaves fades out, or words crossfade: not with reduced motion, nor where the window can't say (a test's DOM). */
+export function fades(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && !reducedMotion();
+}
+
 /** A CSS time, such as a motion token's value, in milliseconds; 0 when it can't be read. */
 export function milliseconds(time: string): number {
   const value = parseFloat(time);
