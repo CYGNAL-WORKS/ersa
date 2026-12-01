@@ -46,6 +46,10 @@ export interface ShownWindow extends Rect {
   /** The process that owns it. */
   pid: number;
   title: string;
+  /** Its window class's name. */
+  className: string;
+  /** Its extended window styles (GWL_EXSTYLE). */
+  exStyle: number;
   /** Whether Windows' compositor draws it nowhere (DWMWA_CLOAKED). */
   cloaked: boolean;
 }
@@ -131,7 +135,7 @@ let counter = 0;
 const WINDOWS = `Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public class ErsaRect { public int left, top, right, bottom; }
-public class ErsaWindow : ErsaRect { public int pid; public string title; public bool cloaked; }
+public class ErsaWindow : ErsaRect { public int pid; public string title; public string className; public long exStyle; public bool cloaked; }
 public class ErsaPlacement { public int foreground; public List<ErsaRect> monitors = new List<ErsaRect>(); public List<ErsaWindow> windows = new List<ErsaWindow>(); }
 public static class ErsaWindows {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
@@ -144,6 +148,8 @@ public static class ErsaWindows {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT area);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+  [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
   public static ErsaPlacement Read(int[] processes) {
@@ -159,10 +165,13 @@ public static class ErsaWindows {
       uint owner; GetWindowThreadProcessId(window, out owner);
       if (Array.IndexOf(processes, (int)owner) >= 0 && IsWindowVisible(window)) {
         var text = new StringBuilder(256); GetWindowText(window, text, 256);
+        var name = new StringBuilder(256); GetClassName(window, name, 256);
         RECT area; GetWindowRect(window, out area);
         // DWMWA_CLOAKED: nonzero when cloaked, for any reason.
         int cloaked; if (DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0) cloaked = 0;
-        placement.windows.Add(new ErsaWindow { pid = (int)owner, title = text.ToString(), cloaked = cloaked != 0,
+        placement.windows.Add(new ErsaWindow { pid = (int)owner, title = text.ToString(), className = name.ToString(),
+          // GWL_EXSTYLE.
+          exStyle = GetWindowLongPtr(window, -20).ToInt64(), cloaked = cloaked != 0,
           left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom });
       }
       return true;
