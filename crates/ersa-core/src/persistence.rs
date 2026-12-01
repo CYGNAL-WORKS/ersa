@@ -26,8 +26,11 @@ use crate::admission::{Existing, ExistingWorkspace, Folder, WorkspacePhase};
 use crate::settings;
 use crate::workspace::Checkout;
 
+mod listed;
 mod sections;
 mod sessions;
+
+pub use listed::HasFacts;
 
 pub use sessions::SessionRow;
 
@@ -50,7 +53,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("persistence/0013_section_names_exact.sql"),
     include_str!("persistence/0014_session_last_activity_dropped.sql"),
     include_str!("persistence/0015_workspace_put_away.sql"),
+    include_str!("persistence/0016_session_origin_dropped.sql"),
 ];
+
+/// The migration that drops the mark of a session an earlier Core stored
+/// from the backend's records, once the sessions it forgets are gone
+/// (FLOW-RESUME-SESSION-R31).
+const ORIGIN_DROPPED: usize = 16;
 
 /// The id of the local host's row, which always exists.
 pub const LOCAL_HOST_ID: &str = "local";
@@ -93,15 +102,25 @@ pub struct HostRow {
 
 impl Store {
     /// Opens (or creates) the database at `path` and brings its schema up to
-    /// date. Blocking; called once at startup.
+    /// date, as for a data folder with no app log: an app log not read
+    /// whole, so every stored session counts as having a fact and migration
+    /// 16 forgets none (FLOW-RESUME-SESSION-R38). Blocking.
     pub fn open(path: &Path) -> Result<Store> {
+        Store::open_with_app_log(path, &|_| true)
+    }
+
+    /// Opens (or creates) the database at `path` and brings its schema up to
+    /// date, with `has_facts` saying which sessions the app log beside it
+    /// holds a fact for, which migration 16 weighs (FLOW-RESUME-SESSION-R31).
+    /// Blocking; called once at startup.
+    pub fn open_with_app_log(path: &Path, has_facts: HasFacts) -> Result<Store> {
         let mut conn = Connection::open(path)?;
         // WAL lets readers proceed while a write is in progress; foreign keys
         // are off by default in SQLite and must be turned on per connection.
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        migrate(&mut conn, path)?;
+        migrate(&mut conn, path, has_facts)?;
         Ok(Store {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
@@ -531,34 +550,58 @@ impl Store {
     }
 }
 
-/// The migration that drops data no later Core can rebuild (the raw log, and
-/// each session's stored title and creation time): a copy of the database
-/// is kept before it runs. The space it frees is not reclaimed: SQLite
+/// The migrations that drop data no later Core can rebuild: a copy of the
+/// database is kept before either runs on a store that is not new
+/// (ARCH-CORE-R23). Migration 3
+/// drops the raw log and each session's stored title and creation time;
+/// migration 16 forgets the sessions an earlier Core only listed, with their
+/// Ersa ids and archived marks. The space they free is not reclaimed: SQLite
 /// reuses free pages as the database grows, and shrinking the file is not
 /// worth delaying Core's start.
-const DESTRUCTIVE_MIGRATION: usize = 3;
+const DESTRUCTIVE_MIGRATIONS: &[usize] = &[3, ORIGIN_DROPPED];
 
 /// Applies every migration the database at `path` has not seen yet, each in
 /// its own transaction together with the `user_version` bump.
-fn migrate(conn: &mut Connection, path: &Path) -> Result<()> {
+fn migrate(conn: &mut Connection, path: &Path, has_facts: HasFacts) -> Result<()> {
+    migrate_with(conn, path, has_facts, MIGRATIONS)
+}
+
+/// [`migrate`], over the migrations `migrations`, which begin with
+/// [`MIGRATIONS`]: a test adds one that deletes nothing, to see that no
+/// copy is written when only such migrations lie ahead (ARCH-CORE-R23).
+fn migrate_with(
+    conn: &mut Connection,
+    path: &Path,
+    has_facts: HasFacts,
+    migrations: &[&str],
+) -> Result<()> {
     let current = user_version(conn)?;
-    if current > MIGRATIONS.len() {
+    if current > migrations.len() {
         return Err(Error::TooNew {
             found: current,
-            known: MIGRATIONS.len(),
+            known: migrations.len(),
         });
     }
-    let destructive = (1..DESTRUCTIVE_MIGRATION).contains(&current);
-    if destructive {
+    // One copy before this start's migrations, when any of them is
+    // destructive (ARCH-CORE-R23). A new file (version 0) has nothing to
+    // keep a copy of, and a store already up to date has no migration ahead.
+    let ahead = current + 1..=migrations.len();
+    if current >= 1 && DESTRUCTIVE_MIGRATIONS.iter().any(|m| ahead.contains(m)) {
         // A consistent copy, taken through the connection rather than of the
-        // file (the WAL may hold what the file does not yet).
+        // file (the WAL may hold what the file does not yet). It replaces an
+        // older copy of that name, which `VACUUM INTO` will not write over.
+        // When it can't be written, the error stops Core before any
+        // migration runs.
         let backup = backup_path(path, current);
         let _ = std::fs::remove_file(&backup);
         conn.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
         tracing::info!(backup = %backup.display(), "kept a copy of the database before migrating it");
     }
-    for (index, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+    for (index, sql) in migrations.iter().enumerate().skip(current) {
         let tx = conn.transaction()?;
+        if index + 1 == ORIGIN_DROPPED {
+            listed::forget_sessions_only_listed(&tx, has_facts)?;
+        }
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", (index + 1) as i64)?;
         tx.commit()?;
@@ -912,8 +955,7 @@ mod tests {
                 "model_at",
                 "effort_at",
                 "permission_mode_at",
-                // Migration 11's.
-                "started_elsewhere",
+                // Migration 11's `started_elsewhere` is gone with migration 16.
                 // Migration 12's.
                 "unseen",
             ]
@@ -1343,5 +1385,206 @@ mod tests {
             )
             .unwrap();
         assert_eq!(stored, 0, "no last activity is stored");
+    }
+
+    /// A store as an earlier Core wrote it while `session.list` still added
+    /// the sessions it found in the backend's records: one session of each
+    /// kind R31 weighs, and sessions Ersa started and forked beside them.
+    fn store_written_before_the_change(path: &Path) {
+        let conn = database_at(path, ORIGIN_DROPPED - 1);
+        conn.execute_batch(
+            "INSERT INTO hosts VALUES ('local', 'pc', 'local', '{}', 't');
+             INSERT INTO projects (id, host_id, path, path_key, name, vcs, created_at, trusted)
+                 VALUES ('p', 'local', '/r', '/r', 'r', 'git', 't', 1);
+             INSERT INTO workspaces (id, project_id, kind, path, vcs_ref, state, created_at)
+                 VALUES ('w-root', 'p', 'root', '/r', '', 'ready', 't'),
+                        ('w-shared', 'p', 'isolated', '/w/shared', 'ersa/shared', 'ready', 't'),
+                        ('w-alone', 'p', 'isolated', '/w/alone', 'ersa/alone', 'put_away', 't'),
+                        ('w-two', 'p', 'isolated', '/w/two', 'ersa/two', 'ready', 't'),
+                        ('w-marked', 'p', 'isolated', '/w/marked', 'ersa/marked', 'ready', 't');
+             INSERT INTO sections VALUES ('sec', 'Work', 'Work', 't');
+             INSERT INTO sessions (id, workspace_id, host_id, backend, backend_session_id,
+                                   started_elsewhere, pinned, section_id, unseen, archived,
+                                   deleting, forked_from)
+                 VALUES
+                 -- Listed from the records and made the person's own.
+                 ('l-pinned',   'w-root',   'local', 'claude-code', 'b-1',  1, 1, NULL,  0, 0, NULL, NULL),
+                 ('l-section',  'w-root',   'local', 'claude-code', 'b-2',  1, 0, 'sec', 0, 0, NULL, NULL),
+                 ('l-unseen',   'w-root',   'local', 'claude-code', 'b-3',  1, 0, NULL,  1, 0, NULL, NULL),
+                 ('l-ran',      'w-root',   'local', 'claude-code', 'b-4',  1, 0, NULL,  0, 1, NULL, NULL),
+                 ('l-arch-pin', 'w-root',   'local', 'claude-code', 'b-5',  1, 1, NULL,  0, 1, NULL, NULL),
+                 -- Listed and nothing else.
+                 ('l-plain',    'w-root',   'local', 'claude-code', 'b-6',  1, 0, NULL,  0, 0, NULL, NULL),
+                 ('l-archived', 'w-root',   'local', 'claude-code', 'b-7',  1, 0, NULL,  0, 1, NULL, NULL),
+                 ('l-deleting', 'w-root',   'local', 'claude-code', 'b-8',  1, 0, NULL,  0, 0, 'failed', NULL),
+                 ('l-shared',   'w-shared', 'local', 'claude-code', 'b-9',  1, 0, NULL,  0, 1, NULL, NULL),
+                 -- Listed and nothing else, in isolated workspaces nothing
+                 -- kept refers to.
+                 ('l-alone',    'w-alone',  'local', 'claude-code', 'b-10', 1, 0, NULL,  0, 1, NULL, NULL),
+                 ('l-two-a',    'w-two',    'local', 'claude-code', 'b-11', 1, 0, NULL,  0, 0, NULL, NULL),
+                 ('l-two-b',    'w-two',    'local', 'claude-code', 'b-12', 1, 0, NULL,  0, 1, NULL, NULL),
+                 -- Listed and nothing else, beside a kept listed one.
+                 ('l-beside',   'w-marked', 'local', 'claude-code', 'b-13', 1, 0, NULL,  0, 0, NULL, NULL),
+                 ('l-marked',   'w-marked', 'local', 'claude-code', 'b-14', 1, 0, 'sec', 0, 0, NULL, NULL),
+                 -- Ersa's own: started, archived, with no fact; and a fork
+                 -- of a listed session that goes.
+                 ('e-started',  'w-shared', 'local', 'claude-code', 'b-15', 0, 0, NULL,  0, 1, NULL, NULL),
+                 ('e-fork',     'w-root',   'local', 'claude-code', 'b-16', 0, 0, NULL,  0, 0, NULL, 'b-6');",
+        )
+        .expect("old rows");
+    }
+
+    fn stored_ids(conn: &Connection) -> Vec<String> {
+        conn.prepare("SELECT id FROM sessions ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    fn count(conn: &Connection, table: &str) -> i64 {
+        conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    }
+
+    /// The change for existing installs keeps each session an earlier Core
+    /// listed from the records that is pinned, in a section or unseen, or
+    /// that the app log holds a fact for, archived or not; keeps a listed
+    /// one in an isolated workspace no kept session refers to, whatever the
+    /// workspace's state, and every one of several such in one workspace;
+    /// forgets every other listed one, deleting its row and nothing else;
+    /// never touches a session Ersa started or forked; keeps a copy of the
+    /// store before it; drops the mark; and runs once.
+    // verifies: FLOW-RESUME-SESSION-R31
+    #[tokio::test]
+    async fn migration_16_keeps_the_sessions_a_person_made_their_own_and_forgets_the_rest() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("ersa.db");
+        store_written_before_the_change(&path);
+        let ran = |id: &str| id == "l-ran";
+
+        let store = Store::open_with_app_log(&path, &ran).expect("migrates");
+        let kept: Vec<String> = store
+            .sessions()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.id)
+            .collect();
+        let expected = [
+            "e-fork",
+            "e-started",
+            "l-alone",
+            "l-arch-pin",
+            "l-marked",
+            "l-pinned",
+            "l-ran",
+            "l-section",
+            "l-two-a",
+            "l-two-b",
+            "l-unseen",
+        ];
+        let mut sorted = kept.clone();
+        sorted.sort();
+        assert_eq!(sorted, expected);
+        drop(store);
+
+        let conn = Connection::open(&path).unwrap();
+        assert_eq!(stored_ids(&conn), expected);
+        assert_eq!(user_version(&conn).unwrap(), ORIGIN_DROPPED);
+        // Nothing else is deleted: no workspace, project or section.
+        let others = (
+            count(&conn, "projects"),
+            count(&conn, "workspaces"),
+            count(&conn, "sections"),
+        );
+        assert_eq!(others, (1, 5, 1));
+        // Those kept keep the person's arrangement as it was.
+        let arranged: (bool, bool, Option<String>, bool) = conn
+            .query_row(
+                "SELECT pinned, archived, section_id, unseen FROM sessions WHERE id = 'l-arch-pin'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(arranged, (true, true, None, false));
+        // No mark of where a session came from is stored.
+        let marked: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name = 'started_elsewhere'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(marked, 0);
+        drop(conn);
+
+        // The copy kept before it holds every session as it stood.
+        let backup_at = backup_path(&path, ORIGIN_DROPPED - 1);
+        let backup = Connection::open(&backup_at).unwrap();
+        assert_eq!(stored_ids(&backup).len(), 16);
+        assert_eq!(user_version(&backup).unwrap(), ORIGIN_DROPPED - 1);
+        drop(backup);
+
+        // Run once: a second start, with no fact for anything, keeps every
+        // session, and keeps no second copy.
+        std::fs::remove_file(&backup_at).unwrap();
+        drop(Store::open_with_app_log(&path, &|_| false).expect("opens"));
+        let conn = Connection::open(&path).unwrap();
+        assert_eq!(stored_ids(&conn), expected);
+        assert!(!backup_at.exists());
+    }
+
+    /// When the app log could not be read whole, Core says every session
+    /// has a fact, and the change forgets none of them, and is made.
+    // verifies: FLOW-RESUME-SESSION-R38
+    #[tokio::test]
+    async fn migration_16_forgets_nothing_when_every_session_counts_as_run() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("ersa.db");
+        store_written_before_the_change(&path);
+        let store = Store::open_with_app_log(&path, &|_| true).expect("migrates");
+        assert_eq!(store.sessions().await.unwrap().len(), 16);
+        drop(store);
+        let conn = Connection::open(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), ORIGIN_DROPPED);
+    }
+
+    /// The copies of the store kept beside `path`, by file name.
+    fn copies_beside(path: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".bak"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// What `own_sessions.rs`'s test of the copy can't reach (ARCH-CORE-R23):
+    /// a start that crosses migrations 3 and 16 writes one copy, named for
+    /// the version the store stood at; and a start with only a migration
+    /// that deletes nothing ahead writes none.
+    // verifies: ARCH-CORE-R23
+    #[test]
+    fn one_copy_for_a_start_and_none_before_a_migration_that_deletes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ersa.db");
+        drop(database_at(&path, 2));
+        drop(Store::open(&path).unwrap());
+        assert_eq!(copies_beside(&path), ["ersa.db.v2.bak"]);
+        let copy = Connection::open(backup_path(&path, 2)).unwrap();
+        assert_eq!(user_version(&copy).unwrap(), 2);
+        drop(copy);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ersa.db");
+        let mut conn = database_at(&path, MIGRATIONS.len());
+        let mut later = MIGRATIONS.to_vec();
+        later.push("CREATE TABLE later (x INTEGER);");
+        migrate_with(&mut conn, &path, &|_| true, &later).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), later.len());
+        assert_eq!(copies_beside(&path), Vec::<String>::new());
     }
 }

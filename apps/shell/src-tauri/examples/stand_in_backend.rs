@@ -14,7 +14,7 @@
 //!   each change of model, permission mode or effort as the CLI does.
 //!   With `CLAUDE_CONFIG_DIR` set, its first message writes a session record
 //!   under the `--session-id` it was started with, as the CLI does, so
-//!   Core's look finds the session there (FLOW-RESUME-SESSION-R18); the
+//!   Core's look finds the session there (FLOW-RESUME-SESSION-R33); the
 //!   record names no folder, so it is never listed as a session started
 //!   outside Ersa. Sent the message `limits`, it reports the plan's usage windows as the
 //!   CLI's `rate_limit_event` does, with made-up shares: a 5-hour limit at

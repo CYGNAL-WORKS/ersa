@@ -8,11 +8,11 @@
 // Each test file compiles this module separately and uses a different part of it.
 #![allow(dead_code)]
 
+pub mod backend_only;
 pub mod clean_up;
 pub mod deleting;
 pub mod fake;
 pub mod log;
-pub mod outside;
 pub mod procs;
 pub mod put_away;
 pub mod schedule;

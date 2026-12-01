@@ -688,7 +688,7 @@ pub struct Session {
     pub tile: Tile,
 }
 
-/// `session.list_outside` result: the outside sessions, the conversations a
+/// `session.list_outside` result: the backend-only sessions, the conversations a
 /// backend holds for the folders of the user's projects that Core has no
 /// session for (FLOW-RESUME-SESSION-R25, ADR 0041). Params are [`Empty`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -703,7 +703,7 @@ pub struct OutsideSessions {
     pub incomplete: Option<bool>,
 }
 
-/// An outside session. It has no Ersa id: it is named by its backend and the
+/// A backend-only session. It has no Ersa id: it is named by its backend and the
 /// backend's id for it, since Core stores nothing about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

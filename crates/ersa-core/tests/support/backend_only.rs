@@ -151,3 +151,25 @@ pub async fn listed_times(backend: &Backend, folder: &str, n: usize) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+/// Makes the store `conn` holds what a Core from before the change for
+/// existing installs wrote (FLOW-RESUME-SESSION-R31): at schema 15, with
+/// the mark of a session stored from the backend's records, which `listed`
+/// carry, as `session.list` once stored every record it found.
+pub fn as_written_before_the_change(conn: &rusqlite::Connection, listed: &[&Value]) {
+    conn.execute_batch(
+        "ALTER TABLE sessions ADD COLUMN started_elsewhere INTEGER NOT NULL DEFAULT 0
+             CHECK (started_elsewhere IN (0, 1));
+         PRAGMA user_version = 15;",
+    )
+    .unwrap();
+    for id in listed {
+        let marked = conn
+            .execute(
+                "UPDATE sessions SET started_elsewhere = 1 WHERE id = ?1",
+                [id.as_str().unwrap()],
+            )
+            .unwrap();
+        assert_eq!(marked, 1, "{id}");
+    }
+}
