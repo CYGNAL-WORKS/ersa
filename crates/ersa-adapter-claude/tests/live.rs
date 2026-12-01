@@ -425,6 +425,28 @@ fn ignored_allow_rules(stderr: &[String]) -> bool {
     stderr.iter().any(|line| line.contains("permissions.allow"))
 }
 
+/// The variables that seal git from the configuration of whoever runs the
+/// tests, so their hooks, file-system monitor and commit signing never reach
+/// a test repository: the same values as Core's test support
+/// (`crates/ersa-core/tests/support/sealed.rs`), which this crate cannot
+/// import. The global configuration is empty (Git for Windows reads
+/// `/dev/null` as its null device too), the system configuration and
+/// attributes are not read, and a commit's identity comes from git's own
+/// identity variables.
+const SEALED_GIT: [(&str, &str); 7] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_AUTHOR_NAME", "Ersa Tests"),
+    ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
+    ("GIT_COMMITTER_NAME", "Ersa Tests"),
+    ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+];
+
+/// Variables that would carry configuration in from the environment the
+/// tests run in (a git hook running `cargo test` exports them), removed.
+const UNSEALING_GIT: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
+
 /// Against a scratch configuration and a scratch repository whose settings
 /// hold an always-allow rule, with sessions in a linked worktree as Ersa runs
 /// them: an untrusted project's session attests nothing and leaves no trust
@@ -455,13 +477,12 @@ async fn a_trusted_projects_worktrees_are_trusted_through_the_clis_own_record() 
     )
     .unwrap();
     let git = |args: &[&str]| {
-        let status = std::process::Command::new("git")
-            .args([
-                "-c",
-                "user.name=Ersa test",
-                "-c",
-                "user.email=user@example.com",
-            ])
+        let mut command = std::process::Command::new("git");
+        for name in UNSEALING_GIT {
+            command.env_remove(name);
+        }
+        let status = command
+            .envs(SEALED_GIT)
             .args(args)
             .current_dir(&repo)
             .status()
