@@ -30,12 +30,13 @@ pub const GIT_TIMEOUT: Duration = Duration::from_secs(300);
 /// on.
 const GIT_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How many times removal is tried, and the wait before the first retry
+/// How many times removal is tried, and the default for
+/// [`crate::CoreConfig::removal_first_wait`], the wait before the first retry
 /// (doubled each time). On Windows, a process that has just exited (an editor,
 /// an indexer, a session's backend) can hold files in the worktree for a
 /// moment, which makes the first removal fail.
 const REMOVE_ATTEMPTS: u32 = 4;
-const REMOVE_FIRST_BACKOFF: Duration = Duration::from_millis(250);
+pub const REMOVAL_FIRST_WAIT: Duration = Duration::from_millis(250);
 
 /// How long `session.delete` goes on trying a workspace's folder: no try
 /// begins later than this after the first (PROTO-CORE-API-R113). A process
@@ -44,7 +45,7 @@ const REMOVE_FIRST_BACKOFF: Duration = Duration::from_millis(250);
 pub const FOLDER_TRY_WINDOW: Duration = Duration::from_secs(30);
 
 /// The longest wait between two of those tries; the waits start at
-/// [`REMOVE_FIRST_BACKOFF`] and double up to this.
+/// [`REMOVAL_FIRST_WAIT`] and double up to this.
 const FOLDER_TRY_LONGEST_WAIT: Duration = Duration::from_secs(2);
 
 /// How long a request waits for its turn to change a repository's
@@ -1531,6 +1532,7 @@ async fn git_worktree_remove(
     repo: &str,
     path: &str,
     checks: RemovalChecks,
+    first_wait: Duration,
 ) -> Result<(), VcsError> {
     let RemovalChecks {
         force,
@@ -1572,6 +1574,7 @@ async fn git_worktree_remove(
     args.extend(["--", path]);
     let args = &args;
     retried(
+        first_wait,
         || async move {
             let output = git(transport, repo, args).await?;
             Ok(if output.exit.success() {
@@ -1589,18 +1592,19 @@ async fn git_worktree_remove(
 }
 
 /// Runs `once` up to [`REMOVE_ATTEMPTS`] times, waiting
-/// [`REMOVE_FIRST_BACKOFF`], doubled each time, between tries. `once`
+/// `first_wait` ([`REMOVAL_FIRST_WAIT`]), doubled each time, between tries. `once`
 /// answers `Ok(Ok(()))` when the removal is done, `Ok(Err(why))` for a try
 /// worth repeating, and `Err` to end at once; the last try's `why` becomes
 /// the error `failed` makes.
 async fn retried<Try>(
+    first_wait: Duration,
     mut once: impl FnMut() -> Try,
     failed: impl FnOnce(String) -> VcsError,
 ) -> Result<(), VcsError>
 where
     Try: std::future::Future<Output = Result<Result<(), String>, VcsError>>,
 {
-    let mut backoff = REMOVE_FIRST_BACKOFF;
+    let mut backoff = first_wait;
     let mut attempt = 1;
     loop {
         let why = match once().await? {
@@ -1619,11 +1623,12 @@ where
 
 /// As [`retried`], but tries go on until `window` after the first try
 /// began, rather than a fixed number of times (PROTO-CORE-API-R113). The
-/// waits start at [`REMOVE_FIRST_BACKOFF`] and double up to
+/// waits start at `first_wait` ([`REMOVAL_FIRST_WAIT`]) and double up to
 /// [`FOLDER_TRY_LONGEST_WAIT`]; a wait that would end past the window is cut
 /// short, so the last try begins at the window's end, never after it.
 async fn retried_within<Try>(
     window: Duration,
+    first_wait: Duration,
     mut once: impl FnMut() -> Try,
     failed: impl FnOnce(String) -> VcsError,
 ) -> Result<(), VcsError>
@@ -1631,7 +1636,7 @@ where
     Try: std::future::Future<Output = Result<Result<(), String>, VcsError>>,
 {
     let last_start = tokio::time::Instant::now() + window;
-    let mut backoff = REMOVE_FIRST_BACKOFF;
+    let mut backoff = first_wait;
     let mut attempt = 1;
     loop {
         // `Err` (a try that reached its time limit among them) ends at once.
@@ -1712,7 +1717,8 @@ pub async fn git_worktree_delete(
 ) -> Result<bool, VcsError> {
     // Kept, not read: holding it is the turn.
     let mut _turn = worktrees.turn().await?;
-    let as_folder = match git_worktree_remove(transport, repo, path, checks).await {
+    let as_folder = match git_worktree_remove(transport, repo, path, checks, tries.first_wait).await
+    {
         // Done as far as git is concerned, which after discarding a killed
         // add means only that git no longer lists it: files it left go as a
         // folder, with the same tries.
@@ -1906,6 +1912,9 @@ pub struct FolderTries {
     /// How long tries at the folder go on: [`FOLDER_TRY_WINDOW`]
     /// (PROTO-CORE-API-R113), except in tests that shorten it.
     pub window: Duration,
+    /// The wait before the first retry, git's and the folder's:
+    /// [`REMOVAL_FIRST_WAIT`], except in tests whose removals keep failing.
+    pub first_wait: Duration,
 }
 
 impl FolderTries {
@@ -1920,6 +1929,7 @@ impl FolderTries {
             limit: config.folder_removal_limit,
             gate: config.folder_gate.clone(),
             window: config.folder_try_window,
+            first_wait: config.removal_first_wait,
         }
     }
 }
@@ -1963,7 +1973,7 @@ pub async fn remove_folder(path: &str, tries: &FolderTries) -> Result<(), VcsErr
         message: format!("the folder {path} could not be deleted"),
         stderr,
     };
-    retried_within(tries.window, once, failed).await
+    retried_within(tries.window, tries.first_wait, once, failed).await
 }
 
 /// `e` with git's own words, for the diagnostic log.
@@ -2688,6 +2698,7 @@ mod tests {
         let starts = std::sync::Mutex::new(Vec::new());
         let result = retried_within(
             window,
+            REMOVAL_FIRST_WAIT,
             || {
                 let count = {
                     let mut starts = starts.lock().unwrap();
@@ -2736,6 +2747,7 @@ mod tests {
         let tries = std::sync::atomic::AtomicU32::new(0);
         let result = retried_within(
             FOLDER_TRY_WINDOW,
+            REMOVAL_FIRST_WAIT,
             || {
                 tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 async {
@@ -2781,6 +2793,7 @@ mod tests {
             limit: Duration::ZERO,
             gate: None,
             window: FOLDER_TRY_WINDOW,
+            first_wait: REMOVAL_FIRST_WAIT,
         };
         let result = runtime.block_on(remove_folder(&path, &tries));
         drop(runtime);
@@ -2824,6 +2837,7 @@ mod tests {
             limit: Duration::from_millis(50),
             gate: Some(Arc::clone(&gate)),
             window: FOLDER_TRY_WINDOW,
+            first_wait: REMOVAL_FIRST_WAIT,
         };
         let path = folder.display().to_string();
         let result = remove_folder(&path, &tries).await;

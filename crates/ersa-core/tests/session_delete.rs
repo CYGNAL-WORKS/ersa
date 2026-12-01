@@ -23,10 +23,32 @@ use support::{
 
 /// A started Core with `fake` as its backend, and a client.
 async fn start(fake: &Arc<FakeAdapter>) -> (TestCore, Client) {
+    start_with(fake, |_| {}).await
+}
+
+/// [`start`], with `configure` applied to Core's configuration.
+async fn start_with(
+    fake: &Arc<FakeAdapter>,
+    configure: impl FnOnce(&mut ersa_core::CoreConfig),
+) -> (TestCore, Client) {
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(fake) as Arc<dyn Adapter>];
-    let core = start_with_adapters(tempdir(), |_| {}, adapters).await;
+    let core = start_with_adapters(tempdir(), configure, adapters).await;
     let client = core.client().await;
     (core, client)
+}
+
+/// A stop limit far shorter than Core's own, for a test that lets it run
+/// out: a backend that never stops is given up on after it.
+const SHORT_STOP_LIMIT: Duration = Duration::from_secs(1);
+
+/// Core waits 30 seconds for a backend to stop, and starts a removal's
+/// retries at a quarter of a second. Read from the default configuration,
+/// since the tests that let either run out shorten it.
+#[test]
+fn a_stop_is_given_30_seconds_and_a_removal_retries_after_a_quarter_second() {
+    let config = ersa_core::CoreConfig::new(std::env::temp_dir()).unwrap();
+    assert_eq!(config.stop_limit, Duration::from_secs(30));
+    assert_eq!(config.removal_first_wait, Duration::from_millis(250));
 }
 
 /// Whether `workspace.list` still lists the workspace.
@@ -477,16 +499,24 @@ async fn refused_with_nothing_deleted_when_another_process_has_the_session_open(
 }
 
 /// A session whose backend does not stop ends the delete with the stop's
-/// error, deleting and marking nothing. Takes Core's 30-second stop limit.
+/// error, deleting and marking nothing, once the stop limit runs out.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_that_times_out_ends_the_delete() {
     let fake = Arc::new(FakeAdapter::unstoppable());
-    let (core, mut client) = start(&fake).await;
+    let (core, mut client) = start_with(&fake, |config| config.stop_limit = SHORT_STOP_LIMIT).await;
     let (project, _repo) = project(&mut client, core.dir.path()).await;
     let root = root(&mut client, &project).await;
     let id = idle_session(&mut client, &root).await;
 
+    let began = std::time::Instant::now();
     let error = client.error("session.delete", json!({ "id": id })).await;
+    // Given up on at the configured limit, not Core's own 30 seconds; the
+    // bound leaves ten times the limit for a busy machine.
+    assert!(
+        began.elapsed() < SHORT_STOP_LIMIT * 10,
+        "{:?}",
+        began.elapsed()
+    );
     assert_eq!(kind(&error), "internal", "{error}");
     assert!(
         error["message"].as_str().unwrap().contains("did not stop"),
@@ -1203,7 +1233,7 @@ async fn start_failing_git_with(
     let core = start_with_adapters(
         tempdir(),
         move |config| {
-            config.command_transport = Some(ersa_core::CommandTransport(git));
+            git.install(config);
             configure(config);
         },
         adapters,
@@ -1308,9 +1338,8 @@ async fn failed_steps_of_a_delete_are_warnings_naming_the_session_step_and_reaso
 
 /// git's removal fails at once, after dropping its record, and a file in
 /// the workspace is held in use for 6 seconds from git's first try, longer
-/// than git's tries and then four tries at the folder take (about 4
-/// seconds): the delete goes on trying the folder until the file is let
-/// go, then finishes.
+/// than git's tries and then several tries at the folder take: the delete
+/// goes on trying the folder until the file is let go, then finishes.
 // verifies: PROTO-CORE-API-R113
 #[cfg(windows)]
 #[tokio::test]

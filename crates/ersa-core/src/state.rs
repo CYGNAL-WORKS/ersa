@@ -128,6 +128,19 @@ pub struct CoreConfig {
     /// (PROTO-CORE-API-R161). [`crate::sign_in::SIGN_IN_LIMIT`], except in
     /// tests that let it run out.
     pub sign_in_limit: Duration,
+    /// How long Core waits for a session's backend to end and its last
+    /// lines to be projected, and for a run to settle before a request goes
+    /// on. [`crate::sessions::STOP_LIMIT`], except in tests that let it run
+    /// out.
+    pub stop_limit: Duration,
+    /// How long reading a session's record may take before Core gives up on
+    /// it. [`crate::sessions::RECORD_READ_LIMIT`], except in tests that let it
+    /// run out.
+    pub record_read_limit: Duration,
+    /// The wait before a removal's first retry, doubled for each one after.
+    /// [`crate::workspace::REMOVAL_FIRST_WAIT`], except in tests whose
+    /// removals keep failing.
+    pub removal_first_wait: Duration,
 }
 
 /// A source for [`CoreConfig::stored_environment`]. Its own type only so
@@ -353,6 +366,9 @@ impl CoreConfig {
             sign_in_start_limit: crate::sign_in::SIGN_IN_START_LIMIT,
             sign_in_end_gate: None,
             sign_in_limit: crate::sign_in::SIGN_IN_LIMIT,
+            stop_limit: crate::sessions::STOP_LIMIT,
+            record_read_limit: crate::sessions::RECORD_READ_LIMIT,
+            removal_first_wait: crate::workspace::REMOVAL_FIRST_WAIT,
         })
     }
 
@@ -456,7 +472,11 @@ impl Core {
         let sessions =
             SessionManager::new(store.clone(), adapters, app_log, Arc::clone(&admission))
                 .with_copy_pause(config.copy_pause)
-                .with_wind_down_pause(config.wind_down_pause);
+                .with_wind_down_pause(config.wind_down_pause)
+                .with_limits(crate::sessions::Limits {
+                    stop: config.stop_limit,
+                    record_read: config.record_read_limit,
+                });
         Core {
             config,
             admission,
