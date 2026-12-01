@@ -43,12 +43,14 @@
 //!   - [`startup`]: which Core a build reaches, and its window's claim.
 //!   - [`instance`]: one Shell per user; a second launch shows the first's
 //!     window.
+//!   - [`out_of_sight`]: a live check's window, which the owner never sees.
 
 pub mod bridge;
 pub mod diagnostic_log;
 pub mod instance;
 pub mod launch;
 pub mod opener;
+pub mod out_of_sight;
 pub mod process;
 pub mod quit;
 pub mod startup;
@@ -96,6 +98,9 @@ struct Shell {
     /// The Core this Shell launched, if it did, for Quit to end when that
     /// Core wedges where its endpoint cannot say which process it is.
     launched: std::sync::Mutex<Option<CoreProcess>>,
+    /// Whether the window is a live check's, kept out of sight
+    /// ([`out_of_sight`]).
+    out_of_sight: bool,
 }
 
 /// How long the Interface has to say it heard a Quit before the Shell
@@ -259,7 +264,11 @@ fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
-        let _ = window.set_focus();
+        if app.state::<Shell>().out_of_sight {
+            out_of_sight::shown(&window);
+        } else {
+            let _ = window.set_focus();
+        }
         // Said even when Windows refuses the focus, as it may to a process
         // that is not in the foreground.
         let _ = app.emit_to(WINDOW, WINDOW_BACK, ());
@@ -396,13 +405,6 @@ fn open_in_browser(url: &Url) {
     drop(opener::system_open(std::ffi::OsStr::new(url.as_str())));
 }
 
-/// Whether a label-attached debug window opens without taking focus, from
-/// `ERSA_BACKGROUND=1`: the live checks set it so a run does not pull the
-/// owner away from what they are doing. A window the user opens takes focus.
-fn opens_unfocused(label: Option<&str>, background: Option<&str>) -> bool {
-    label.is_some() && background == Some("1")
-}
-
 /// Runs the app until it exits, and returns its exit code. Closing the
 /// window keeps it and calls `hide` with it: the tray icon stays, and Core
 /// and the sessions keep running (FLOW-CLOSE-AND-QUIT-R01). Only Quit, from
@@ -462,7 +464,7 @@ pub fn run() {
     let label = startup.attached.clone();
     let web_data = startup.web_data.clone();
     let background = std::env::var("ERSA_BACKGROUND").ok();
-    let focused = !opens_unfocused(label.as_deref(), background.as_deref());
+    let hidden = out_of_sight::wanted(label.as_deref(), background.as_deref());
     // One Shell per user and build (FLOW-CLOSE-AND-QUIT-R02). An endpoint
     // that cannot be claimed (another user's process holds its name) costs
     // only that.
@@ -486,6 +488,7 @@ pub fn run() {
         quit_asked: AtomicU64::new(0),
         quit_heard: AtomicU64::new(0),
         launched: std::sync::Mutex::new(None),
+        out_of_sight: hidden,
     };
     let app = tauri::Builder::default()
         .manage(shell)
@@ -516,14 +519,17 @@ pub fn run() {
                 .title("Ersa")
                 .inner_size(1200.0, 800.0)
                 .min_inner_size(640.0, 400.0)
-                .focused(focused)
-                // WebView2 activates its window as it starts, even an
-                // unfocused one, unless the window cannot take focus yet.
-                .focusable(focused)
+                // A live check's window is shown only once it is out of
+                // sight. It never takes the focus: WebView2 activates its
+                // window as it starts unless the window cannot take focus.
+                .visible(!hidden)
+                .focused(!hidden)
+                .focusable(!hidden)
+                .skip_taskbar(hidden)
                 .on_navigation(guard_navigation)
                 .build()?;
-            if !focused {
-                window.set_focusable(true)?;
+            if hidden {
+                out_of_sight::open(&window)?;
             }
             build_tray(app.handle())?;
             if let Some(listener) = listener {
@@ -618,14 +624,5 @@ mod tests {
                 opener::fake_system::refusal()
             ))
         );
-    }
-
-    #[test]
-    fn only_an_attached_window_opens_in_the_background() {
-        assert!(opens_unfocused(Some("live-1"), Some("1")));
-        // The user's own window, and every release build, has no label.
-        assert!(!opens_unfocused(None, Some("1")));
-        assert!(!opens_unfocused(Some("live-1"), None));
-        assert!(!opens_unfocused(Some("live-1"), Some("0")));
     }
 }
