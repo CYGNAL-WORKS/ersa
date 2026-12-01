@@ -646,3 +646,44 @@ async fn a_copy_of_the_store_is_kept_before_the_change() {
     assert_eq!(copies_beside(&db), ["ersa.db.v15.bak"]);
     assert_eq!(version_and_sessions(&copy), (15, 1));
 }
+
+/// A first start on such a store whose app log is missing, which stops
+/// before the change is made (here, because the copy of the store can't be
+/// written), leaves the app log missing; so the next start also reads it as
+/// not whole and forgets none of the sessions, those Ersa ran included.
+// verifies: FLOW-RESUME-SESSION-R38
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_that_stops_before_the_change_leaves_a_missing_app_log_missing() {
+    let backend = Backend::default();
+    let (core, mut client, _project, root, _isolated) = setup(&backend).await;
+    backend.record("rec-plain", "never touched", &path(&root), &path(&root));
+    let plain = client
+        .result("session.bring_in", bring_in("rec-plain", &root))
+        .await["id"]
+        .clone();
+    drop(client);
+    let data = core.data_dir();
+    let TestCore { dir, task, .. } = core;
+    task.abort();
+    let _ = task.await;
+    as_written_before_the_change(
+        &rusqlite::Connection::open(data.join("ersa.db")).unwrap(),
+        &[&plain],
+    );
+    std::fs::remove_file(data.join("app-log.jsonl")).unwrap();
+    let copy = ersa_core::persistence::backup_path(&data.join("ersa.db"), 15);
+    std::fs::create_dir(&copy).unwrap();
+
+    let config = support::sealed_config(&data, &support::unique_endpoint(), |_| {});
+    let failed = ersa_core::Server::bind_with(config, vec![backend.adapter(fake::BACKEND)]).await;
+    assert!(failed.is_err(), "the start stops on the copy");
+    assert!(
+        !data.join("app-log.jsonl").exists(),
+        "the log is still missing"
+    );
+
+    std::fs::remove_dir(&copy).unwrap();
+    let core = start(&backend, dir).await;
+    let mut client = core.client().await;
+    assert_eq!(listed_ids(&mut client).await, [plain]);
+}

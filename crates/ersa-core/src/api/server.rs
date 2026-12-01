@@ -100,23 +100,27 @@ impl Server {
             path: config.data_dir.display().to_string(),
             source,
         })?;
-        let (app_log, last_facts) = match AppLog::open(&config.app_log_dir()) {
+        // The app log is read first, creating nothing, since one migration
+        // weighs its facts (FLOW-RESUME-SESSION-R31). When it was not read
+        // whole, every session counts as having a fact, so that migration
+        // forgets none that Ersa may have run (R38). It is opened for writing,
+        // which creates a missing one, only once the store has migrated: a
+        // start that stops before then leaves a missing log missing, and the
+        // next start reads it as not whole too.
+        let app_log_read = crate::app_log::read(&config.app_log_dir());
+        let read_whole = app_log_read.whole;
+        let last_facts = app_log_read.facts;
+        let has_facts = |id: &str| !read_whole || last_facts.contains_key(id);
+        let store = Store::open_with_app_log(&config.db_path(), &has_facts)?;
+        let app_log = match AppLog::open_after_reading(&config.app_log_dir(), &last_facts) {
             Ok(opened) => opened,
             // Sessions run without it; what it would have said is in the
             // tracing output instead.
             Err(e) => {
                 tracing::error!(error = %e, "could not open the app log; lifecycle facts will not be kept");
-                let path = config.app_log_dir().join(crate::app_log::FILE_NAME);
-                (AppLog::disabled(path), Default::default())
+                AppLog::disabled(config.app_log_dir().join(crate::app_log::FILE_NAME))
             }
         };
-        // Opened after the app log, whose facts one migration weighs
-        // (FLOW-RESUME-SESSION-R31). When the log was not read whole, every
-        // session counts as having a fact, so the migration forgets none
-        // that Ersa may have run.
-        let read_whole = app_log.read_whole();
-        let has_facts = |id: &str| !read_whole || last_facts.contains_key(id);
-        let store = Store::open_with_app_log(&config.db_path(), &has_facts)?;
         let core = Core::new(config, store, adapters, Arc::new(app_log));
         core.store
             .ensure_local_host(core.host_name().to_string())
