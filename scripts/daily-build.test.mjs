@@ -10,6 +10,10 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { prepareCheckout, verifyAtMain } from "./daily-build.mjs";
+import { sealGit } from "./test-support.mjs";
+
+// The tests' git and the script's git read none of the configuration of whoever runs them.
+sealGit();
 
 const roots = [];
 after(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -21,7 +25,7 @@ function git(cwd, ...args) {
 function commit(cwd, file, text) {
   writeFileSync(join(cwd, file), text);
   git(cwd, "add", file);
-  git(cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", file);
+  git(cwd, "commit", "-q", "-m", file);
 }
 
 // An origin with one commit on main, and the owner's clone of it.

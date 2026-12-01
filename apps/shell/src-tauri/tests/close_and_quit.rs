@@ -132,7 +132,8 @@ async fn a_session_running_at_quit_ends_user_stopped_and_leaves_no_process() {
     let dir = tempfile::tempdir().expect("temp dir");
     let pids_file = dir.path().join("stand-in.pids");
     let mut location = private_location(dir.path());
-    location.env = vec![
+    // Added to the sealed git the test support gives every Core.
+    location.env.extend([
         ("ERSA_CLAUDE".into(), stand_in_backend().into_os_string()),
         // Answers detection's model probe as well as the session's start.
         ("ERSA_STAND_IN_ANSWER".into(), "1".into()),
@@ -145,7 +146,7 @@ async fn a_session_running_at_quit_ends_user_stopped_and_leaves_no_process() {
             "CLAUDE_CONFIG_DIR".into(),
             dir.path().join("claude").into_os_string(),
         ),
-    ];
+    ]);
     let repo = dir.path().join("repo");
     git_repo(&repo);
 
