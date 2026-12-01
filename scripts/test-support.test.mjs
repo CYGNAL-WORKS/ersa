@@ -60,7 +60,7 @@ test("sealed git commits in a hostile home, even with configuration passed in th
 });
 
 // Every script test file that starts git, run alone in a hostile home.
-for (const file of ["daily-build.test.mjs", "live-shots.test.mjs"]) {
+for (const file of ["check-manifest-hook.test.mjs", "daily-build.test.mjs", "live-shots.test.mjs"]) {
   test(`${file} passes in a hostile home`, () => {
     const dir = scratch();
     const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap", join(SCRIPTS, file)], { env: hostileEnv(dir), encoding: "utf8" });
