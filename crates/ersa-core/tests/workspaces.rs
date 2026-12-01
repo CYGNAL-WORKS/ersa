@@ -1393,6 +1393,51 @@ async fn listed_workspace(client: &mut Client, project: &Value, id: &Value) -> V
         .expect("the workspace is still listed")
 }
 
+/// git's removal of a worktree it lists, whose folder is there, is tried
+/// four times while git fails it, and a worktree whose making never
+/// finished is discarded in one try. (The waits between the four tries are
+/// `workspace`'s unit tests, on a paused clock.)
+// verifies: PROTO-CORE-API-R181
+#[tokio::test(flavor = "multi_thread")]
+async fn git_removal_is_tried_four_times_and_a_half_made_worktree_once() {
+    use support::deleting::{FailingGit, Removal};
+    let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
+    let installed = std::sync::Arc::clone(&git);
+    let core = support::start_with(support::tempdir(), |config| installed.install(config)).await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+    let finished = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+    let half_made = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+
+    let error = client
+        .error("workspace.remove", json!({ "id": finished["id"] }))
+        .await;
+    assert_eq!(kind(&error), "vcs_error", "{error}");
+    assert_eq!(git.removals(), 4);
+
+    // What `git worktree add` leaves when it is killed, in a row a Core
+    // that died making it left `creating`.
+    let path = Path::new(half_made["path"].as_str().unwrap()).to_path_buf();
+    std::fs::write(admin_dir(&path).join("locked"), "initializing").unwrap();
+    drop(client);
+    let dir = shut_down(core).await;
+    set_state(dir.path(), &half_made["id"], "creating").await;
+    let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
+    let installed = std::sync::Arc::clone(&git);
+    let core = support::start_with(dir, |config| installed.install(config)).await;
+    let mut client = core.client().await;
+    client
+        .error("workspace.remove", json!({ "id": half_made["id"] }))
+        .await;
+    assert_eq!(git.removals(), 1);
+}
+
 /// git's removal fails with the worktree still listed: `workspace.remove`
 /// answers `vcs_error` and leaves the workspace `error`, its folder there.
 // verifies: PROTO-CORE-API-R128
