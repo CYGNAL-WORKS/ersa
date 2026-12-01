@@ -23,20 +23,29 @@ import { fileURLToPath } from "node:url";
 
 const GENERATED = ["docs/MANIFEST.md", "docs/adr/README.md"];
 
+// One `-c` or `-C` value: a run of pieces, each a double-quoted part, a
+// single-quoted part, or one other character, so `"user.name"=x` and `a"b c"d`
+// are each one value. Every piece starts differently and only whitespace
+// separates a value from what follows, so a command reads one way only and
+// cannot make an expression backtrack exponentially. The last piece stays one
+// character: with a `+` it would. An escaped quote (`\"`, `\'`) counts as a quote.
+const VALUE = String.raw`(?:"[^"]*"|'[^']*'|[^\s;&|"'])+`;
+const COMMIT = new RegExp(String.raw`\bgit((?:\s+-[Cc]\s+${VALUE})*)\s+commit(?![\w-])([^;&|\n]*)`);
+const OPTION = new RegExp(String.raw`-([Cc])\s+(${VALUE})`, "g");
+
 // `git [-C <dir>] [-c <k=v>] commit <args>` anywhere in a compound command.
 // Returns null for anything else, and for a commit after a directory change in
 // the same command. Otherwise the directory `-C` names (or null)
 // and whether the commit stages tracked changes itself (`-a`, `--all`).
-// A bare argument cannot start with a quote, so each argument reads one way and
-// no run of them makes the expression backtrack exponentially.
 export function commitTarget(command) {
-  const match = /\bgit((?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s;&|"'][^\s;&|]*))*)\s+commit(?![\w-])([^;&|\n]*)/.exec(command);
+  const match = COMMIT.exec(command);
   if (!match) return null;
   if (/(^|[\s;&|({])(cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)(?=[\s;&|)}]|$)/i.test(command.slice(0, match.index))) {
     return null;
   }
-  const dirArg = /-C\s+("[^"]*"|'[^']*'|[^\s;&|]+)/.exec(match[1]);
-  const dir = dirArg ? dirArg[1].replace(/^["']|["']$/g, "") : null;
+  // Option by option, so a `-C` inside a quoted value is not taken for one.
+  const folder = [...match[1].matchAll(OPTION)].find(([, flag]) => flag === "C")?.[2];
+  const dir = folder?.replace(/"([^"]*)"|'([^']*)'/g, "$1$2") ?? null;
   const args = match[2].replace(/"[^"]*"|'[^']*'/g, "");
   const all = /(^|\s)(-(?!-)[A-Za-z]*a[A-Za-z]*|--all)(?=\s|$)/.test(args);
   return { dir, all };
