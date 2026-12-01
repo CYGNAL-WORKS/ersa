@@ -136,6 +136,7 @@ impl SessionManager {
             Arc::clone(&self.admission),
             default,
             adapter.as_ref(),
+            self.limits,
         ));
         // Attached in the step that reports its row stored, so whoever that
         // step lets go finds the session loaded.

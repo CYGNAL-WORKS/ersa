@@ -56,7 +56,7 @@ pub async fn stuck_folder_setup_with(
     let configure = {
         let gate = Arc::clone(gate);
         move |config: &mut CoreConfig| {
-            config.command_transport = Some(ersa_core::CommandTransport(git_drops));
+            git_drops.install(config);
             config.folder_gate = Some(gate);
             config.folder_removal_limit = Duration::from_millis(200);
             config.worktree_turn_wait = wait;

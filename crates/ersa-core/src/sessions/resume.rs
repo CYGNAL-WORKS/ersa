@@ -79,7 +79,11 @@ impl SessionManager {
     /// send then starts the session again rather than finding it still
     /// running.
     pub(super) async fn runs_once_settled(&self, handle: &Handle) -> Result<bool, SessionError> {
-        match self.admission.run_settled(&handle.id, STOP_TIMEOUT).await {
+        match self
+            .admission
+            .run_settled(&handle.id, self.limits.stop)
+            .await
+        {
             Ok(()) => Ok(false),
             Err(Refusal::Running) => Ok(true),
             Err(refusal) => Err(refused_session(refusal, &handle.workspace_id, &handle.id)),
@@ -104,7 +108,10 @@ impl SessionManager {
         // needs no start; nothing starts once Core is shutting down; one
         // that is gone answers `not_found`.
         let workspace_id = handle.workspace_id.clone();
-        let begun = self.admission.begin_start(&handle.id, STOP_TIMEOUT).await;
+        let begun = self
+            .admission
+            .begin_start(&handle.id, self.limits.stop)
+            .await;
         let _exclusive = match begun {
             Ok(exclusive) => exclusive,
             Err(Refusal::Running) => return Ok(()),
@@ -223,7 +230,7 @@ impl SessionManager {
             backend_id,
             settings::requested(row),
         );
-        match tokio::time::timeout(RECORD_READ, reading).await {
+        match tokio::time::timeout(self.limits.record_read, reading).await {
             Ok(Ok(record)) => settings::relaunched(row, &record),
             _ => stored(),
         }
@@ -260,7 +267,7 @@ impl SessionManager {
         };
         let version = adapter.record_version(Arc::clone(transport), &row.cwd, &own);
         let no_record = matches!(
-            tokio::time::timeout(RECORD_READ, version).await,
+            tokio::time::timeout(self.limits.record_read, version).await,
             Ok(Ok(None))
         );
         if !no_record {

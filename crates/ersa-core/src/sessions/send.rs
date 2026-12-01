@@ -360,7 +360,7 @@ impl SessionManager {
                 // sender can tell a failed start from a slow one by its
                 // state. Bounded: a run that has not ended in time is
                 // answered as it stands.
-                let _ = wait_finished(&live, STOP_TIMEOUT).await;
+                let _ = wait_finished(&live, handle.limits.stop).await;
                 return Err(handle.not_running());
             }
             Err(e) => return Err(e),

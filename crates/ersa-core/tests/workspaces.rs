@@ -1165,7 +1165,7 @@ async fn workspace_remove_deletes_the_branch_unless_it_holds_work_or_is_checked_
 fn git_that_drops_its_record(config: &mut ersa_core::CoreConfig) {
     use support::deleting::{FailingGit, Removal};
     let git = std::sync::Arc::new(FailingGit::new(Removal::DropsRecordThenFails, None));
-    config.command_transport = Some(ersa_core::CommandTransport(git));
+    git.install(config);
 }
 
 /// A Core whose git deletes its record of a worktree and then fails to
@@ -1393,6 +1393,172 @@ async fn listed_workspace(client: &mut Client, project: &Value, id: &Value) -> V
         .expect("the workspace is still listed")
 }
 
+/// The gaps between `began`, one after the next.
+fn gaps(began: &[std::time::Instant]) -> Vec<std::time::Duration> {
+    began.windows(2).map(|pair| pair[1] - pair[0]).collect()
+}
+
+/// git's removal tries, at Core's own waits: 250 milliseconds before the
+/// second, then twice as long before each later one. Each gap is at least
+/// its wait; the upper bounds leave a second for git and a busy machine.
+// verifies: PROTO-CORE-API-R185
+#[tokio::test(flavor = "multi_thread")]
+async fn git_removal_tries_wait_a_quarter_second_then_twice_as_long_each_time() {
+    use std::time::Duration;
+    use support::deleting::{FailingGit, Removal};
+    let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
+    let transport = ersa_core::CommandTransport(std::sync::Arc::clone(&git) as _);
+    let core = support::start_with(support::tempdir(), |config| {
+        config.command_transport = Some(transport);
+    })
+    .await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+    let workspace = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+
+    let error = client
+        .error("workspace.remove", json!({ "id": workspace["id"] }))
+        .await;
+    assert_eq!(kind(&error), "vcs_error", "{error}");
+    let gaps = gaps(&git.removals_began());
+    let waits = [250, 500, 1000].map(Duration::from_millis);
+    assert_eq!(gaps.len(), waits.len(), "{gaps:?}");
+    for (gap, wait) in gaps.iter().zip(waits) {
+        assert!(*gap >= wait, "{gaps:?}");
+        assert!(*gap < wait + Duration::from_secs(1), "{gaps:?}");
+    }
+}
+
+/// The tries at a folder that stays in use, after git's own, at Core's own
+/// first wait: 250 milliseconds before the second, twice as long before
+/// each later one, never more than 2 seconds, and the wait that would end
+/// after the tries' window ends with it, where the last try begins. The
+/// window is shortened from R113's 30 seconds; each try is seen at the
+/// folder gate. Windows only: only there does a file in use stop a delete.
+// verifies: PROTO-CORE-API-R185
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn folder_tries_wait_a_quarter_second_doubling_to_2_seconds_and_end_with_the_window() {
+    use std::time::{Duration, Instant};
+    use support::deleting::{FailingGit, Removal};
+    let window = Duration::from_secs(5);
+    // Held in use until Core, and with it this stand-in, is dropped.
+    let git = std::sync::Arc::new(FailingGit::new(
+        Removal::DropsRecordThenFails,
+        Some(Duration::from_secs(600)),
+    ));
+    let transport = ersa_core::CommandTransport(git as _);
+    let gate = std::sync::Arc::new(ersa_core::Gate::default());
+    let folders = std::sync::Arc::clone(&gate);
+    let core = support::start_with(support::tempdir(), |config| {
+        config.command_transport = Some(transport);
+        config.folder_gate = Some(folders);
+        config.folder_try_window = window;
+    })
+    .await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    // The project's inspection stops at the folder gate too: let it go.
+    let params =
+        json!({ "host_id": "local", "path": repo.display().to_string(), "trusted": false });
+    let add = client.request("project.add", params).await;
+    gate.reached().await;
+    gate.go();
+    let project = client.response(add).await["result"].clone();
+    let workspace = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+    let folder = std::path::PathBuf::from(workspace["path"].as_str().unwrap());
+    std::fs::write(folder.join("in-use.txt"), "held").unwrap();
+
+    let removal = client
+        .request(
+            "workspace.remove",
+            json!({ "id": workspace["id"], "force": true }),
+        )
+        .await;
+    // Each try stops at the gate: note when, and let it go, until the
+    // removal answers.
+    let mut began: Vec<Instant> = Vec::new();
+    let answer = loop {
+        tokio::select! {
+            answer = client.response(removal) => break answer,
+            () = gate.reached() => {
+                began.push(Instant::now());
+                gate.go();
+            }
+        }
+    };
+    assert_eq!(kind(&answer["error"]), "vcs_error", "{answer:#}");
+    let gaps = gaps(&began);
+    // On an idle machine 0, 0.25, 0.75, 1.75, 3.75, then the window's end
+    // at 5. Each gap but the last is at least its wait; none is longer than
+    // 2 seconds and the time a try takes.
+    assert!(gaps.len() >= 4, "{gaps:?}");
+    let longest = Duration::from_secs(2);
+    for (n, gap) in gaps.iter().enumerate() {
+        let wait = (Duration::from_millis(250) * 2u32.pow(n as u32)).min(longest);
+        if n + 1 < gaps.len() {
+            assert!(*gap >= wait, "{gaps:?}");
+        }
+        assert!(*gap < longest + Duration::from_secs(1), "{gaps:?}");
+    }
+    // The last try begins at the window's end, as seen at the gate.
+    let last = *began.last().unwrap() - began[0];
+    assert!(last >= window - Duration::from_millis(200), "{gaps:?}");
+    assert!(last < window + Duration::from_secs(1), "{gaps:?}");
+}
+
+/// git's removal of a worktree it lists, whose folder is there, is tried
+/// four times while git fails it, and a worktree whose making never
+/// finished is discarded in one try. (The waits between the four tries are
+/// `workspace`'s unit tests, on a paused clock.)
+// verifies: PROTO-CORE-API-R185
+#[tokio::test(flavor = "multi_thread")]
+async fn git_removal_is_tried_four_times_and_a_half_made_worktree_once() {
+    use support::deleting::{FailingGit, Removal};
+    let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
+    let installed = std::sync::Arc::clone(&git);
+    let core = support::start_with(support::tempdir(), |config| installed.install(config)).await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+    let finished = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+    let half_made = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+
+    let error = client
+        .error("workspace.remove", json!({ "id": finished["id"] }))
+        .await;
+    assert_eq!(kind(&error), "vcs_error", "{error}");
+    assert_eq!(git.removals(), 4);
+
+    // What `git worktree add` leaves when it is killed, in a row a Core
+    // that died making it left `creating`.
+    let path = Path::new(half_made["path"].as_str().unwrap()).to_path_buf();
+    std::fs::write(admin_dir(&path).join("locked"), "initializing").unwrap();
+    drop(client);
+    let dir = shut_down(core).await;
+    set_state(dir.path(), &half_made["id"], "creating").await;
+    let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
+    let installed = std::sync::Arc::clone(&git);
+    let core = support::start_with(dir, |config| installed.install(config)).await;
+    let mut client = core.client().await;
+    client
+        .error("workspace.remove", json!({ "id": half_made["id"] }))
+        .await;
+    assert_eq!(git.removals(), 1);
+}
+
 /// git's removal fails with the worktree still listed: `workspace.remove`
 /// answers `vcs_error` and leaves the workspace `error`, its folder there.
 // verifies: PROTO-CORE-API-R128
@@ -1401,7 +1567,7 @@ async fn a_removal_git_fails_leaves_the_workspace_error() {
     use support::deleting::{FailingGit, Removal};
     let core = support::start_with(support::tempdir(), |config| {
         let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
-        config.command_transport = Some(ersa_core::CommandTransport(git));
+        git.install(config);
     })
     .await;
     let mut client = core.client().await;
@@ -1455,7 +1621,7 @@ async fn a_removal_whose_second_turn_runs_out_leaves_the_workspace_error() {
         let (adds, folders) = (Arc::clone(&adds), Arc::clone(&folders));
         move |config| {
             let git = FailingGit::new(Removal::DropsRecordThenFails, None).stopping_adds(adds);
-            config.command_transport = Some(ersa_core::CommandTransport(Arc::new(git)));
+            Arc::new(git).install(config);
             config.folder_gate = Some(folders);
             config.worktree_turn_wait = Duration::from_millis(300);
         }
