@@ -15,4 +15,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
-- [ ] 2026-12-01 PROTO-CORE-API: #741 makes three of Core's fixed waits settings, and its tests assert their defaults, which no brief names: 30 seconds for a backend to stop and its last lines to be projected (the backstop behind `session.stop`, Delete's stop, a resume waiting for a run to settle, and shutdown); 30 seconds to read a session's record (opening it, forking it, resuming it, and checking a fork's own record for the list); and 250 ms before the first retry of a removal, doubled each time, for git's four tries at a worktree as well as the folder tries R113 leaves to Core. Built meanwhile with each at today's value.
