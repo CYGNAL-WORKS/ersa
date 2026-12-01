@@ -37,7 +37,7 @@ fn bring_in(backend_id: &str, workspace: &Value) -> Value {
     })
 }
 
-async fn outside_ids(client: &mut Client) -> Vec<String> {
+async fn offered_ids(client: &mut Client) -> Vec<String> {
     let answer = client.result("session.list_outside", json!({})).await;
     let sessions = answer["sessions"].as_array().unwrap();
     sessions
@@ -124,8 +124,8 @@ async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_star
     assert_eq!(tile["params"]["backend_session_id"], "rec-1");
     assert_eq!(tile["params"]["title"], "from the terminal");
 
-    // As `session.list` lists it, and no longer offered as an outside one.
-    assert_eq!(outside_ids(&mut client).await, ["rec-2"]);
+    // As `session.list` lists it, and no longer offered as a backend-only one.
+    assert_eq!(offered_ids(&mut client).await, ["rec-2"]);
     assert_eq!(listed(&mut client, &id).await.as_ref(), Some(&session));
 
     // Closed and opened again, Core has it under the same id.

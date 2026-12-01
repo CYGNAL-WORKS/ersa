@@ -37,7 +37,7 @@ async fn outside(client: &mut Client) -> Value {
     client.result("session.list_outside", json!({})).await
 }
 
-/// The outside session the backend knows by `id`.
+/// The backend-only session the backend knows by `id`.
 fn by_id<'a>(answer: &'a Value, id: &str) -> Option<&'a Value> {
     let sessions = answer["sessions"].as_array().unwrap();
     sessions.iter().find(|s| s["backend_session_id"] == id)

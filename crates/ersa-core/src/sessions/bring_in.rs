@@ -13,7 +13,7 @@ use std::sync::Arc;
 use ersa_adapter::{BackendChoices, Transport};
 use ersa_protocol::core_api::{Session, Workspace};
 
-use super::outside::{Folder, list_folders};
+use super::backend_only::{Folder, list_folders};
 use super::{
     Handle, SessionError, SessionManager, UNKNOWN_TIME, busy, read_summary, send_current_tile,
     wait_for_summaries,
@@ -74,7 +74,8 @@ impl SessionManager {
         // As `session.list_outside` lists it: within its 5 seconds, and not
         // begun again while a listing of the folder for it or for an earlier
         // bring-in is still under way.
-        let listed = list_folders(std::slice::from_ref(&folder), &self.outside_in_flight).await;
+        let listed =
+            list_folders(std::slice::from_ref(&folder), &self.backend_only_in_flight).await;
         let Some(Some(listed)) = listed.into_iter().next() else {
             return Err(unlisted(
                 &workspace,

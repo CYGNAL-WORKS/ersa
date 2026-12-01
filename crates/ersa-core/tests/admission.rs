@@ -210,8 +210,7 @@ fn a_removal_admitted_first_refuses_a_session_in_the_workspace() {
 
 /// A leftover is a workspace no session refers to: the sweep's removal is
 /// refused, never held, while any session is there, arriving or stored,
-/// one Core stored from the backend's records included, and while a delete
-/// holds it. With none, it is admitted as any removal, and a session asked
+/// and while a delete holds it. With none, it is admitted as any removal, and a session asked
 /// for after it is refused.
 // verifies: FLOW-CLEAN-UP-R23
 #[test]
@@ -4674,8 +4673,7 @@ async fn what_core_attaches_to_a_session_is_found_there_and_goes_with_it() {
     assert_eq!(Arc::strong_count(&first), 1);
     assert_eq!(label(admission.attached("s2")), Some("second".into()));
 
-    // A session Core stored from the backend's records is one like any
-    // other: what is attached to it goes with it alone.
+    // What is attached to the other session goes with it alone.
     admission.report(Report::SessionGone {
         session: "s2".into(),
     });

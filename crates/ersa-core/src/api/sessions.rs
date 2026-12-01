@@ -49,7 +49,7 @@ pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError
     Ok(core.sessions.list())
 }
 
-/// The outside sessions (FLOW-RESUME-SESSION-R25, PROTO-CORE-API-R172).
+/// The backend-only sessions (FLOW-RESUME-SESSION-R25, PROTO-CORE-API-R172).
 /// A replay server's backend lists no records (`replay::Recordless`), so it
 /// answers none.
 pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSessions, ApiError> {
@@ -59,7 +59,7 @@ pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSession
         .await?)
 }
 
-/// `session.bring_in` (FLOW-RESUME-SESSION-R26): an outside session made one
+/// `session.bring_in` (FLOW-RESUME-SESSION-R26): a backend-only session made one
 /// of Core's, refused in PROTO-CORE-API-R171's order, a backend with no
 /// adapter and a workspace that is not there first. A replay server
 /// refuses it before it gets here.
