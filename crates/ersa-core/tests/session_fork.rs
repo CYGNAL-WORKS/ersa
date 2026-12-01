@@ -896,7 +896,7 @@ async fn a_read_that_outlives_its_request_still_holds_back_the_next_fork() {
 /// A fork whose reads of an original in an isolated workspace have not
 /// ended in the limit answers `invalid_state`, and makes no workspace and
 /// no session.
-// verifies: PROTO-CORE-API-R178
+// verifies: PROTO-CORE-API-R184
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fork_whose_reads_run_out_makes_no_workspace_and_no_session() {
     let fake = Arc::new(FakeAdapter::new(1));
@@ -936,7 +936,7 @@ async fn a_fork_whose_reads_run_out_makes_no_workspace_and_no_session() {
 /// not answer in the limit, or fails: that time it goes by its own record,
 /// so nothing of its original's shows, and it keeps its link, so the next
 /// view shows its original's conversation again.
-// verifies: PROTO-CORE-API-R180
+// verifies: PROTO-CORE-API-R184
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fork_whose_own_record_cannot_be_looked_for_goes_by_it_and_keeps_its_link() {
     let fake = Arc::new(FakeAdapter::new(1));

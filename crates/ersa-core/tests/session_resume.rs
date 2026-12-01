@@ -365,6 +365,56 @@ async fn recordless_fork(
     (original, fork, original_backend_id, fork_backend_id)
 }
 
+/// A resume of a fork with no record of its own forks its original again;
+/// when its reads of the original have not ended in the limit, it answers
+/// `invalid_state` and makes nothing, by `session.resume` and by a send.
+// verifies: PROTO-CORE-API-R184
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resume_that_forks_again_and_whose_reads_run_out_makes_nothing() {
+    // Far shorter than Core's own 30 seconds, whose default `core_waits`
+    // reads; the fake reads from memory in well under it.
+    let limit = std::time::Duration::from_secs(1);
+    // Each by a Core of its own, so no read left running from one holds
+    // back the other.
+    for by_send in [false, true] {
+        let records = Records::default();
+        let fake = FakeAdapter::with_records(Arc::clone(&records));
+        let stats = Arc::clone(&fake.stats);
+        let read_gate = Arc::clone(&fake.read_gate);
+        let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(fake)];
+        let configure = |config: &mut ersa_core::CoreConfig| config.record_read_limit = limit;
+        let core = start_with_adapters(tempdir(), configure, adapters).await;
+        let mut client = core.client().await;
+        let (_, fork, _, _) = recordless_fork(&mut client, &core, &records, &stats).await;
+        let ids = |list: Value| -> Vec<Value> {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["id"].clone())
+                .collect()
+        };
+        let before = ids(client.result("session.list", json!({})).await);
+        let starts = stats.starts.load(Ordering::SeqCst);
+        let held = read_gate.lock().await;
+
+        let (method, params) = if by_send {
+            ("session.send", json!({ "id": fork, "text": "again" }))
+        } else {
+            ("session.resume", json!({ "id": fork }))
+        };
+        let began = std::time::Instant::now();
+        let error = client.error(method, params).await;
+        let took = began.elapsed();
+        assert_eq!(kind(&error), "invalid_state", "{method}: {error:#}");
+        assert!(took >= limit, "{method}: answered after {took:?}");
+        assert!(took < limit * 10, "{method}: answered after {took:?}");
+        assert_eq!(stats.starts.load(Ordering::SeqCst), starts, "{method}");
+        let after = ids(client.result("session.list", json!({})).await);
+        assert_eq!(after, before, "{method}");
+        drop(held);
+    }
+}
+
 /// A fork stopped before its first message has no record of its own: it
 /// starts again as a fork of its original, under its own id.
 // verifies: FLOW-RESUME-SESSION-R01

@@ -107,8 +107,8 @@ pub struct FailingGit {
     /// When set, every `git worktree add` stops here, before git runs,
     /// until the test lets it go.
     adds: Option<Arc<Gate>>,
-    /// How many times git has been asked to remove a worktree.
-    removals: std::sync::atomic::AtomicUsize,
+    /// When each removal git was asked for began.
+    removals: std::sync::Mutex<Vec<std::time::Instant>>,
     inner: LocalTreeTransport,
 }
 
@@ -135,14 +135,19 @@ impl FailingGit {
             stop: None,
             stopped: std::sync::Mutex::new(std::collections::HashSet::new()),
             adds: None,
-            removals: std::sync::atomic::AtomicUsize::new(0),
+            removals: std::sync::Mutex::new(Vec::new()),
             inner: LocalTreeTransport::for_commands(),
         }
     }
 
     /// How many times git has been asked to remove a worktree.
     pub fn removals(&self) -> usize {
-        self.removals.load(std::sync::atomic::Ordering::SeqCst)
+        self.removals.lock().unwrap().len()
+    }
+
+    /// When each of those removals began.
+    pub fn removals_began(&self) -> Vec<std::time::Instant> {
+        self.removals.lock().unwrap().clone()
     }
 
     /// Every `git worktree add` also stops at `gate`, before git runs,
@@ -176,7 +181,9 @@ impl ersa_adapter::Transport for FailingGit {
             .any(|pair| pair == ["worktree", "remove"]);
         if spec.program == "git" && removes {
             self.removals
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                .lock()
+                .unwrap()
+                .push(std::time::Instant::now());
             let first = self
                 .stopped
                 .lock()

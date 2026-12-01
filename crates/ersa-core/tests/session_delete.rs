@@ -491,7 +491,7 @@ async fn refused_with_nothing_deleted_when_another_process_has_the_session_open(
 
 /// A session whose backend does not stop ends the delete with the stop's
 /// error, deleting and marking nothing, once the stop limit runs out.
-// verifies: PROTO-CORE-API-R173
+// verifies: PROTO-CORE-API-R183
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_that_times_out_ends_the_delete() {
     let fake = Arc::new(FakeAdapter::unstoppable());
