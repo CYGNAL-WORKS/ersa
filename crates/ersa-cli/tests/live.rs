@@ -75,16 +75,37 @@ impl Client {
     }
 }
 
+/// The variables that seal git from the configuration of whoever runs the
+/// tests, so their hooks, file-system monitor and commit signing never reach
+/// a test repository: the same values as Core's test support
+/// (`crates/ersa-core/tests/support/sealed.rs`), which this crate cannot
+/// import. The global configuration is empty (Git for Windows reads
+/// `/dev/null` as its null device too), the system configuration and
+/// attributes are not read, and a commit's identity comes from git's own
+/// identity variables.
+const SEALED_GIT: [(&str, &str); 7] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_AUTHOR_NAME", "Ersa Tests"),
+    ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
+    ("GIT_COMMITTER_NAME", "Ersa Tests"),
+    ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+];
+
+/// Variables that would carry configuration in from the environment the
+/// tests run in (a git hook running `cargo test` exports them), removed.
+const UNSEALING_GIT: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
+
 fn git(dir: &Path, args: &[&str]) {
-    let status = std::process::Command::new("git")
+    let mut command = std::process::Command::new("git");
+    for name in UNSEALING_GIT {
+        command.env_remove(name);
+    }
+    let status = command
         .arg("-C")
         .arg(dir)
-        .args([
-            "-c",
-            "user.name=Ersa",
-            "-c",
-            "user.email=tests@ersa.invalid",
-        ])
+        .envs(SEALED_GIT)
         .args(args)
         .status()
         .expect("git runs");
@@ -104,7 +125,13 @@ async fn a_prompt_with_a_permission_round_trip_through_the_core_process() {
 
     let label = format!("live-{}", std::process::id());
     let endpoint = ersa_core::platform::labelled_endpoint(&label).unwrap();
-    let mut core = tokio::process::Command::new(env!("CARGO_BIN_EXE_ersa-core"))
+    // Core's own git (the worktree it makes) is sealed too.
+    let mut core = tokio::process::Command::new(env!("CARGO_BIN_EXE_ersa-core"));
+    for name in UNSEALING_GIT {
+        core.env_remove(name);
+    }
+    let mut core = core
+        .envs(SEALED_GIT)
         .args(["serve", "--endpoint", &label, "--data-dir"])
         .arg(dir.path().join("data"))
         .stdin(Stdio::null())

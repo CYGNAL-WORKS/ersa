@@ -69,7 +69,7 @@ pub fn private_location(dir: &Path) -> CoreLocation {
             "--data-dir".into(),
             dir.join("data").into_os_string(),
         ],
-        env: Vec::new(),
+        env: sealed_core_env(),
         log_file: Some(dir.join("core.log")),
         start_timeout: Duration::from_secs(60),
         launch: true,
@@ -180,18 +180,53 @@ pub async fn finish(checks: tokio::task::JoinHandle<()>, location: &CoreLocation
     }
 }
 
+/// The variables that seal git from the configuration of whoever runs the
+/// tests, so their hooks, file-system monitor and commit signing never reach
+/// a test repository: the same values as Core's test support
+/// (`crates/ersa-core/tests/support/sealed.rs`), which this crate cannot
+/// import. The global configuration is empty (Git for Windows reads
+/// `/dev/null` as its null device too), the system configuration and
+/// attributes are not read, and a commit's identity comes from git's own
+/// identity variables.
+pub const SEALED_GIT: [(&str, &str); 7] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_AUTHOR_NAME", "Ersa Tests"),
+    ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
+    ("GIT_COMMITTER_NAME", "Ersa Tests"),
+    ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+];
+
+/// Variables that would carry configuration in from the environment the
+/// tests run in (a git hook running `cargo test` exports them), removed.
+pub const UNSEALING_GIT: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
+
+/// The environment a test's Core gets, so its own git (the worktrees it
+/// makes) is sealed too. A launched Core's environment can only be added to,
+/// so the variables that would carry configuration in are set to carry none:
+/// a count of zero, and no parameters.
+fn sealed_core_env() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    SEALED_GIT
+        .iter()
+        .chain(&[("GIT_CONFIG_COUNT", "0"), ("GIT_CONFIG_PARAMETERS", "")])
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect()
+}
+
 /// A git repository with one commit, for a project whose workspace is a
 /// worktree.
 pub fn git_repo(dir: &Path) {
     std::fs::create_dir_all(dir).expect("create the repository");
     let git = |args: &[&str]| {
-        let status = Command::new("git")
+        let mut command = Command::new("git");
+        for name in UNSEALING_GIT {
+            command.env_remove(name);
+        }
+        let status = command
             .args(args)
             .current_dir(dir)
-            .env("GIT_AUTHOR_NAME", "Ersa test")
-            .env("GIT_AUTHOR_EMAIL", "test@ersa.invalid")
-            .env("GIT_COMMITTER_NAME", "Ersa test")
-            .env("GIT_COMMITTER_EMAIL", "test@ersa.invalid")
+            .envs(SEALED_GIT)
             .status()
             .expect("git runs");
         assert!(status.success(), "git {args:?}");

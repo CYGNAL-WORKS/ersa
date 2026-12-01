@@ -439,7 +439,7 @@ export const enUS = {
     cantFindOneError: "Ersa can't find {label} on this host. Install it, and Ersa looks again when you come back to this window.",
     cantFindAnyError: "Ersa can't find a backend on this host. Install one, and Ersa looks again when you come back to this window.",
     // A backend that failed detection, by the label backend.list gives it.
-    backendFailedError: "{label} isn't working on this host. Check that it's installed and signed in, then open New session again.",
+    backendFailedError: "{label} isn't working on this host. Check that it's installed, then open New session again.",
     // The host could not list its backends at all: that detection failed, before the reason (FLOW-NEW-SESSION-R11).
     detectionFailedError: "Ersa couldn't detect the backends on this host.",
     // The status line while a message is on its way (FLOW-SEND-MESSAGE-R16), and when Ersa can't tell whether it
