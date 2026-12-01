@@ -1,0 +1,632 @@
+{
+  "recorded_at": "2026-12-01",
+  "claude_code_version": "2.1.330",
+  "source": "scratch, signed in: records made by this recorder's --scratch --signed-in run, in the configuration of whoever ran it (signed in) and a scratch git repository, with Ersa's command line and --model haiku; the CLI's record folder for that repository and the repository were removed after",
+  "not_made": [
+    "/branch as a message to a compacted session in stream mode: the CLI started no other session, and answered \"/branch isn't available in this environment.\".",
+    "The CLI's own list of these sessions (its picker): it needs a terminal. In stream mode /resume answers that it isn't available in this environment, and `claude --resume` with no terminal turns into print mode and asks for a session id. No terminal was opened, so as to put no window on the screen.",
+    "A fork made from Claude Desktop's menu: only the owner can make one."
+  ],
+  "reading": {
+    "records": "One per record file directly in the folder, by stand-in, in the order their conversations start. Conversation entries are the `user` and `assistant` entries that are not a subagent's (`isSidechain`), in the record's order.",
+    "title_group": "Records the CLI's list would give one title share a letter (the latest custom-title, else ai-title, else the last prompt). title_from says which one titled it. The title itself is not written.",
+    "times": "Every time is cut to its day (UTC): first_conversation_at, latest_conversation_at and recorded_at name a day, never an hour.",
+    "entries": "Each record's entries counted by `type`, and by `system/<subtype>` for a system entry, listing the kinds in the order they first appear in the record.",
+    "counts": "The count beside a field path counts values, not entries: an entry whose array holds the value three times counts three.",
+    "fields_naming_own_session": "Each field path of the record's entries whose value is its own session id, with how many times a value there is it.",
+    "session_fields_naming_no_record": "Fields whose name holds 'session' and whose value is a session id that is neither the record's own nor any record's in the folder, with how many times a value there is such an id.",
+    "derived_from": "Each `derived-from` entry of the record, in the file's order: whether it comes before or after the record's first conversation entry, how many bytes into the file its line starts, and for each item of its `sessions` array a stand-in for what `id` and `started` hold: a record's stand-in (r3), self (the record's own session id), no-record (a session id no record of the folder has), time, other (anything else), or null (the item has no such field). Never the value.",
+    "shared_values": "For each entry kind that some but not all of the records hold, each field path (not the kind's own `type`) whose same value two or more records hold: a letter per such value, scoped to the field, with the records that hold it. Never the value.",
+    "ran_in_folder": "Whether the record's conversation entries name the folder asked about as their working folder (all, some, none).",
+    "pairs": "For each record (record) against another (other) that shares anything with it: whether its first and latest conversation entries are among the other's under the same `uuid`, how many of its conversation entries are, and each field path of its entries whose value is the other's session id or the `uuid` of one of the other's entries, counted as values in entries both records hold (same `uuid`) and in its own. A path is the entry's kind, then each key (`*` for a key that is not a plain name), with [] for each array level. Pairs not listed share nothing."
+  },
+  "records": [
+    {
+      "name": "r1",
+      "made_as": "case 1: a session with two messages, then /compact (sent as a message), then one more message; not written to after case 2's fork was made",
+      "title_group": "A",
+      "title_from": "ai-title",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-12-01",
+      "latest_conversation_at": "2026-12-01",
+      "conversation_entries": 11,
+      "compact_boundary": true,
+      "entries": {
+        "session-owner": 8,
+        "queue-operation": 8,
+        "user": 7,
+        "attachment": 26,
+        "atis-latch": 8,
+        "last-prompt": 7,
+        "api-request-shape": 2,
+        "api-request-blob": 8,
+        "api-request": 3,
+        "ai-title": 6,
+        "assistant": 4,
+        "system/compact_boundary": 1,
+        "cost-state": 1
+      },
+      "derived_from": [],
+      "fields_naming_own_session": {
+        "session-owner.sessionId": 8,
+        "queue-operation.sessionId": 8,
+        "user.sessionId": 7,
+        "attachment.sessionId": 26,
+        "atis-latch.sessionId": 8,
+        "last-prompt.sessionId": 7,
+        "api-request-shape.sessionId": 2,
+        "api-request-blob.sessionId": 8,
+        "api-request.sessionId": 3,
+        "ai-title.sessionId": 6,
+        "assistant.sessionId": 4,
+        "system/compact_boundary.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r2",
+      "made_as": "case 2: a fork of case 1's session, by --resume <original> --fork-session --session-id <new>, with one message",
+      "title_group": "A",
+      "title_from": "ai-title",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-12-01",
+      "latest_conversation_at": "2026-12-01",
+      "conversation_entries": 10,
+      "compact_boundary": true,
+      "entries": {
+        "ai-title": 3,
+        "mode": 3,
+        "session-owner": 3,
+        "atis-latch": 3,
+        "queue-operation": 2,
+        "system/compact_boundary": 1,
+        "user": 6,
+        "assistant": 4,
+        "attachment": 16,
+        "last-prompt": 3,
+        "api-request-shape": 1,
+        "api-request-blob": 5,
+        "api-request": 1,
+        "cost-state": 1
+      },
+      "derived_from": [],
+      "fields_naming_own_session": {
+        "ai-title.sessionId": 3,
+        "mode.sessionId": 3,
+        "session-owner.sessionId": 3,
+        "atis-latch.sessionId": 3,
+        "queue-operation.sessionId": 2,
+        "system/compact_boundary.sessionId": 1,
+        "user.sessionId": 6,
+        "assistant.sessionId": 4,
+        "attachment.sessionId": 16,
+        "last-prompt.sessionId": 3,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 5,
+        "api-request.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r3",
+      "made_as": "case 3: a session with two messages, then /compact, then one more message; resumed after its fork was made, with one more message",
+      "title_group": "A",
+      "title_from": "ai-title",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-12-01",
+      "latest_conversation_at": "2026-12-01",
+      "conversation_entries": 13,
+      "compact_boundary": true,
+      "entries": {
+        "session-owner": 8,
+        "ai-title": 8,
+        "queue-operation": 10,
+        "user": 8,
+        "attachment": 29,
+        "atis-latch": 8,
+        "last-prompt": 8,
+        "api-request-shape": 2,
+        "api-request-blob": 9,
+        "api-request": 4,
+        "assistant": 5,
+        "system/compact_boundary": 1,
+        "cost-state": 2,
+        "mode": 1
+      },
+      "derived_from": [],
+      "fields_naming_own_session": {
+        "session-owner.sessionId": 8,
+        "ai-title.sessionId": 8,
+        "queue-operation.sessionId": 10,
+        "user.sessionId": 8,
+        "attachment.sessionId": 29,
+        "atis-latch.sessionId": 8,
+        "last-prompt.sessionId": 8,
+        "api-request-shape.sessionId": 2,
+        "api-request-blob.sessionId": 9,
+        "api-request.sessionId": 4,
+        "assistant.sessionId": 5,
+        "system/compact_boundary.sessionId": 1,
+        "cost-state.sessionId": 2,
+        "mode.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r4",
+      "made_as": "case 3: a fork of that session, by --resume <original> --fork-session --session-id <new>, with one message",
+      "title_group": "A",
+      "title_from": "ai-title",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-12-01",
+      "latest_conversation_at": "2026-12-01",
+      "conversation_entries": 10,
+      "compact_boundary": true,
+      "entries": {
+        "ai-title": 3,
+        "mode": 3,
+        "session-owner": 3,
+        "atis-latch": 3,
+        "queue-operation": 2,
+        "system/compact_boundary": 1,
+        "user": 6,
+        "assistant": 4,
+        "attachment": 16,
+        "last-prompt": 3,
+        "api-request-shape": 1,
+        "api-request-blob": 5,
+        "api-request": 1,
+        "cost-state": 1
+      },
+      "derived_from": [],
+      "fields_naming_own_session": {
+        "ai-title.sessionId": 3,
+        "mode.sessionId": 3,
+        "session-owner.sessionId": 3,
+        "atis-latch.sessionId": 3,
+        "queue-operation.sessionId": 2,
+        "system/compact_boundary.sessionId": 1,
+        "user.sessionId": 6,
+        "assistant.sessionId": 4,
+        "attachment.sessionId": 16,
+        "last-prompt.sessionId": 3,
+        "api-request-shape.sessionId": 1,
+        "api-request-blob.sessionId": 5,
+        "api-request.sessionId": 1,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    },
+    {
+      "name": "r5",
+      "made_as": "case 4: a session with one message, then /compact, then /branch sent as a message, then one more message",
+      "title_group": "A",
+      "title_from": "ai-title",
+      "entrypoints": [
+        "ersa"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-12-01",
+      "latest_conversation_at": "2026-12-01",
+      "conversation_entries": 8,
+      "compact_boundary": true,
+      "entries": {
+        "session-owner": 8,
+        "queue-operation": 8,
+        "user": 6,
+        "attachment": 23,
+        "atis-latch": 8,
+        "last-prompt": 7,
+        "ai-title": 7,
+        "api-request-shape": 2,
+        "api-request-blob": 4,
+        "api-request": 2,
+        "assistant": 2,
+        "system/compact_boundary": 1,
+        "system/local_command": 2,
+        "cost-state": 1
+      },
+      "derived_from": [],
+      "fields_naming_own_session": {
+        "session-owner.sessionId": 8,
+        "queue-operation.sessionId": 8,
+        "user.sessionId": 6,
+        "attachment.sessionId": 23,
+        "atis-latch.sessionId": 8,
+        "last-prompt.sessionId": 7,
+        "ai-title.sessionId": 7,
+        "api-request-shape.sessionId": 2,
+        "api-request-blob.sessionId": 4,
+        "api-request.sessionId": 2,
+        "assistant.sessionId": 2,
+        "system/compact_boundary.sessionId": 1,
+        "system/local_command.sessionId": 2,
+        "cost-state.sessionId": 1
+      },
+      "session_fields_naming_no_record": {},
+      "ran_in_folder": "all"
+    }
+  ],
+  "pairs": [
+    {
+      "record": "r1",
+      "other": "r2",
+      "first_there": false,
+      "latest_there": true,
+      "conversation_entries_there": 8,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 2,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 4
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 5,
+          "in_own": 0
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 5,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r2",
+      "other": "r1",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 8,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 5,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 5,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r3",
+      "other": "r4",
+      "first_there": false,
+      "latest_there": false,
+      "conversation_entries_there": 8,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 2,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "last-prompt.leafUuid",
+          "in_shared": 0,
+          "in_own": 4
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 5,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 5,
+          "in_own": 0
+        }
+      ]
+    },
+    {
+      "record": "r4",
+      "other": "r3",
+      "first_there": true,
+      "latest_there": false,
+      "conversation_entries_there": 8,
+      "fields_naming_other": [
+        {
+          "field": "assistant.parentUuid",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.requestSessionId",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "assistant.uuid",
+          "in_shared": 3,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.parentUuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "attachment.uuid",
+          "in_shared": 12,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.allUuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedMessages.uuids[]",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.anchorUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.headUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.compactMetadata.preservedSegment.tailUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.logicalParentUuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "system/compact_boundary.uuid",
+          "in_shared": 1,
+          "in_own": 0
+        },
+        {
+          "field": "user.parentUuid",
+          "in_shared": 5,
+          "in_own": 1
+        },
+        {
+          "field": "user.uuid",
+          "in_shared": 5,
+          "in_own": 0
+        }
+      ]
+    }
+  ],
+  "shared_values": [
+    {
+      "kind": "mode",
+      "field": "mode.mode",
+      "values": [
+        {
+          "value": "A",
+          "records": [
+            "r2",
+            "r3",
+            "r4"
+          ]
+        }
+      ]
+    }
+  ]
+}
