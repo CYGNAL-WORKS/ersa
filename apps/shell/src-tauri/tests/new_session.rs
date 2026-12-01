@@ -21,7 +21,8 @@ use serde_json::{Value, json};
 /// (`ERSA_STAND_IN_ANSWER` or `ERSA_STAND_IN_FAIL`) to `value`.
 fn location(dir: &Path, mode: &str, value: &str) -> CoreLocation {
     let mut location = private_location(dir);
-    location.env = vec![
+    // Added to the sealed git the test support gives every Core.
+    location.env.extend([
         ("ERSA_CLAUDE".into(), stand_in_backend().into_os_string()),
         (mode.into(), value.into()),
         // Nothing the session does may read the user's own Claude home.
@@ -29,7 +30,7 @@ fn location(dir: &Path, mode: &str, value: &str) -> CoreLocation {
             "CLAUDE_CONFIG_DIR".into(),
             dir.join("claude").into_os_string(),
         ),
-    ];
+    ]);
     location
 }
 
