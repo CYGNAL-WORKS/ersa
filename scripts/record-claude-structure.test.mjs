@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { encodeCwd } from "./claude-invocation.mjs";
 import { cleanUp, runCli, running, scratchFolders, structureOf } from "./record-claude-structure.mjs";
@@ -34,7 +34,10 @@ const EMAIL = "quillon.doe@example.org";
 // A tool input's key is the model's text, not the CLI's field name.
 const TEXT_KEY = "Keys can be prose too";
 
-const at = (minute) => `2026-11-28T10:${String(minute).padStart(2, "0")}:00.000Z`;
+// A step of the made-up clock is a day, since the recorder writes times cut
+// to the day.
+const at = (step) => `2026-11-${String(10 + step).padStart(2, "0")}T10:00:00.000Z`;
+const day = (step) => at(step).slice(0, 10);
 const conv = (type, uuid, parentUuid, sessionId, minute, text, extra = {}) => ({
   parentUuid,
   isSidechain: false,
@@ -106,11 +109,11 @@ test("names records by stand-ins in the order their conversations start", () => 
   // ORIGINAL and COPY both start at minute 1; the longer record comes later.
   assert.deepEqual(s.records.map((r) => r.name), ["r1", "r2", "r3"]);
   const { r1, r2, r3 } = byName(s);
-  assert.equal(r1.first_conversation_at, at(1));
-  assert.equal(r1.latest_conversation_at, at(2));
-  assert.equal(r2.latest_conversation_at, at(6));
-  assert.equal(r3.first_conversation_at, at(3));
-  assert.equal(r3.latest_conversation_at, at(7));
+  assert.equal(r1.first_conversation_at, day(1));
+  assert.equal(r1.latest_conversation_at, day(2));
+  assert.equal(r2.latest_conversation_at, day(6));
+  assert.equal(r3.first_conversation_at, day(3));
+  assert.equal(r3.latest_conversation_at, day(7));
 });
 
 test("counts each record's entries by kind, and reads its entrypoints, versions and compaction", () => {
@@ -175,7 +178,7 @@ test("leaves sidechain entries out of the conversation", () => {
     },
   ]);
   assert.equal(s.records[0].conversation_entries, 2);
-  assert.equal(s.records[0].latest_conversation_at, at(2));
+  assert.equal(s.records[0].latest_conversation_at, day(2));
   assert.deepEqual(s.records[0].entries, { user: 2, assistant: 2 });
 });
 
@@ -381,8 +384,8 @@ test("orders stand-ins by when each conversation started, not when it ended, and
     { id: late, text: lines(conv("user", "l1", null, late, 2, TEXTS[0]), conv("assistant", "l2", "l1", late, 3, TEXTS[1])) },
     { id: early, text: lines(conv("user", "e1", null, early, 1, TEXTS[0]), conv("assistant", "e2", "e1", early, 9, TEXTS[1]), { type: TITLES[0] }) },
   ]);
-  assert.equal(s.records[0].first_conversation_at, at(1));
-  assert.equal(s.records[0].latest_conversation_at, at(9));
+  assert.equal(s.records[0].first_conversation_at, day(1));
+  assert.equal(s.records[0].latest_conversation_at, day(9));
   assert.deepEqual(s.records[0].entries, { user: 1, assistant: 1, other: 1 });
   assertNothingLeaks(JSON.stringify(s));
 });
@@ -483,5 +486,237 @@ test("stops every running CLI before it removes the scratch folders, once", () =
     assert.equal(seen.length, 2);
   } finally {
     for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  }
+});
+
+// Three records of one folder for the derived-from and shared-value tests.
+// D3 names D1 and D2 in two derived-from entries, one before its first
+// conversation entry and one after; the items' values are each kind of
+// stand-in. D1 and D3 hold a `bridge-session` entry that D2 does not.
+const D1 = "0a1b2c3d-d111-4111-8111-111111111111";
+const D2 = "0a1b2c3d-d222-4222-8222-222222222222";
+const D3 = "0a1b2c3d-d333-4333-8333-333333333333";
+const SHARED_BRIDGE = "bridge-value-the-fixture-must-not-carry";
+const derivedRecords = () => {
+  const d3Entries = [
+    { type: "derived-from", sessionId: D3, sessions: [{ id: D1, started: at(1) }, { id: GONE, started: D3 }] },
+    conv("user", "d3u", null, D3, 5, TEXTS[0]),
+    { type: "bridge-session", sessionId: D3, bridgeId: SHARED_BRIDGE, port: 4477, kept: true, own: "only-in-d3" },
+    { type: "derived-from", sessionId: D3, sessions: [{ id: D2, started: TEXTS[2] }, { id: D3 }, { started: 7 }] },
+  ];
+  return [
+    { id: D1, text: lines(conv("user", "d1u", null, D1, 1, TEXTS[0]), { type: "bridge-session", sessionId: D1, bridgeId: SHARED_BRIDGE, port: 4477, kept: false, own: "only-in-d1" }) },
+    { id: D2, text: lines(conv("user", "d2u", null, D2, 3, TEXTS[1])) },
+    // CRLF line ends, so a byte offset counts each line's whole length.
+    { id: D3, text: d3Entries.map((e) => JSON.stringify(e)).join("\r\n") + "\r\n" },
+  ];
+};
+
+test("lists each derived-from entry in the file's order, with where it sits and a stand-in for each item's values", () => {
+  const records = derivedRecords();
+  const s = structureOf(records);
+  const { r1, r2, r3 } = byName(s);
+  assert.deepEqual(r1.derived_from, []);
+  assert.deepEqual(r2.derived_from, []);
+  // The offsets of the first and fourth lines, in bytes (é is two bytes in
+  // UTF-8 would not change them here; the CRLF ends do).
+  const text = records[2].text;
+  const lineStarts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === "\n") lineStarts.push(Buffer.byteLength(text.slice(0, i + 1)));
+  assert.deepEqual(r3.derived_from, [
+    {
+      position: "before-first-conversation",
+      byte_offset: lineStarts[0],
+      sessions: [
+        { id: "r1", started: "time" },
+        { id: "no-record", started: "self" },
+      ],
+    },
+    {
+      position: "after-first-conversation",
+      byte_offset: lineStarts[3],
+      sessions: [
+        { id: "r2", started: "other" },
+        { id: "self", started: null },
+        { id: null, started: "other" },
+      ],
+    },
+  ]);
+  assert.ok(lineStarts[3] > 0);
+  const written = JSON.stringify(s);
+  assertNothingLeaks(written);
+  for (const id of [D1, D2, D3]) assert.ok(!written.includes(id.slice(-12)), "the output carries a session id");
+});
+
+test("counts a byte offset in bytes, not characters", () => {
+  const id = "0a1b2c3d-e111-4111-8111-111111111111";
+  // A first line holding two-byte characters before the entry.
+  const first = conv("user", "e1", null, id, 1, "ééé");
+  const text = lines(first, { type: "derived-from", sessionId: id, sessions: [] });
+  const [r] = structureOf([{ id, text }]).records;
+  assert.equal(r.derived_from[0].byte_offset, Buffer.byteLength(JSON.stringify(first) + "\n"));
+  assert.equal(r.derived_from[0].position, "after-first-conversation");
+});
+
+test("gives a letter to each value two or more records share in a kind only some records hold", () => {
+  const s = structureOf(derivedRecords());
+  // bridge-session is in r1 and r3, not r2; derived-from only in r3, so it
+  // shares nothing; user is in every record, so it is not looked at.
+  assert.deepEqual(s.shared_values, [
+    { kind: "bridge-session", field: "bridge-session.bridgeId", values: [{ value: "A", records: ["r1", "r3"] }] },
+    { kind: "bridge-session", field: "bridge-session.port", values: [{ value: "A", records: ["r1", "r3"] }] },
+  ]);
+  assert.ok(!JSON.stringify(s).includes(SHARED_BRIDGE));
+});
+
+test("gives two shared values of one field two letters, in the order the records come", () => {
+  const ids = [1, 2, 3, 4].map((n) => `0a1b2c3d-f00${n}-4000-8000-00000000000${n}`);
+  const rec = (n, minute, value) => ({ id: ids[n], text: lines(conv("user", `f${n}`, null, ids[n], minute, TEXTS[0]), ...(value ? [{ type: "relocated", sessionId: ids[n], to: value }] : [])) });
+  const s = structureOf([rec(0, 1, "second"), rec(1, 2, "first"), rec(2, 3, "second"), rec(3, 4, null), { ...rec(3, 0, "first"), id: "0a1b2c3d-f005-4000-8000-000000000005" }]);
+  // Stand-ins by start: the last record (minute 0) is r1.
+  assert.deepEqual(s.shared_values, [
+    { kind: "relocated", field: "relocated.to", values: [{ value: "A", records: ["r1", "r3"] }, { value: "B", records: ["r2", "r4"] }] },
+  ]);
+});
+
+test("writes every time cut to its day, and says so", () => {
+  const s = structureOf(RECORDS);
+  for (const r of s.records) {
+    assert.match(r.first_conversation_at, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(r.latest_conversation_at, /^\d{4}-\d{2}-\d{2}$/);
+  }
+  assert.equal(s.records[0].first_conversation_at, day(1));
+});
+
+// A stand-in CLI for --scratch --signed-in. It answers `auth status` as
+// FAKE_SIGNED_IN says, `--version`, and in stream mode writes each message
+// to a record in the CLI's folder for its working folder, as the real CLI
+// does: a `user` and an `assistant` entry, and for /compact a boundary
+// (unless FAKE_NO_COMPACT is set). It logs each command line it was started
+// with, so the test can see what ran.
+function writeSignedInFake(root) {
+  const fake = join(root, "fake-claude.mjs");
+  const invocation = pathToFileURL(join(HERE, "claude-invocation.mjs")).href;
+  writeFileSync(
+    fake,
+    [
+      'import { appendFileSync, mkdirSync } from "node:fs";',
+      'import { randomUUID } from "node:crypto";',
+      'import { join } from "node:path";',
+      'import { createInterface } from "node:readline";',
+      `import { encodeCwd } from ${JSON.stringify(invocation)};`,
+      "const args = process.argv.slice(2);",
+      `appendFileSync(${JSON.stringify(join(root, "calls.log"))}, JSON.stringify({ args, config: process.env.CLAUDE_CONFIG_DIR ?? null, token: process.env.ANTHROPIC_API_KEY ?? null }) + "\\n");`,
+      'if (args[0] === "auth") { console.log(JSON.stringify({ loggedIn: process.env.FAKE_SIGNED_IN === "1" })); process.exit(0); }',
+      'if (args.includes("--version")) { console.log("9.9.9 (Claude Code)"); process.exit(0); }',
+      'const arg = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);',
+      'const id = arg("--session-id") ?? arg("--resume");',
+      'const dir = join(process.env.CLAUDE_CONFIG_DIR, "projects", encodeCwd(process.cwd()));',
+      "mkdirSync(dir, { recursive: true });",
+      'const write = (e) => appendFileSync(join(dir, `${id}.jsonl`), JSON.stringify({ sessionId: id, timestamp: new Date().toISOString(), cwd: process.cwd(), ...e }) + "\\n");',
+      'createInterface({ input: process.stdin }).on("line", (line) => {',
+      "  const m = JSON.parse(line);",
+      '  if (m.type === "control_request") { console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } })); console.log(JSON.stringify({ type: "system", subtype: "init", session_id: id })); return; }',
+      "  const text = m.message.content[0].text;",
+      '  write({ type: "user", uuid: randomUUID(), isSidechain: false, message: { role: "user", content: text } });',
+      '  if (text === "/compact" && !process.env.FAKE_NO_COMPACT) write({ type: "system", subtype: "compact_boundary", uuid: randomUUID() });',
+      '  else write({ type: "assistant", uuid: randomUUID(), isSidechain: false, message: { role: "assistant", content: [{ type: "text", text: "one" }] } });',
+      '  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text === "/branch" ? "Unknown command: /branch" : "one" }));',
+      "});",
+    ].join("\n") + "\n",
+  );
+  return fake;
+}
+
+// Runs --scratch --signed-in against the stand-in, in a configuration folder
+// of the test's that holds another project's records, which the run must
+// leave as they are.
+function runSignedIn(extraEnv) {
+  const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
+  const temp = join(root, "temp");
+  mkdirSync(temp);
+  const config = join(root, "config");
+  const otherProject = join(config, "projects", "C--someone-else-s-project");
+  mkdirSync(otherProject, { recursive: true });
+  writeFileSync(join(otherProject, `${ORIGINAL}.jsonl`), originalText);
+  const out = join(root, "out");
+  const run = spawnSync(process.execPath, [RECORDER, "signed-in-run", "--scratch", "--signed-in", "--out", out], {
+    env: { ...process.env, ERSA_CLAUDE: writeSignedInFake(root), CLAUDE_CONFIG_DIR: config, ANTHROPIC_API_KEY: "sk-not-for-the-cli", TMPDIR: temp, TEMP: temp, TMP: temp, ...extraEnv },
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  const calls = existsSync(join(root, "calls.log")) ? readFileSync(join(root, "calls.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
+  return {
+    root,
+    run,
+    calls,
+    out,
+    leftInTemp: readdirSync(temp),
+    projects: readdirSync(join(config, "projects")),
+    otherRecord: readFileSync(join(otherProject, `${ORIGINAL}.jsonl`), "utf8"),
+  };
+}
+
+test("makes the signed-in cases in the runner's configuration and removes only the scratch repository's record folder", () => {
+  const r = runSignedIn({ FAKE_SIGNED_IN: "1" });
+  try {
+    assert.equal(r.run.status, 0, r.run.stderr);
+    // The CLI's folder for the scratch repository and the repository are
+    // gone; the other project's records are as they were.
+    assert.deepEqual(r.leftInTemp, []);
+    assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
+    assert.equal(r.otherRecord, originalText);
+    // Every CLI ran in the runner's configuration, without what the script
+    // removes, and every session on the cheapest model.
+    assert.ok(r.calls.every((c) => c.config === join(r.root, "config") && c.token === null));
+    const sessions = r.calls.filter((c) => c.args.includes("--input-format"));
+    // Cases 1, 2, 3 (start, fork, resume) and 4: six sessions.
+    assert.equal(sessions.length, 6);
+    assert.ok(sessions.every((c) => c.args.at(-2) === "--model" && c.args.at(-1) === "haiku"));
+    assert.equal(sessions.filter((c) => c.args.includes("--fork-session")).length, 2);
+    const fixture = JSON.parse(readFileSync(join(r.out, "00-signed-in-run.json"), "utf8"));
+    assert.match(fixture.recorded_at, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(fixture.source, /signed in/);
+    assert.equal(fixture.records.length, 5);
+    assert.deepEqual(
+      fixture.records.map((x) => x.made_as.split(":")[0]).sort(),
+      ["case 1", "case 2", "case 3", "case 3", "case 4"],
+    );
+    // The fake starts no session on /branch, so the fixture says what it answered.
+    assert.ok(fixture.not_made.some((n) => n.includes('answered "Unknown command: /branch"')));
+    assert.ok(fixture.records.filter((x) => x.made_as.startsWith("case 1") || x.made_as.startsWith("case 3: a session")).every((x) => x.compact_boundary));
+  } finally {
+    rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test("records nothing and starts no session when the CLI is signed out", () => {
+  const r = runSignedIn({ FAKE_SIGNED_IN: "0" });
+  try {
+    assert.equal(r.run.status, 1);
+    assert.match(r.run.stderr, /not recorded: the CLI is signed out/);
+    assert.deepEqual(r.calls.map((c) => c.args), [["auth", "status"]]);
+    assert.ok(!existsSync(r.out));
+    assert.deepEqual(r.leftInTemp, []);
+    assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
+  } finally {
+    rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test("removes the scratch repository's record folder and the repository when a case stops the run", () => {
+  // /compact writes no boundary, so case 1 stops the run after its records exist.
+  const r = runSignedIn({ FAKE_SIGNED_IN: "1", FAKE_NO_COMPACT: "1" });
+  try {
+    assert.notEqual(r.run.status, 0);
+    assert.match(r.run.stderr, /case 1: \/compact wrote no compaction boundary/);
+    // One session ran, and nothing was tried again.
+    assert.equal(r.calls.filter((c) => c.args.includes("--input-format")).length, 1);
+    assert.ok(!existsSync(r.out));
+    assert.deepEqual(r.leftInTemp, []);
+    assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
+    assert.equal(r.otherRecord, originalText);
+  } finally {
+    rmSync(r.root, { recursive: true, force: true });
   }
 });
