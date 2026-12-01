@@ -20,9 +20,10 @@
 //!   CLI's `rate_limit_event` does, with made-up shares: a 5-hour limit at
 //!   84 percent resetting in 1 hr 15 min, and a weekly limit at 62 percent
 //!   resetting in three days.
-//!   With `ERSA_STAND_IN_SIGNED_OUT` set too, its `initialize` answer
-//!   carries the account a signed-out CLI reports, so Core lists it as
-//!   signed out (PROTO-CLAUDE-CODE-STREAM-R83). Asked to sign in
+//!   With `ERSA_STAND_IN_SIGNED_OUT` naming a file too, while that file is
+//!   there its `initialize` answer carries the account a signed-out CLI
+//!   reports, so Core lists it as signed out (PROTO-CLAUDE-CODE-STREAM-R83);
+//!   with the file removed, as a sign-in elsewhere would, it can run again. Asked to sign in
 //!   (`claude_authenticate`), it refuses in words of its own, so a sign-in
 //!   is refused with the backend's reason and no page is ever opened.
 //! - Otherwise it starts that grandchild, writes `<own pid> <grandchild pid>`
@@ -227,7 +228,8 @@ fn answer_initialize() {
                 },
             });
             // The shape a signed-out CLI was recorded giving: no token, the first-party provider, and no key.
-            if std::env::var_os("ERSA_STAND_IN_SIGNED_OUT").is_some() {
+            let signed_out = std::env::var_os("ERSA_STAND_IN_SIGNED_OUT");
+            if signed_out.is_some_and(|file| std::path::Path::new(&file).exists()) {
                 answer["response"]["response"]["account"] =
                     serde_json::json!({ "tokenSource": "none", "apiProvider": "firstParty" });
             }

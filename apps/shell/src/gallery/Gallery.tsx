@@ -890,11 +890,30 @@ const notSignedIn: Event[] = [
 /**
  * A session's stage, its transcript above its composer, at a stage's height (docs/design/COMPOSER.md, The sign-in
  * note, under a session). The note comes and goes on a `gallery-note` event dispatched on the stage, so the gallery's
- * checks can watch the box keep its place and the transcript keep its end in view as the note arrives.
+ * checks can watch the box keep its place and the transcript keep its end in view as the note arrives. With `held`,
+ * the note goes as the stage is drawn, and its fade and its room's ease are held a quarter of the way, while the note
+ * still shows, as their inline styles, so a screenshot shows the status line keeping its place while the note fades
+ * out (useNoteRoom).
  */
-function SessionStage({ noted: initial }: { noted: boolean }) {
+function SessionStage({ noted: initial, held, refusedChange }: { noted: boolean; held?: boolean; refusedChange?: string }) {
   const [noted, setNoted] = useState(initial);
   const [stage, setStage] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (held) setNoted(false);
+  }, [held]);
+  useLayoutEffect(() => {
+    if (!held || noted || !stage) return;
+    // Reading a style starts the note's fade, which the stylesheet gives it; the room's ease is already running.
+    getComputedStyle(stage.querySelector(".composer-note") ?? stage).opacity;
+    for (const going of stage.getAnimations({ subtree: true })) {
+      const length = Number(going.effect?.getComputedTiming().duration) || 0;
+      going.pause();
+      going.currentTime = length / 4;
+      // Kept as inline styles and the animation ended, so nothing is left for a screenshot to play to its end.
+      going.commitStyles();
+      going.cancel();
+    }
+  }, [held, noted, stage]);
   useEffect(() => {
     if (!stage) return;
     const toggle = () => setNoted((was) => !was);
@@ -913,6 +932,7 @@ function SessionStage({ noted: initial }: { noted: boolean }) {
         autoFocus={false}
         onSend={async () => false}
         note={noted ? signInNote({ kind: "signedOut" }, { place: "session" }) : undefined}
+        refusedChange={refusedChange}
         controls={sessionControls({ changeable: true })}
       />
     </div>
@@ -2068,6 +2088,8 @@ const entries: Entry[] = [
       ],
       // The note takes room at the top of the composer's column; the transcript above gives it up and keeps its end in view.
       ["A session's stage, not signed in", <SessionStage noted />],
+      // The note fades out as a sign-in ends, held half-way: the status line keeps its place above the box beneath it.
+      ["A session's stage, the note fading out, a change refused", <SessionStage noted held refusedChange="Ersa can't change the effort. The model takes no effort high." />],
       ["Hover", <Composer autoFocus={false} onSend={async () => false} force="hover" />],
       ["Send under the pointer", <Composer autoFocus={false} onSend={async () => false} initialText="Run the tests again." forceSend="hover" />],
       ["Send pressed", <Composer autoFocus={false} onSend={async () => false} initialText="Run the tests again." forceSend="pressed" />],

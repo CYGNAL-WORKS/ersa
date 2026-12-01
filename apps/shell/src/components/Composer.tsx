@@ -6,9 +6,10 @@ import { type Attached, addAll, overInline, pastedImage, same, willCopy } from "
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
 import { AttachmentChip } from "./AttachmentChip";
-import { HeightEase, reducedMotion } from "../theme/motion";
+import { fades } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon, IconButton } from "./Icon";
+import { useNoteRoom } from "./noteRoom";
 import "./Composer.css";
 
 /**
@@ -272,46 +273,9 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
   // The sign-in note's room (docs/design/COMPOSER.md, The sign-in note, under a session): with a note, the room above
   // the box holds the note and the status line beneath it, and takes their height, so the note covers nothing the
   // status line says; without one it takes none, and the status line opens upward over what stands above, as always.
-  // The room eases to each new height over motion-settle, and the note fades out as it goes; with reduced motion both
-  // happen at once. The box never moves: the column grows upward.
-  const noted = note !== undefined;
-  const lastNote = useRef(note);
-  if (noted) lastNote.current = note;
-  const [noteLeaving, setNoteLeaving] = useState(false);
-  const [wasNoted, setWasNoted] = useState(noted);
-  const noteRow = useRef<HTMLDivElement>(null);
-  // Whether the note went with keyboard focus in it: read as it goes, while its row is still on the page.
-  const focusWords = useRef(false);
-  if (wasNoted !== noted) {
-    setWasNoted(noted);
-    setNoteLeaving(!noted && fades());
-    focusWords.current = !noted && noteRow.current?.contains(document.activeElement) === true;
-  }
-  const noteShown = noted ? note : noteLeaving ? lastNote.current : undefined;
-  const room = useRef<HTMLDivElement>(null);
-  const roomContent = useRef<HTMLDivElement>(null);
-  const roomEase = useRef(new HeightEase()).current;
-  const easeRoom = useRef(() => {});
-  easeRoom.current = () => {
-    const zone = room.current;
-    const content = roomContent.current;
-    if (zone && content) roomEase.change(zone, true, { to: noted ? content.offsetHeight : 0, clipGrowth: true });
-  };
-  useLayoutEffect(() => easeRoom.current());
-  useEffect(() => {
-    const content = roomContent.current;
-    // jsdom has no ResizeObserver; the tests there need no layout.
-    if (!content || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() => easeRoom.current());
-    watch.observe(content);
-    return () => watch.disconnect();
-  }, []);
-  // When the note goes with keyboard focus in it, focus goes to the words, as on the new-session screen.
-  useLayoutEffect(() => {
-    if (noted || !focusWords.current) return;
-    focusWords.current = false;
-    words.current?.focus();
-  }, [noted]);
+  // The room eases to each new height and the note fades out as it goes, as on the new-session screen (useNoteRoom).
+  // The box never moves: the column grows upward.
+  const noteRoom = useNoteRoom(note, words);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -322,22 +286,10 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
   };
 
   return (
-    <div className="composer" data-noted={noted || undefined} data-note-leaving={(!noted && noteShown !== undefined) || undefined}>
-      <div ref={room} className="composer-room">
-        <div ref={roomContent} className="composer-room-content">
-          {noteShown !== undefined && (
-            <div
-              ref={noteRow}
-              className="composer-note"
-              data-leaving={!noted || undefined}
-              inert={!noted}
-              onAnimationEnd={(event) => {
-                if (!noted && event.target === event.currentTarget) setNoteLeaving(false);
-              }}
-            >
-              {noteShown}
-            </div>
-          )}
+    <div className="composer" data-noted={noteRoom.noted || undefined} data-note-leaving={noteRoom.leaving || undefined}>
+      <div ref={noteRoom.room} className="composer-room">
+        <div ref={noteRoom.content} className="composer-room-content">
+          {noteRoom.shown !== undefined && <div {...noteRoom.rowProps}>{noteRoom.shown}</div>}
           {/* Takes no height and grows upward, unless the note stands above it: the box and the session controls stay
               where they are. */}
           <div className="composer-status">
@@ -559,9 +511,4 @@ export function StatusLine({ unavailable, sending, refusedChange, dialogFailed, 
     );
   }
   return null;
-}
-
-/** Whether a removed attachment, or the sign-in note, fades out: not with reduced motion, nor where the window can't say (a test's DOM). */
-function fades(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && !reducedMotion();
 }
