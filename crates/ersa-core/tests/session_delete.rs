@@ -37,19 +37,10 @@ async fn start_with(
     (core, client)
 }
 
-/// A stop limit far shorter than Core's own, for a test that lets it run
-/// out: a backend that never stops is given up on after it.
+/// A stop limit far shorter than Core's own 30 seconds (whose default
+/// `core_waits` reads), for a test that lets it run out: a backend that
+/// never stops is given up on after it.
 const SHORT_STOP_LIMIT: Duration = Duration::from_secs(1);
-
-/// Core waits 30 seconds for a backend to stop, and starts a removal's
-/// retries at a quarter of a second. Read from the default configuration,
-/// since the tests that let either run out shorten it.
-#[test]
-fn a_stop_is_given_30_seconds_and_a_removal_retries_after_a_quarter_second() {
-    let config = ersa_core::CoreConfig::new(std::env::temp_dir()).unwrap();
-    assert_eq!(config.stop_limit, Duration::from_secs(30));
-    assert_eq!(config.removal_first_wait, Duration::from_millis(250));
-}
 
 /// Whether `workspace.list` still lists the workspace.
 async fn workspace_listed(client: &mut Client, project: &Value, workspace: &Value) -> bool {
@@ -500,6 +491,7 @@ async fn refused_with_nothing_deleted_when_another_process_has_the_session_open(
 
 /// A session whose backend does not stop ends the delete with the stop's
 /// error, deleting and marking nothing, once the stop limit runs out.
+// verifies: PROTO-CORE-API-R173
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_that_times_out_ends_the_delete() {
     let fake = Arc::new(FakeAdapter::unstoppable());

@@ -352,6 +352,18 @@ pub struct FakeAdapter {
     pub conversation_end_fails: Arc<std::sync::atomic::AtomicBool>,
     /// Held by a test to hold every record read until it lets go.
     pub read_gate: Arc<tokio::sync::Mutex<()>>,
+    /// Held by a test to hold every look at a record's version, which says
+    /// whether there is a record, until it lets go.
+    pub version_gate: Arc<tokio::sync::Mutex<()>>,
+    /// Held by a test to hold every read of a record's settings for a
+    /// relaunch until it lets go.
+    pub settings_gate: Arc<tokio::sync::Mutex<()>>,
+    /// Every read of a record fails, as on a disk that answers with errors.
+    pub reads_fail: Arc<AtomicBool>,
+    /// The same for every look at a record's version.
+    pub versions_fail: Arc<AtomicBool>,
+    /// The same for every read of a record's settings for a relaunch.
+    pub settings_fail: Arc<AtomicBool>,
     /// Held by a test to hold every backend's start, before it is ready,
     /// until it lets go.
     pub start_gate: Arc<tokio::sync::Mutex<()>>,
@@ -550,6 +562,11 @@ impl FakeAdapter {
             models: Arc::new(Mutex::new(ModelsAnswer::Listed(fake_models()))),
             conversation_end_fails: Arc::default(),
             read_gate: Arc::default(),
+            version_gate: Arc::default(),
+            settings_gate: Arc::default(),
+            reads_fail: Arc::default(),
+            versions_fail: Arc::default(),
+            settings_fail: Arc::default(),
             start_gate: Arc::default(),
             quiet_restart: false,
             stop_hangs: false,
@@ -867,6 +884,11 @@ impl Adapter for FakeAdapter {
         self.stats.at_gate.fetch_add(1, Ordering::SeqCst);
         drop(self.read_gate.lock().await);
         self.stats.at_gate.fetch_sub(1, Ordering::SeqCst);
+        if self.reads_fail.load(Ordering::SeqCst) {
+            return Err(AdapterError::Protocol(
+                "the record could not be read".into(),
+            ));
+        }
         // A title is not part of the conversation, as Claude Code's
         // projection leaves its `custom-title` entries out.
         Ok(Arc::new(
@@ -1028,6 +1050,12 @@ impl Adapter for FakeAdapter {
         _cwd: &str,
         backend_session_id: &str,
     ) -> Result<Option<String>, AdapterError> {
+        drop(self.version_gate.lock().await);
+        if self.versions_fail.load(Ordering::SeqCst) {
+            return Err(AdapterError::Protocol(
+                "the record could not be read".into(),
+            ));
+        }
         let records = self.records.lock().unwrap();
         Ok(records.get(backend_session_id).map(|r| r.len().to_string()))
     }
@@ -1094,6 +1122,12 @@ impl Adapter for FakeAdapter {
         backend_session_id: &str,
         _requested: Requested,
     ) -> Result<RelaunchSettings, AdapterError> {
+        drop(self.settings_gate.lock().await);
+        if self.settings_fail.load(Ordering::SeqCst) {
+            return Err(AdapterError::Protocol(
+                "the record could not be read".into(),
+            ));
+        }
         Ok(self
             .recorded_settings
             .lock()

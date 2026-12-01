@@ -2739,6 +2739,94 @@ mod tests {
         assert_eq!(stderr, format!("in use, try {}", starts.len()));
     }
 
+    /// Between the tries at a folder that stays in use, Core waits a quarter
+    /// second, then twice as long each time up to 2 seconds, and the wait
+    /// that would end past the 30 seconds ends with them, where the last try
+    /// begins. The clock is paused, so the test does not wait.
+    // verifies: PROTO-CORE-API-R182
+    #[tokio::test(start_paused = true)]
+    async fn tries_at_a_folder_wait_a_quarter_second_doubling_to_2_seconds() {
+        let (starts, _) = tries_that_keep_failing(FOLDER_TRY_WINDOW).await;
+        // 0, then 0.25, 0.75, 1.75 and 3.75 seconds: waits of 250, 500,
+        // 1000 and 2000 ms; then every 2 seconds to 29.75, and the last at
+        // 30, its wait cut short.
+        let mut expected: Vec<Duration> = [0, 250, 750, 1750, 3750]
+            .map(Duration::from_millis)
+            .to_vec();
+        while let Some(&last) = expected.last()
+            && last + Duration::from_secs(2) <= FOLDER_TRY_WINDOW
+        {
+            expected.push(last + Duration::from_secs(2));
+        }
+        expected.push(FOLDER_TRY_WINDOW);
+        assert_eq!(starts, expected);
+        assert_eq!(REMOVAL_FIRST_WAIT, Duration::from_millis(250));
+        assert_eq!(FOLDER_TRY_LONGEST_WAIT, Duration::from_secs(2));
+    }
+
+    /// When each of `retried`'s tries began, measured from the first, with
+    /// each try's outcome taken in turn from `outcomes`, and how it ended.
+    async fn git_tries(
+        outcomes: Vec<Result<Result<(), String>, VcsError>>,
+    ) -> (Vec<Duration>, Result<(), VcsError>) {
+        let first = tokio::time::Instant::now();
+        let starts = std::sync::Mutex::new(Vec::new());
+        let outcomes = std::sync::Mutex::new(outcomes.into_iter());
+        let result = retried(
+            REMOVAL_FIRST_WAIT,
+            || {
+                starts.lock().unwrap().push(first.elapsed());
+                let outcome = outcomes.lock().unwrap().next().expect("an outcome per try");
+                async move { outcome }
+            },
+            |stderr| VcsError::Failed {
+                message: "git worktree remove failed".into(),
+                stderr,
+            },
+        )
+        .await;
+        (starts.into_inner().unwrap(), result)
+    }
+
+    /// git's removal of a worktree that keeps failing is tried four times,
+    /// 250 ms, 500 ms and 1 second apart, and fails with the last try's
+    /// reason; one that succeeds is not tried again. The clock is paused.
+    // verifies: PROTO-CORE-API-R181
+    #[tokio::test(start_paused = true)]
+    async fn git_removal_is_tried_four_times_a_quarter_second_doubling_apart() {
+        let failing = (1..=5)
+            .map(|n| Ok(Err(format!("in use, try {n}"))))
+            .collect();
+        let (starts, result) = git_tries(failing).await;
+        assert_eq!(starts, [0, 250, 750, 1750].map(Duration::from_millis));
+        let Err(VcsError::Failed { stderr, .. }) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(stderr, "in use, try 4");
+
+        let (starts, result) = git_tries(vec![Ok(Err("in use".into())), Ok(Ok(()))]).await;
+        assert_eq!(starts, [0, 250].map(Duration::from_millis));
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// A try at git's removal that reached its time limit, or in which git
+    /// could not be run, is the last.
+    // verifies: PROTO-CORE-API-R181
+    #[tokio::test(start_paused = true)]
+    async fn a_git_removal_that_timed_out_or_could_not_run_is_not_tried_again() {
+        for last in [
+            VcsError::Incomplete(std::io::Error::from(std::io::ErrorKind::TimedOut)),
+            VcsError::Spawn(std::io::Error::from(std::io::ErrorKind::NotFound)),
+        ] {
+            let (starts, result) = git_tries(vec![Ok(Err("in use".into())), Err(last)]).await;
+            assert_eq!(starts, [0, 250].map(Duration::from_millis));
+            assert!(
+                matches!(result, Err(VcsError::Incomplete(_) | VcsError::Spawn(_))),
+                "{result:?}"
+            );
+        }
+    }
+
     /// A try that ends in an error rather than a reason to try again, as a
     /// try that reached its time limit does, is not tried again.
     // verifies: PROTO-CORE-API-R113

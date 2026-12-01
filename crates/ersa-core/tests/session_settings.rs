@@ -675,6 +675,81 @@ fn passed(model: &str, effort: &str, mode: &str) -> (Option<String>, Option<Stri
     (Some(model.into()), Some(effort.into()), mode.into())
 }
 
+/// A resume, by `session.resume` or by a send, whose looks at the record do
+/// not answer in the limit, or fail, starts the backend all the same: it
+/// resumes the record, since Core could not see whether there is one, and
+/// passes Core's own requests in place of the record's later values. Each
+/// look has its own limit, so two that do not answer take two.
+// verifies: PROTO-CORE-API-R179
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relaunch_whose_looks_at_the_record_do_not_answer_or_fail_starts_all_the_same() {
+    // Far shorter than Core's own 30 seconds, whose default `core_waits`
+    // reads; the fake reads from memory in well under it.
+    let limit = Duration::from_secs(1);
+    for fails in [false, true] {
+        for by_send in [false, true] {
+            let backend = Backend::default();
+            let fake = backend.adapter();
+            let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
+            let configure = |config: &mut ersa_core::CoreConfig| {
+                support::detecting(config);
+                config.record_read_limit = limit;
+            };
+            let core = start_with_adapters(tempdir(), configure, adapters).await;
+            let mut client = core.client().await;
+            let id = started(
+                &core,
+                &mut client,
+                json!({ "model": "model-b", "effort": "low", "permission_mode": "auto" }),
+            )
+            .await;
+            // Read, the record would pass its later turn's values.
+            let first = OffsetDateTime::now_utc() + time::Duration::minutes(1);
+            let later = first + time::Duration::minutes(1);
+            backend.record_relaunch(
+                turn("model-a", "low", "plan", Some(later)),
+                turn("model-b-1", "low", "auto", Some(first)),
+            );
+            client.result("session.stop", json!({ "id": id })).await;
+            let starts = fake.stats.configs.lock().unwrap().len();
+
+            // Held, or failing at once.
+            let held = if fails {
+                fake.versions_fail.store(true, Ordering::SeqCst);
+                fake.settings_fail.store(true, Ordering::SeqCst);
+                None
+            } else {
+                Some((
+                    fake.version_gate.lock().await,
+                    fake.settings_gate.lock().await,
+                ))
+            };
+            let began = std::time::Instant::now();
+            if by_send {
+                client
+                    .result("session.send", json!({ "id": id, "text": "again" }))
+                    .await;
+            } else {
+                client.result("session.resume", json!({ "id": id })).await;
+            }
+            let config = fake.stats.started(starts + 1).await.remove(starts);
+            let took = began.elapsed();
+            let case = format!("fails: {fails}, by send: {by_send}");
+            if !fails {
+                assert!(took >= limit * 2, "{case}: started after {took:?}");
+            }
+            assert!(took < limit * 20, "{case}: started after {took:?}");
+            assert!(config.resume.is_some(), "{case}: {config:?}");
+            assert_eq!(
+                (config.model, config.effort, config.permission_mode),
+                passed("model-b", "low", "auto"),
+                "{case}"
+            );
+            drop(held);
+        }
+    }
+}
+
 /// No turn has begun since Core's requests: the relaunch passes them.
 // verifies: PROTO-CORE-API-R71
 #[tokio::test(flavor = "multi_thread")]

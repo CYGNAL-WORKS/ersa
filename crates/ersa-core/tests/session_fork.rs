@@ -36,12 +36,24 @@ async fn start_with(
     (core, client)
 }
 
-/// Core gives a session's record 30 seconds to be read. Read from the
-/// default configuration, since the test that lets it run out shortens it.
-#[test]
-fn a_record_is_given_30_seconds_to_be_read() {
-    let config = ersa_core::CoreConfig::new(std::env::temp_dir()).unwrap();
-    assert_eq!(config.record_read_limit, Duration::from_secs(30));
+/// A record-read limit far shorter than Core's own 30 seconds (whose
+/// default `core_waits` reads), for tests that let it run out. The fake
+/// reads from memory in well under it.
+const SHORT_READ_LIMIT: Duration = Duration::from_secs(1);
+
+/// A Core started again over `dir` with `fake` as its backend and the
+/// short record-read limit, as after the app was closed.
+async fn restarted_with_short_reads(
+    dir: tempfile::TempDir,
+    fake: &Arc<FakeAdapter>,
+) -> (TestCore, Client) {
+    let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(fake) as Arc<dyn Adapter>];
+    let configure = |config: &mut ersa_core::CoreConfig| {
+        config.record_read_limit = SHORT_READ_LIMIT;
+    };
+    let core = start_with_adapters(dir, configure, adapters).await;
+    let client = core.client().await;
+    (core, client)
 }
 
 async fn create(core: &TestCore, client: &mut Client, extra: Value) -> Value {
@@ -860,9 +872,7 @@ async fn a_fork_before_its_first_message_is_told_so_when_forked() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_read_that_outlives_its_request_still_holds_back_the_next_fork() {
     let fake = Arc::new(FakeAdapter::new(1));
-    // The fake reads from memory in well under this; the held read runs it
-    // out.
-    let limit = Duration::from_secs(1);
+    let limit = SHORT_READ_LIMIT;
     let short = move |config: &mut ersa_core::CoreConfig| config.record_read_limit = limit;
     let (core, mut client) = start_with(&fake, short).await;
     let id = idle(&core, &mut client, json!({})).await;
@@ -881,6 +891,104 @@ async fn a_read_that_outlives_its_request_still_holds_back_the_next_fork() {
 
     drop(held);
     forked(&mut client, &id).await;
+}
+
+/// A fork whose reads of an original in an isolated workspace have not
+/// ended in the limit answers `invalid_state`, and makes no workspace and
+/// no session.
+// verifies: PROTO-CORE-API-R178
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_whose_reads_run_out_makes_no_workspace_and_no_session() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let short = |config: &mut ersa_core::CoreConfig| config.record_read_limit = SHORT_READ_LIMIT;
+    let (core, mut client) = start_with(&fake, short).await;
+    let (project, workspace) = isolated_workspace(&mut client, core.dir.path()).await;
+    let id = idle_in(&mut client, &workspace).await;
+    let list = json!({ "project_id": project["id"] });
+    let workspaces_before = client.result("workspace.list", list.clone()).await;
+    let sessions_before = client.result("session.list", json!({})).await;
+    let held = fake.read_gate.lock().await;
+
+    let began = std::time::Instant::now();
+    let error = refusal_now(&mut client, &id).await;
+    let took = began.elapsed();
+    assert!(took >= SHORT_READ_LIMIT, "{took:?}");
+    assert!(took < SHORT_READ_LIMIT * 10, "{took:?}");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("could not be read within"), "{message}");
+    assert_eq!(
+        client.result("workspace.list", list).await,
+        workspaces_before
+    );
+    assert_eq!(
+        client.result("session.list", json!({})).await,
+        sessions_before
+    );
+    assert_eq!(
+        fake.stats.starts.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "no fork started"
+    );
+    drop(held);
+}
+
+/// A fork with no record of its own, opened while Core's look for one does
+/// not answer in the limit, or fails: that time it goes by its own record,
+/// so nothing of its original's shows, and it keeps its link, so the next
+/// view shows its original's conversation again.
+// verifies: PROTO-CORE-API-R180
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_whose_own_record_cannot_be_looked_for_goes_by_it_and_keeps_its_link() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let (core, mut client) = start(&fake).await;
+    let id = idle(&core, &mut client, json!({})).await;
+    let original = fake.records.lock().unwrap().keys().next().unwrap().clone();
+    fake.records
+        .lock()
+        .unwrap()
+        .get_mut(&original)
+        .unwrap()
+        .push(fake::recorded_reply("reply-1", "the original's reply"));
+    let fork_id = forked(&mut client, &id).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    without_a_record_of_its_own(&fake, &original).await;
+    drop(client);
+    let mut dir = support::shut_down(core).await;
+
+    let shows_the_original = |events: &[Value]| {
+        events
+            .iter()
+            .any(|e| e["event"]["text"] == "the original's reply")
+    };
+    for fails in [false, true] {
+        let again = Arc::new(FakeAdapter::with_records(Arc::clone(&fake.records)));
+        let (core, mut client) = restarted_with_short_reads(dir, &again).await;
+        let held = again.version_gate.lock().await;
+        again
+            .versions_fail
+            .store(fails, std::sync::atomic::Ordering::SeqCst);
+        client
+            .result("session.subscribe", json!({ "id": fork_id, "from_seq": 0 }))
+            .await;
+        let events = client.events_until("session.ended").await;
+        assert!(!shows_the_original(&events), "fails: {fails}, {events:#?}");
+        drop(held);
+        drop(client);
+        dir = support::shut_down(core).await;
+
+        // The link was kept: looked at again, with nothing in the way.
+        let looks = Arc::new(FakeAdapter::with_records(Arc::clone(&fake.records)));
+        let (core, mut client) = restarted_with_short_reads(dir, &looks).await;
+        client
+            .result("session.subscribe", json!({ "id": fork_id, "from_seq": 0 }))
+            .await;
+        let events = client.events_until("session.ended").await;
+        assert!(shows_the_original(&events), "fails: {fails}, {events:#?}");
+        drop(client);
+        dir = support::shut_down(core).await;
+    }
 }
 
 /// A git repository at `dir/repo` added as a project, with an isolated
