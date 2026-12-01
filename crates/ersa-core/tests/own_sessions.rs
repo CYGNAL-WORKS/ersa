@@ -545,7 +545,7 @@ async fn an_app_log_not_read_whole_forgets_no_session() {
     })
     .await;
     let mut client = core.client().await;
-    assert_eq!(listed_ids(&mut client).await, [plain.clone()]);
+    assert_eq!(listed_ids(&mut client).await, std::slice::from_ref(&plain));
     drop(client);
 
     // Read whole on the next start, it changes nothing: the change ran.
