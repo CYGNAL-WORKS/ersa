@@ -144,6 +144,8 @@ pub struct AppLog {
     path: PathBuf,
     /// `None` for a log that writes nowhere.
     writer: Option<mpsc::Sender<Job>>,
+    /// Whether opening it read both files to their ends.
+    read_whole: bool,
 }
 
 /// What the writer thread is asked to do.
@@ -169,9 +171,14 @@ impl AppLog {
         let path = data_dir.join(FILE_NAME);
         let previous = data_dir.join(PREVIOUS_FILE_NAME);
         let mut facts = HashMap::new();
+        let mut read_whole = true;
         for file in [&previous, &path] {
-            if let Err(e) = read_into(file, &mut facts) {
-                tracing::error!(path = %file.display(), error = %e, "could not read the app log; sessions it would have repaired are not");
+            match read_into(file, &mut facts) {
+                Ok(to_the_end) => read_whole &= to_the_end,
+                Err(e) => {
+                    read_whole = false;
+                    tracing::error!(path = %file.display(), error = %e, "could not read the app log; sessions it would have repaired are not");
+                }
             }
         }
         let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
@@ -209,6 +216,7 @@ impl AppLog {
             AppLog {
                 path,
                 writer: Some(sender),
+                read_whole,
             },
             facts,
         ))
@@ -217,7 +225,19 @@ impl AppLog {
     /// An app log that writes nowhere, for a Core whose log could not be
     /// opened: sessions still run, and the failure was reported once.
     pub fn disabled(path: PathBuf) -> AppLog {
-        AppLog { path, writer: None }
+        AppLog {
+            path,
+            writer: None,
+            read_whole: false,
+        }
+    }
+
+    /// Whether opening the log read every line of both its files, so the
+    /// facts it returned are all it holds. A missing file counts as read: a
+    /// log never written holds nothing. A file that could not be opened, or
+    /// whose read failed partway, did not; nor did a log that writes nowhere.
+    pub fn read_whole(&self) -> bool {
+        self.read_whole
     }
 
     pub fn path(&self) -> &Path {
@@ -411,10 +431,12 @@ fn ends_with_newline(file: &mut File) -> io::Result<bool> {
 /// Reads one app log file into each session's first and last facts. A
 /// missing file is an empty log. A line that names a session but cannot be
 /// read as a fact (a newer Core's, say) leaves that session's ending
-/// unknown rather than taking an earlier fact for its last.
-fn read_into(path: &Path, facts: &mut HashMap<String, Facts>) -> io::Result<()> {
+/// unknown rather than taking an earlier fact for its last. Says whether it
+/// read the file to its end: a line it could not parse still counts as read.
+fn read_into(path: &Path, facts: &mut HashMap<String, Facts>) -> io::Result<bool> {
     let mut unreadable = 0;
-    for line in lines_in(path)? {
+    let (lines, to_the_end) = lines_in(path)?;
+    for line in lines {
         match serde_json::from_slice::<Entry>(&line) {
             Ok(entry) => {
                 facts
@@ -442,15 +464,16 @@ fn read_into(path: &Path, facts: &mut HashMap<String, Facts>) -> io::Result<()> 
     if unreadable > 0 {
         tracing::warn!(path = %path.display(), lines = unreadable, "app log lines that are not facts this Core knows were passed over");
     }
-    Ok(())
+    Ok(to_the_end)
 }
 
 /// The lines of one app log file, without their ends; none for a missing
-/// file. A read error partway keeps the lines read before it.
-fn lines_in(path: &Path) -> io::Result<Vec<Vec<u8>>> {
+/// file. A read error partway keeps the lines read before it; the flag says
+/// whether the file was read to its end.
+fn lines_in(path: &Path) -> io::Result<(Vec<Vec<u8>>, bool)> {
     let file = match File::open(path) {
         Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), true)),
         Err(e) => return Err(e),
     };
     let mut reader = BufReader::new(file);
@@ -462,11 +485,11 @@ fn lines_in(path: &Path) -> io::Result<Vec<Vec<u8>>> {
             Ok(None) => break,
             Err(e) => {
                 tracing::warn!(path = %path.display(), error = %e, "could not read the rest of the app log");
-                break;
+                return Ok((lines, false));
             }
         }
     }
-    Ok(lines)
+    Ok((lines, true))
 }
 
 /// The longest app log line read. Core writes short facts; a longer line is
@@ -518,7 +541,7 @@ fn next_line(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
 pub fn read_entries(data_dir: &Path) -> io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for name in [PREVIOUS_FILE_NAME, FILE_NAME] {
-        for line in lines_in(&data_dir.join(name))? {
+        for line in lines_in(&data_dir.join(name))?.0 {
             if let Ok(entry) = serde_json::from_slice::<Entry>(&line) {
                 entries.push(entry);
             }
@@ -604,6 +627,30 @@ mod tests {
         log.flushed().await;
         let (_, facts) = AppLog::open(dir.path()).unwrap();
         assert!(left_live(&facts).is_empty());
+    }
+
+    /// A log never written, and one whose files were read, are read whole;
+    /// one with a file Core could not read, and one that writes nowhere,
+    /// are not, so Core weighs no session by what they returned
+    /// (FLOW-RESUME-SESSION-R31).
+    #[test]
+    fn the_log_says_whether_it_was_read_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let (log, _) = AppLog::open(dir.path()).unwrap();
+        assert!(log.read_whole(), "a missing log");
+        drop(log);
+        let (log, _) = AppLog::open(dir.path()).unwrap();
+        assert!(log.read_whole(), "a log that was read");
+        drop(log);
+
+        // The previous log's name taken by a folder: opening it, or reading
+        // it, fails, as a file another program holds can.
+        let unreadable = tempfile::tempdir().unwrap();
+        fs::create_dir(unreadable.path().join(PREVIOUS_FILE_NAME)).unwrap();
+        let (log, _) = AppLog::open(unreadable.path()).unwrap();
+        assert!(!log.read_whole(), "a file that could not be read");
+
+        assert!(!AppLog::disabled(dir.path().join(FILE_NAME)).read_whole());
     }
 
     #[tokio::test]

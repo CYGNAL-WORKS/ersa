@@ -100,7 +100,6 @@ impl Server {
             path: config.data_dir.display().to_string(),
             source,
         })?;
-        let store = Store::open(&config.db_path())?;
         let (app_log, last_facts) = match AppLog::open(&config.app_log_dir()) {
             Ok(opened) => opened,
             // Sessions run without it; what it would have said is in the
@@ -111,6 +110,13 @@ impl Server {
                 (AppLog::disabled(path), Default::default())
             }
         };
+        // Opened after the app log, whose facts one migration weighs
+        // (FLOW-RESUME-SESSION-R31). When the log was not read whole, every
+        // session counts as having a fact, so the migration forgets none
+        // that Ersa may have run.
+        let read_whole = app_log.read_whole();
+        let has_facts = |id: &str| !read_whole || last_facts.contains_key(id);
+        let store = Store::open_with_app_log(&config.db_path(), &has_facts)?;
         let core = Core::new(config, store, adapters, Arc::new(app_log));
         core.store
             .ensure_local_host(core.host_name().to_string())

@@ -110,9 +110,6 @@ impl SessionManager {
             section_id: None,
             forked_from: None,
             forked_through: None,
-            // Stored as one Ersa started is: which id Core carries follows
-            // the backend alone (FLOW-RESUME-SESSION-R32, R33).
-            started_elsewhere: false,
             unseen: false,
         };
         // Decided again: the workspace may have changed while it was

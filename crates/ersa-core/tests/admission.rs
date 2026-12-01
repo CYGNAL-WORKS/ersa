@@ -56,11 +56,8 @@ fn existing() -> Existing {
     }
 }
 
-/// Session `id`'s row as it is first stored, in workspace `workspace`;
-/// `listed` when Core stored it from the backend's records, as
-/// `session.list` once did: a session Core holds like any other
-/// (FLOW-RESUME-SESSION-R24).
-fn row(id: &str, workspace: &str, listed: bool) -> SessionRow {
+/// Session `id`'s row as it is first stored, in workspace `workspace`.
+fn row(id: &str, workspace: &str) -> SessionRow {
     SessionRow {
         id: id.into(),
         workspace_id: workspace.into(),
@@ -81,7 +78,6 @@ fn row(id: &str, workspace: &str, listed: bool) -> SessionRow {
         section_id: None,
         forked_from: None,
         forked_through: None,
-        started_elsewhere: listed,
         unseen: false,
     }
 }
@@ -89,14 +85,14 @@ fn row(id: &str, workspace: &str, listed: bool) -> SessionRow {
 /// The report that a session Ersa started in the isolated workspace has
 /// its row stored.
 fn session_stored(session: &str) -> Report {
-    stored_in(W, session, false)
+    stored_in(W, session)
 }
 
 /// The report that session `session` in workspace `workspace` has its row
-/// stored; `listed` as [`row`] takes it.
-fn stored_in(workspace: &str, session: &str, listed: bool) -> Report {
+/// stored.
+fn stored_in(workspace: &str, session: &str) -> Report {
     Report::SessionStored {
-        row: Box::new(row(session, workspace, listed)),
+        row: Box::new(row(session, workspace)),
     }
 }
 
@@ -227,10 +223,10 @@ fn the_sweep_removes_a_workspace_only_while_no_session_is_there() {
         command(&mut state, remove_leftover(W)),
         Outcome::Refused(Refusal::WorkspaceHasSessions)
     );
-    // Stored from the backend's records, as `session.list` once did.
-    let mut listed = existing();
-    listed.sessions.push(row("s1", W, true));
-    let mut state = State::restored(listed);
+    // Stored when Core started.
+    let mut stored = existing();
+    stored.sessions.push(row("s1", W));
+    let mut state = State::restored(stored);
     assert_eq!(
         command(&mut state, remove_leftover(W)),
         Outcome::Refused(Refusal::WorkspaceHasSessions)
@@ -250,8 +246,8 @@ fn the_sweep_removes_a_workspace_only_while_no_session_is_there() {
 
 /// A removal of a workspace or a project forgets no session: any session
 /// in it refuses the removal, stored or still arriving, stopped, starting,
-/// running or winding down, one brought in and one Core stored from the
-/// backend's records alike, and the session stays as it was. Once no
+/// running or winding down, one brought in alike, and the session stays as
+/// it was. Once no
 /// session is there, the removal is admitted.
 // verifies: FLOW-RESUME-SESSION-R28
 // verifies: ARCH-CORE-R14
@@ -272,13 +268,11 @@ fn any_session_refuses_the_removal_of_its_workspace_and_its_project() {
         State::restored(existing)
     };
 
-    // Stored, started in Ersa or stored from the backend's records.
-    for listed in [false, true] {
-        let state = isolated(&[row("s1", W, listed)]);
-        assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
-        let state = bare(&[row("s1", ROOT, listed)]);
-        assert_eq!(refused_unchanged(&state, remove_project()), project());
-    }
+    // Stored, started in Ersa.
+    let state = isolated(&[row("s1", W)]);
+    assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
+    let state = bare(&[row("s1", ROOT)]);
+    assert_eq!(refused_unchanged(&state, remove_project()), project());
     // Brought in, its row holding the backend's record.
     let state = isolated(&[row_for_record("s1", W)]);
     assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
@@ -299,7 +293,7 @@ fn any_session_refuses_the_removal_of_its_workspace_and_its_project() {
 
     // Starting, running and winding down: refused throughout, and still
     // once Core has let go of the run.
-    let mut state = isolated(&[row("s1", W, true)]);
+    let mut state = isolated(&[row("s1", W)]);
     command(&mut state, begin_start("s1"));
     assert_eq!(refused_unchanged(&state, remove_workspace(W)), workspace());
     command(&mut state, launch("s1"));
@@ -797,13 +791,10 @@ fn a_session_s_row_enters_the_state_when_it_is_stored_and_leaves_with_the_sessio
     command(&mut state, create_session(W, "s1"));
     assert_eq!(state.row("s1"), None);
     // Only the row of the session that was admitted, in its workspace.
-    assert_eq!(
-        report(&mut state, stored_in(ROOT, "s1", false)),
-        Outcome::Stale
-    );
+    assert_eq!(report(&mut state, stored_in(ROOT, "s1")), Outcome::Stale);
     assert_eq!(state.row("s1"), None);
     assert_eq!(report(&mut state, session_stored("s1")), Outcome::Noted);
-    assert_eq!(state.row("s1"), Some(&row("s1", W, false)));
+    assert_eq!(state.row("s1"), Some(&row("s1", W)));
 
     // A second report never replaces it.
     wrote(&mut state, "s1", RowChange::Archived(true));
@@ -816,28 +807,28 @@ fn a_session_s_row_enters_the_state_when_it_is_stored_and_leaves_with_the_sessio
     assert_eq!(report(&mut state, gone), Outcome::Noted);
     assert_eq!(state.row("s1"), None);
 
-    // What the store held when Core started is there from the start, one
-    // Core stored from the backend's records included, and no removal of
-    // its workspace takes it (FLOW-RESUME-SESSION-R28).
+    // What the store held when Core started is there from the start, an
+    // archived one included, and no removal of its workspace takes it
+    // (FLOW-RESUME-SESSION-R28).
     let mut stored = existing();
-    let mut listed = row("s2", W, true);
-    listed.archived = true;
-    stored.sessions.push(listed.clone());
+    let mut archived = row("s2", W);
+    archived.archived = true;
+    stored.sessions.push(archived.clone());
     let mut state = State::restored(stored);
-    assert_eq!(state.row("s2"), Some(&listed));
+    assert_eq!(state.row("s2"), Some(&archived));
     assert_eq!(
         command(&mut state, remove_workspace(W)),
         Outcome::Refused(Refusal::WorkspaceHasSessions)
     );
-    assert_eq!(state.row("s2"), Some(&listed));
+    assert_eq!(state.row("s2"), Some(&archived));
 }
 
 // verifies: ARCH-CORE-R14
 #[test]
 fn each_write_changes_the_row_it_names_and_no_other() {
     let mut state = world_with(&["s1", "s2"]);
-    let untouched = row("s2", W, false);
-    let mut expected = row("s1", W, false);
+    let untouched = row("s2", W);
+    let mut expected = row("s1", W);
 
     assert_eq!(
         wrote(&mut state, "s1", RowChange::Archived(true)),
@@ -930,13 +921,13 @@ fn each_write_changes_the_row_it_names_and_no_other() {
 
     // A fork's link to what it was copied from.
     let mut stored = existing();
-    let mut fork = row("s3", W, false);
+    let mut fork = row("s3", W);
     fork.forked_from = Some("b-0".into());
     fork.forked_through = Some("m-9".into());
     stored.sessions.push(fork);
     let mut forked = State::restored(stored);
     wrote(&mut forked, "s3", RowChange::ForkLinkCleared);
-    assert_eq!(forked.row("s3"), Some(&row("s3", W, false)));
+    assert_eq!(forked.row("s3"), Some(&row("s3", W)));
 
     wrote(&mut state, "s1", RowChange::Archived(false));
     expected.archived = false;
@@ -975,12 +966,12 @@ fn a_write_for_a_session_that_is_gone_or_not_stored_yet_is_stale_and_keeps_nothi
 fn a_section_that_is_removed_leaves_every_row_that_named_it_and_no_other() {
     let mut stored = existing();
     for (id, section) in [("s1", Some(SECTION)), ("s2", Some("sec2")), ("s3", None)] {
-        let mut row = row(id, W, false);
+        let mut row = row(id, W);
         row.section_id = section.map(str::to_string);
         row.pinned = true;
         stored.sessions.push(row);
     }
-    let mut also = row("s4", ROOT, true);
+    let mut also = row("s4", ROOT);
     also.section_id = Some(SECTION.into());
     stored.sessions.push(also);
     stored.sections = vec![SECTION.into(), "sec2".into()];
@@ -1083,7 +1074,7 @@ fn ended(state: &mut State, operation: Operation) -> ersa_core::admission::Step 
 fn world_with_section(sessions: &[&str]) -> State {
     let mut existing = existing();
     for session in sessions {
-        existing.sessions.push(row(session, W, false));
+        existing.sessions.push(row(session, W));
     }
     existing.sections.push(SECTION.into());
     State::restored(existing)
@@ -1824,13 +1815,13 @@ fn a_row_stored_in_a_section_that_went_meanwhile_is_kept_in_none() {
             section: SECTION.into(),
         },
     );
-    let mut fork = row("s2", W, false);
+    let mut fork = row("s2", W);
     fork.section_id = Some(SECTION.into());
     let stored = Report::SessionStored {
         row: Box::new(fork.clone()),
     };
     assert_eq!(report(&mut state, stored), Outcome::Noted);
-    assert_eq!(state.row("s2"), Some(&row("s2", W, false)));
+    assert_eq!(state.row("s2"), Some(&row("s2", W)));
 
     // In a section that is there, it stays.
     let mut state = world_with_section(&["s1"]);
@@ -1847,7 +1838,7 @@ fn a_row_stored_in_a_section_that_went_meanwhile_is_kept_in_none() {
 fn world_with(sessions: &[&str]) -> State {
     let mut existing = existing();
     for session in sessions {
-        existing.sessions.push(row(session, W, false));
+        existing.sessions.push(row(session, W));
     }
     State::restored(existing)
 }
@@ -1997,7 +1988,7 @@ fn a_delete_holds_back_the_removal_of_its_workspace_or_project_until_it_ends() {
     // The same in a project's own folder.
     let mut in_root = existing();
     in_root.workspaces.truncate(1);
-    in_root.sessions.push(row("s1", ROOT, false));
+    in_root.sessions.push(row("s1", ROOT));
     let mut state = State::restored(in_root);
     command(&mut state, delete_session("s1"));
     assert_eq!(
@@ -2440,7 +2431,7 @@ fn store_brought_in(workspace: &str, session: &str) -> Command {
 fn row_for_record(id: &str, workspace: &str) -> SessionRow {
     SessionRow {
         backend_session_id: Some(R.into()),
-        ..row(id, workspace, false)
+        ..row(id, workspace)
     }
 }
 
@@ -3159,7 +3150,7 @@ fn inputs_of(
         let session = session.to_string();
         // Its row, as any of the commands that admit it would store it.
         for workspace in workspaces {
-            reports.push(stored_in(workspace, &session, false));
+            reports.push(stored_in(workspace, &session));
         }
         // Every kind of write, checked and not explored from; in a world
         // with sends, the writes a send's row reads are explored, above.
@@ -3804,9 +3795,7 @@ fn same_but_rows(before: &State, after: &State, changed: impl Fn(&str) -> bool) 
         let sessions = state.sessions().map(|(id, entry)| {
             let mut entry = entry.clone();
             if changed(id) {
-                entry.row = entry
-                    .row
-                    .map(|row| self::row(&row.id, &row.workspace_id, false));
+                entry.row = entry.row.map(|row| self::row(&row.id, &row.workspace_id));
             }
             (id.clone(), entry)
         });
@@ -4526,7 +4515,7 @@ async fn an_operation_dropped_without_a_report_is_ended() {
 
     // One that reported its end is not ended again when dropped.
     let session = admit(&admission, create_session(ROOT, "s2")).await;
-    session.end(stored_in(ROOT, "s2", false));
+    session.end(stored_in(ROOT, "s2"));
     assert!(
         admission
             .snapshot()
@@ -4565,7 +4554,7 @@ async fn a_held_command_is_answered_when_what_it_waits_for_reports() {
 async fn a_delete_whose_task_ends_without_a_report_releases_its_workspace() {
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
-    stored.sessions.push(row("s1", W, false));
+    stored.sessions.push(row("s1", W));
     admission.restore(stored);
 
     let deleting = admit(&admission, delete_session("s1")).await;
@@ -4588,7 +4577,7 @@ async fn each_waiter_gives_up_at_its_own_limit_and_withdraws_only_its_own_comman
     use std::time::Duration;
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
-    stored.sessions.push(row("s1", W, false));
+    stored.sessions.push(row("s1", W));
     admission.restore(stored);
     // A run that was announced ended and that Core never lets go of.
     let _run = admission.launch("s1", Arc::new(())).expect("launched");
@@ -4654,8 +4643,8 @@ fn label(attached: Option<ersa_core::admission::Attached>) -> Option<String> {
 async fn what_core_attaches_to_a_session_is_found_there_and_goes_with_it() {
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
-    stored.sessions.push(row("s1", W, false));
-    stored.sessions.push(row("s2", ROOT, true));
+    stored.sessions.push(row("s1", W));
+    stored.sessions.push(row("s2", ROOT));
     admission.restore(stored);
 
     // Attached to a session admission has, and found again; nothing is
@@ -4705,7 +4694,7 @@ async fn a_row_reported_stored_for_a_session_that_went_attaches_nothing() {
         session: "s2".into(),
     });
     let nobody = mine("nobody's");
-    late.end_stored(row("s2", ROOT, false), nobody.clone());
+    late.end_stored(row("s2", ROOT), nobody.clone());
     assert_eq!(label(admission.attached("s2")), None);
     assert_eq!(Arc::strong_count(&nobody), 1);
 }
@@ -4717,7 +4706,7 @@ async fn a_new_session_is_found_from_the_step_that_admits_its_launch() {
     admission.restore(existing());
     for session in ["s1", "s2"] {
         let creating = admit(&admission, create_session(W, session)).await;
-        creating.end(stored_in(W, session, false));
+        creating.end(stored_in(W, session));
     }
     // Stored, and not launched: nothing is attached, so it is not found.
     assert_eq!(label(admission.attached("s1")), None);
@@ -4761,7 +4750,7 @@ async fn what_core_attaches_to_a_run_is_there_from_its_launch_to_its_end() {
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
     for session in ["s1", "s2", "s3"] {
-        stored.sessions.push(row(session, W, false));
+        stored.sessions.push(row(session, W));
     }
     admission.restore(stored);
     assert_eq!(label(admission.live("s1")), None);
@@ -4829,7 +4818,7 @@ async fn what_core_attaches_to_a_run_is_there_from_its_launch_to_its_end() {
 async fn an_operation_with_several_holders_ends_when_the_last_lets_go() {
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
-    stored.sessions.push(row("s1", W, false));
+    stored.sessions.push(row("s1", W));
     admission.restore(stored);
     let marked = |admission: &Admission| {
         let state = admission.snapshot();
@@ -4863,7 +4852,7 @@ async fn an_operation_with_several_holders_ends_when_the_last_lets_go() {
 async fn a_question_whose_asker_left_is_withdrawn_and_one_that_stays_is_answered() {
     let admission = Arc::new(Admission::default());
     let mut stored = existing();
-    stored.sessions.push(row("s1", W, false));
+    stored.sessions.push(row("s1", W));
     admission.restore(stored);
     let ask = |until: SendIs| {
         let admission = Arc::clone(&admission);
@@ -4969,7 +4958,7 @@ async fn a_change_to_the_worktrees_waits_its_turn_or_gives_up_at_its_limit() {
 /// workspace.
 fn with_a_stopped_session() -> State {
     let mut existing = existing();
-    existing.sessions.push(row("s1", W, false));
+    existing.sessions.push(row("s1", W));
     State::restored(existing)
 }
 
@@ -5147,7 +5136,7 @@ fn a_clean_up_removal_never_runs_beside_a_resume_a_delete_or_the_sweep() {
     let mut deleting = with_a_stopped_session();
     admitted(&mut deleting, delete_session("s1"));
     let mut sweeping = {
-        let mut archived = row("s1", W, false);
+        let mut archived = row("s1", W);
         archived.archived = true;
         let mut existing = existing();
         existing.sessions.push(archived);
@@ -5189,7 +5178,7 @@ fn a_clean_up_removal_never_runs_beside_a_resume_a_delete_or_the_sweep() {
 #[test]
 fn a_put_away_for_the_sweep_needs_every_session_there_archived() {
     let archived = |id: &str| {
-        let mut row = row(id, W, false);
+        let mut row = row(id, W);
         row.archived = true;
         row
     };
@@ -5204,7 +5193,7 @@ fn a_put_away_for_the_sweep_needs_every_session_there_archived() {
 
     let mut one_not = existing();
     one_not.sessions.push(archived("s1"));
-    one_not.sessions.push(row("s2", W, false));
+    one_not.sessions.push(row("s2", W));
     let state = State::restored(one_not);
     let mut asked = state.clone();
     assert_eq!(
@@ -5235,7 +5224,7 @@ fn a_put_away_for_the_sweep_needs_every_session_there_archived() {
 fn what_a_put_away_workspace_takes() {
     let mut existing = existing();
     existing.workspaces[1].phase = WorkspacePhase::PutAway;
-    existing.sessions.push(row("s1", W, false));
+    existing.sessions.push(row("s1", W));
     let state = State::restored(existing);
 
     let mut asked = state.clone();
@@ -5301,7 +5290,7 @@ fn a_removal_of_a_put_away_workspace_that_does_not_happen_leaves_it_put_away() {
 fn put_away_with_a_session() -> State {
     let mut existing = existing();
     existing.workspaces[1].phase = WorkspacePhase::PutAway;
-    existing.sessions.push(row("s1", W, false));
+    existing.sessions.push(row("s1", W));
     State::restored(existing)
 }
 

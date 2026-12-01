@@ -14,8 +14,8 @@ use std::time::Duration;
 use ersa_adapter::RecordEvent;
 use ersa_protocol::events::{BackendPassthrough, Event};
 use serde_json::{Value, json};
+use support::backend_only::{Backend, ersa_session, held, path, workspaces};
 use support::fake::{self, FolderListing};
-use support::outside::{Backend, ersa_session, held, path, workspaces};
 use support::{Client, TestCore, project, start_with_adapters, tempdir};
 
 /// A record entry that is neither a prompt, a reply nor a title, at `ts`:

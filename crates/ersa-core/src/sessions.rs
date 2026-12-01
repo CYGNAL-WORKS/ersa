@@ -4236,7 +4236,6 @@ mod tests {
             model_at: None,
             effort_at: None,
             permission_mode_at: None,
-            started_elsewhere: false,
             unseen: false,
         };
         // Admission has the session and its workspace, as once it is
@@ -5231,7 +5230,6 @@ mod tests {
                 model_at: None,
                 effort_at: None,
                 permission_mode_at: None,
-                started_elsewhere: false,
                 unseen: false,
             })
             .await

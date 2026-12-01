@@ -886,7 +886,6 @@ async fn a_dormant_session_its_backend_never_named_keeps_its_workspace_off_the_l
         section_id: None,
         forked_from: None,
         forked_through: None,
-        started_elsewhere: false,
         unseen: false,
     };
     s.core.core().store.insert_session(row).await.unwrap();
