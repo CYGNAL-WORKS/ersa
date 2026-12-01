@@ -1008,7 +1008,7 @@ fn an_outside_list_is_incomplete_only_as_true() {
     assert!(validate_core_api("session.list_outside.result", &marked).is_ok());
     let unmarked = json!({ "sessions": [], "incomplete": false });
     assert!(validate_core_api("session.list_outside.result", &unmarked).is_err());
-    // An outside session has no Ersa id.
+    // A backend-only session has no Ersa id.
     let with_id = json!({ "sessions": [{
         "id": "s-1", "backend": "claude-code", "backend_session_id": "a",
         "workspace_id": "w-1", "host_id": "local", "created_at": "2026-11-27T09:14:03Z",
@@ -1016,7 +1016,7 @@ fn an_outside_list_is_incomplete_only_as_true() {
     assert!(validate_core_api("session.list_outside.result", &with_id).is_err());
 }
 
-/// `session.bring_in` names an outside session as `session.list_outside`
+/// `session.bring_in` names a backend-only session as `session.list_outside`
 /// does, by its backend and the backend's id, with the workspace it ran in:
 /// all three, and nothing else, since it has no Ersa id yet.
 #[test]

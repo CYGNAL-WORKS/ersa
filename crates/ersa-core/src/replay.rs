@@ -252,7 +252,6 @@ pub(crate) async fn start(core: &Core, replay: Replay) -> Result<(), SessionErro
         model_at: None,
         effort_at: None,
         permission_mode_at: None,
-        started_elsewhere: false,
         unseen: false,
     };
     let transport = core

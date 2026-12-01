@@ -60,8 +60,10 @@ export interface Ersa {
   /**
    * Quits Ersa and opens it again, as a user closing it and starting it later would: ends the window and Core,
    * then starts Core on the same label and data folder and opens a new window. `page` is the new window's afterward.
+   * `between` runs once both have ended and before Core starts again, as on a computer where something changed Ersa's
+   * data folder while it was closed; `dataDir` is that folder.
    */
-  restart(): Promise<void>;
+  restart(between?: (dataDir: string) => void | Promise<void>): Promise<void>;
   /** Closes the window as its close button does: the system's close message to the window. */
   closeWindow(): Promise<void>;
   /**
@@ -273,12 +275,13 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
             copyFileSync(bin.standIn, later);
           },
           running: () => running.length > 0 && running.every((child) => !ended(child)),
-          async restart() {
+          async restart(between) {
             await quit();
             if (strays.length > 0) {
               const which = strays.map(named).join(", ");
               throw new Error(`restart: ${which} still held files ${LET_GO_MS / 1000} s after Ersa quit, so the second window would not start`);
             }
+            await between?.(path.join(dir, "data"));
             window = await launch();
             ersa.page = window.page;
           },

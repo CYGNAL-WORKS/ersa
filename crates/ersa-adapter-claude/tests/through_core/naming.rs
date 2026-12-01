@@ -705,11 +705,13 @@ async fn a_session_brought_in_carries_its_id_only_while_its_record_is_there() {
     assert_eq!(listed_backend_id(&mut client, &id).await, Value::Null);
 }
 
-/// A Claude Code session Core stored from the CLI's records when
-/// `session.list` still added them, on a store an earlier Core wrote, is
-/// carried as every other: with its id while the adapter finds its record
-/// under it, without it once the record is gone, and listed throughout.
+/// A Claude Code session an earlier Core stored from the CLI's records when
+/// `session.list` still added them, which the person pinned, is kept by the
+/// change for existing installs and then carried as every other: with its
+/// id while the adapter finds its record under it, without it once the
+/// record is gone, and listed throughout.
 // verifies: FLOW-RESUME-SESSION-R33
+// verifies: FLOW-RESUME-SESSION-R31
 // verifies: FLOW-RESUME-SESSION-R27
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_core_once_listed_from_the_records_carries_its_id_only_while_its_record_is_there()
@@ -733,16 +735,22 @@ async fn a_session_core_once_listed_from_the_records_carries_its_id_only_while_i
     let id = session["id"].as_str().unwrap().to_string();
     drop(client);
 
-    // As an earlier Core stored such a session: marked as found in the
-    // CLI's records.
+    // As an earlier Core stored such a session, at schema 15: marked as
+    // found in the CLI's records, and pinned by the person.
     let db = core.data_dir().join("ersa.db");
     let TestCore { dir, task, .. } = core;
     task.abort();
     let _ = task.await;
     let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE sessions ADD COLUMN started_elsewhere INTEGER NOT NULL DEFAULT 0
+             CHECK (started_elsewhere IN (0, 1));
+         PRAGMA user_version = 15;",
+    )
+    .unwrap();
     let marked = conn
         .execute(
-            "UPDATE sessions SET started_elsewhere = 1 WHERE id = ?1",
+            "UPDATE sessions SET started_elsewhere = 1, pinned = 1 WHERE id = ?1",
             [&id],
         )
         .unwrap();

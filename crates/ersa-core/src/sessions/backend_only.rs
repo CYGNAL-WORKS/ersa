@@ -1,7 +1,7 @@
-//! Outside sessions (FLOW-RESUME-SESSION, step 5; ADR 0041): the
+//! Backend-only sessions (FLOW-RESUME-SESSION, step 5; ADR 0041): the
 //! conversations a backend holds for the folders of the user's projects that
 //! Core has no session for, answered for `session.list_outside` and never
-//! stored. An outside session has no Ersa id: its backend and the backend's
+//! stored. A backend-only session has no Ersa id: its backend and the backend's
 //! id for it name it.
 //!
 //! Each folder is listed through its backend's adapter at once with the
@@ -96,7 +96,7 @@ impl SessionManager {
         Ok((folders, unreachable))
     }
 
-    /// The outside sessions, for `session.list_outside`: every record a
+    /// The backend-only sessions, for `session.list_outside`: every record a
     /// registered backend's adapter lists for the folder of each `ready`
     /// workspace of each project (the root workspace's being the project's
     /// own folder), counting only records that name that folder as their
@@ -115,12 +115,12 @@ impl SessionManager {
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
     ) -> Result<OutsideSessions, SessionError> {
-        // Only a `ready` workspace's outside sessions are offered: one put
+        // Only a `ready` workspace's backend-only sessions are offered: one put
         // away has no folder, and one being made or removed, or in error,
         // takes no session. A host that can't be reached is a folder that
         // could not be listed.
         let (folders, mut incomplete) = self.ready_folders(transport_for).await?;
-        let listed = list_folders(&folders, &self.outside_in_flight).await;
+        let listed = list_folders(&folders, &self.backend_only_in_flight).await;
 
         // Every session Core has stored, dormant and deleting ones included,
         // read once the folders are: one stored while they were read is
@@ -133,7 +133,7 @@ impl SessionManager {
             .filter_map(|row| Some((row.backend, row.backend_session_id?)))
             .collect();
 
-        // Each outside session's title and times are read from its record, as
+        // Each backend-only session's title and times are read from its record, as
         // `session.list` reads them once the session is brought in; all at
         // once, each within its bound. Until then a row is untitled, with no
         // known creation time, which is what `session.list` would report for
@@ -152,7 +152,7 @@ impl SessionManager {
                     continue;
                 }
                 let read = summarize(
-                    Arc::clone(&self.outside_summaries),
+                    Arc::clone(&self.backend_only_summaries),
                     Arc::clone(&folder.adapter),
                     Arc::clone(&folder.transport),
                     folder.workspace.path.clone(),
@@ -198,7 +198,7 @@ impl SessionManager {
                 // Listed, but what it is called and when it ran can't be read:
                 // offered untitled, since its folder was listed.
                 Err(e) => {
-                    tracing::warn!(backend = %session.backend, backend_session_id = %session.backend_session_id, error = %e, "could not read an outside session's record");
+                    tracing::warn!(backend = %session.backend, backend_session_id = %session.backend_session_id, error = %e, "could not read a backend-only session's record");
                 }
             }
         }

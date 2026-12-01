@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use ersa_core::admission::Report;
 use serde_json::{Value, json};
+use support::backend_only::{Backend, ersa_session, held, listed_times, path, workspaces};
 use support::fake::{self, FolderListing};
-use support::outside::{Backend, ersa_session, held, listed_times, path, workspaces};
 use support::{Client, TestCore, kind, listed, project, shut_down, start_with_adapters, tempdir};
 
 /// A Core with the fake backend, a project with an isolated workspace, and
@@ -37,7 +37,7 @@ fn bring_in(backend_id: &str, workspace: &Value) -> Value {
     })
 }
 
-async fn outside_ids(client: &mut Client) -> Vec<String> {
+async fn offered_ids(client: &mut Client) -> Vec<String> {
     let answer = client.result("session.list_outside", json!({})).await;
     let sessions = answer["sessions"].as_array().unwrap();
     sessions
@@ -97,7 +97,7 @@ async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_star
     assert_eq!(backend.stats.starts.load(Ordering::SeqCst), 0);
 
     // Stored with what finds it again and nothing else: no arrangement, no
-    // request of Core's, and no mark of where it came from.
+    // request of Core's.
     let rows = core.core().store.sessions().await.unwrap();
     let row = rows.iter().find(|row| row.id == id).expect("its row");
     assert_eq!(row.backend_session_id.as_deref(), Some("rec-1"));
@@ -116,7 +116,6 @@ async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_star
     assert_eq!(requests, (&None, &None, &None, &None, &None, &None, &None));
     assert!(!row.pinned && !row.archived && !row.unseen && row.section_id.is_none());
     assert!(row.deleting.is_none() && row.forked_from.is_none());
-    assert!(!row.started_elsewhere);
 
     // Another window hears of it.
     let tile = other_window
@@ -125,8 +124,8 @@ async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_star
     assert_eq!(tile["params"]["backend_session_id"], "rec-1");
     assert_eq!(tile["params"]["title"], "from the terminal");
 
-    // As `session.list` lists it, and no longer offered as an outside one.
-    assert_eq!(outside_ids(&mut client).await, ["rec-2"]);
+    // As `session.list` lists it, and no longer offered as a backend-only one.
+    assert_eq!(offered_ids(&mut client).await, ["rec-2"]);
     assert_eq!(listed(&mut client, &id).await.as_ref(), Some(&session));
 
     // Closed and opened again, Core has it under the same id.
