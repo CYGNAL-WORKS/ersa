@@ -14,6 +14,7 @@ import { type Adding, type FolderChoice, NewSessionScreen } from "./components/N
 import { QuitQuestion } from "./components/QuitQuestion";
 import { SessionControls } from "./components/SessionControls";
 import { SessionsPage } from "./components/SessionsPage";
+import { ResumeList } from "./components/ResumeList";
 import { SettingsPage } from "./components/SettingsPage";
 import { SignInNote } from "./components/SignInNote";
 import { unseenWrites } from "./session/unseen";
@@ -26,7 +27,7 @@ import { Workbench } from "./components/Workbench";
 import { type CoreClient, describeError } from "./core/client";
 import { type Connection, type CoreView, type ProjectsView, type SessionsView, connect } from "./core/connection";
 import { type QuitAsk, type ShellControl, answerQuit, busySessions, cancelQuit } from "./core/shell";
-import type { BackendInfo, BackendSignInEndedNotification, Project, Session, SessionArrangeParams, Workspace } from "./protocol/core-api.gen";
+import type { BackendInfo, BackendSignInEndedNotification, OutsideSession, Project, Session, SessionArrangeParams, Workspace } from "./protocol/core-api.gen";
 import { type SessionValues, newestFirst, projectOrder, sessionShown } from "./session/controls";
 import { backendLabel, contextUsed, tileOf } from "./session/tile";
 import { type Answers, type Decision, type Reply, answering } from "./session/answers";
@@ -44,6 +45,7 @@ import { mergeWorkspaces } from "./session/workspaces";
 import { useWorkbench } from "./session/workbench";
 import { useArchiveSetting } from "./session/archiveInactive";
 import { useCleanUp } from "./session/cleanupList";
+import { useResumeList } from "./session/resumeList";
 import { type RawLogReader, type RawLogView, readRawLog } from "./session/rawLog";
 import { type Changeable, type Changes, NO_CHANGES, changeAnswered, changeSent, changeSession, isChangeable, refusalSeen, runs } from "./session/change";
 
@@ -113,11 +115,15 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const connection = useRef<Connection | null>(null);
 
-  // What the stage shows: the active session, the new-session screen or the sessions page (session/stage.ts); and what the window
-  // knows of the active session.
-  const [{ activeId, composing, starting, firstSend, page }, dispatch] = useReducer(stage, initialStage);
-  // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL, The settings page).
+  // What the stage shows: the active session, the new-session screen or a page over either (session/stage.ts); and
+  // what the window knows of the active session.
+  const [{ activeId, composing, starting, firstSend, page, resumes }, dispatch] = useReducer(stage, initialStage);
+  // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
+  // The settings page; FLOW-RESUME-SESSION-R37).
   const onPage = page !== undefined;
+  // As it is when a bring-in answers, which may be after the user left the Resume list.
+  const pageNow = useRef(page);
+  pageNow.current = page;
   const [session, setSession] = useState<SessionView>();
   const follower = useRef<Follower | null>(null);
   // What this window sent that still waits in the backend, by session, kept while another session is shown, so the
@@ -165,6 +171,8 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const { read: readArchive, unread: archiveUnread } = archiveSetting;
   // Storage's Clean up list (FLOW-CLEAN-UP, steps 5 to 7), read each time the settings page opens while Core is reached.
   const cleanUp = useCleanUp(client, describeError);
+  // The Resume list (FLOW-RESUME-SESSION-R34, R35): read each time it is shown, and the row being brought in.
+  const resumeList = useResumeList(client, describeError);
   // Today, moved on at local midnight, so the date groups move with the passing of days alone (R07).
   const today = useLocalDay();
   // The session whose shelf is open, and its events, followed while it is open (FLOW-APPROVE-PERMISSION).
@@ -862,6 +870,41 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   useEffect(() => {
     if (page === "settings" && reached) readCleanUp.current();
   }, [page, reached]);
+  // Resume a session reads the Resume list each time it is taken, the list showing or not (FLOW-RESUME-SESSION-R34,
+  // R37): `resumes` counts the times.
+  const resumeShows = page === "resume";
+  const readResume = resumeList.read;
+  useEffect(() => {
+    if (resumeShows) void readResume();
+  }, [resumeShows, resumes, readResume]);
+  // Escape with the search field empty, or Cancel: what stands behind the list shows, and keyboard focus goes back to
+  // the arrange button, or stays with the window while that button is unavailable (R37). Moved before the list goes,
+  // so focus never falls out of the window on the way.
+  const leaveResume = () => {
+    document.querySelector<HTMLElement>('.rail-arrange:not([aria-disabled="true"])')?.focus({ preventScroll: true });
+    dispatch({ type: "back" });
+  };
+  // A row chosen (R35): Core brings the session in, starting nothing, and it opens in place of the list; or Core
+  // already holds it, as when another window brought it in a moment before, and that session opens. Nothing else on
+  // the list is taken until Core answers. When the user has left the list by then, the session only joins the rail.
+  // A refusal is said on the list, which stays. No `session.resume` is sent: writing to the session resumes it.
+  const [opening, setOpening] = useState<string>();
+  const resumeRow = async (row: OutsideSession) => {
+    dispatch({ type: "bringingIn" });
+    const outcome = await resumeList.bringIn(row);
+    if (!outcome.ok) {
+      dispatch({ type: "broughtIn" });
+      return;
+    }
+    connection.current?.reload("sessions");
+    if (pageNow.current === "resume") {
+      // Showing archived sessions only, the rail switches to active ones, as for a session that starts
+      // (FLOW-ORGANIZE-SESSIONS-R21), so its tile is in view.
+      if (showing.current === "archived") arrange(choicePatch({ show: "active" }));
+      setOpening(outcome.id);
+    }
+    dispatch({ type: "broughtIn", id: outcome.id });
+  };
   // The clean-up question stands over the window in the same way (docs/design/SETTINGS.md, The clean-up question).
   const behind = (deleteAsk !== undefined && deleteAsk.phase.kind !== "deleted") || cleanUp.view.run !== undefined;
   // Cancel leaves everything as it was, and focus goes back to the tile.
@@ -932,10 +975,10 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
       setAdding({ state: "failed", message: describeError(error) });
       return undefined;
     } finally {
-      // Read again either way: an add that timed out may have finished in Core all the same.
+      // Read again either way: an add that timed out may have finished in Core all the same. The sessions are not: a
+      // new project holds none of Ersa's, and the backend's own conversations there are on the Resume list
+      // (FLOW-RESUME-SESSION-R24).
       connection.current?.reload("projects");
-      // The folder's sessions started in the backend's own tools are listed now (FLOW-RESUME-SESSION-R12).
-      connection.current?.reload("sessions");
     }
   };
 
@@ -969,12 +1012,26 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const titles = useRef<Record<string, string>>({});
   if (sessions.state === "ready") for (const s of sessions.sessions) if (s.title) titles.current[s.id] = s.title;
   const shown = !composing && session && session.id === activeId ? session : undefined;
+  // A session opened from the Resume list takes focus as one chosen on the sessions page does, once its transcript
+  // shows: its tile and its composer arrive only then (docs/design/RAIL.md, The Resume list).
+  useEffect(() => {
+    if (opening === undefined) return;
+    // The user chose another session first: focus is theirs.
+    if (activeId !== opening) {
+      setOpening(undefined);
+      return;
+    }
+    if (shown?.id !== opening) return;
+    setOpening(undefined);
+    setRefocus({ to: opening, composer: true });
+  }, [opening, activeId, shown?.id]);
   // The active session's backend by its own label, as its tile names it, for the raw log's directions (FLOW-READ-RAW-LOG-R03).
   const rawLogSession = sessions.state === "ready" ? sessions.sessions.find((s) => s.id === shownId) : undefined;
   const rawLogBackend = rawLogSession ? backendLabel(rawLogSession, backends) : "";
   const firstSendHere = firstSend && firstSend.id === shown?.id ? firstSend : undefined;
 
-  // A file dropped while the sessions page or the settings page shows reaches no composer behind it.
+  // A file dropped while a page shows (the sessions page, the settings page or the Resume list) reaches no composer
+  // behind it.
   const dragDrop = onPage ? undefined : shell?.onDragDrop;
 
   // The projects as last read, so a screen with a message being written stays while Core is away; sending then
@@ -1114,6 +1171,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
             workbenchOpen: workbench.open,
             onDeveloperPane: () => workbench.setOpen(!workbench.open),
             onSettings: () => dispatch({ type: "settings" }),
+            onResume: () => dispatch({ type: "resume" }),
           }}
         />
         <div className="rail-body">
@@ -1199,6 +1257,27 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               cleanUp={cleanUp.view}
               onCleanUp={cleanUp.actions}
               names={cleanUpNames}
+            />
+          </ErrorBoundary>
+        </main>
+      )}
+      {page === "resume" && (
+        // As the sessions page: the stage behind is hidden and out of reach, its session still active
+        // (FLOW-RESUME-SESSION-R37).
+        <main className="stage" inert={behind}>
+          <ErrorBoundary what={t("resumeList.boundaryName")}>
+            <ResumeList
+              view={resumeList.view}
+              projects={projectList}
+              workspaces={workspaces}
+              localHost={hello?.host.id}
+              hostNames={hostNames}
+              backends={backends}
+              resumes={resumes}
+              bringing={resumeList.bringing}
+              refused={resumeList.refused}
+              onChoose={(row) => void resumeRow(row)}
+              onBack={leaveResume}
             />
           </ErrorBoundary>
         </main>

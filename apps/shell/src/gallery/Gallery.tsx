@@ -27,6 +27,8 @@ import { RailFoot } from "../components/RailFoot";
 import { Menu, type MenuEntry } from "../components/Menu";
 import { RailTop } from "../components/RailTop";
 import { SessionsPage } from "../components/SessionsPage";
+import { ResumeList } from "../components/ResumeList";
+import { rowKey } from "../session/resumeList";
 import { SettingsPage } from "../components/SettingsPage";
 import { CleanUp } from "../components/CleanUp";
 import { CleanUpQuestion } from "../components/CleanUpQuestion";
@@ -41,7 +43,7 @@ import { ThinkingRow, ToolCard, type ToolContext } from "../components/ToolCard"
 import { Transcript } from "../components/Transcript";
 import type { CoreView, SessionsView } from "../core/connection";
 import type { Envelope, Event, QuestionAsked } from "../protocol/agent-events.gen";
-import type { BackendInfo, Choice, CleanupInspectResult, CleanupItem, CoreHelloResult, Project, RawLogEntry, Session, Workspace, WorkspaceChanges } from "../protocol/core-api.gen";
+import type { BackendInfo, Choice, CleanupInspectResult, CleanupItem, CoreHelloResult, OutsideSession, Project, RawLogEntry, Session, Workspace, WorkspaceChanges } from "../protocol/core-api.gen";
 import type { RawLogView } from "../session/rawLog";
 import type { Answer } from "../session/answers";
 import { type DeletePhase, whatGoes } from "../session/deletion";
@@ -314,6 +316,25 @@ const sessionsPage: Parameters<typeof SessionsPage>[0] = {
   onArchive: () => {},
   onDelete: () => {},
 };
+/** Made-up sessions to resume: one in a project's own folder, one in an isolated workspace, one untitled, one on another host. */
+const resumeRows: OutsideSession[] = [
+  { backend: "claude-code", backend_session_id: "b1", workspace_id: "w1", host_id: "local", title: "Sketch the release notes", created_at: "2026-11-07T09:00:00Z", last_activity_at: "2026-11-07T14:56:00Z" },
+  { backend: "claude-code", backend_session_id: "b2", workspace_id: "w-iso", host_id: "local", title: "Try a faster parser", created_at: "2026-11-06T09:00:00Z", last_activity_at: "2026-11-07T11:30:00Z" },
+  { backend: "claude-code", backend_session_id: "b3", workspace_id: "w1", host_id: "local", created_at: "2026-11-06T08:00:00Z" },
+  { backend: "claude-code", backend_session_id: "b4", workspace_id: "w-dev", host_id: "devbox", title: "Check the nightly job", created_at: "2026-11-01T08:00:00Z", last_activity_at: "2026-11-02T08:00:00Z" },
+];
+const resumeList: Parameters<typeof ResumeList>[0] = {
+  view: { state: "ready", sessions: resumeRows, incomplete: false },
+  projects: treeProjects,
+  workspaces: { ...treeWorkspaces, w1: { project_id: "p1", kind: "root", vcs_ref: "main" }, "w-iso": { project_id: "p1", kind: "isolated", vcs_ref: "ersa/faster-parser" }, "w-dev": { project_id: "p5", kind: "root", vcs_ref: "main" } },
+  localHost: "local",
+  hostNames: { local: "WORKSTATION", devbox: "devbox" },
+  now: galleryNow,
+  resumes: 0,
+  onChoose: () => {},
+  onBack: () => {},
+};
+const resumeKey = (id: string) => rowKey({ backend: "claude-code", backend_session_id: id });
 /** The marks the other rows don't show. */
 const pageMarks: SessionsView = {
   state: "ready",
@@ -346,7 +367,7 @@ const datedTree: Parameters<typeof RailTree>[0] = {
 };
 
 /** The rail's top row as the window draws it, with the arrange button beside New session. */
-const arrange = { arrangement: { groupBy: "project", sortBy: "created", show: "active" }, onGroupBy: () => {}, onSortBy: () => {}, onShow: () => {}, onNewSection: () => {}, onReset: () => {}, onAllSessions: () => {}, workbenchOpen: true, onDeveloperPane: () => {}, onSettings: () => {} } as const;
+const arrange = { arrangement: { groupBy: "project", sortBy: "created", show: "active" }, onGroupBy: () => {}, onSortBy: () => {}, onShow: () => {}, onNewSection: () => {}, onReset: () => {}, onAllSessions: () => {}, workbenchOpen: true, onDeveloperPane: () => {}, onSettings: () => {}, onResume: () => {} } as const;
 
 /** One project, for the states of a heading and its tiles. */
 const ersaOnly: Parameters<typeof RailTree>[0] = {
@@ -1430,6 +1451,26 @@ const entries: Entry[] = [
     ],
   },
   {
+    // The Resume list (docs/design/RAIL.md, The Resume list), in each of its states.
+    name: "ResumeList",
+    wide: true,
+    states: [
+      ["Sessions to resume", <ResumeList {...resumeList} />],
+      ["As it opens, focus in the search field", <ResumeList {...resumeList} forceSearch />],
+      ["Pointer over a row", <ResumeList {...resumeList} force={{ key: resumeKey("b2"), state: "hover" }} />],
+      ["Keyboard focus on a row", <ResumeList {...resumeList} force={{ key: resumeKey("b2"), state: "focus" }} />],
+      ["Pressed row", <ResumeList {...resumeList} force={{ key: resumeKey("b2"), state: "pressed" }} />],
+      ["Some folders could not be read", <ResumeList {...resumeList} view={{ state: "ready", sessions: resumeRows.slice(0, 2), incomplete: true }} />],
+      ["No folder could be read", <ResumeList {...resumeList} view={{ state: "ready", sessions: [], incomplete: true }} />],
+      ["Nothing to resume", <ResumeList {...resumeList} view={{ state: "ready", sessions: [], incomplete: false }} />],
+      ["A search that matches nothing", <ResumeList {...resumeList} initialSearch="nothing like it" />],
+      ["Finding sessions", <ResumeList {...resumeList} view={{ state: "loading" }} />],
+      ["Could not be read", <ResumeList {...resumeList} view={{ state: "error", message: "Ersa can't reach your sessions." }} />],
+      ["A row being resumed", <ResumeList {...resumeList} bringing={resumeKey("b2")} force={{ key: resumeKey("b2"), state: "focus" }} />],
+      ["A row that could not be resumed", <ResumeList {...resumeList} refused={{ key: resumeKey("b2"), message: t("resumeList.folderUnreadReason") }} />],
+    ],
+  },
+  {
     // The settings page (docs/design/SETTINGS.md): Storage, and Archive inactive sessions in each of its states.
     name: "SettingsPage",
     wide: true,
@@ -2134,6 +2175,9 @@ const entries: Entry[] = [
     ],
   },
 ];
+
+/** Each section's name, in the gallery's order, as its `data-component` attribute carries it. */
+export const sectionNames = entries.map((entry) => entry.name);
 
 // Narrows the gallery to one component and/or one theme. The screenshot tests
 // photograph each component on its own page, so a change in one component's

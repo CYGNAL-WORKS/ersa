@@ -155,6 +155,41 @@ async fn inactive_days_other_than_thirty_sixty_or_ninety_is_refused() {
     }
 }
 
+/// A conversation the backend holds for a workspace's folder that Core has
+/// no session for makes the workspace no less a leftover: `cleanup.list`
+/// and `cleanup.inspect` count only Core's sessions, and ask the backend
+/// for no folder's records (FLOW-CLEAN-UP, Variations).
+// verifies: FLOW-CLEAN-UP-R11
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversation_core_has_no_session_for_keeps_no_workspace_from_the_list() {
+    let adapter = FakeAdapter::new(1);
+    let (records, filed) = (Arc::clone(&adapter.records), Arc::clone(&adapter.filed));
+    let (mut s, clock) = listing_over(adapter, |_| {}).await;
+    let bare = s.workspace().await;
+    let folder_path = bare["path"].as_str().unwrap().to_string();
+    records.lock().unwrap().insert(
+        "rec-terminal".into(),
+        vec![fake::recorded_user("m-1", "in the terminal")],
+    );
+    let under = folder_path.clone();
+    let filed_record = fake::FiledRecord {
+        under,
+        cwd: folder_path,
+    };
+    filed
+        .lock()
+        .unwrap()
+        .insert("rec-terminal".into(), filed_record);
+    let before = s.stats.listings.load(std::sync::atomic::Ordering::SeqCst);
+
+    clock.time_passed(HOUR + Duration::from_secs(60));
+    let listed = list(&mut s, 30).await;
+    assert_eq!(ids(&listed, "leftover"), vec![ws_id(&bare)], "{listed}");
+    let inspected = inspect(&mut s, &ws_id(&bare)).await;
+    assert_eq!(inspected["kind"], "leftover", "{inspected}");
+    let after = s.stats.listings.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(after, before, "a folder was listed");
+}
 // -- Leftovers (FLOW-CLEAN-UP-R11, R23) -----------------------------------
 
 /// A workspace no session refers to is a leftover once it was made an

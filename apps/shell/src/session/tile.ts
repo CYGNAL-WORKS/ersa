@@ -63,7 +63,7 @@ export function tileOf(session: Session, backends: Readonly<Record<string, reado
 }
 
 /** A session's backend by its own label on the session's host, or by its name when the host lists no such backend. */
-export function backendLabel(session: Session, backends: Readonly<Record<string, readonly BackendInfo[]>>): string {
+export function backendLabel(session: Pick<Session, "host_id" | "backend">, backends: Readonly<Record<string, readonly BackendInfo[]>>): string {
   return backends[session.host_id]?.find((b) => b.name === session.backend)?.label ?? session.backend;
 }
 

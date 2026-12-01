@@ -3,7 +3,7 @@
 import type * as AgentEvents from "./agent-events.gen";
 
 /** The Core API version these types describe (the schema's `x-api-version`). */
-export const CORE_API_VERSION = 8;
+export const CORE_API_VERSION = 9;
 
 /**
  * Any line on the socket.
@@ -120,6 +120,12 @@ export type Request =
       id: RequestId;
       method: "session.list_outside";
       params?: SessionListOutsideParams;
+    }
+  | {
+      jsonrpc: "2.0";
+      id: RequestId;
+      method: "session.bring_in";
+      params: SessionBringInParams;
     }
   | {
       jsonrpc: "2.0";
@@ -627,6 +633,14 @@ export interface SessionListParams {}
  * No fields.
  */
 export interface SessionListOutsideParams {}
+/**
+ * A backend-only session, named as session.list_outside names it, and the workspace whose folder it ran in.
+ */
+export interface SessionBringInParams {
+  backend: string;
+  backend_session_id: string;
+  workspace_id: Id;
+}
 export interface SessionCreateParams {
   workspace_id: Id;
   backend: string;
@@ -1437,7 +1451,7 @@ export interface WorkspaceChangesResult {
 }
 export interface SessionListOutsideResult {
   /**
-   * The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the page sorts them.
+   * The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the Resume list sorts them.
    */
   sessions: OutsideSession[];
   /**
@@ -1922,6 +1936,63 @@ export interface Session8 {
    */
   deleting?: "running" | "failed";
 }
+export interface Session9 {
+  id: Id;
+  /**
+   * The session's id in its backend; absent until Core holds the backend's id for the session.
+   */
+  backend_session_id?: string;
+  workspace_id: Id;
+  host_id: Id;
+  backend: string;
+  /**
+   * The backend's newest report of the session's model, as the backend gave it (PROTO-CORE-API-R71, R102): an alias may be reported by the id it resolved to. Absent while unknown: the backend's own default.
+   */
+  model?: string;
+  /**
+   * Core's latest request for the session's model, an id from backend.list, given at session.create, session.fork or session.set_model (PROTO-CORE-API-R102). Absent when the model was left to the backend or Core made no request.
+   */
+  model_request?: string;
+  /**
+   * The effort session.create was given, an id from backend.list. Absent when left out: the backend's own default.
+   */
+  effort?: string;
+  /**
+   * The permission mode the session started with: the one session.create was given, else the backend's default, which is always stated to it.
+   */
+  permission_mode: string;
+  mode?: string;
+  title?: string;
+  state: AgentEvents.SessionState["state"];
+  created_at: string;
+  /**
+   * Absent when the session has no events yet.
+   */
+  last_event_seq?: number;
+  tile: Tile;
+  sending?: SendPhase1;
+  /**
+   * Whether the user archived the session. session.send to an archived session answers invalid_state; a refused session.resume leaves it archived; Core clears it only once it accepts a resume.
+   */
+  archived: boolean;
+  /**
+   * Whether the user pinned the session. Core stores it; session.arrange sets it.
+   */
+  pinned: boolean;
+  section_id?: Id3;
+  /**
+   * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
+   */
+  unseen: boolean;
+  /**
+   * When the session's latest turn ended. Core records it as a turn ends and changes it at no other time; absent until a turn has ended.
+   */
+  last_activity_at?: string;
+  /**
+   * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
+   */
+  deleting?: "running" | "failed";
+}
 export interface SessionDeleteResult {
   id: Id;
   /**
@@ -1939,7 +2010,7 @@ export interface SessionSendResult {
    */
   turn?: number;
 }
-export interface Session9 {
+export interface Session10 {
   id: Id;
   /**
    * The session's id in its backend; absent until Core holds the backend's id for the session.
@@ -2020,63 +2091,6 @@ export interface AttachmentInspectResult {
    * Whether a send would copy it into the workspace's scratch folder: true for a file or folder whose target, resolved as a send resolves it, is outside workspace_id, or for any file or folder given a host_id; false for an image, which goes inline, and for a path inside the workspace.
    */
   copied: boolean;
-}
-export interface Session10 {
-  id: Id;
-  /**
-   * The session's id in its backend; absent until Core holds the backend's id for the session.
-   */
-  backend_session_id?: string;
-  workspace_id: Id;
-  host_id: Id;
-  backend: string;
-  /**
-   * The backend's newest report of the session's model, as the backend gave it (PROTO-CORE-API-R71, R102): an alias may be reported by the id it resolved to. Absent while unknown: the backend's own default.
-   */
-  model?: string;
-  /**
-   * Core's latest request for the session's model, an id from backend.list, given at session.create, session.fork or session.set_model (PROTO-CORE-API-R102). Absent when the model was left to the backend or Core made no request.
-   */
-  model_request?: string;
-  /**
-   * The effort session.create was given, an id from backend.list. Absent when left out: the backend's own default.
-   */
-  effort?: string;
-  /**
-   * The permission mode the session started with: the one session.create was given, else the backend's default, which is always stated to it.
-   */
-  permission_mode: string;
-  mode?: string;
-  title?: string;
-  state: AgentEvents.SessionState["state"];
-  created_at: string;
-  /**
-   * Absent when the session has no events yet.
-   */
-  last_event_seq?: number;
-  tile: Tile;
-  sending?: SendPhase1;
-  /**
-   * Whether the user archived the session. session.send to an archived session answers invalid_state; a refused session.resume leaves it archived; Core clears it only once it accepts a resume.
-   */
-  archived: boolean;
-  /**
-   * Whether the user pinned the session. Core stores it; session.arrange sets it.
-   */
-  pinned: boolean;
-  section_id?: Id3;
-  /**
-   * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
-   */
-  unseen: boolean;
-  /**
-   * When the session's latest turn ended. Core records it as a turn ends and changes it at no other time; absent until a turn has ended.
-   */
-  last_activity_at?: string;
-  /**
-   * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
-   */
-  deleting?: "running" | "failed";
 }
 export interface Session11 {
   id: Id;
@@ -2420,6 +2434,63 @@ export interface Session16 {
    */
   deleting?: "running" | "failed";
 }
+export interface Session17 {
+  id: Id;
+  /**
+   * The session's id in its backend; absent until Core holds the backend's id for the session.
+   */
+  backend_session_id?: string;
+  workspace_id: Id;
+  host_id: Id;
+  backend: string;
+  /**
+   * The backend's newest report of the session's model, as the backend gave it (PROTO-CORE-API-R71, R102): an alias may be reported by the id it resolved to. Absent while unknown: the backend's own default.
+   */
+  model?: string;
+  /**
+   * Core's latest request for the session's model, an id from backend.list, given at session.create, session.fork or session.set_model (PROTO-CORE-API-R102). Absent when the model was left to the backend or Core made no request.
+   */
+  model_request?: string;
+  /**
+   * The effort session.create was given, an id from backend.list. Absent when left out: the backend's own default.
+   */
+  effort?: string;
+  /**
+   * The permission mode the session started with: the one session.create was given, else the backend's default, which is always stated to it.
+   */
+  permission_mode: string;
+  mode?: string;
+  title?: string;
+  state: AgentEvents.SessionState["state"];
+  created_at: string;
+  /**
+   * Absent when the session has no events yet.
+   */
+  last_event_seq?: number;
+  tile: Tile;
+  sending?: SendPhase1;
+  /**
+   * Whether the user archived the session. session.send to an archived session answers invalid_state; a refused session.resume leaves it archived; Core clears it only once it accepts a resume.
+   */
+  archived: boolean;
+  /**
+   * Whether the user pinned the session. Core stores it; session.arrange sets it.
+   */
+  pinned: boolean;
+  section_id?: Id3;
+  /**
+   * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
+   */
+  unseen: boolean;
+  /**
+   * When the session's latest turn ended. Core records it as a turn ends and changes it at no other time; absent until a turn has ended.
+   */
+  last_activity_at?: string;
+  /**
+   * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
+   */
+  deleting?: "running" | "failed";
+}
 export interface SessionSubscribeResult {
   /**
    * Absent when the session has no events yet.
@@ -2642,6 +2713,7 @@ export type ProjectSetTrustResult = Project;
 export type ProjectRemoveResult = Project;
 export type WorkspaceCreateResult = Workspace;
 export type WorkspaceRemoveResult = Workspace;
+export type SessionBringInResult = Session;
 export type SessionCreateResult = Session;
 export type SessionStartResult = Session;
 export type SessionStopResult = Session;
@@ -2682,6 +2754,7 @@ export interface CoreApiMethods {
   "workspace.changes": { params: WorkspaceChangesParams; result: WorkspaceChangesResult };
   "session.list": { params: SessionListParams; result: SessionListResult };
   "session.list_outside": { params: SessionListOutsideParams; result: SessionListOutsideResult };
+  "session.bring_in": { params: SessionBringInParams; result: SessionBringInResult };
   "session.create": { params: SessionCreateParams; result: SessionCreateResult };
   "session.start": { params: SessionStartParams; result: SessionStartResult };
   "session.stop": { params: SessionStopParams; result: SessionStopResult };

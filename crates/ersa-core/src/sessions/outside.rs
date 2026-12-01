@@ -27,10 +27,9 @@ pub(super) const FOLDER_LISTING: Duration = Duration::from_secs(5);
 /// listing past its time keeps its thread until the file system answers, so
 /// a folder still being listed is not listed again: a file system that
 /// stopped answering holds one thread per folder, however often Core lists.
-/// `session.list` and `session.list_outside` each keep a set of their own,
-/// so a listing of one never makes the other skip a folder it must read; the
-/// record summaries `session.list_outside` reads are kept the same way, by
-/// backend and the backend's id.
+/// `session.list_outside` and `session.bring_in` share one set; the record
+/// summaries `session.list_outside` reads are kept the same way, by backend
+/// and the backend's id.
 pub(super) type InFlight = Arc<Mutex<HashSet<(String, String)>>>;
 
 /// A key held in an [`InFlight`] set until dropped, so a read that ends,
@@ -65,13 +64,12 @@ pub(super) struct Folder {
 }
 
 impl SessionManager {
-    /// The folder of every workspace whose state `takes` accepts, of every
-    /// project, once for each registered backend; and whether the host of
-    /// some project could not be reached, so its folders are not among them.
-    pub(super) async fn folders(
+    /// The folder of every `ready` workspace of every project, once for each
+    /// registered backend; and whether the host of some project could not be
+    /// reached, so its folders are not among them.
+    async fn ready_folders(
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
-        takes: impl Fn(WorkspaceState) -> bool,
     ) -> Result<(Vec<Folder>, bool), SessionError> {
         let mut unreachable = false;
         let mut folders = Vec::new();
@@ -82,7 +80,7 @@ impl SessionManager {
                 continue;
             };
             for workspace in self.store.workspaces(project.id.clone()).await? {
-                if !takes(workspace.state) {
+                if workspace.state != WorkspaceState::Ready {
                     continue;
                 }
                 for adapter in &self.adapters {
@@ -110,7 +108,7 @@ impl SessionManager {
     /// Every folder is listed at once, each within [`FOLDER_LISTING`]; a
     /// folder that did not answer in time, whose listing failed, or whose
     /// earlier listing is still under way, for this method or for
-    /// `session.list`, is left out, and the answer is then `incomplete`
+    /// `session.bring_in`, is left out, and the answer is then `incomplete`
     /// (PROTO-CORE-API-R172). Nothing is stored or changed: no row, no
     /// admission command, no tile.
     pub async fn list_outside(
@@ -121,17 +119,8 @@ impl SessionManager {
         // away has no folder, and one being made or removed, or in error,
         // takes no session. A host that can't be reached is a folder that
         // could not be listed.
-        let (folders, mut incomplete) = self
-            .folders(transport_for, |state| state == WorkspaceState::Ready)
-            .await?;
-        // A folder `session.list` is still listing is not listed again here
-        // either, but this listing never holds up one `session.list` makes.
-        let listed = list_folders(
-            &folders,
-            &self.outside_in_flight,
-            Some(&self.listing_in_flight),
-        )
-        .await;
+        let (folders, mut incomplete) = self.ready_folders(transport_for).await?;
+        let listed = list_folders(&folders, &self.outside_in_flight).await;
 
         // Every session Core has stored, dormant and deleting ones included,
         // read once the folders are: one stored while they were read is
@@ -221,18 +210,15 @@ impl SessionManager {
 }
 
 /// Lists every one of `folders` at once ([`list_folder`]), each answer in
-/// its folder's place. `busy` is a set of folders another kind of listing
-/// is still reading, which are not listed again.
+/// its folder's place.
 pub(super) async fn list_folders(
     folders: &[Folder],
     in_flight: &InFlight,
-    busy: Option<&InFlight>,
 ) -> Vec<Option<HashSet<String>>> {
     let mut listings = tokio::task::JoinSet::new();
     for (index, folder) in folders.iter().enumerate() {
         let listing = list_folder(
             Arc::clone(in_flight),
-            busy.map(Arc::clone),
             Arc::clone(&folder.adapter),
             Arc::clone(&folder.transport),
             folder.workspace.clone(),
@@ -252,21 +238,16 @@ pub(super) async fn list_folders(
 /// folder, counting only records that name that folder as their own: a
 /// backend may file two folders' records together. `None` when the folder
 /// could not be listed within [`FOLDER_LISTING`], or is still being listed
-/// from an earlier call, in `in_flight` or in `busy`, which is not begun
-/// again, so nothing is concluded from it. Only `in_flight` is marked.
+/// from an earlier call, which is not begun again, so nothing is concluded
+/// from it.
 async fn list_folder(
     in_flight: InFlight,
-    busy: Option<InFlight>,
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
     workspace: Workspace,
 ) -> Option<HashSet<String>> {
     let key = (adapter.backend().to_string(), workspace.path.clone());
-    let listed_elsewhere = busy.is_some_and(|busy| lock(&busy).contains(&key));
-    let mark = (!listed_elsewhere)
-        .then(|| Mark::take(&in_flight, key))
-        .flatten();
-    let Some(mark) = mark else {
+    let Some(mark) = Mark::take(&in_flight, key) else {
         tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "the backend's sessions for the folder are still being listed from an earlier request");
         return None;
     };

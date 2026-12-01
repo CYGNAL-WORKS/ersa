@@ -639,6 +639,140 @@ async fn a_session_carries_the_id_core_chose_once_a_turn_ends_with_its_record_wr
     assert_eq!(listed_backend_id(&mut client, &id).await, Value::Null);
 }
 
+/// A record of a conversation had in the CLI at the keyboard, as the CLI
+/// files session `session_id`'s record for `cwd`: one prompt and its reply.
+fn write_terminal_record(home: &Path, cwd: &str, session_id: &str) -> PathBuf {
+    let dir = home.join("projects").join(encoded_cwd(cwd));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{session_id}.jsonl"));
+    let entry = |kind: &str, uuid: &str, ts: &str, message: Value| {
+        json!({"type": kind, "uuid": uuid, "sessionId": session_id, "cwd": cwd,
+               "entrypoint": "cli", "timestamp": ts, "message": message})
+        .to_string()
+    };
+    let lines = [
+        entry(
+            "user",
+            "u-1",
+            "2026-11-20T09:00:00.000Z",
+            json!({"role": "user", "content": "from the terminal"}),
+        ),
+        entry(
+            "assistant",
+            "a-1",
+            "2026-11-20T09:00:05.000Z",
+            json!({"id": "msg-1", "role": "assistant", "type": "message",
+                   "content": [{"type": "text", "text": "done"}]}),
+        ),
+    ];
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+    file
+}
+
+/// A Claude Code session the user brought in from the CLI is carried as one
+/// Ersa started is: with its id while the adapter finds its record under
+/// it, from the bring-in's own look on, and without it once the record is
+/// gone. Bringing it in starts no CLI.
+// verifies: FLOW-RESUME-SESSION-R33
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_brought_in_carries_its_id_only_while_its_record_is_there() {
+    let transport = FakeTransport::new(Vec::<String>::new()).hold_open();
+    let home = tempdir();
+    let core = claude_core(&transport, home.path()).await;
+    let mut client = core.client().await;
+    let workspace_id = workspace(&mut client, core.dir.path()).await;
+    let stored = core.core().store.workspace(workspace_id.clone()).await;
+    let cwd = stored.unwrap().expect("the workspace").path;
+    let backend_id = "6b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+    let record = write_terminal_record(home.path(), &cwd, backend_id);
+
+    let session = client
+        .result(
+            "session.bring_in",
+            json!({ "backend": "claude-code", "backend_session_id": backend_id,
+                    "workspace_id": workspace_id }),
+        )
+        .await;
+    let id = session["id"].as_str().unwrap().to_string();
+    assert_eq!(session["backend_session_id"], backend_id, "{session:#}");
+    assert_eq!(session["title"], "from the terminal", "{session:#}");
+    assert!(transport.spawned().is_empty(), "no CLI starts");
+    assert_eq!(listed_backend_id(&mut client, &id).await, json!(backend_id));
+
+    // Its record gone, as the CLI's retention removes one: the next list's
+    // look finds nothing, so the id leads nowhere and is not carried.
+    std::fs::remove_file(&record).unwrap();
+    assert_eq!(listed_backend_id(&mut client, &id).await, Value::Null);
+}
+
+/// A Claude Code session Core stored from the CLI's records when
+/// `session.list` still added them, on a store an earlier Core wrote, is
+/// carried as every other: with its id while the adapter finds its record
+/// under it, without it once the record is gone, and listed throughout.
+// verifies: FLOW-RESUME-SESSION-R33
+// verifies: FLOW-RESUME-SESSION-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_core_once_listed_from_the_records_carries_its_id_only_while_its_record_is_there()
+{
+    let transport = FakeTransport::new(Vec::<String>::new()).hold_open();
+    let home = tempdir();
+    let core = claude_core(&transport, home.path()).await;
+    let mut client = core.client().await;
+    let workspace_id = workspace(&mut client, core.dir.path()).await;
+    let stored = core.core().store.workspace(workspace_id.clone()).await;
+    let cwd = stored.unwrap().expect("the workspace").path;
+    let backend_id = "7c2e3d4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    let record = write_terminal_record(home.path(), &cwd, backend_id);
+    let session = client
+        .result(
+            "session.bring_in",
+            json!({ "backend": "claude-code", "backend_session_id": backend_id,
+                    "workspace_id": workspace_id }),
+        )
+        .await;
+    let id = session["id"].as_str().unwrap().to_string();
+    drop(client);
+
+    // As an earlier Core stored such a session: marked as found in the
+    // CLI's records.
+    let db = core.data_dir().join("ersa.db");
+    let TestCore { dir, task, .. } = core;
+    task.abort();
+    let _ = task.await;
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    let marked = conn
+        .execute(
+            "UPDATE sessions SET started_elsewhere = 1 WHERE id = ?1",
+            [&id],
+        )
+        .unwrap();
+    assert_eq!(marked, 1);
+    drop(conn);
+    let adapter = OnTransport {
+        adapter: ClaudeAdapter::new()
+            .with_claude_home(home.path().to_path_buf())
+            .with_stop_grace(Duration::from_secs(1)),
+        transport: Arc::new(transport.clone()),
+        summary_fault: Arc::default(),
+    };
+    let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(adapter)];
+    let core = start_with_adapters(dir, |_| {}, adapters).await;
+    let mut client = core.client().await;
+    assert_eq!(listed_backend_id(&mut client, &id).await, json!(backend_id));
+
+    // Its record gone: still listed, and its id, which leads nowhere, is
+    // not carried.
+    std::fs::remove_file(&record).unwrap();
+    assert_eq!(listed_backend_id(&mut client, &id).await, Value::Null);
+    let listed = client.result("session.list", json!({})).await;
+    let ids: Vec<&Value> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["id"])
+        .collect();
+    assert_eq!(ids, [&json!(id)]);
+}
 /// Once a look found the session's record, a look that fails, and one that
 /// runs out of time, are no answer: the id stays carried, in the list, and
 /// no tile goes out saying otherwise.

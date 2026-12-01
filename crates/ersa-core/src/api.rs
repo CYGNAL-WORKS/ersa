@@ -150,6 +150,12 @@ impl From<SessionError> for ApiError {
             SessionError::Busy(message) => ApiError::invalid_state(message).with_detail("busy"),
             // Said once, by `NoSection`'s own message.
             e @ SessionError::NoSection(_) => ApiError::not_found(e.to_string()),
+            SessionError::Missing(message) => ApiError::not_found(message),
+            SessionError::RecordHeld { session } => {
+                ApiError::invalid_state(format!("session {session} already has that record"))
+                    .with_detail(session)
+            }
+            SessionError::Unlisted(message) => ApiError::new(ErrorKind::Permission, message),
             SessionError::Vcs(e) => e.into(),
             SessionError::Refused {
                 reason,
@@ -366,6 +372,7 @@ async fn answer(
 
         Method::SessionList => to_json(sessions::list(core, parse(params)?).await),
         Method::SessionListOutside => to_json(sessions::list_outside(core, parse(params)?).await),
+        Method::SessionBringIn => to_json(sessions::bring_in(core, parse(params)?).await),
         Method::SessionCreate => to_json(sessions::create(core, parse(params)?).await),
         Method::SessionStart => to_json(sessions::start(core, parse(params)?).await),
         Method::SessionStop => to_json(sessions::stop(core, parse(params)?).await),
@@ -464,6 +471,8 @@ fn runs_apart(method: Method) -> bool {
         | Method::SessionRawLog
         // Waits on each backend's listing of the projects' folders.
         | Method::SessionListOutside
+        // Waits on a backend's listing of one folder, and a record's summary.
+        | Method::SessionBringIn
         // Reads a path that may be slow to answer.
         | Method::AttachmentInspect
         // Inspect the folder the user named.

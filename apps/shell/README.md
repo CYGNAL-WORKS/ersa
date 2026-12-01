@@ -5,7 +5,7 @@ The Shell (Tauri 2, `src-tauri/`) and the Interface (React 19 and TypeScript, `s
 Run the window during development, from the repository root:
 
 1. `cargo build -p ersa-cli`, so the Shell finds `target/debug/ersa-core` (or set `ERSA_CORE_BIN`).
-2. Install the pnpm that `packageManager` in `package.json` names: `npm install -g pnpm@12.15.0` (no admin rights needed). Then `pnpm install`, then in `apps/shell`: `pnpm tauri dev`.
+2. Install the pnpm that `packageManager` in `package.json` names: `npm install -g pnpm@12.15.0` (no admin rights needed). Then `pnpm install`, then in `apps/shell`: `pnpm tauri dev`. In a worktree, or with no network, install with `node scripts/install-packages.mjs` instead: it installs offline from the repository root, and needs corepack (below) with pnpm 12.23 or later there, since the 12.15.0 above can't install offline.
 
    Corepack works too, as CI uses it, but only at 0.36 or later: older corepack, like the 0.33 that Node 22 bundles, can't start pnpm 12. On Windows, `corepack enable pnpm` writes into Node's install folder, so it needs an administrator shell.
 

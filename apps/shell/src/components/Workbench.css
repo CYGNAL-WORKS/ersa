@@ -39,10 +39,11 @@
   --workbench-line: var(--color-ink);
 }
 
-/* A strip space-sm wide, centred on the hairline, takes the pointer. It lies over the line and takes no space; placed,
-   it is drawn above the pane, which is not. */
+/* A strip space-sm wide, centred on the hairline, takes the pointer. It lies over the line and takes no space, and
+   stacks above the pane, whose list and what lies over it are placed too. */
 .workbench-edge {
   position: absolute;
+  z-index: var(--stack-edge);
   top: 0;
   bottom: 0;
   /* space-xs is half of space-sm on the scale, so the strip is centred on the line. */

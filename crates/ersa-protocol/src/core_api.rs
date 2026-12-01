@@ -25,7 +25,7 @@ use crate::events::{Answer, Envelope, LifecycleState, PermissionBehavior};
 /// The Core API version this build speaks. Negotiated in `core.hello`; bumped
 /// only for removals or changes of meaning, never for additions. The schema
 /// file records the same number as `x-api-version`; a test checks they agree.
-pub const API_VERSION: u32 = 8;
+pub const API_VERSION: u32 = 9;
 
 /// Every Core API version this build can speak, for the handshake.
 pub const SUPPORTED_API_VERSIONS: &[u32] = &[API_VERSION];
@@ -81,6 +81,7 @@ methods! {
     WorkspaceChanges => "workspace.changes",
     SessionList => "session.list",
     SessionListOutside => "session.list_outside",
+    SessionBringIn => "session.bring_in",
     SessionCreate => "session.create",
     SessionStart => "session.start",
     SessionStop => "session.stop",
@@ -693,7 +694,7 @@ pub struct Session {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutsideSessions {
-    /// In no promised order: the page sorts them.
+    /// In no promised order: the Resume list sorts them.
     pub sessions: Vec<OutsideSession>,
     /// `Some(true)` when some folder could not be listed, so some sessions
     /// may be missing (PROTO-CORE-API-R172); absent otherwise, never
@@ -722,6 +723,18 @@ pub struct OutsideSession {
     /// holds no conversation entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_activity_at: Option<String>,
+}
+
+/// `session.bring_in` params: the backend-only session to make one of Core's,
+/// named as `session.list_outside` names it, and the workspace whose folder
+/// it ran in (FLOW-RESUME-SESSION-R26). The result is the [`Session`], as
+/// `session.list` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BringInParams {
+    pub backend: String,
+    pub backend_session_id: String,
+    pub workspace_id: String,
 }
 
 /// Where a session's delete is (`deleting` in `session.list`).

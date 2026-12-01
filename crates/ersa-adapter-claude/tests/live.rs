@@ -98,10 +98,11 @@ async fn a_tiny_prompt_with_a_permission_round_trip_against_the_real_cli() {
             is_kind(l, "control_request/can_use_tool") || is_kind(l, "result")
         })
         .await;
+    // The line is the signed-in CLI's own and can carry the account or a
+    // path, so a failure names nothing from it: it is a `result` or the ask.
     assert!(
         is_kind(&ask, "control_request/can_use_tool"),
-        "the turn ended without asking: {}",
-        ask.line
+        "the turn ended without asking"
     );
     let request_id = serde_json::from_str::<Value>(&ask.line).unwrap()["request_id"]
         .as_str()
@@ -354,7 +355,7 @@ async fn only_a_trusted_projects_workspace_configuration_loads_in_the_real_cli()
     // The check above means something only if the CLI does offer them.
     assert_eq!(
         trusted.workspace_extras, WORKSPACE_EXTRAS,
-        "trusted: {trusted:?}"
+        "trusted: the workspace's skill, agent and command"
     );
 
     let _ = fs::remove_dir_all(&dir);
@@ -472,18 +473,21 @@ async fn a_trusted_projects_worktrees_are_trusted_through_the_clis_own_record() 
     git(&["commit", "--quiet", "-m", "scratch"]);
     git(&["worktree", "add", "--quiet", &worktree.to_string_lossy()]);
 
+    // `answer` is the CLI's whole `initialize` response, which carries the
+    // account when someone is signed in, so a failure prints only the field
+    // compared, as `assert_eq!` does by itself.
     let (answer, _) = start_and_stop(&config_dir, &worktree, false, &repo).await;
-    assert_eq!(answer.get("workspace_trust_recorded"), None, "{answer}");
+    assert_eq!(answer.get("workspace_trust_recorded"), None);
     assert_eq!(trusted_in(&config_dir), Vec::<String>::new());
 
     let (answer, stderr) = start_and_stop(&config_dir, &worktree, true, &elsewhere).await;
-    assert_eq!(answer["workspace_trust_recorded"], false, "{answer}");
+    assert_eq!(answer["workspace_trust_recorded"], false);
     assert_eq!(trusted_in(&config_dir), Vec::<String>::new());
     // The check below means something only if the CLI does warn.
     assert!(ignored_allow_rules(&stderr), "{stderr:?}");
 
     let (answer, _) = start_and_stop(&config_dir, &worktree, true, &repo).await;
-    assert_eq!(answer["workspace_trust_recorded"], true, "{answer}");
+    assert_eq!(answer["workspace_trust_recorded"], true);
     assert_eq!(trusted_in(&config_dir).len(), 1);
 
     let (_, stderr) = start_and_stop(&config_dir, &worktree, true, &repo).await;

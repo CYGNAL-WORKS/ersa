@@ -46,6 +46,8 @@ export const enUS = {
       newSectionButton: "New section",
       resetButton: "Reset to defaults",
       viewAllButton: "View all",
+      // Shows the Resume list, until the title bar's menus do (FLOW-RESUME-SESSION-R37). Its words are the list's heading's.
+      resumeButton: "Resume a session",
       // Opens the settings page, until the title bar's menu does (LAY-SHELL, The settings page).
       settingsButton: "Settings",
       groupByProjectButton: "Project",
@@ -634,6 +636,28 @@ export const enUS = {
         changedReason: "It changed since it was checked, so nothing of it was removed.",
       },
     },
+  },
+  // The Resume list (FLOW-RESUME-SESSION, steps 5 and 6; R34, R35; docs/design/RAIL.md, The Resume list). What a
+  // person reads here is resuming: never sessions outside Ersa, importing or bringing in.
+  resumeList: {
+    resumeHeading: "Resume a session",
+    // The search field's name, for what it searches.
+    searchLabel: "Search sessions to resume",
+    cancelButton: "Cancel",
+    loadingProgress: "Finding sessions to resume…",
+    readError: "Ersa can't find sessions to resume.",
+    // Some folders could not be read: the list holds what was read (R34).
+    incompleteNote: "Some sessions may be missing, because Ersa couldn't read every folder.",
+    noneEmpty: "No sessions to resume. Sessions you run in Claude Code in one of your projects show here.",
+    // A choice refused (R35), led by this, with the reason beneath.
+    resumeError: "Ersa can't resume this session.",
+    // Why, for the refusals Ersa knows; any other is said in Core's own words.
+    folderUnreadReason: "Ersa couldn't read its folder in time. Try again in a moment.",
+    goneReason: "It's no longer in its project.",
+    busyReason: "Its folder is busy. Try again once the work there is done.",
+    notReadyReason: "Its folder isn't ready. Try again in a moment.",
+    // Names the list when it fails to draw: "The list of sessions to resume could not be shown:".
+    boundaryName: "The list of sessions to resume",
   },
   // The workbench at the window's right (LAY-SHELL, The workbench; docs/design/WORKBENCH.md).
   workbench: {

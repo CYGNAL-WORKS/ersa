@@ -45,6 +45,8 @@ ersa-protocol = { path = "../ersa-protocol", features = ["schema-validation"] }
 tokio = { workspace = true, features = ["test-util"] }
 # Scratch Claude homes for the session-record listing and registry tests.
 tempfile.workspace = true
+# Writes a store as an earlier Core left it, for the tests through Core.
+rusqlite.workspace = true
 # Captures the adapter's warnings, to check they are logged.
 tracing-subscriber.workspace = true
 

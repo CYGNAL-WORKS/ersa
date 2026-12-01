@@ -249,6 +249,7 @@ fn result_examples() -> Vec<(Method, Value)> {
             }),
         ),
         (Method::SessionCreate, to_value(&session())),
+        (Method::SessionBringIn, to_value(&session())),
         (Method::SessionSetArchived, to_value(&session())),
         (Method::SessionFork, to_value(&session())),
         (Method::SessionArrange, to_value(&session())),
@@ -526,6 +527,14 @@ fn params_examples() -> Vec<(Method, Value)> {
                 effort: Some("high".into()),
                 permission_mode: None,
                 mode: None,
+            }),
+        ),
+        (
+            Method::SessionBringIn,
+            to_value(&BringInParams {
+                backend: "claude-code".into(),
+                backend_session_id: "3f1c9a52-7e0b-4d6e-9a1f-2b8c4d5e6f70".into(),
+                workspace_id: "w-1".into(),
             }),
         ),
         (
@@ -1005,6 +1014,27 @@ fn an_outside_list_is_incomplete_only_as_true() {
         "workspace_id": "w-1", "host_id": "local", "created_at": "2026-11-27T09:14:03Z",
     }] });
     assert!(validate_core_api("session.list_outside.result", &with_id).is_err());
+}
+
+/// `session.bring_in` names an outside session as `session.list_outside`
+/// does, by its backend and the backend's id, with the workspace it ran in:
+/// all three, and nothing else, since it has no Ersa id yet.
+#[test]
+fn a_bring_in_names_the_backend_its_id_and_the_workspace() {
+    let named =
+        json!({ "backend": "claude-code", "backend_session_id": "a", "workspace_id": "w-1" });
+    assert!(validate_core_api("session.bring_in.params", &named).is_ok());
+    for field in ["backend", "backend_session_id", "workspace_id"] {
+        let mut missing = named.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(
+            validate_core_api("session.bring_in.params", &missing).is_err(),
+            "{field}"
+        );
+    }
+    let mut with_id = named.clone();
+    with_id["id"] = json!("s-1");
+    assert!(validate_core_api("session.bring_in.params", &with_id).is_err());
 }
 
 /// A permission mode's `description` is optional: the schema takes a mode

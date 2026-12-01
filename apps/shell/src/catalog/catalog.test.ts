@@ -36,6 +36,12 @@ function problems(key: string, text: string): string[] {
   if (text.includes("...")) found.push("uses ... rather than …");
   // Values ("The string catalog", Values): braces only around a camelCase name.
   if (/[{}]/.test(text.replace(/\{[a-z][a-zA-Z0-9]*\}/g, ""))) found.push("has a brace that isn't a {value}");
+  // Resuming a session is called resuming: nothing a person reads speaks of sessions outside Ersa, of importing or of
+  // bringing in (FLOW-RESUME-SESSION, step 5; ADR 0045). "Outside Ersa" keeps its capital, as the rejected tab's name,
+  // so a note about using the backend outside Ersa, which is no session's, stays.
+  if (/Outside Ersa|outside sessions?\b|\bimport(s|ed|ing)?\b|\b(bring|bringing|brought)\b(\s+\S+){0,2}\s+in\b/i.test(text.replace(/outside Ersa/g, ""))) {
+    found.push("speaks of resuming in words other than resuming");
+  }
   // By kind ("The string catalog", last paragraph; "Interface patterns").
   // Trailing space would hide the last character from these checks.
   const kind = kindOf(key);
@@ -74,7 +80,7 @@ describe("catalog strings (The string catalog)", () => {
   });
 
   it("have one section per area, so each migration adds to its own", () => {
-    expect(Object.keys(enUS)).toEqual(["rail", "transcript", "composer", "newSession", "sessionControls", "settings", "workbench", "developer", "quit", "trust", "errors"]);
+    expect(Object.keys(enUS)).toEqual(["rail", "transcript", "composer", "newSession", "sessionControls", "settings", "resumeList", "workbench", "developer", "quit", "trust", "errors"]);
   });
 });
 
@@ -103,6 +109,21 @@ describe("the rules for every string", () => {
 
   it("fail an empty string", () => {
     expect(problems("quit.title", " ")).toEqual(["is empty"]);
+  });
+
+  it("fail the words resuming is never called: Outside Ersa, outside session, bring in and import", () => {
+    const rejected = "speaks of resuming in words other than resuming";
+    expect(problems("resumeList.resumeHeading", "Outside Ersa")).toEqual([rejected]);
+    expect(problems("resumeList.noneEmpty", "No outside sessions yet.")).toEqual([rejected]);
+    expect(problems("resumeList.resumeHeading", "Bring in a session")).toEqual([rejected]);
+    expect(problems("resumeList.resumeError", "Ersa can't bring this session in.")).toEqual([rejected]);
+    expect(problems("resumeList.loadingProgress", "Bringing in the session…")).toEqual([rejected]);
+    expect(problems("resumeList.resumeError", "The session was brought in.")).toEqual([rejected]);
+    expect(problems("resumeList.resumeHeading", "Import a session")).toEqual([rejected]);
+    expect(problems("resumeList.resumeError", "Ersa can't import it.")).toEqual([rejected]);
+    expect(problems("resumeList.resumeHeading", "Resume a session")).toEqual([]);
+    // The backend used outside Ersa is no session: its trust note stays.
+    expect(problems("trust.backendTrustNote", "Claude Code may still trust this folder when you use it outside Ersa.")).toEqual([]);
   });
 });
 

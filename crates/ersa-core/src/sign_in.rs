@@ -233,8 +233,13 @@ impl Task {
         // The handler answered `transport_error` for a host Core cannot
         // reach, so this is the local host.
         let Some(transport) = core.session_transport_for(&of.host) else {
-            started.send_replace(Some(Err(ApiError::internal("no transport for the host"))));
-            return;
+            return not_begun(
+                &core,
+                under_way,
+                &started,
+                ApiError::internal("no transport for the host"),
+            )
+            .await;
         };
         let start = tokio::time::timeout_at(deadline, adapter.start_sign_in(transport));
         // A start that is dropped, whichever way, drops what it started,
@@ -242,19 +247,23 @@ impl Task {
         let start = tokio::select! {
             start = start => start,
             interrupted = interrupted(&core, &mut canceled) => {
-                started.send_replace(Some(Err(interrupted.before_start(adapter.label()))));
-                return;
+                return not_begun(&core, under_way, &started, interrupted.before_start(adapter.label())).await;
             }
         };
         let StartedSignIn { url, mut sign_in } = match start {
             Ok(Ok(started)) => started,
             Ok(Err(e)) => {
-                started.send_replace(Some(Err(not_started(adapter.label(), e))));
-                return;
+                return not_begun(&core, under_way, &started, not_started(adapter.label(), e))
+                    .await;
             }
             Err(_) => {
-                started.send_replace(Some(Err(too_slow(&core, adapter.as_ref()))));
-                return;
+                return not_begun(
+                    &core,
+                    under_way,
+                    &started,
+                    too_slow(&core, adapter.as_ref()),
+                )
+                .await;
             }
         };
         // Admission decides whether a cancel came first: then it never
@@ -263,8 +272,7 @@ impl Task {
             let _ = tokio::time::timeout(SIGN_IN_STOP_LIMIT, sign_in.stop()).await;
             drop(sign_in);
             let canceled = Interrupted::Canceled.before_start(adapter.label());
-            started.send_replace(Some(Err(canceled)));
-            return;
+            return not_begun(&core, under_way, &started, canceled).await;
         }
         started.send_replace(Some(Ok(url)));
 
@@ -289,6 +297,31 @@ impl Task {
         drop(sign_in);
         stopped.send_replace(true);
         finish(&core, of, under_way, outcome).await;
+    }
+}
+
+/// Answers the requests waiting on a sign-in that did not start with
+/// `answer`, once admission has let go of it (`under_way`). In that order, a
+/// sign-in asked for after the answer starts afresh, rather than joining
+/// this one and being told its answer (#662). What the start started went
+/// with the start, which was dropped before this.
+async fn not_begun(
+    core: &Core,
+    under_way: UnderWay,
+    started: &watch::Sender<Option<Started>>,
+    answer: ApiError,
+) {
+    drop(under_way);
+    answer_waiting(core, started, Err(answer)).await;
+}
+
+/// Sends `answer` to the requests waiting on the sign-in's start. In tests,
+/// the task then stops at [`crate::CoreConfig::sign_in_end_gate`], as a task
+/// slow to go on would: whatever it still holds, it holds while it waits.
+async fn answer_waiting(core: &Core, started: &watch::Sender<Option<Started>>, answer: Started) {
+    started.send_replace(Some(answer));
+    if let Some(gate) = &core.config.sign_in_end_gate {
+        gate.stop().await;
     }
 }
 

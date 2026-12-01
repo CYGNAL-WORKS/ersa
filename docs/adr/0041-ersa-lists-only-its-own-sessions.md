@@ -1,6 +1,6 @@
 # 0041: Ersa lists only its own sessions, and a session from the backend's own tools is brought in
 
-- Status: accepted
+- Status: superseded by 0044
 - Date: 2026-11-28
 - Supersedes: 0033
 - Related briefs: FLOW-RESUME-SESSION, PROTO-CORE-API, PROTO-CLAUDE-CODE-STREAM, FLOW-ORGANIZE-SESSIONS, FLOW-ARCHIVE-DELETE-SESSION, FLOW-CLEAN-UP, ARCH-CORE, LAY-SHELL

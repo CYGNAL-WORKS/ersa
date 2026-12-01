@@ -346,9 +346,15 @@ async function cratesIoPublished(name, version) {
   return publishDate(url, body.version?.created_at, "version.created_at");
 }
 
+// The registry's address for a package: the whole name encoded, so nothing in it (a slash, a query) is read as
+// part of the address, with a scope's leading @ kept as the registry writes it.
+export function npmRegistryUrl(name) {
+  return `https://registry.npmjs.org/${encodeURIComponent(name).replace(/^%40/, "@")}`;
+}
+
 const npmDocs = new Map();
 async function npmPublished(name, version) {
-  const url = `https://registry.npmjs.org/${name.replace("/", "%2F")}`;
+  const url = npmRegistryUrl(name);
   if (!npmDocs.has(name)) npmDocs.set(name, getJson(url));
   const body = await npmDocs.get(name);
   return publishDate(url, body.time?.[version], `time["${version}"]`);

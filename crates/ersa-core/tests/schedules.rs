@@ -235,7 +235,7 @@ async fn call(core: Arc<Core>, method: &'static str, params: Value) -> Answer {
     let (outbound, _unread) = tokio::sync::mpsc::channel(4096);
     let kick = Arc::new(tokio::sync::watch::Sender::new(false));
     let mut client = ConnectionState::new(outbound, kick);
-    let hello = json!({ "client": "schedules", "client_version": "0", "api_versions": [8] });
+    let hello = json!({ "client": "schedules", "client_version": "0", "api_versions": [9] });
     for (id, method, params) in [(0, "core.hello", hello), (1, method, params)] {
         let request = Request::new(RequestId::Number(id), method, params);
         let (response, _) = api::handle(&core, &mut client, request).await;
@@ -398,9 +398,9 @@ fn a_delete_against_a_create_in_the_same_workspace() {
     all_happened(&seen, &both);
 }
 
-/// A request that starts a found session's backend (`method`) against
-/// the removal of the session's workspace.
-fn starting_a_found_session_against_the_removal_of_its_workspace(
+/// A request that starts the backend (`method`) of a session the user
+/// brought in against the removal of the session's workspace.
+fn starting_a_brought_in_session_against_the_removal_of_its_workspace(
     method: &'static str,
     extra: Value,
 ) -> BTreeSet<String> {
@@ -408,25 +408,27 @@ fn starting_a_found_session_against_the_removal_of_its_workspace(
         let extra = extra.clone();
         async move {
             let world = World::new().await;
-            // A session started elsewhere, found in an isolated workspace.
+            // A conversation had in the backend's own tools in an isolated
+            // workspace's folder, brought in: a session of Core's like any.
             let create = json!({ "project_id": world.project["id"] });
             let isolated = world.ok("workspace.create", create).await;
             let path = isolated["path"].as_str().unwrap().to_string();
-            let record = vec![fake::recorded_user("m-1", "found")];
+            let record = vec![fake::recorded_user("m-1", "brought in")];
             {
                 let mut records = world.records.lock().unwrap();
-                records.insert("rec-found".into(), record);
+                records.insert("rec-in".into(), record);
                 let (under, cwd) = (path.clone(), path);
                 let filed = FiledRecord { under, cwd };
-                world
-                    .filed
-                    .lock()
-                    .unwrap()
-                    .insert("rec-found".into(), filed);
+                world.filed.lock().unwrap().insert("rec-in".into(), filed);
             }
-            let found = world.sessions().await.remove(0);
+            let bring_in = json!({
+                "backend": fake::BACKEND,
+                "backend_session_id": "rec-in",
+                "workspace_id": isolated["id"],
+            });
+            let session = world.ok("session.bring_in", bring_in).await;
             let mut params = extra;
-            params["id"] = found["id"].clone();
+            params["id"] = session["id"].clone();
 
             let operations = vec![
                 world.request(method, params),
@@ -436,84 +438,109 @@ fn starting_a_found_session_against_the_removal_of_its_workspace(
             let (started, removed) = (&answers[0], &answers[1]);
             let outcomes = format!("start {}, removal {}", outcome(started), outcome(removed));
 
-            // Exactly one of them goes through: no backend is left running
-            // in a folder that is gone, and no removal goes through around
-            // one that runs.
+            // Whichever comes first, the removal is refused and forgets
+            // nothing: the session is there, its workspace too, and it
+            // started.
             let listed = world.sessions().await;
             let workspaces = json!({ "project_id": world.project["id"] });
             let workspaces = world.ok("workspace.list", workspaces).await;
             let workspaces = workspaces.as_array().unwrap();
-            let still_there = workspaces.iter().any(|w| w["id"] == isolated["id"]);
-            let starts = world.stats.starts.load(Ordering::SeqCst);
-            match (started, removed) {
-                (Ok(_), Err(refused)) => {
-                    assert_eq!(outcome(removed), "invalid_state", "{refused:#}");
-                    assert!(still_there);
-                    assert_eq!(listed.len(), 1, "{listed:#?}");
-                    assert_eq!(starts, 1);
-                }
-                (Err(refused), Ok(_)) => {
-                    // Refused as busy while the removal holds the
-                    // workspace, as while a delete does; as `folder_gone`
-                    // once the folder went and the removal still deletes the
-                    // branch (FLOW-RESUME-SESSION-R23, PROTO-CORE-API-R122);
-                    // gone after. No backend was started in the folder about
-                    // to go.
-                    let data = &refused["data"];
-                    match kind(refused) {
-                        "invalid_state" => assert!(
-                            data["detail"] == "busy" || data["reason"] == "folder_gone",
-                            "{refused:#}"
-                        ),
-                        gone => assert_eq!(gone, "not_found", "{refused:#}"),
-                    }
-                    assert!(!still_there);
-                    assert!(listed.is_empty(), "{listed:#?}");
-                    assert_eq!(starts, 0);
-                }
-                (Ok(_), Ok(_)) | (Err(_), Err(_)) => panic!("{outcomes}: {answers:#?}"),
-            }
-            // Its record is the backend's, and stays either way.
-            assert!(world.records.lock().unwrap().contains_key("rec-found"));
+            assert!(workspaces.iter().any(|w| w["id"] == isolated["id"]));
+            assert_eq!(listed.len(), 1, "{listed:#?}");
+            assert_eq!(listed[0]["id"], session["id"]);
+            assert!(started.is_ok(), "{outcomes}: {answers:#?}");
+            assert_eq!(outcome(removed), "invalid_state", "{answers:#?}");
+            assert_eq!(world.stats.starts.load(Ordering::SeqCst), 1);
+            // Its record is the backend's, and stays.
+            assert!(world.records.lock().unwrap().contains_key("rec-in"));
             outcomes
         }
     })
 }
 
-// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
-// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
+/// A bring-in against the removal of the workspace it brings the session
+/// into: whichever goes first, the other is refused, so no session is left
+/// in a workspace that is gone and none is forgotten.
+// verifies: FLOW-RESUME-SESSION-R28
 #[test]
-fn a_resume_against_the_removal_of_its_workspace() {
-    let seen =
-        starting_a_found_session_against_the_removal_of_its_workspace("session.resume", json!({}));
-    all_happened(
-        &seen,
-        &[
-            "start ok, removal invalid_state",
-            "start invalid_state (busy), removal ok",
-            "start not_found, removal ok",
-        ],
+fn a_bring_in_against_the_removal_of_its_workspace() {
+    let seen = under_every_schedule("bring-in against removal", |choices| async move {
+        let world = World::new().await;
+        let create = json!({ "project_id": world.project["id"] });
+        let isolated = world.ok("workspace.create", create).await;
+        let path = isolated["path"].as_str().unwrap().to_string();
+        let record = vec![fake::recorded_user("m-1", "brought in")];
+        world
+            .records
+            .lock()
+            .unwrap()
+            .insert("rec-in".into(), record);
+        let filed = FiledRecord {
+            under: path.clone(),
+            cwd: path,
+        };
+        world.filed.lock().unwrap().insert("rec-in".into(), filed);
+        let bring_in = json!({
+            "backend": fake::BACKEND,
+            "backend_session_id": "rec-in",
+            "workspace_id": isolated["id"],
+        });
+
+        let operations = vec![
+            world.request("session.bring_in", bring_in),
+            world.request("workspace.remove", json!({ "id": isolated["id"] })),
+        ];
+        let answers = world.schedule(&choices, operations).await;
+        let (brought, removed) = (&answers[0], &answers[1]);
+        let outcomes = format!(
+            "bring-in {}, removal {}",
+            outcome(brought),
+            outcome(removed)
+        );
+        let listed = world.sessions().await;
+        let workspaces = json!({ "project_id": world.project["id"] });
+        let workspaces = world.ok("workspace.list", workspaces).await;
+        let still_there = workspaces
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["id"] == isolated["id"]);
+        match (brought, removed) {
+            // Brought in first: the session refuses the removal.
+            (Ok(session), Err(_)) => {
+                assert_eq!(outcome(removed), "invalid_state", "{answers:#?}");
+                assert!(still_there);
+                assert_eq!(listed.len(), 1, "{listed:#?}");
+                assert_eq!(listed[0]["id"], session["id"]);
+            }
+            // Removed first: nothing is stored for the record.
+            (Err(_), Ok(_)) => {
+                assert!(!still_there);
+                assert!(listed.is_empty(), "{listed:#?}");
+                let rows = world.core.store.sessions().await.unwrap();
+                assert!(rows.is_empty(), "{rows:#?}");
+            }
+            (Ok(_), Ok(_)) | (Err(_), Err(_)) => panic!("{outcomes}: {answers:#?}"),
+        }
+        assert!(world.records.lock().unwrap().contains_key("rec-in"));
+        outcomes
+    });
+    all_happened(&seen, &["bring-in ok, removal invalid_state"]);
+    assert!(
+        replaying() || seen.iter().any(|o| o.ends_with("removal ok")),
+        "the removal never went first: {seen:#?}"
     );
 }
 
-// Asserted the retired FLOW-RESUME-SESSION-R13; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
-// Asserted the retired FLOW-RESUME-SESSION-R14; it goes with the ticket that builds FLOW-RESUME-SESSION-R24 and R28 (ADR 0041).
+// verifies: FLOW-RESUME-SESSION-R28
 #[test]
-fn a_message_to_a_found_session_against_the_removal_of_its_workspace() {
-    let seen = starting_a_found_session_against_the_removal_of_its_workspace(
+fn a_message_to_a_brought_in_session_against_the_removal_of_its_workspace() {
+    let seen = starting_a_brought_in_session_against_the_removal_of_its_workspace(
         "session.send",
         json!({ "text": "hello" }),
     );
-    all_happened(
-        &seen,
-        &[
-            "start ok, removal invalid_state",
-            "start invalid_state (busy), removal ok",
-            "start not_found, removal ok",
-        ],
-    );
+    all_happened(&seen, &["start ok, removal invalid_state"]);
 }
-
 // verifies: PROTO-CORE-API-R77
 // verifies: PROTO-CORE-API-R85
 #[test]

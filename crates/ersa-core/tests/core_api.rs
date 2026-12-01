@@ -401,6 +401,34 @@ async fn a_second_core_on_the_same_endpoint_refuses_to_start() {
     core.client().await;
 }
 
+/// Core claims its endpoint before it opens its database and ends the
+/// sessions a previous Core left running, which can take seconds on a busy
+/// machine. Clients that attach in that time are answered once Core serves,
+/// however many there are: on Unix the socket's backlog holds them, and on
+/// Windows the pipe keeps an instance listening for the next one (#712).
+#[tokio::test(flavor = "multi_thread")]
+async fn clients_that_attach_before_core_serves_are_answered_once_it_does() {
+    let dir = support::tempdir();
+    let endpoint = support::unique_endpoint();
+    let server = Server::bind(test_config(&dir.path().join("data"), &endpoint))
+        .await
+        .expect("bind");
+    // Each attaches, and is verified as Core's, while nothing serves yet.
+    let mut clients = Vec::new();
+    for _ in 0..3 {
+        clients.push(support::Client::connect(&endpoint).await);
+    }
+    let serving = tokio::spawn(server.run());
+    for client in &mut clients {
+        assert_eq!(client.hello().await["api_version"], json!(9));
+    }
+    clients[0].result("core.shutdown", json!({})).await;
+    serving
+        .await
+        .expect("the server task")
+        .expect("the server stopped cleanly");
+}
+
 #[test]
 fn an_endpoint_label_cannot_leave_its_name() {
     // The label lands in a pipe or file name: no separators, no `..`.

@@ -1,0 +1,14 @@
+Claude Desktop's list for a conversation that went on under several session records, the owner's word, 2026-11-29.
+
+This is the owner's answer to a question, not a session's observation: he looked at his own Claude Desktop, and no session opened the app or read its files. The app's version was not noted. The records in question were written by Claude Code 2.1.330 from Claude Desktop, by the versions and entrypoint their own entries carry (`claude-code/2.1.330/structure/01-owner-project.json`, read the next day).
+
+The question
+  The folder of one of his projects held four session records that carry one title: one conversation of his, in Claude Desktop, that had gone on under a new record three times. Ersa had shown them as four sessions (ADR 0041). Does Claude Desktop show them as one session or as several?
+
+His answer
+  "One session".
+
+Which records these are
+  In the structure recording they are the four records of title group A: r1, r2, r3 and r5. Its two other records, r4 and r6, carry other titles and are conversations of their own.
+
+Not observed: which record Claude Desktop's one session stands on, and what it shows of the conversation from before that record's first entry; what made each new record; what Claude Desktop's own list of the CLI's sessions, opened by typing `/resume`, shows for the earlier records; what its list shows for a fork made from its menu on this version (a fork on 2.1.316 is `fork-2026-11-08.txt`); and the CLI's own list for the same folder.

@@ -3,7 +3,7 @@
   "$id": "https://github.com/CYGNAL-WORKS/ersa/protocol/schema/core-api.schema.json",
   "title": "Ersa Core API",
   "description": "The Core request/response API (PROTO-CORE-API): newline-delimited JSON-RPC 2.0 between the Interface and Core. Each method has a `<method>.params` and a `<method>.result` definition; each notification a `<method>.notification` definition. Objects are closed (additionalProperties: false) except settings and the shapes reserved for later milestones. Agent events are not copied here: session.event carries an envelope from agent-events.schema.json by reference.",
-  "x-api-version": 8,
+  "x-api-version": 9,
   "$ref": "#/$defs/message",
   "$defs": {
     "message": {
@@ -468,6 +468,31 @@
               "$ref": "#/$defs/session.list_outside.params"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "jsonrpc",
+            "id",
+            "method",
+            "params"
+          ],
+          "properties": {
+            "jsonrpc": {
+              "const": "2.0"
+            },
+            "id": {
+              "$ref": "#/$defs/request_id"
+            },
+            "method": {
+              "const": "session.bring_in"
+            },
+            "params": {
+              "$ref": "#/$defs/session.bring_in.params"
+            }
+          },
+          "description": "Makes a backend-only session a session in the workspace whose folder it ran in, starting no backend (FLOW-RESUME-SESSION-R26, PROTO-CORE-API-R171)."
         },
         {
           "type": "object",
@@ -2826,7 +2851,7 @@
       "properties": {
         "sessions": {
           "type": "array",
-          "description": "The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the page sorts them.",
+          "description": "The outside sessions (FLOW-RESUME-SESSION-R25), in no promised order: the Resume list sorts them.",
           "items": {
             "$ref": "#/$defs/outside_session"
           }
@@ -2876,6 +2901,30 @@
           "description": "What session.list would report once the session is brought in; absent while the record holds no conversation entry."
         }
       }
+    },
+    "session.bring_in.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A backend-only session, named as session.list_outside names it, and the workspace whose folder it ran in.",
+      "required": [
+        "backend",
+        "backend_session_id",
+        "workspace_id"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "backend_session_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "session.bring_in.result": {
+      "$ref": "#/$defs/session"
     },
     "session.create.params": {
       "type": "object",

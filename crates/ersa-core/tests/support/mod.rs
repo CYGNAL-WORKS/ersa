@@ -12,6 +12,7 @@ pub mod clean_up;
 pub mod deleting;
 pub mod fake;
 pub mod log;
+pub mod outside;
 pub mod procs;
 pub mod put_away;
 pub mod schedule;
@@ -370,7 +371,7 @@ impl Client {
     pub async fn hello(&mut self) -> Value {
         self.result(
             "core.hello",
-            json!({ "client": "ersa-core-tests", "client_version": "0", "api_versions": [8] }),
+            json!({ "client": "ersa-core-tests", "client_version": "0", "api_versions": [9] }),
         )
         .await
     }

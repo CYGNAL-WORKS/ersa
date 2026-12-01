@@ -689,7 +689,7 @@ impl Adapter for ClaudeAdapter {
     }
 
     /// The records filed under `cwd`'s directory on this machine, each with
-    /// the working directory it names (FLOW-RESUME-SESSION-R12).
+    /// the working directory it names (PROTO-CLAUDE-CODE-STREAM-R92).
     async fn list_records(
         &self,
         _transport: Arc<dyn Transport>,

@@ -59,10 +59,10 @@ pub struct SessionRow {
     /// and the last message of that conversation.
     pub forked_from: Option<String>,
     pub forked_through: Option<String>,
-    /// Whether the session was started in the backend's own tools and found
-    /// in its records rather than started in Ersa (FLOW-RESUME-SESSION-R12):
-    /// such a session leaves the list once its record is gone (R06), and is
-    /// forgotten with its workspace (R13).
+    /// Whether Core stored the session when `session.list` still added the
+    /// sessions it found in the backend's records. Such a session is one
+    /// Core holds like any other (FLOW-RESUME-SESSION-R24); the mark is kept
+    /// for the change for existing installs (R31).
     pub started_elsewhere: bool,
     /// Whether the session is unseen, the user's arrangement (ADR 0033,
     /// PROTO-CORE-API-R78). No session starts unseen, so the inserts leave
@@ -107,35 +107,6 @@ impl Store {
             )
             .map_err(|e| conflict(e, "the workspace changed meanwhile"))?;
             Ok(())
-        })
-        .await
-    }
-
-    /// Records a session found in its backend's records for workspace
-    /// `session.workspace_id`'s folder (FLOW-RESUME-SESSION-R12), marked
-    /// started elsewhere, with none of the user's arrangement and no request
-    /// of Core's (ADR 0033). In one statement, and only while no session of
-    /// that backend has that backend id: a record is one session, whether
-    /// Ersa started it or found it before. Whether its workspace takes one
-    /// is admission's to decide before this is called. Answers whether it
-    /// was recorded.
-    pub async fn insert_found_session(&self, session: SessionRow) -> Result<bool> {
-        self.call(move |conn| {
-            let inserted = conn.execute(
-                "INSERT INTO sessions
-                 (id, workspace_id, host_id, backend, backend_session_id, started_elsewhere)
-                 SELECT ?1, ?2, ?3, ?4, ?5, 1
-                 WHERE NOT EXISTS (SELECT 1 FROM sessions
-                                   WHERE backend = ?4 AND backend_session_id = ?5)",
-                params![
-                    session.id,
-                    session.workspace_id,
-                    session.host_id,
-                    session.backend,
-                    session.backend_session_id,
-                ],
-            )?;
-            Ok(inserted > 0)
         })
         .await
     }
@@ -384,22 +355,6 @@ impl Store {
         })
         .await
     }
-}
-
-/// Forgets the sessions found in the backend's records for workspace
-/// `workspace_id`'s folder, once no session Ersa started is left in it, so
-/// the workspace can go: they never hold it back (FLOW-RESUME-SESSION-R13),
-/// and their records are the backend's, left as they are.
-pub(super) fn forget_found_sessions_unless_others(
-    conn: &Connection,
-    workspace_id: &str,
-) -> rusqlite::Result<usize> {
-    conn.execute(
-        "DELETE FROM sessions WHERE workspace_id = ?1 AND started_elsewhere = 1
-         AND NOT EXISTS (SELECT 1 FROM sessions
-                         WHERE workspace_id = ?1 AND started_elsewhere = 0)",
-        [workspace_id],
-    )
 }
 
 /// Every session's row.

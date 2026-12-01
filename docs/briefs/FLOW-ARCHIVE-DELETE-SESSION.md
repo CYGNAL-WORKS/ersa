@@ -4,7 +4,7 @@ type: flow
 title: Archive or delete a session
 status: ready
 references: [LAY-SHELL, PROTO-CORE-API, FLOW-ORGANIZE-SESSIONS]
-adrs: [0017, 0026, 0033, 0038, 0041]
+adrs: [0017, 0026, 0033, 0038, 0041, 0044]
 ---
 
 # Archive or delete a session
@@ -25,7 +25,7 @@ The user chooses **Archive**, **Unarchive** or **Delete** in a tile's menu (`LAY
 4. The user chooses **Delete…**, which is unavailable, saying to stop the session first, while the session is starting, working or waiting on the user, or a message is being sent to it. Ersa asks first. The question names the session, says its conversation is deleted for good, naming no backend, and says what else goes with it:
    - For a session alone in an isolated workspace: the workspace's folder is deleted, and its branch, by name, unless the branch holds commits that no other branch or remote holds, when the question says the branch is kept and why. When the folder holds uncommitted or untracked files, ignored files, or commits no branch holds (made on a detached checkout), the question says so and how many, and its confirming button reads as deleting them.
    - For a session whose workspace is put away: no folder is left to delete, and the question says so and what happens to the branch. Alone there, the branch goes or is kept as for any session alone in its workspace. When another session also uses the workspace, the branch stays, and the question says that is why, in place of any other reason for keeping it.
-   - For a session in the root workspace, or in a workspace whose folder another session also uses: the files stay, and the question says where. Another session is one of Ersa's: an outside session there is not counted (FLOW-RESUME-SESSION).
+   - For a session in the root workspace, or in a workspace whose folder another session also uses: the files stay, and the question says where. Another session is one of Ersa's: a backend-only session there is not counted (FLOW-RESUME-SESSION).
 5. The user confirms. Ersa stops the session, deletes the workspace, and its branch, as step 4 said, deletes the session's record from the backend, and removes the session. Its tile leaves the rail (ADR 0026).
 6. Cancelling the question leaves everything as it was.
 
@@ -40,7 +40,7 @@ The user chooses **Archive**, **Unarchive** or **Delete** in a tile's menu (`LAY
 - **The active session** archived or deleted by the user in this window: the transcript area shows the new-session screen. A shown session that becomes archived otherwise, as when it is archived in another window, stays shown with the archived note, as an archived session opened on purpose does.
 - **At launch**, the window opens the newest session that is not archived, since the rail hides archived ones (FLOW-NEW-SESSION-R54).
 - **A session the user brought in** (FLOW-RESUME-SESSION) is archived and deleted as any other, and deleting it deletes it from the backend's own tools too.
-- **An outside session in the workspace's folder** keeps nothing: when the session being deleted is the last of Ersa's there, the folder goes as step 4 said, after the question about its files. The outside session's record stays the backend's, and its folder is gone.
+- **A backend-only session in the workspace's folder** keeps nothing: when the session being deleted is the last of Ersa's there, the folder goes as step 4 said, after the question about its files. The backend-only session's record stays the backend's, and its folder is gone.
 - **The session is open in another process**, such as the backend's own terminal: Ersa has stopped the session by then, since it can't otherwise tell the other process from its own; it says where, deletes nothing, and the session stays stopped, since the other process would go on writing its record.
 
 ## Requirements
@@ -53,7 +53,7 @@ The user chooses **Archive**, **Unarchive** or **Delete** in a tile's menu (`LAY
 - **FLOW-ARCHIVE-DELETE-SESSION-R06**: Ersa shall never delete, clean or reset a root workspace's files or branch when deleting a session.
 - **FLOW-ARCHIVE-DELETE-SESSION-R07**: When deleting the workspace or branch fails, Ersa shall keep the session, stopped, say what failed, and offer to try again.
 - **FLOW-ARCHIVE-DELETE-SESSION-R08**: When what a deletion would lose has changed in any way since the user was asked, Ersa shall ask again before deleting.
-- **FLOW-ARCHIVE-DELETE-SESSION-R09**: When the user confirms a delete, Ersa shall delete the session's record from its backend, so that neither Ersa, in the rail after a restart or among the outside sessions, nor the backend's own tools list it again.
+- **FLOW-ARCHIVE-DELETE-SESSION-R09**: When the user confirms a delete, Ersa shall delete the session's record from its backend, so that neither Ersa, in the rail after a restart or among the backend-only sessions, nor the backend's own tools list it again.
 - **FLOW-ARCHIVE-DELETE-SESSION-R10**: When `workspace.changes` reports `unrecorded`, the delete question shall say that commits made on a detached checkout can't be counted and may be lost with the folder, in place of a count of them.
 - **FLOW-ARCHIVE-DELETE-SESSION-R12**: When the user archives a session, Ersa shall stop it and mark it archived in Core, keeping its record, its pin and its section; the archive itself shall remove nothing.
 - **FLOW-ARCHIVE-DELETE-SESSION-R13**: For a session alone in a workspace that is put away, the delete question shall say that the folder is already removed and what happens to the branch, and the delete shall delete the branch as R05 says and no folder.
@@ -68,6 +68,7 @@ The user chooses **Archive**, **Unarchive** or **Delete** in a tile's menu (`LAY
 
 ## Changes
 
+- 2026-11-29: for ADR 0044: the briefs' word for a session the backend holds and Ersa does not is backend-only session, where it was outside session (GLOSSARY). R09 reworded for the word alone, its meaning and ID unchanged; no requirement IDs changed.
 - 2026-11-28: for ADR 0041 (the owner's decision of 2026-11-28 that Ersa lists only its own sessions): only Ersa's sessions use a workspace, so an outside session in an isolated workspace's folder no longer keeps the folder when the last of Ersa's sessions there is deleted. Nothing unsaved goes unasked: the question still counts the files, and the outside session's record stays the backend's. The cost is that a conversation held in the terminal inside one of Ersa's worktrees loses its folder with the last of Ersa's sessions there. A call the owner can overrule. R05 and R15 keep their words and IDs: "another session" is a session Ersa holds, as it was on 2026-11-15, when a session Ersa listed from the backend's records began to count and R05's meaning was recorded as unchanged; such a conversation is no longer a session of Ersa's, so it no longer counts. The test that cited R05 for one loses that citation. R09 reworded for where Ersa lists the backend's sessions now, among the outside sessions, meaning unchanged; no requirement IDs changed.
 - 2026-11-25: from #483 inbox: R05 and R11 named a session that is starting, working or waiting on the user, and not one a message is being sent to, whose tile can still read idle; Core refuses a delete or an archive then (PROTO-CORE-API, Errors: `session_busy`), so the menu offered what Core would refuse. Archive and Delete… are unavailable then too, each with the reason it gives a working session, as #483 built Delete and as Archive and Fork (FLOW-FORK-SESSION-R03) already were. Claude Desktop's recording speaks of a session still working, so the send is Ersa's own call, which the owner can overrule. R05 and R11 reworded to name the send, their IDs unchanged: no test that cites either asserts anything the new wording makes false, and the tests that cite each already cover the send. Steps 1 and 4 follow.
 - 2026-11-25: FLOW-CLEAN-UP-R01 is retired for FLOW-CLEAN-UP-R22, which keeps a folder that holds a repository of its own, so the line of the retired R01 names R22. Such a folder counts as holding unsaved work (GLOSSARY), so the Outcome and step 1 stand as worded. No requirement IDs changed.

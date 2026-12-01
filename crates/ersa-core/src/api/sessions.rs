@@ -10,7 +10,7 @@ use ersa_adapter::{
     SessionControl, TitleRules, Transport,
 };
 use ersa_protocol::core_api::{
-    AnswerQuestionParams, ArrangeParams, Attachment, AttachmentKind, Choice,
+    AnswerQuestionParams, ArrangeParams, Attachment, AttachmentKind, BringInParams, Choice,
     DecidePermissionParams, Empty, ErrorReason, IdParams, InspectParams, Inspected, ModelChoice,
     OutsideSessions, Project, RAW_LOG_CLIP_MAX, RAW_LOG_CLIP_MIN, RawDirection, RawLogEntry,
     RawLogParams, Session, SessionCreateParams, SessionSendParams, SessionSendResult,
@@ -37,12 +37,10 @@ use crate::workspace;
 pub const RAW_LOG_LIMIT: usize = 1000;
 pub const RAW_LOG_BYTES: usize = 8 * 1024 * 1024;
 
+/// The sessions Core holds, and no other (FLOW-RESUME-SESSION-R24): no
+/// backend's folder is listed here. A session whose record is gone stays
+/// (R27); the backend's other conversations are `list_outside`'s.
 pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError> {
-    // Sessions started in the backend's own tools join the list, and leave
-    // it once their record is gone (FLOW-RESUME-SESSION-R12, R06).
-    core.sessions
-        .find_elsewhere(|host| core.session_transport_for(host))
-        .await?;
     // Turns taken outside Ersa show in the list, by each record
     // (PROTO-CORE-API-R75).
     core.sessions
@@ -58,6 +56,26 @@ pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSession
     Ok(core
         .sessions
         .list_outside(|host| core.session_transport_for(host))
+        .await?)
+}
+
+/// `session.bring_in` (FLOW-RESUME-SESSION-R26): an outside session made one
+/// of Core's, refused in PROTO-CORE-API-R171's order, a backend with no
+/// adapter and a workspace that is not there first. A replay server
+/// refuses it before it gets here.
+pub(super) async fn bring_in(core: &Core, params: BringInParams) -> Result<Session, ApiError> {
+    core.sessions.adapter_of(&params.backend)?;
+    let (workspace, project) = workspace_and_project(core, &params.workspace_id).await?;
+    let transport = core.session_transport_for(&project.host_id);
+    Ok(core
+        .sessions
+        .bring_in(
+            &params.backend,
+            &params.backend_session_id,
+            workspace,
+            project.host_id,
+            transport,
+        )
         .await?)
 }
 
@@ -678,13 +696,6 @@ fn well_formed(attachment: &Attachment) -> Result<(), &'static str> {
 /// How long `attachment.inspect` may take.
 const INSPECT_LIMIT: Duration = Duration::from_secs(30);
 
-/// The most inspects that may be reading a path at once, Core-wide. An
-/// inspect answered at its limit leaves its thread waiting on the file
-/// system, holding its place here until the read returns, so a path that
-/// hangs, asked about again and again, takes this many threads, never all
-/// of Core's.
-static INSPECTING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
-
 /// A workspace folder's resolution, once it is done: its canonical path, or
 /// why it can't be read.
 type Resolution = Option<Result<std::path::PathBuf, ()>>;
@@ -770,11 +781,13 @@ pub(super) async fn inspect(core: &Core, params: InspectParams) -> Result<Inspec
     };
     let images = core.sessions.image_types();
     let path = params.path;
-    let place = INSPECTING.try_acquire().map_err(|_| {
-        ApiError::invalid_params(
-            "too many paths asked about are not answering; try again once they do",
-        )
-    })?;
+    let place = Arc::clone(&core.attachment_reads)
+        .try_acquire_owned()
+        .map_err(|_| {
+            ApiError::invalid_params(
+                "too many paths asked about are not answering; try again once they do",
+            )
+        })?;
     // A blocking thread: a network drive that no longer answers holds that
     // thread, never the request, which is answered at the limit. The path is
     // read and answered first, then whether sending copies it is judged, so a
@@ -788,8 +801,16 @@ pub(super) async fn inspect(core: &Core, params: InspectParams) -> Result<Inspec
         _ => None,
     };
     let judged_path = path.clone();
+    let (gate, runtime) = (
+        core.config.inspect_gate.clone(),
+        tokio::runtime::Handle::current(),
+    );
     tokio::task::spawn_blocking(move || {
         let _place = place;
+        // In tests, the path that does not answer.
+        if let Some(gate) = gate {
+            runtime.block_on(gate.stop());
+        }
         let read = attachments::inspect(&path, &images);
         let kind = match &read {
             Ok(i) if i.kind != AttachmentKind::Image => Some(i.kind),
