@@ -9,6 +9,10 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { BACKEND_RECORD, RESULTS, githubRepo, publishShots, screenshots } from "./live-shots.mjs";
+import { sealGit } from "./test-support.mjs";
+
+// The tests' git and the script's git read none of the configuration of whoever runs them.
+sealGit();
 
 const roots = [];
 after(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -27,13 +31,7 @@ function checkout() {
   const work = join(base, "work");
   git(base, "init", "--bare", "-q", bare);
   git(base, "init", "-q", "-b", "feature", work);
-  for (const [key, value] of [
-    ["user.name", "Test"],
-    ["user.email", "test@ersa.invalid"],
-    [`url.${bare.replaceAll("\\", "/")}.insteadOf`, "https://github.com/owner/name.git"],
-  ]) {
-    git(work, "config", key, value);
-  }
+  git(work, "config", `url.${bare.replaceAll("\\", "/")}.insteadOf`, "https://github.com/owner/name.git");
   git(work, "remote", "add", "origin", "https://github.com/owner/name.git");
   writeFileSync(join(work, "README"), "x");
   git(work, "add", "README");

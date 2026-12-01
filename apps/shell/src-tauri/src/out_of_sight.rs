@@ -62,16 +62,16 @@ pub fn open<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     let size = window.outer_size()?;
     let (x, y) = beside_every_monitor(&monitors, (size.width, size.height));
     window.set_position(PhysicalPosition::new(x, y))?;
-    show(window)
+    window.show()?;
+    shown(window);
+    Ok(())
 }
 
-/// Shows `window` again where it is, as the tray icon's click would, and never
-/// asks for the focus. Explorer gives a window a taskbar button each time it
-/// is shown, so the button is taken away again after each show.
-pub fn show<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    window.unminimize()?;
-    window.show()?;
-    window.set_skip_taskbar(true)
+/// What follows each show of `window`, which stays where it is, in place of
+/// asking for the focus. Explorer gives a window a taskbar button each time it
+/// is shown, so the button is taken away again.
+pub fn shown<R: Runtime>(window: &WebviewWindow<R>) {
+    let _ = window.set_skip_taskbar(true);
 }
 
 /// Asks Windows' compositor to draw the window nowhere (DWMWA_CLOAK). The

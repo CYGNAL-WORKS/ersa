@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { hookShell } from "./test-support.mjs";
+
 const HOOK = join(fileURLToPath(import.meta.url), "..", "hooks", "guard-briefs.mjs");
 
 function exitCode(filePath, role) {
@@ -50,7 +52,7 @@ test("blocks from a subfolder of the project, as the settings command runs it", 
   const root = join(fileURLToPath(import.meta.url), "..", "..");
   const settings = JSON.parse(readFileSync(join(root, ".claude", "settings.json"), "utf8"));
   const { command } = settings.hooks.PreToolUse.find((h) => h.matcher.includes("Edit")).hooks[0];
-  const r = spawnSync("bash", ["-c", command], {
+  const r = spawnSync(hookShell(), ["-c", command], {
     cwd: join(root, "docs"),
     input: JSON.stringify({ tool_input: { file_path: join(root, "docs", "adr", "0001-x.md") } }),
     env: { ...process.env, ERSA_ROLE: "implementing", CLAUDE_PROJECT_DIR: root },
