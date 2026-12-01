@@ -2743,7 +2743,7 @@ mod tests {
     /// second, then twice as long each time up to 2 seconds, and the wait
     /// that would end past the 30 seconds ends with them, where the last try
     /// begins. The clock is paused, so the test does not wait.
-    // verifies: PROTO-CORE-API-R182
+    // verifies: PROTO-CORE-API-R185
     #[tokio::test(start_paused = true)]
     async fn tries_at_a_folder_wait_a_quarter_second_doubling_to_2_seconds() {
         let (starts, _) = tries_that_keep_failing(FOLDER_TRY_WINDOW).await;
@@ -2791,7 +2791,7 @@ mod tests {
     /// git's removal of a worktree that keeps failing is tried four times,
     /// 250 ms, 500 ms and 1 second apart, and fails with the last try's
     /// reason; one that succeeds is not tried again. The clock is paused.
-    // verifies: PROTO-CORE-API-R181
+    // verifies: PROTO-CORE-API-R185
     #[tokio::test(start_paused = true)]
     async fn git_removal_is_tried_four_times_a_quarter_second_doubling_apart() {
         let failing = (1..=5)
@@ -2811,7 +2811,7 @@ mod tests {
 
     /// A try at git's removal that reached its time limit, or in which git
     /// could not be run, is the last.
-    // verifies: PROTO-CORE-API-R181
+    // verifies: PROTO-CORE-API-R185
     #[tokio::test(start_paused = true)]
     async fn a_git_removal_that_timed_out_or_could_not_run_is_not_tried_again() {
         for last in [

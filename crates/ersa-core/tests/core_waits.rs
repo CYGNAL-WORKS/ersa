@@ -70,14 +70,8 @@ fn ran_out(took: Duration, at_least: Duration) {
 
 /// Core gives a backend 30 seconds to stop, and a record 30 seconds to be
 /// read: the defaults the tests below shorten.
-// verifies: PROTO-CORE-API-R173
-// verifies: PROTO-CORE-API-R174
-// verifies: PROTO-CORE-API-R175
-// verifies: PROTO-CORE-API-R176
-// verifies: PROTO-CORE-API-R177
-// verifies: PROTO-CORE-API-R178
-// verifies: PROTO-CORE-API-R179
-// verifies: PROTO-CORE-API-R180
+// verifies: PROTO-CORE-API-R183
+// verifies: PROTO-CORE-API-R184
 #[test]
 fn a_stop_and_a_record_read_are_each_given_30_seconds() {
     let config = CoreConfig::new(std::env::temp_dir()).unwrap();
@@ -87,8 +81,7 @@ fn a_stop_and_a_record_read_are_each_given_30_seconds() {
 
 /// Core waits a quarter second before a removal's first retry: the default
 /// the removal tests shorten.
-// verifies: PROTO-CORE-API-R181
-// verifies: PROTO-CORE-API-R182
+// verifies: PROTO-CORE-API-R185
 #[test]
 fn a_removal_retries_after_a_quarter_second() {
     let config = CoreConfig::new(std::env::temp_dir()).unwrap();
@@ -100,7 +93,7 @@ fn a_removal_retries_after_a_quarter_second() {
 /// behind the first waits for its turn, then its own limit. Archiving
 /// stops first, and archives nothing. (The delete's stop is
 /// `session_delete`'s `a_stop_that_times_out_ends_the_delete`.)
-// verifies: PROTO-CORE-API-R173
+// verifies: PROTO-CORE-API-R183
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_that_runs_out_answers_internal_and_archives_nothing() {
     let fake = Arc::new(FakeAdapter::unstoppable());
@@ -141,9 +134,10 @@ async fn a_stop_that_runs_out_answers_internal_and_archives_nothing() {
 
 /// A request that waits for an ended run to be let go of gives up once the
 /// run has been winding down for the limit, answers `internal`, and changes
-/// nothing: `session.start`, `session.resume`, `session.send` and
-/// `session.remove`, each asked after `session.ended` was sent.
-// verifies: PROTO-CORE-API-R174
+/// nothing: `session.start`, `session.resume`, `session.send`,
+/// `session.remove` and `session.set_title`, each asked after
+/// `session.ended` was sent.
+// verifies: PROTO-CORE-API-R183
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_behind_a_run_still_winding_down_gives_up_after_the_limit() {
     let fake = Arc::new(FakeAdapter::new(1));
@@ -164,6 +158,7 @@ async fn a_request_behind_a_run_still_winding_down_gives_up_after_the_limit() {
         ("session.resume", json!({ "id": id })),
         ("session.send", json!({ "id": id, "text": "again" })),
         ("session.remove", json!({ "id": id })),
+        ("session.set_title", json!({ "id": id, "title": "Renamed" })),
     ] {
         let began = Instant::now();
         let error = client.error(method, params).await;
@@ -172,14 +167,15 @@ async fn a_request_behind_a_run_still_winding_down_gives_up_after_the_limit() {
         let message = error["message"].as_str().unwrap();
         assert!(message.contains("has ended"), "{method}: {message}");
     }
-    // Nothing started again, and nothing was removed.
+    // Nothing started again, removed or renamed.
     assert_eq!(fake.stats.starts.load(Ordering::SeqCst), 1);
-    assert!(listed(&mut client, &id).await.is_some());
+    let row = listed(&mut client, &id).await.expect("still listed");
+    assert_ne!(row["title"], "Renamed", "{row:#}");
 }
 
 /// A send to a session whose backend could not be started is answered once
 /// that run has ended, or after the limit while it winds down.
-// verifies: PROTO-CORE-API-R175
+// verifies: PROTO-CORE-API-R183
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_to_a_failed_start_is_answered_once_the_run_ends_or_after_the_limit() {
     for winding_down in [false, true] {
@@ -227,7 +223,7 @@ async fn a_send_to_a_failed_start_is_answered_once_the_run_ends_or_after_the_lim
 
 /// `core.shutdown` gives the running sessions the limit together, not one
 /// each, and then goes on shutting down.
-// verifies: PROTO-CORE-API-R176
+// verifies: PROTO-CORE-API-R183
 #[tokio::test(flavor = "multi_thread")]
 async fn shutdown_gives_running_sessions_the_limit_together_then_goes_on() {
     // Long enough that two limits one after another stand well apart from
@@ -260,7 +256,7 @@ async fn opened(client: &mut Client, id: &str) -> Vec<Value> {
 /// A stopped session's record that cannot be read in the limit, or whose
 /// read fails, opens the session with a recoverable `transport` error
 /// saying its history could not be read; the subscription is not refused.
-// verifies: PROTO-CORE-API-R177
+// verifies: PROTO-CORE-API-R184
 #[tokio::test(flavor = "multi_thread")]
 async fn a_record_that_is_not_read_in_time_or_fails_opens_with_a_transport_error() {
     let fake = Arc::new(FakeAdapter::new(1));

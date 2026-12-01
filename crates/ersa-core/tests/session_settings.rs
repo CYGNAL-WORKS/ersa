@@ -680,7 +680,7 @@ fn passed(model: &str, effort: &str, mode: &str) -> (Option<String>, Option<Stri
 /// resumes the record, since Core could not see whether there is one, and
 /// passes Core's own requests in place of the record's later values. Each
 /// look has its own limit, so two that do not answer take two.
-// verifies: PROTO-CORE-API-R179
+// verifies: PROTO-CORE-API-R184
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relaunch_whose_looks_at_the_record_do_not_answer_or_fail_starts_all_the_same() {
     // Far shorter than Core's own 30 seconds, whose default `core_waits`
