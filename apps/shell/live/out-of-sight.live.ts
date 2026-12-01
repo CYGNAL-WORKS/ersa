@@ -1,4 +1,4 @@
-import { type Ersa, expect, type Placement, type Rect, test } from "./harness";
+import { type Ersa, expect, type Placement, type Rect, type ShownWindow, test } from "./harness";
 
 // A live check's window is kept out of the owner's sight for its whole life (#779): live checks run on the owner's own
 // machine while they work or play a fullscreen game. Read from Windows itself: the window is cloaked, no shown window
@@ -9,8 +9,25 @@ function overlaps(a: Rect, b: Rect): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+// WS_EX_LAYERED and WS_EX_TRANSPARENT.
+const LAYERED = 0x80000;
+const TRANSPARENT = 0x20;
+
+// Tao's thread event target, which every Tauri app has: shown, so it receives WM_PAINT, but layered with nothing ever
+// given it to draw, so Windows draws nothing of it, and click-through (tao's platform_impl/windows/event_loop.rs).
+function neverDrawn(w: ShownWindow): boolean {
+  return w.className === "Tao Thread Event Target" && (w.exStyle & LAYERED) !== 0 && (w.exStyle & TRANSPARENT) !== 0;
+}
+
+function overlapsAMonitor(placement: Placement, w: Rect | undefined): boolean {
+  return w === undefined || placement.monitors.some((m) => overlaps(w, m));
+}
+
+// The shown windows a person could see: drawn, uncloaked, with an area, on a monitor.
 function seen(placement: Placement & { tree: number[] }) {
-  return placement.windows.filter((w) => w.right > w.left && w.bottom > w.top && placement.monitors.some((m) => overlaps(w, m)));
+  return placement.windows.filter(
+    (w) => !neverDrawn(w) && !w.cloaked && w.right > w.left && w.bottom > w.top && placement.monitors.some((m) => overlaps(w, m)),
+  );
 }
 
 async function expectOutOfSight(ersa: Ersa, when: string) {
@@ -19,6 +36,8 @@ async function expectOutOfSight(ersa: Ersa, when: string) {
   const window = placement.windows.filter((w) => w.pid === placement.shell && w.title === "Ersa");
   expect(window, `${when}: one shown Ersa window, in ${JSON.stringify(placement)}`).toHaveLength(1);
   expect(window[0]?.cloaked, `${when}: the window is cloaked`).toBe(true);
+  // Off every monitor as well as cloaked, so Windows moving it onto one still shows nothing.
+  expect(overlapsAMonitor(placement, window[0]), `${when}: the window is beside every monitor`).toBe(false);
   expect(seen(placement), `${when}: windows on a monitor, in ${JSON.stringify(placement)}`).toEqual([]);
   expect(placement.tree, `${when}: the foreground is not Ersa's`).not.toContain(placement.foreground);
   // The page renders as a shown page does, at the window's real size (1200 x 800).
