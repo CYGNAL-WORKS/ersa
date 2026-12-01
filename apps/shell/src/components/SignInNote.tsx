@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { t } from "../catalog";
 import type { NoteState, SignInWords } from "../session/signIn";
-import { reducedMotion } from "../theme/motion";
+import { fades } from "../theme/motion";
 import { Button, ButtonLabels } from "./Button";
 import { ContextRing } from "./ContextRing";
 import "./SignInNote.css";
@@ -21,11 +21,6 @@ function failureWords(label: string, said: SignInWords): string {
     case "stillSignedOut":
       return t("composer.signIn.stillSignedOutError", { label });
   }
-}
-
-/** Whether the words crossfade: not with reduced motion, nor where the window can't say (a test's DOM). */
-function fades(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && !reducedMotion();
 }
 
 /**

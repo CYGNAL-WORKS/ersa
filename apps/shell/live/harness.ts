@@ -88,8 +88,11 @@ export interface Ersa {
   answerDialog(answer: DialogAnswer): Promise<AnsweredDialog>;
   /** Drops `paths` on the window, over the center of `onto` or else the window's top left, as a drop from the file manager arrives. */
   drop(paths: string[], onto?: Locator): Promise<void>;
-  /** Saves a screenshot of the window for the pull request, numbered in the order taken. */
-  shot(name: string): Promise<void>;
+  /**
+   * Saves a screenshot of the window for the pull request, numbered in the order taken. What `hide` finds is painted
+   * over, as a path that names the Windows user would be.
+   */
+  shot(name: string, hide?: Locator[]): Promise<void>;
   /**
    * Quits Ersa and opens it again, as a user closing it and starting it later would: ends the window and Core,
    * then starts Core on the same label and data folder and opens a new window. `page` is the new window's afterward.
@@ -106,6 +109,8 @@ export interface Ersa {
   openWindow(): Promise<void>;
   /** With `installedLater`: puts the stand-in where Core looks for the backend, as installing it while Ersa runs would. */
   installBackend(): void;
+  /** With `signedOut`: the stand-in reports it can run from Core's next look, as after a sign-in in a terminal. */
+  signInElsewhere(): void;
   /** Whether Windows shows the window: the Shell's process has a visible top-level window titled Ersa. */
   windowShown(): Promise<boolean>;
   /** The shown windows of the Shell's process tree, the foreground window's process, and the monitors, as Windows has them now. */
@@ -233,6 +238,7 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
       let shellEnv: NodeJS.ProcessEnv = {};
       // Where Core looks for the stand-in when it is installed later: nothing is there until `installBackend()`.
       const later = path.join(dir, "later", path.basename(bin.standIn));
+      const signedOutFile = path.join(dir, "signed-out");
       // The shown windows of `pids` (the Shell's by default), and the monitors, as Windows has them now.
       const windowsOf = async (pids = [shell?.pid as number]): Promise<Placement> => {
         const { stdout } = await promisify(execFile)(
@@ -264,7 +270,11 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         if (backend === "stand-in") {
           coreEnv.ERSA_CLAUDE = installedLater ? later : bin.standIn;
           coreEnv.ERSA_STAND_IN_ANSWER = "1";
-          if (signedOut) coreEnv.ERSA_STAND_IN_SIGNED_OUT = "1";
+          // Signed out while this file is there (`signInElsewhere()` removes it); made once, so a restart keeps its state.
+          if (signedOut) {
+            if (nth === 1) writeFileSync(signedOutFile, "");
+            coreEnv.ERSA_STAND_IN_SIGNED_OUT = signedOutFile;
+          }
           // Session records go to the test's own folder, never the owner's: the stand-in writes one with a session's
           // first message, as the CLI does, and Core reads them from there.
           coreEnv.CLAUDE_CONFIG_DIR = path.join(dir, "claude");
@@ -329,10 +339,10 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
           dir,
           answerDialog: (answer) => window.answerDialog(answer),
           drop: (paths, onto) => drop(ersa.page, paths, onto),
-          async shot(name) {
+          async shot(name, hide) {
             shots += 1;
             const file = testInfo.outputPath(`${String(shots).padStart(2, "0")}-${name}.png`);
-            await ersa.page.screenshot({ path: file });
+            await ersa.page.screenshot({ path: file, mask: hide });
             await testInfo.attach(name, { path: file, contentType: "image/png" });
           },
           async closeWindow() {
@@ -350,6 +360,9 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
           installBackend() {
             mkdirSync(path.dirname(later), { recursive: true });
             copyFileSync(bin.standIn, later);
+          },
+          signInElsewhere() {
+            rmSync(signedOutFile, { force: true });
           },
           running: () => running.length > 0 && running.every((child) => !ended(child)),
           async restart(between) {

@@ -262,14 +262,13 @@ pub const WINDOW_BACK: &str = "window-back";
 
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW) {
-        if app.state::<Shell>().out_of_sight {
-            let _ = out_of_sight::show(&window);
-            let _ = app.emit_to(WINDOW, WINDOW_BACK, ());
-            return;
-        }
         let _ = window.unminimize();
         let _ = window.show();
-        let _ = window.set_focus();
+        if app.state::<Shell>().out_of_sight {
+            out_of_sight::shown(&window);
+        } else {
+            let _ = window.set_focus();
+        }
         // Said even when Windows refuses the focus, as it may to a process
         // that is not in the foreground.
         let _ = app.emit_to(WINDOW, WINDOW_BACK, ());

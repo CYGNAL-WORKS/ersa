@@ -354,3 +354,39 @@ describe("the trust question when the sign-in note goes", () => {
     expect(section.hasAttribute("data-tight")).toBe(false);
   });
 });
+
+// The sign-in note leaves the way it came (docs/design/COMPOSER.md, The sign-in note; DESIGN.md, Motion), as it does
+// under a session: when a backend can run it stays, out of reach, while it fades out, and goes once it has; with
+// reduced motion it goes at once. The status line keeps its place beneath it until it has gone.
+describe("the sign-in note as it goes", () => {
+  const signedOut = { local: [{ ...claude, status: "signed_out" as const }] };
+  afterEach(() => vi.unstubAllGlobals());
+  const leave = (reduce: boolean) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduce && query.includes("reduce") }) as MediaQueryList);
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { backends: signedOut })));
+    const section = screen.getByRole("region", { name: "New session" });
+    expect(section.querySelector(".composer-note:not([data-leaving]) .sign-in-note")).not.toBeNull();
+    rerender(createElement(NewSessionScreen, props([alpha])));
+    return section;
+  };
+
+  it("fades out, out of reach, then goes", () => {
+    const section = leave(false);
+    const row = section.querySelector<HTMLElement>(".composer-note");
+    expect(row?.hasAttribute("data-leaving")).toBe(true);
+    expect(row?.hasAttribute("inert")).toBe(true);
+    expect(row?.querySelector(".sign-in-note")).not.toBeNull();
+    // It no longer says the box is unavailable, and holds nothing open meanwhile.
+    expect(section.hasAttribute("data-noted")).toBe(false);
+    // jsdom has no AnimationEvent, so React listens for the prefixed end event.
+    act(() => {
+      for (const type of ["animationend", "webkitAnimationEnd"]) row!.dispatchEvent(new Event(type, { bubbles: true }));
+    });
+    expect(section.querySelector(".composer-note")).toBeNull();
+  });
+
+  it("goes at once with reduced motion", () => {
+    const section = leave(true);
+    expect(section.querySelector(".composer-note")).toBeNull();
+  });
+});

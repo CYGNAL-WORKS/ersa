@@ -18,8 +18,8 @@ import { Composer, StatusLine, type Unavailable } from "./Composer";
 import { ContextRing } from "./ContextRing";
 import { type ControlKey, DEFAULT_EFFORT, type Host, SessionControls } from "./SessionControls";
 import { SignInNote } from "./SignInNote";
+import { useNoteRoom } from "./noteRoom";
 import { TrustQuestion } from "./TrustQuestion";
-import { HeightEase } from "../theme/motion";
 import "./NewSessionScreen.css";
 
 /**
@@ -176,11 +176,11 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   // hold even its title, folder and answers, it takes its place in the column instead and the box moves down, since
   // a question whose folder is out of sight must never be answered.
   const screen = useRef<HTMLElement>(null);
-  const above = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (asking === undefined) return;
     const fit = () => {
-      const zone = above.current;
+      // The note's room, set up below (useNoteRoom); this runs before it eases, so it reads the fit's data-tight.
+      const zone = noteRoom.room.current;
       const section = screen.current;
       const card = zone?.querySelector<HTMLElement>(".trust-question");
       const body = card?.querySelector<HTMLElement>(".trust-question-body");
@@ -193,8 +193,9 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
       const room = zone.getBoundingClientRect().top - section.getBoundingClientRect().top - top;
       // With the sign-in note, the room above the box is already in the column, the note at its top: the question
       // takes its place in the column beneath the note, capped to what the note leaves (docs/design/COMPOSER.md).
-      const signInNote = zone.querySelector<HTMLElement>(".sign-in-note");
-      const noteRoom = signInNote ? signInNote.offsetHeight + (parseFloat(getComputedStyle(zone.querySelector(".new-session-above-content") ?? zone).rowGap) || 0) : 0;
+      // A note fading out is going, so the question fits as if it had gone.
+      const signInNote = zone.querySelector<HTMLElement>(".composer-note:not([data-leaving])");
+      const noteTaken = signInNote ? signInNote.offsetHeight + (parseFloat(getComputedStyle(zone.querySelector(".new-session-above-content") ?? zone).rowGap) || 0) : 0;
       const path = card.querySelector<HTMLElement>(".trust-question-path");
       // Uncapped, at the width the card has now. What must show over the room above the box: the title, the folder,
       // the answers and the explanation's first paragraph. In the column, where the cap is the screen's height, a long
@@ -229,7 +230,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         // Measured before the scroll is restored, so from the column's top; and from the room the card stands in, not
         // the card, which its entrance still moves.
         const below = zone.getBoundingClientRect().top - section.getBoundingClientRect().top;
-        cap(Math.max(tight.least, section.clientHeight - below - noteRoom - (parseFloat(style.paddingBottom) || 0)), tight);
+        cap(Math.max(tight.least, section.clientHeight - below - noteTaken - (parseFloat(style.paddingBottom) || 0)), tight);
         section.scrollTop = scrolled;
       }
     };
@@ -404,42 +405,34 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
 
   // While the note shows, the room above the box is in the screen's top row, beneath the wordmark: the box and the
   // session controls keep their place, and the wordmark moves up to stay space-xl above the note and what stands
-  // beneath it (docs/design/COMPOSER.md, The sign-in note). The room eases to each new height over motion-settle,
-  // whatever changed it, clipped while it eases so the note never paints over the wordmark; with reduced motion it
-  // takes the new height at once.
-  const noted = note !== undefined;
-  const aboveContent = useRef<HTMLDivElement>(null);
-  const roomEase = useRef(new HeightEase()).current;
-  const wasNoted = useRef(noted);
-  const easeRoom = useRef(() => {});
-  easeRoom.current = () => {
-    const zone = above.current;
-    const content = aboveContent.current;
-    if (!zone || !content) return;
-    // Where the room comes to rest: in the column with the note, or with a question too tall for the room above
-    // (data-tight), else no height, what it holds opening upward over the wordmark.
-    const inColumn = noted || screen.current?.hasAttribute("data-tight") === true;
-    const to = inColumn ? content.offsetHeight : 0;
-    // Only the note's room eases: a question with no note takes its place in the column at once, as it always has.
-    const eases = noted || wasNoted.current;
-    wasNoted.current = noted;
-    roomEase.change(zone, eases, { to, clipGrowth: true });
-  };
-  useLayoutEffect(() => easeRoom.current());
-  useEffect(() => {
-    const content = aboveContent.current;
-    if (!content || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() => easeRoom.current());
-    watch.observe(content);
-    return () => watch.disconnect();
-  }, []);
+  // beneath it (docs/design/COMPOSER.md, The sign-in note). The room eases to each new height, clipped while it grows
+  // so the note never paints over the wordmark, and the note fades out as it goes, as under a session (useNoteRoom).
+  // With a question too tall for the room above (data-tight), what the room holds stands in the column too; else,
+  // without the note, the room takes no height and what it holds opens upward over the wordmark.
+  const noteRoom = useNoteRoom(
+    noteFor && note && (
+      <SignInNote
+        label={noteFor.label}
+        state={note}
+        onSignIn={() => props.onSignIn?.(hostId, noteFor.name)}
+        onCancel={() => props.onCancelSignIn?.(hostId, noteFor.name)}
+        // Nothing else on the screen can be acted on, unless the trust question is open, which holds the glow.
+        focal={asking === undefined}
+        force={props.forceSignIn}
+      />
+    ),
+    words,
+    () => screen.current?.hasAttribute("data-tight") === true,
+  );
+  // The note's room holds the status line beneath the note until the note has gone.
+  const noteHere = noteRoom.shown !== undefined;
 
   // While the note shows, the status line stands beneath it in the room above the box, so the note covers nothing it
   // says (docs/design/COMPOSER.md, The sign-in note).
   const aboveTaken = asking !== undefined || addFailed !== undefined || folderWait !== undefined;
 
   return (
-    <section ref={screen} className="new-session" aria-label="New session" data-noted={note ? "" : undefined}>
+    <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined}>
       {/* Three rows: the wordmark with the room above the box at its foot, the box and the session controls, and a
           spacer as tall as the wordmark and its gap; the free space is shared between the first and the last, so the box
           keeps its place as what stands above it grows, until the screen has no room left. */}
@@ -447,19 +440,9 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         <Wordmark />
         {/* In the status line's place above the box (docs/design/COMPOSER.md, The trust question), opening upward:
             the box and the session controls stay where they are. */}
-        <div ref={above} className="new-session-above">
-          <div ref={aboveContent} className="new-session-above-content">
-            {noteFor && note && (
-              <SignInNote
-                label={noteFor.label}
-                state={note}
-                onSignIn={() => props.onSignIn?.(hostId, noteFor.name)}
-                onCancel={() => props.onCancelSignIn?.(hostId, noteFor.name)}
-                // Nothing else on the screen can be acted on, unless the trust question is open, which holds the glow.
-                focal={asking === undefined}
-                force={props.forceSignIn}
-              />
-            )}
+        <div ref={noteRoom.room} className="new-session-above">
+          <div ref={noteRoom.content} className="new-session-above-content">
+            {noteHere && <div {...noteRoom.rowProps}>{noteRoom.shown}</div>}
             {asking !== undefined && (
               <TrustQuestion
                 name={pathName(asking)}
@@ -482,7 +465,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
                 {addFailed.message}
               </p>
             )}
-            {note && !aboveTaken && <StatusLine unavailable={unavailable} sending={starting} dialogFailed={false} marked={false} />}
+            {noteHere && !aboveTaken && <StatusLine unavailable={unavailable} sending={starting} dialogFailed={false} marked={false} />}
           </div>
         </div>
       </div>
@@ -491,7 +474,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
           inputRef={words}
           // The trust question, or why a folder could not be added, opens in the status line's place, and the
           // question holds the focal glow while it is open (docs/design/COMPOSER.md, The trust question).
-          statusTaken={aboveTaken || note !== undefined}
+          statusTaken={aboveTaken || noteHere}
           // Nothing is sent while a picked folder is found, asked about or added, so no session starts in the project
           // chosen before it (FLOW-NEW-SESSION-R42); the words stay the user's to edit. A failed add frees send again.
           held={asking !== undefined || folderBusy}

@@ -165,7 +165,7 @@ describe("the sign-in note on the new-session screen", () => {
     await start(core);
     expect(noteWords()).toBe(SIGNED_OUT);
     const line = document.querySelector(".composer-status-line");
-    expect(line?.textContent).toBe("GitHub Copilot isn't working on this host. Check that it's installed and signed in, then open New session again.");
+    expect(line?.textContent).toBe("GitHub Copilot isn't working on this host. Check that it's installed, then open New session again.");
     expect(note()!.compareDocumentPosition(line!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
