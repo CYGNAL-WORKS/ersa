@@ -248,20 +248,6 @@ export function useSignIns(client: Pick<CoreClient, "call">, openLink: ShellCont
   return { signIns, signIn, cancel, ended, listed, forget };
 }
 
-/** What the shown session's sign-in note shows, and what its button does (FLOW-SIGN-IN-R17). */
-export interface SessionNote {
-  label: string;
-  state: NoteState;
-  onSignIn: () => void;
-  onCancel: () => void;
-}
-
-/** The session shown, as far as its note reads it: its id and its transcript's events. */
-interface ShownSession {
-  id: string;
-  transcript: { items: readonly Item[]; lastSeq: number };
-}
-
 /**
  * The sign-in note under the shown session (FLOW-SIGN-IN-R17): while the session is live, not archived, and its latest
  * failure as not signed in has no message of the person's after it and was not cleared since, the note for the
@@ -275,7 +261,7 @@ export function useSessionNote(
   signIns: ReturnType<typeof useSignIns>,
   backends: Readonly<Record<string, readonly BackendInfo[]>>,
   sessions: readonly Session[] | undefined,
-  shown: ShownSession | undefined,
+  shown: { id: string; transcript: { items: readonly Item[]; lastSeq: number } } | undefined,
   connected: boolean,
 ) {
   const noteClears = useNoteClears();
@@ -284,8 +270,9 @@ export function useSessionNote(
   const key = listed && failure !== undefined ? signInKey(listed.host_id, listed.backend) : undefined;
   // Read when a reading or a sign-in's end arrives, after this render: the note's backend, the sessions as listed,
   // and the shown session's latest event.
-  const now = useRef({ key, sessions, shownSeq: shown && { id: shown.id, lastSeq: shown.transcript.lastSeq } });
-  now.current = { key, sessions, shownSeq: shown && { id: shown.id, lastSeq: shown.transcript.lastSeq } };
+  const current = { key, sessions, shownSeq: shown && { id: shown.id, lastSeq: shown.transcript.lastSeq } };
+  const now = useRef(current);
+  now.current = current;
 
   const onListed = (hostId: string, listing: readonly BackendInfo[]) => signIns.listed(hostId, listing, now.current.key);
   const ended = (ending: BackendSignInEndedNotification): Promise<void> => {
@@ -333,7 +320,7 @@ export function useSessionNote(
     else if (liveIds !== undefined) keep(new Set(liveIds.split(" ").filter(Boolean)));
   }, [connected, liveIds, keep]);
 
-  const note: SessionNote | undefined =
+  const note =
     listed && key !== undefined
       ? {
       label: backendLabel(listed, backends),
