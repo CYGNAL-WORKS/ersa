@@ -88,10 +88,11 @@ const SUBSCRIBER_QUEUE: usize = 4096;
 /// events on.
 const BATCH: usize = 256;
 
-/// How long `session.stop` waits for the backend to end and its last lines
-/// to be projected. The Claude Code adapter kills after three seconds; this
-/// is the backstop for an adapter that never returns.
-const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+/// The default for [`crate::CoreConfig::stop_limit`]: how long
+/// `session.stop` waits for the backend to end and its last lines to be
+/// projected. The Claude Code adapter kills after three seconds; this is the
+/// backstop for an adapter that never returns.
+pub const STOP_LIMIT: Duration = Duration::from_secs(30);
 
 /// How long a request waits for a session that is still starting to become
 /// ready. Starting is bounded by the adapter's own handshake timeout; this
@@ -125,11 +126,33 @@ const SEND_SETTLE: Duration = Duration::from_secs(10);
 /// How long `session.remove` waits to remove the session's scratch folder.
 const SCRATCH_REMOVAL: Duration = Duration::from_secs(30);
 
-/// How long reading a session's record may take before the session opens
-/// with an error saying so. Records are local files, normally read in well
-/// under a second; a file system that hangs (a network drive, a synced
-/// folder) must not hold the session's other operations for ever.
-const RECORD_READ: Duration = Duration::from_secs(30);
+/// The default for [`crate::CoreConfig::record_read_limit`]: how long
+/// reading a session's record may take before the session opens with an
+/// error saying so. Records are local files, normally read in well under a
+/// second; a file system that hangs (a network drive, a synced folder) must
+/// not hold the session's other operations for ever.
+pub const RECORD_READ_LIMIT: Duration = Duration::from_secs(30);
+
+/// How long Core waits on a session's backend and its record, as
+/// [`crate::CoreConfig`] sets them. Copied into each session's handle, so
+/// that code holding only the handle waits as long.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// [`crate::CoreConfig::stop_limit`].
+    pub stop: Duration,
+    /// [`crate::CoreConfig::record_read_limit`].
+    pub record_read: Duration,
+}
+
+impl Default for Limits {
+    /// Core's own limits, which only tests change.
+    fn default() -> Self {
+        Limits {
+            stop: STOP_LIMIT,
+            record_read: RECORD_READ_LIMIT,
+        }
+    }
+}
 
 /// How long reading a record's summary may take, and how long startup or a
 /// list waits for all of them together ([`wait_for_summaries`]).
@@ -249,6 +272,8 @@ pub struct SessionManager {
     copy_pause: Duration,
     /// A pause before Core lets go of a run that has ended, for tests.
     wind_down_pause: Duration,
+    /// How long Core waits on a backend and a record; shorter only in tests.
+    limits: Limits,
     /// The folders whose listing for `session.list_outside` or
     /// `session.bring_in` is still under way (`backend_only`).
     backend_only_in_flight: backend_only::InFlight,
@@ -302,7 +327,7 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
         )),
         // The run was announced ended, and Core's own wind-down stalled.
         Refusal::GaveUp => SessionError::Internal(format!(
-            "session {session_id} has ended, but Core has not finished with it within {STOP_TIMEOUT:?}"
+            "session {session_id} has ended, but Core has not finished with it in time"
         )),
         // Answers to other commands, or an id used twice: Core's fault.
         Refusal::AlreadyProject { .. }
@@ -342,7 +367,7 @@ async fn stop_held(handle: &Handle) -> Result<(), SessionError> {
         return Ok(());
     };
     begin_stop(&live);
-    wait_finished(&live, STOP_TIMEOUT).await
+    wait_finished(&live, handle.limits.stop).await
 }
 
 /// The refusal for a request about a session that is marked deleting.
@@ -368,6 +393,8 @@ struct Handle {
     workspace_id: String,
     /// Keeps the session's row ([`Handle::row`]).
     admission: Arc<Admission>,
+    /// How long Core waits on the session's backend and record.
+    limits: Limits,
     /// The backend's default permission mode, for a session whose row has
     /// none: one from before Core recorded it, or one an earlier Core stored
     /// from the backend's records, was started stating that default.
@@ -838,12 +865,14 @@ impl Handle {
         admission: Arc<Admission>,
         permission_default: Option<String>,
         adapter: &dyn Adapter,
+        limits: Limits,
     ) -> Self {
         Handle {
             id: row.id.clone(),
             backend: row.backend.clone(),
             workspace_id: row.workspace_id.clone(),
             admission,
+            limits,
             permission_default,
             // One rule per backend, whoever started the session: for a
             // backend whose host chooses its sessions' ids, Core carries the
@@ -1056,7 +1085,7 @@ impl SessionManager {
             tiles: Arc::default(),
             copy_pause: Duration::ZERO,
             wind_down_pause: Duration::ZERO,
-
+            limits: Limits::default(),
             backend_only_in_flight: Arc::default(),
             backend_only_summaries: Arc::default(),
         }
@@ -1073,6 +1102,14 @@ impl SessionManager {
     /// ([`crate::CoreConfig::wind_down_pause`]).
     pub fn with_wind_down_pause(mut self, pause: Duration) -> Self {
         self.wind_down_pause = pause;
+        self
+    }
+
+    /// The same manager, waiting on backends and records as long as
+    /// `limits` says ([`crate::CoreConfig::stop_limit`],
+    /// [`crate::CoreConfig::record_read_limit`]).
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
         self
     }
 
@@ -1138,6 +1175,7 @@ impl SessionManager {
                 admission,
                 default,
                 adapter.as_ref(),
+                self.limits,
             ));
             *lock(&handle.ending) = ending;
             // As admission keeps it, with that default.
@@ -1398,6 +1436,7 @@ impl SessionManager {
             admission,
             None,
             adapter.as_ref(),
+            self.limits,
         ));
         lock(&handle.presented).title = begin.title;
         let forking = begin.forking;
@@ -1581,7 +1620,7 @@ impl SessionManager {
         for live in &running {
             begin_stop(live);
         }
-        let deadline = tokio::time::Instant::now() + STOP_TIMEOUT;
+        let deadline = tokio::time::Instant::now() + self.limits.stop;
         for live in &running {
             let left = deadline.saturating_duration_since(tokio::time::Instant::now());
             if let Err(e) = wait_finished(live, left).await {
@@ -1619,7 +1658,7 @@ impl SessionManager {
         // stop it first.
         let _exclusive = self
             .admission
-            .begin_removal(id, STOP_TIMEOUT)
+            .begin_removal(id, self.limits.stop)
             .await
             .map_err(|refusal| refused_session(refusal, &workspace_id, id))?;
         // Read before the session is gone: admission keeps no row after.
@@ -2388,14 +2427,20 @@ impl SessionManager {
                                 Some(Err(_)) | None => false,
                             }
                         };
-                        read_once(&handle.record_read, RECORD_READ, start, still_current)
-                            .await
-                            .map(|read| read.map(|(_, events)| events))
-                            .unwrap_or_else(|| {
-                                Err(format!(
-                                    "it is still being read after {RECORD_READ:?}, or the read failed"
-                                ))
-                            })
+                        read_once(
+                            &handle.record_read,
+                            handle.limits.record_read,
+                            start,
+                            still_current,
+                        )
+                        .await
+                        .map(|read| read.map(|(_, events)| events))
+                        .unwrap_or_else(|| {
+                            Err(format!(
+                                "it is still being read after {:?}, or the read failed",
+                                handle.limits.record_read
+                            ))
+                        })
                     }
                     None => Err(format!("host {} cannot be reached", row.host_id)),
                 };
@@ -2660,7 +2705,14 @@ async fn record_id(
     };
     // One look at a time per session: on a disk that stops answering, each
     // list joins the look still running rather than leave another behind.
-    match read_once(&handle.own_record_look, RECORD_READ, look, async |_| false).await {
+    match read_once(
+        &handle.own_record_look,
+        handle.limits.record_read,
+        look,
+        async |_| false,
+    )
+    .await
+    {
         Some(Ok(None)) => Some(original.clone()),
         Some(Ok(Some(_))) => {
             match store.clear_fork_link(handle.id.clone()).await {
@@ -3252,7 +3304,8 @@ async fn run_session(task: SessionTask) {
                 pipeline_done = true;
                 tracing::error!(session = %handle.id, error = ?result.err(), "the session's pipeline ended early; stopping the backend");
                 begin_stop(&live);
-                let _ = tokio::time::timeout(STOP_TIMEOUT, ended.wait_for(|ended| *ended)).await;
+                let _ =
+                    tokio::time::timeout(handle.limits.stop, ended.wait_for(|ended| *ended)).await;
             }
         }
         Some(Err(e)) => {
@@ -4270,6 +4323,7 @@ mod tests {
             admission,
             None,
             adapter.as_ref(),
+            Limits::default(),
         ));
         assert!(manager.attach(&handle));
         manager
@@ -4953,7 +5007,14 @@ mod tests {
         // the backend's records: its handle knows the default.
         let admission = Arc::clone(&manager.admission);
         let default = Some("default".to_string());
-        let handle = Handle::new(&row, now_rfc3339(), admission, default, adapter.as_ref());
+        let handle = Handle::new(
+            &row,
+            now_rfc3339(),
+            admission,
+            default,
+            adapter.as_ref(),
+            Limits::default(),
+        );
         assert_eq!(
             handle.row().unwrap().permission_mode.as_deref(),
             Some("default")

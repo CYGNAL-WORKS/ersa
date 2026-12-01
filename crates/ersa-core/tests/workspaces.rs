@@ -1165,7 +1165,7 @@ async fn workspace_remove_deletes_the_branch_unless_it_holds_work_or_is_checked_
 fn git_that_drops_its_record(config: &mut ersa_core::CoreConfig) {
     use support::deleting::{FailingGit, Removal};
     let git = std::sync::Arc::new(FailingGit::new(Removal::DropsRecordThenFails, None));
-    config.command_transport = Some(ersa_core::CommandTransport(git));
+    git.install(config);
 }
 
 /// A Core whose git deletes its record of a worktree and then fails to
@@ -1401,7 +1401,7 @@ async fn a_removal_git_fails_leaves_the_workspace_error() {
     use support::deleting::{FailingGit, Removal};
     let core = support::start_with(support::tempdir(), |config| {
         let git = std::sync::Arc::new(FailingGit::new(Removal::Fails, None));
-        config.command_transport = Some(ersa_core::CommandTransport(git));
+        git.install(config);
     })
     .await;
     let mut client = core.client().await;
@@ -1455,7 +1455,7 @@ async fn a_removal_whose_second_turn_runs_out_leaves_the_workspace_error() {
         let (adds, folders) = (Arc::clone(&adds), Arc::clone(&folders));
         move |config| {
             let git = FailingGit::new(Removal::DropsRecordThenFails, None).stopping_adds(adds);
-            config.command_transport = Some(ersa_core::CommandTransport(Arc::new(git)));
+            Arc::new(git).install(config);
             config.folder_gate = Some(folders);
             config.worktree_turn_wait = Duration::from_millis(300);
         }

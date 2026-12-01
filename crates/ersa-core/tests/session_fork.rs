@@ -17,11 +17,31 @@ use support::{
 };
 
 async fn start(fake: &Arc<FakeAdapter>) -> (TestCore, Client) {
+    start_with(fake, |_| {}).await
+}
+
+/// [`start`], with `configure` applied to Core's configuration.
+async fn start_with(
+    fake: &Arc<FakeAdapter>,
+    configure: impl FnOnce(&mut ersa_core::CoreConfig),
+) -> (TestCore, Client) {
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(fake) as Arc<dyn Adapter>];
     // Detected, so the fake's models are offered and a session can name one.
-    let core = start_with_adapters(tempdir(), support::detecting, adapters).await;
+    let configure = |config: &mut ersa_core::CoreConfig| {
+        support::detecting(config);
+        configure(config);
+    };
+    let core = start_with_adapters(tempdir(), configure, adapters).await;
     let client = core.client().await;
     (core, client)
+}
+
+/// Core gives a session's record 30 seconds to be read. Read from the
+/// default configuration, since the test that lets it run out shortens it.
+#[test]
+fn a_record_is_given_30_seconds_to_be_read() {
+    let config = ersa_core::CoreConfig::new(std::env::temp_dir()).unwrap();
+    assert_eq!(config.record_read_limit, Duration::from_secs(30));
 }
 
 async fn create(core: &TestCore, client: &mut Client, extra: Value) -> Value {
@@ -840,13 +860,21 @@ async fn a_fork_before_its_first_message_is_told_so_when_forked() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_read_that_outlives_its_request_still_holds_back_the_next_fork() {
     let fake = Arc::new(FakeAdapter::new(1));
-    let (core, mut client) = start(&fake).await;
+    // The fake reads from memory in well under this; the held read runs it
+    // out.
+    let limit = Duration::from_secs(1);
+    let short = move |config: &mut ersa_core::CoreConfig| config.record_read_limit = limit;
+    let (core, mut client) = start_with(&fake, short).await;
     let id = idle(&core, &mut client, json!({})).await;
     let gate = Arc::clone(&fake.read_gate);
     let held = gate.lock().await;
 
-    // The request gives up on the read, which goes on.
+    // The request gives up on the read, which goes on, at the configured
+    // limit rather than Core's own 30 seconds; the bound leaves ten times
+    // the limit for a busy machine.
+    let began = std::time::Instant::now();
     let message = refused_now(&mut client, &id).await;
+    assert!(began.elapsed() < limit * 10, "{:?}", began.elapsed());
     assert!(message.contains("could not be read within"), "{message}");
     let message = refused_now(&mut client, &id).await;
     assert!(message.contains("has not finished starting"), "{message}");
@@ -1150,7 +1178,7 @@ async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> R
         tempdir(),
         move |config| {
             support::detecting(config);
-            config.command_transport = Some(ersa_core::CommandTransport(failing));
+            failing.install(config);
             config.worktree_turn_wait = Duration::from_secs(10);
         },
         adapters,

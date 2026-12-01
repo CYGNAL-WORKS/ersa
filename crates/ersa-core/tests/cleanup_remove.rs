@@ -788,7 +788,7 @@ async fn a_removal_goes_on_to_the_folder_when_git_fails_after_dropping_its_recor
         None,
     ));
     let (mut s, clock) = listing_with(|config| {
-        config.command_transport = Some(ersa_core::CommandTransport(git_drops));
+        git_drops.install(config);
     })
     .await;
     let (workspace, _) = archived_workspace(&mut s, &clock).await;

@@ -7,7 +7,7 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ersa_core::{Adapter, CommandTransport, Gate};
+use ersa_core::{Adapter, Gate};
 use serde_json::json;
 use support::deleting::{FailingGit, Removal, idle_session, isolated, token};
 use support::fake::FakeAdapter;
@@ -55,7 +55,7 @@ async fn a_folder_try_that_cannot_begin_fails_the_delete_at_once() {
     let core = start_with_adapters(
         tempdir(),
         move |config| {
-            config.command_transport = Some(CommandTransport(git));
+            git.install(config);
             config.folder_gate = Some(gate);
             config.folder_removal_limit = Duration::from_millis(200);
         },

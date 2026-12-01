@@ -110,7 +110,19 @@ pub struct FailingGit {
     inner: LocalTreeTransport,
 }
 
+/// The first wait between a removal's tries in a Core whose git is a
+/// [`FailingGit`]: far shorter than Core's own quarter second, since every
+/// one of git's tries fails. The tries are the same, only closer together.
+pub const SHORT_RETRY_WAIT: Duration = Duration::from_millis(10);
+
 impl FailingGit {
+    /// Makes this Core's git, its removals' retries [`SHORT_RETRY_WAIT`]
+    /// apart.
+    pub fn install(self: Arc<Self>, config: &mut ersa_core::CoreConfig) {
+        config.command_transport = Some(ersa_core::CommandTransport(self));
+        config.removal_first_wait = SHORT_RETRY_WAIT;
+    }
+
     /// Fails removals as `removal` says, holding a file in use for `hold`
     /// when set.
     pub fn new(removal: Removal, hold: Option<Duration>) -> FailingGit {
