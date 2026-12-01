@@ -432,15 +432,16 @@ fn ignored_allow_rules(stderr: &[String]) -> bool {
 /// import. The global configuration is empty (Git for Windows reads
 /// `/dev/null` as its null device too), the system configuration and
 /// attributes are not read, and a commit's identity comes from git's own
-/// identity variables.
+/// identity variables. The address is the recordings' placeholder, the only
+/// one the recordings guard lets an adapter's tests hold.
 const SEALED_GIT: [(&str, &str); 7] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_ATTR_NOSYSTEM", "1"),
     ("GIT_AUTHOR_NAME", "Ersa Tests"),
-    ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
+    ("GIT_AUTHOR_EMAIL", "user@example.com"),
     ("GIT_COMMITTER_NAME", "Ersa Tests"),
-    ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+    ("GIT_COMMITTER_EMAIL", "user@example.com"),
 ];
 
 /// Variables that would carry configuration in from the environment the
