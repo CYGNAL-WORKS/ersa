@@ -11,6 +11,10 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { blockingProblems, commitTarget } from "./hooks/check-manifest.mjs";
+import { hookShell, sealGit } from "./test-support.mjs";
+
+// The tests' git and the hook's git read none of the configuration of whoever runs them.
+sealGit();
 
 const HOOK = join(fileURLToPath(import.meta.url), "..", "hooks", "check-manifest.mjs");
 const scratch = [];
@@ -67,8 +71,8 @@ function repo({ manifest = "## Problems\n\nNone.\n", status = 0, adr, crash = fa
   );
   const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   git("init", "-q");
-  git("-c", "user.name=t", "-c", "user.email=t@example.com", "add", "docs", "scripts");
-  git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init");
+  git("add", "docs", "scripts");
+  git("commit", "-qm", "init");
   return dir;
 }
 
@@ -152,7 +156,7 @@ test("blocks from a subfolder of the repository, as the settings command runs it
   const settings = JSON.parse(readFileSync(join(root, ".claude", "settings.json"), "utf8"));
   const { command } = settings.hooks.PreToolUse.find((h) => h.matcher.includes("Bash")).hooks[0];
   const sub = join(repo({ status: 1 }), "docs");
-  const run = spawnSync("bash", ["-c", command], {
+  const run = spawnSync(hookShell(), ["-c", command], {
     cwd: sub,
     input: JSON.stringify({ tool_name: "Bash", tool_input: { command: 'git commit -m "x"' }, cwd: sub }),
     env: { ...process.env, CLAUDE_PROJECT_DIR: root },
