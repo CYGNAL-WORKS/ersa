@@ -38,7 +38,7 @@ struct Weighed {
 }
 
 /// Forgets each session an earlier Core stored from the backend's records
-/// that R31 does not keep, and returns how many it forgot.
+/// that R31 does not keep.
 ///
 /// Kept: every session Ersa started, forked or brought in (never read past
 /// its workspace); a listed one that is pinned, in a section or unseen, or
@@ -47,7 +47,7 @@ struct Weighed {
 /// a leftover for the sweep to take. When several listed sessions share such
 /// a workspace, every one of them is kept: nothing tells which one to keep,
 /// and keeping is the side a person can undo.
-pub(super) fn forget_sessions_only_listed(tx: &Transaction, has_facts: HasFacts) -> Result<usize> {
+pub(super) fn forget_sessions_only_listed(tx: &Transaction, has_facts: HasFacts) -> Result<()> {
     let mut stmt = tx.prepare(
         "SELECT s.id, s.workspace_id, w.kind = 'isolated', s.started_elsewhere,
                 s.pinned = 1 OR s.section_id IS NOT NULL OR s.unseen = 1
@@ -90,5 +90,5 @@ pub(super) fn forget_sessions_only_listed(tx: &Transaction, has_facts: HasFacts)
         forgotten = forgotten.len(),
         "forgot the sessions an earlier Core only listed from the backend's records"
     );
-    Ok(forgotten.len())
+    Ok(())
 }

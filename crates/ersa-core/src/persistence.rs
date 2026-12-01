@@ -563,18 +563,17 @@ const DESTRUCTIVE_MIGRATIONS: &[usize] = &[3, ORIGIN_DROPPED];
 /// Applies every migration the database at `path` has not seen yet, each in
 /// its own transaction together with the `user_version` bump.
 fn migrate(conn: &mut Connection, path: &Path, has_facts: HasFacts) -> Result<()> {
-    migrate_with(conn, path, has_facts, MIGRATIONS, DESTRUCTIVE_MIGRATIONS)
+    migrate_with(conn, path, has_facts, MIGRATIONS)
 }
 
-/// [`migrate`], over the migrations `migrations`, of which those numbered
-/// in `destructive` drop what no later Core can rebuild; tests give lists
-/// of their own.
+/// [`migrate`], over the migrations `migrations`, which begin with
+/// [`MIGRATIONS`]: a test adds one that deletes nothing, to see that no
+/// copy is written when only such migrations lie ahead (ARCH-CORE-R23).
 fn migrate_with(
     conn: &mut Connection,
     path: &Path,
     has_facts: HasFacts,
     migrations: &[&str],
-    destructive: &[usize],
 ) -> Result<()> {
     let current = user_version(conn)?;
     if current > migrations.len() {
@@ -587,7 +586,7 @@ fn migrate_with(
     // destructive (ARCH-CORE-R23). A new file (version 0) has nothing to
     // keep a copy of, and a store already up to date has no migration ahead.
     let ahead = current + 1..=migrations.len();
-    if current >= 1 && destructive.iter().any(|m| ahead.contains(m)) {
+    if current >= 1 && DESTRUCTIVE_MIGRATIONS.iter().any(|m| ahead.contains(m)) {
         // A consistent copy, taken through the connection rather than of the
         // file (the WAL may hold what the file does not yet). It replaces an
         // older copy of that name, which `VACUUM INTO` will not write over.
@@ -1563,23 +1562,13 @@ mod tests {
         names
     }
 
-    /// Before a start's migrations, when any of them deletes what no later
-    /// Core can rebuild, Core writes one whole copy of the store as it
-    /// stood, named for its schema version, replacing a copy of that name:
-    /// one for a start that crosses two such migrations, none for a new
-    /// store, none when only migrations that delete nothing lie ahead, and
-    /// none on a later start. When the copy can't be written, no migration
-    /// is applied. Core removes no copy it wrote.
+    /// What `own_sessions.rs`'s test of the copy can't reach (ARCH-CORE-R23):
+    /// a start that crosses migrations 3 and 16 writes one copy, named for
+    /// the version the store stood at; and a start with only a migration
+    /// that deletes nothing ahead writes none.
     // verifies: ARCH-CORE-R23
     #[test]
-    fn a_copy_of_the_store_is_written_once_before_a_migration_that_deletes() {
-        // A new store: nothing to copy, though migrations 3 and 16 run.
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("ersa.db");
-        drop(Store::open(&path).unwrap());
-        assert_eq!(copies_beside(&path), Vec::<String>::new());
-
-        // A store at schema 2 crosses migrations 3 and 16: one copy, at 2.
+    fn one_copy_for_a_start_and_none_before_a_migration_that_deletes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("ersa.db");
         drop(database_at(&path, 2));
@@ -1588,41 +1577,14 @@ mod tests {
         let copy = Connection::open(backup_path(&path, 2)).unwrap();
         assert_eq!(user_version(&copy).unwrap(), 2);
         drop(copy);
-        // A later start writes none, and the copy stays.
-        drop(Store::open(&path).unwrap());
-        assert_eq!(copies_beside(&path), ["ersa.db.v2.bak"]);
 
-        // A copy of that name already there is replaced by a whole copy.
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("ersa.db");
-        store_written_before_the_change(&path);
-        std::fs::write(backup_path(&path, 15), b"an older copy").unwrap();
-        drop(Store::open(&path).unwrap());
-        let copy = Connection::open(backup_path(&path, 15)).unwrap();
-        assert_eq!(user_version(&copy).unwrap(), 15);
-        assert_eq!(stored_ids(&copy).len(), 16);
-        drop(copy);
-
-        // Only a migration that deletes nothing ahead: no copy.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("ersa.db");
         let mut conn = database_at(&path, MIGRATIONS.len());
         let mut later = MIGRATIONS.to_vec();
         later.push("CREATE TABLE later (x INTEGER);");
-        migrate_with(&mut conn, &path, &|_| true, &later, DESTRUCTIVE_MIGRATIONS).unwrap();
+        migrate_with(&mut conn, &path, &|_| true, &later).unwrap();
         assert_eq!(user_version(&conn).unwrap(), later.len());
         assert_eq!(copies_beside(&path), Vec::<String>::new());
-        drop(conn);
-
-        // The copy can't be written (its name taken by a folder): Core
-        // applies no migration, and the store is as it stood.
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("ersa.db");
-        store_written_before_the_change(&path);
-        std::fs::create_dir(backup_path(&path, 15)).unwrap();
-        assert!(Store::open_with_app_log(&path, &|_| false).is_err());
-        let conn = Connection::open(&path).unwrap();
-        assert_eq!(user_version(&conn).unwrap(), 15);
-        assert_eq!(stored_ids(&conn).len(), 16);
     }
 }
