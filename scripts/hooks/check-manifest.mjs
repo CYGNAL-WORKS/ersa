@@ -27,8 +27,10 @@ const GENERATED = ["docs/MANIFEST.md", "docs/adr/README.md"];
 // Returns null for anything else, and for a commit after a directory change in
 // the same command. Otherwise the directory `-C` names (or null)
 // and whether the commit stages tracked changes itself (`-a`, `--all`).
+// A bare argument cannot start with a quote, so each argument reads one way and
+// no run of them makes the expression backtrack exponentially.
 export function commitTarget(command) {
-  const match = /\bgit((?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+))*)\s+commit(?![\w-])([^;&|\n]*)/.exec(command);
+  const match = /\bgit((?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s;&|"'][^\s;&|]*))*)\s+commit(?![\w-])([^;&|\n]*)/.exec(command);
   if (!match) return null;
   if (/(^|[\s;&|({])(cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)(?=[\s;&|)}]|$)/i.test(command.slice(0, match.index))) {
     return null;

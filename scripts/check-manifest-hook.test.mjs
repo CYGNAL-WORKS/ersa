@@ -38,6 +38,31 @@ test("ignores everything that is not a commit", () => {
   }
 });
 
+// The short runs come first, so that an expression that doubles its work with
+// each repeat fails at 30 after some seconds instead of never returning at
+// 20,000. The run of 10 matters: V8 interprets an expression on its first use,
+// which is many times slower, and compiles it for the next.
+test("a long run of quoted arguments with no commit is rejected quickly", () => {
+  for (const repeats of [10, 30, 20_000]) {
+    for (const quoted of ['""', "''"]) {
+      const command = "git" + ` -C ${quoted}`.repeat(repeats) + " x";
+      const started = performance.now();
+      assert.equal(commitTarget(command), null);
+      const elapsed = performance.now() - started;
+      assert.ok(elapsed < 5000, `${repeats} repeats of ${quoted} took ${elapsed} ms`);
+    }
+  }
+});
+
+test("an argument that starts with a quote is read only as one whole quoted token", () => {
+  assert.deepEqual(commitTarget("git -C '' commit"), { dir: "", all: false });
+  assert.deepEqual(commitTarget('git -c "user.name=A B" -C x commit -a'), { dir: "x", all: true });
+  assert.deepEqual(commitTarget('git -C a"b commit'), { dir: 'a"b', all: false });
+  // Text after the closing quote, or no closing quote.
+  assert.equal(commitTarget('git -C "a"b commit'), null);
+  assert.equal(commitTarget('git -C "a commit'), null);
+});
+
 test("every listed problem blocks", () => {
   assert.deepEqual(blockingProblems("## Problems\n\n- x: missing id\r\n- y: cycle\n"), ["- x: missing id", "- y: cycle"]);
   // An open inbox entry, when --inbox lists it, blocks like any other problem.
