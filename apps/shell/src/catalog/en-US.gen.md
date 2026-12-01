@@ -1068,7 +1068,7 @@ Ersa can't find a backend on this host. Install one, and Ersa looks again when y
 
 ### `composer.backendFailedError`
 
-{label} isn't working on this host. Check that it's installed and signed in, then open New session again.
+{label} isn't working on this host. Check that it's installed, then open New session again.
 
 ### `composer.detectionFailedError`
 
