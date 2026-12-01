@@ -146,6 +146,47 @@ pub struct AppLog {
     writer: Option<mpsc::Sender<Job>>,
 }
 
+/// What reading the app log found, before Core writes anything to it.
+pub struct WhatWasRead {
+    /// What the log says of each session, by session id.
+    pub facts: HashMap<String, Facts>,
+    /// Whether the log was read whole, so `facts` is all it holds
+    /// (FLOW-RESUME-SESSION-R38): the file Core writes to was there, and
+    /// every file of the log that was there was read to its end, a line that
+    /// is not a fact this Core knows counting as read. A missing log, a file
+    /// that could not be opened, and a read that failed partway are not read
+    /// whole. The file moved aside at rotation may be missing.
+    pub whole: bool,
+}
+
+/// Reads the app log in `data_dir`, creating and writing nothing, so that a
+/// start that fails after reading leaves the log as it found it.
+///
+/// Both the current log and the one moved aside before it are read. A file
+/// that cannot be read is reported and passed over: what it held is lost,
+/// and the read is not whole.
+pub fn read(data_dir: &Path) -> WhatWasRead {
+    let path = data_dir.join(FILE_NAME);
+    let previous = data_dir.join(PREVIOUS_FILE_NAME);
+    let mut facts = HashMap::new();
+    // The file Core writes to must be there: every Core that kept sessions
+    // wrote its app log from its first start, so a missing one was lost,
+    // not never written (FLOW-RESUME-SESSION-R38). The file moved aside
+    // before it need not be: it exists only once the log has grown past the
+    // rotation size.
+    let mut whole = path.is_file();
+    for file in [&previous, &path] {
+        match read_into(file, &mut facts) {
+            Ok(to_the_end) => whole &= to_the_end,
+            Err(e) => {
+                whole = false;
+                tracing::error!(path = %file.display(), error = %e, "could not read the app log; sessions it would have repaired are not");
+            }
+        }
+    }
+    WhatWasRead { facts, whole }
+}
+
 /// What the writer thread is asked to do.
 enum Job {
     Write(Entry),
@@ -158,22 +199,25 @@ enum Job {
 }
 
 impl AppLog {
-    /// Opens the app log in `data_dir`, and returns it with what it says of
+    /// Reads the app log in `data_dir` ([`read`]) and opens it for writing
+    /// ([`AppLog::open_after_reading`]), returning it with what it says of
     /// each session, by session id.
-    ///
-    /// Both the current log and the one moved aside before it are read. A
-    /// file that cannot be read is reported and passed over: what it held is
-    /// lost, but the log still records from now on. Fails only when the log
-    /// cannot be opened for appending.
     pub fn open(data_dir: &Path) -> io::Result<(AppLog, HashMap<String, Facts>)> {
+        let facts = read(data_dir).facts;
+        let log = AppLog::open_after_reading(data_dir, &facts)?;
+        Ok((log, facts))
+    }
+
+    /// Opens the app log in `data_dir` for writing, creating it when it is
+    /// missing, once [`read`] has read `facts` from it: rotation carries
+    /// each of those sessions' first and last facts on. Fails only when the
+    /// log cannot be opened for appending.
+    pub fn open_after_reading(
+        data_dir: &Path,
+        facts: &HashMap<String, Facts>,
+    ) -> io::Result<AppLog> {
         let path = data_dir.join(FILE_NAME);
         let previous = data_dir.join(PREVIOUS_FILE_NAME);
-        let mut facts = HashMap::new();
-        for file in [&previous, &path] {
-            if let Err(e) = read_into(file, &mut facts) {
-                tracing::error!(path = %file.display(), error = %e, "could not read the app log; sessions it would have repaired are not");
-            }
-        }
         let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
         // A crash mid-write leaves a last line without its end; the next fact
         // must start a line of its own rather than join it and be lost.
@@ -205,13 +249,10 @@ impl AppLog {
         std::thread::Builder::new()
             .name("ersa-app-log".into())
             .spawn(move || writer.run(jobs))?;
-        Ok((
-            AppLog {
-                path,
-                writer: Some(sender),
-            },
-            facts,
-        ))
+        Ok(AppLog {
+            path,
+            writer: Some(sender),
+        })
     }
 
     /// An app log that writes nowhere, for a Core whose log could not be
@@ -411,10 +452,12 @@ fn ends_with_newline(file: &mut File) -> io::Result<bool> {
 /// Reads one app log file into each session's first and last facts. A
 /// missing file is an empty log. A line that names a session but cannot be
 /// read as a fact (a newer Core's, say) leaves that session's ending
-/// unknown rather than taking an earlier fact for its last.
-fn read_into(path: &Path, facts: &mut HashMap<String, Facts>) -> io::Result<()> {
+/// unknown rather than taking an earlier fact for its last. Says whether it
+/// read the file to its end: a line it could not parse still counts as read.
+fn read_into(path: &Path, facts: &mut HashMap<String, Facts>) -> io::Result<bool> {
     let mut unreadable = 0;
-    for line in lines_in(path)? {
+    let (lines, to_the_end) = lines_in(path)?;
+    for line in lines {
         match serde_json::from_slice::<Entry>(&line) {
             Ok(entry) => {
                 facts
@@ -442,15 +485,16 @@ fn read_into(path: &Path, facts: &mut HashMap<String, Facts>) -> io::Result<()> 
     if unreadable > 0 {
         tracing::warn!(path = %path.display(), lines = unreadable, "app log lines that are not facts this Core knows were passed over");
     }
-    Ok(())
+    Ok(to_the_end)
 }
 
 /// The lines of one app log file, without their ends; none for a missing
-/// file. A read error partway keeps the lines read before it.
-fn lines_in(path: &Path) -> io::Result<Vec<Vec<u8>>> {
+/// file. A read error partway keeps the lines read before it; the flag says
+/// whether the file was read to its end.
+fn lines_in(path: &Path) -> io::Result<(Vec<Vec<u8>>, bool)> {
     let file = match File::open(path) {
         Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), true)),
         Err(e) => return Err(e),
     };
     let mut reader = BufReader::new(file);
@@ -462,11 +506,11 @@ fn lines_in(path: &Path) -> io::Result<Vec<Vec<u8>>> {
             Ok(None) => break,
             Err(e) => {
                 tracing::warn!(path = %path.display(), error = %e, "could not read the rest of the app log");
-                break;
+                return Ok((lines, false));
             }
         }
     }
-    Ok(lines)
+    Ok((lines, true))
 }
 
 /// The longest app log line read. Core writes short facts; a longer line is
@@ -518,7 +562,7 @@ fn next_line(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
 pub fn read_entries(data_dir: &Path) -> io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for name in [PREVIOUS_FILE_NAME, FILE_NAME] {
-        for line in lines_in(&data_dir.join(name))? {
+        for line in lines_in(&data_dir.join(name))?.0 {
             if let Ok(entry) = serde_json::from_slice::<Entry>(&line) {
                 entries.push(entry);
             }
@@ -604,6 +648,46 @@ mod tests {
         log.flushed().await;
         let (_, facts) = AppLog::open(dir.path()).unwrap();
         assert!(left_live(&facts).is_empty());
+    }
+
+    /// A log whose file is there and was read is read whole, with or without
+    /// the file moved aside at rotation; a missing log, one with only the
+    /// file moved aside, and one with a file Core could not read are not, so
+    /// Core weighs no session by what they returned. Reading creates
+    /// nothing, so a start that stops after it leaves a missing log missing.
+    // verifies: FLOW-RESUME-SESSION-R38
+    #[test]
+    fn reading_says_whether_the_log_was_read_whole_and_creates_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!read(dir.path()).whole, "a missing log");
+        assert!(
+            !read(dir.path()).whole,
+            "still missing: reading made nothing"
+        );
+        assert!(!dir.path().join(FILE_NAME).exists());
+        // Opened for writing, the file is there, and the rotated one is not.
+        drop(AppLog::open_after_reading(dir.path(), &HashMap::new()).unwrap());
+        assert!(read(dir.path()).whole, "a log that was read");
+        fs::write(dir.path().join(PREVIOUS_FILE_NAME), "not a fact\n").unwrap();
+        assert!(
+            read(dir.path()).whole,
+            "both files read, one line not a fact"
+        );
+
+        // Only the file moved aside: the one Core writes to was lost.
+        let rotated_only = tempfile::tempdir().unwrap();
+        fs::write(rotated_only.path().join(PREVIOUS_FILE_NAME), "").unwrap();
+        assert!(!read(rotated_only.path()).whole, "the current file missing");
+
+        // The previous log's name taken by a folder: opening it, or reading
+        // it, fails, as a file another program holds can.
+        let unreadable = tempfile::tempdir().unwrap();
+        fs::create_dir(unreadable.path().join(PREVIOUS_FILE_NAME)).unwrap();
+        drop(AppLog::open_after_reading(unreadable.path(), &HashMap::new()).unwrap());
+        assert!(
+            !read(unreadable.path()).whole,
+            "a file that could not be read"
+        );
     }
 
     #[tokio::test]

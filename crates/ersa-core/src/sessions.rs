@@ -65,10 +65,10 @@ use crate::persistence::{self, SessionRow, Store, now_rfc3339};
 use crate::projection::View;
 use crate::raw_log::RawLog;
 
+mod backend_only;
 mod bring_in;
 mod fork;
 mod inactive;
-mod outside;
 mod put_back;
 mod resume;
 mod send;
@@ -250,11 +250,11 @@ pub struct SessionManager {
     /// A pause before Core lets go of a run that has ended, for tests.
     wind_down_pause: Duration,
     /// The folders whose listing for `session.list_outside` or
-    /// `session.bring_in` is still under way (`outside`).
-    outside_in_flight: outside::InFlight,
+    /// `session.bring_in` is still under way (`backend_only`).
+    backend_only_in_flight: backend_only::InFlight,
     /// The records whose summary for `session.list_outside` is still being
-    /// read (`outside`).
-    outside_summaries: outside::InFlight,
+    /// read (`backend_only`).
+    backend_only_summaries: backend_only::InFlight,
 }
 
 /// Whether the session is starting, a turn is running in it (one waiting
@@ -369,15 +369,15 @@ struct Handle {
     /// Keeps the session's row ([`Handle::row`]).
     admission: Arc<Admission>,
     /// The backend's default permission mode, for a session whose row has
-    /// none: one from before Core recorded it, or one found in the
-    /// backend's records, was started stating that default.
+    /// none: one from before Core recorded it, or one an earlier Core stored
+    /// from the backend's records, was started stating that default.
     permission_default: Option<String>,
     /// Whether the backend started the session under an id Core chose
-    /// (Claude Code: every session and fork Ersa starts), rather than one
+    /// (Claude Code: every session Core holds of it), rather than one
     /// the backend named. Such an id leads nowhere in the backend's own
     /// tools until the backend writes a record under it, so Core carries it
     /// only while the adapter's latest look found that record
-    /// (FLOW-RESUME-SESSION-R18), which [`Presented::record_found`] holds.
+    /// (FLOW-RESUME-SESSION-R33), which [`Presented::record_found`] holds.
     id_chosen: bool,
     /// What the session's record says of it, as last read.
     presented: Mutex<Presented>,
@@ -599,7 +599,7 @@ struct Presented {
     /// session under its own id: a look that failed or took too long leaves
     /// it as it was. Held in memory only, since whether the record exists is
     /// the backend's to say (ADR 0033); every start looks again
-    /// (FLOW-RESUME-SESSION-R18, R19).
+    /// (FLOW-RESUME-SESSION-R33, R19).
     record_found: bool,
     /// How many titles the session has taken other than its record's: a
     /// rename Core made, or one the backend announced. A read of the record
@@ -977,10 +977,10 @@ impl Handle {
     /// one the backend announced, one its record lists, or one Core chose
     /// and handed to a backend that starts under it
     /// (PROTO-CLAUDE-CODE-STREAM-R35). One the backend named is carried from
-    /// then (FLOW-RESUME-SESSION-R17); one Core chose only while the
+    /// then (FLOW-RESUME-SESSION-R32); one Core chose only while the
     /// adapter's latest look found the backend's record under it, since
     /// until the backend writes that record the id finds nothing in its own
-    /// tools (R18).
+    /// tools (R33).
     fn carried_backend_id(&self, row: &SessionRow, presented: &Presented) -> Option<String> {
         let leads_somewhere = !self.id_chosen || presented.record_found;
         row.backend_session_id.clone().filter(|_| leads_somewhere)
@@ -998,7 +998,7 @@ impl Handle {
             id: row.id,
             // The backend's id, so the user can resume the session in the
             // backend's own tools (FLOW-RESUME-SESSION-R16), while it finds
-            // the session there (R17, R18).
+            // the session there (R32, R33).
             backend_session_id,
             workspace_id: row.workspace_id,
             host_id: row.host_id,
@@ -1057,8 +1057,8 @@ impl SessionManager {
             copy_pause: Duration::ZERO,
             wind_down_pause: Duration::ZERO,
 
-            outside_in_flight: Arc::default(),
-            outside_summaries: Arc::default(),
+            backend_only_in_flight: Arc::default(),
+            backend_only_summaries: Arc::default(),
         }
     }
 
@@ -1275,7 +1275,7 @@ impl SessionManager {
             // record is read again when it ends. One whose id Core chose is
             // looked at all the same, so the list carries the id while the
             // backend has the record, and not once it is gone
-            // (FLOW-RESUME-SESSION-R18, R19).
+            // (FLOW-RESUME-SESSION-R33, R19).
             if handle.live().is_some() && !handle.id_chosen {
                 continue;
             }
@@ -2511,7 +2511,7 @@ async fn apply_summary(
     // A fork with no record of its own was given its original's to read for
     // the conversation. What that record says of its title and first time is
     // the original's, and changes with it. The look found no record under
-    // the fork's own id (FLOW-RESUME-SESSION-R18).
+    // the fork's own id (FLOW-RESUME-SESSION-R33).
     if row.forked_from.as_deref() == Some(backend_id.as_str()) {
         if take_record_look(&mut lock(&handle.presented), false) {
             send_current_tile(tiles, handle);
@@ -2551,7 +2551,7 @@ async fn apply_summary(
             }
         }
         // No record under the session's own id: the backend's own tools
-        // find nothing under it yet, or any more (FLOW-RESUME-SESSION-R18).
+        // find nothing under it yet, or any more (FLOW-RESUME-SESSION-R33).
         Some((_, Ok(None))) => {
             if take_record_look(&mut lock(&handle.presented), false) {
                 send_current_tile(tiles, handle);
@@ -2606,7 +2606,7 @@ fn is_rfc3339(text: &str) -> bool {
 
 /// Takes what a look at the session's own record found, and answers whether
 /// that changes the backend id Core carries, which every tile carries
-/// (FLOW-RESUME-SESSION-R18, R20). For an id the backend named it never
+/// (FLOW-RESUME-SESSION-R33, R20). For an id the backend named it never
 /// does, so the tile it would send says nothing new; sending it anyway is
 /// harmless, and keeps this from needing the row.
 fn take_record_look(presented: &mut Presented, found: bool) -> bool {
@@ -3458,7 +3458,7 @@ async fn run_pipeline(pipeline: Pipeline) {
         publish(&mut lock(&handle.hub), &handle.id, &events);
         // A turn has ended, so the backend has had the session's first
         // message: look for its record under the id Core chose, and carry
-        // the id while the look finds it (FLOW-RESUME-SESSION-R18, R19).
+        // the id while the look finds it (FLOW-RESUME-SESSION-R33, R19).
         // Apart from the stream, which never waits on a read.
         if activity_changed
             && handle.id_chosen
@@ -4236,7 +4236,6 @@ mod tests {
             model_at: None,
             effort_at: None,
             permission_mode_at: None,
-            started_elsewhere: false,
             unseen: false,
         };
         // Admission has the session and its workspace, as once it is
@@ -5231,7 +5230,6 @@ mod tests {
                 model_at: None,
                 effort_at: None,
                 permission_mode_at: None,
-                started_elsewhere: false,
                 unseen: false,
             })
             .await

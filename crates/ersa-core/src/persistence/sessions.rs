@@ -59,11 +59,6 @@ pub struct SessionRow {
     /// and the last message of that conversation.
     pub forked_from: Option<String>,
     pub forked_through: Option<String>,
-    /// Whether Core stored the session when `session.list` still added the
-    /// sessions it found in the backend's records. Such a session is one
-    /// Core holds like any other (FLOW-RESUME-SESSION-R24); the mark is kept
-    /// for the change for existing installs (R31).
-    pub started_elsewhere: bool,
     /// Whether the session is unseen, the user's arrangement (ADR 0033,
     /// PROTO-CORE-API-R78). No session starts unseen, so the inserts leave
     /// it to the column's default.
@@ -72,7 +67,7 @@ pub struct SessionRow {
 
 const SESSION_COLUMNS: &str = "s.id, s.workspace_id, s.host_id, s.backend, s.backend_session_id, \
      s.mode, w.path, s.model, s.effort, s.permission_mode, s.archived, s.deleting, \
-     s.pinned, s.section_id, s.forked_from, s.forked_through, s.model_at, s.effort_at, s.permission_mode_at, s.started_elsewhere, s.unseen";
+     s.pinned, s.section_id, s.forked_from, s.forked_through, s.model_at, s.effort_at, s.permission_mode_at, s.unseen";
 
 impl Store {
     /// Records a new session. Whether its workspace takes one is admission's
@@ -407,7 +402,6 @@ fn session_row(row: &Row) -> rusqlite::Result<SessionRow> {
         model_at: row.get(16)?,
         effort_at: row.get(17)?,
         permission_mode_at: row.get(18)?,
-        started_elsewhere: row.get(19)?,
-        unseen: row.get(20)?,
+        unseen: row.get(19)?,
     })
 }
