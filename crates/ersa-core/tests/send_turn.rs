@@ -18,8 +18,7 @@ use support::{Client, TestCore, start_with_adapters, tempdir, workspace};
 use tokio::time::Instant;
 
 /// How long each wait in these tests holds the send: longer than
-/// [`EVERY`] and its [`SLACK`] between reports, so a send that reports
-/// nothing while it waits is caught.
+/// [`EVERY`] and its [`SLACK`], so the send is held past its second report.
 const HELD: Duration = Duration::from_secs(2);
 
 /// The slack a busy machine gets over [`EVERY`] between reports, and over
@@ -120,6 +119,17 @@ fn assert_reported_throughout(
         answered.duration_since(holding) >= HELD,
         "the send was not held: answered {:?} after what holds it was asked for",
         answered.duration_since(holding)
+    );
+    // Reported again while it waited, not only as it began: a send that
+    // reports once and then stays quiet can leave a single gap under the
+    // bound above when the hold began well before the send did. Only the
+    // reports before the hold can have ended count: the send reports
+    // `checking` once more as it takes its turn.
+    let held_until = holding + HELD;
+    let while_held = reports.iter().filter(|(_, at)| *at < held_until).count();
+    assert!(
+        while_held >= 2,
+        "not reported again while it waited: {reports:?}"
     );
 }
 
