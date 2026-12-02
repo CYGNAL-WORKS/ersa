@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // Adding a project from the new-session screen (#182; FLOW-NEW-SESSION-R17 to R19, R27) in the running app, against a
 // real Core: the folder dialog is answered from the test, everything else is real.
@@ -99,7 +100,7 @@ async function askAbout(ersa: { page: Page; dir: string; answerDialog: (path: st
   const question = screen.getByRole("region", { name: "Trust stranger?" });
   await expect(question).toBeVisible();
   // Wait out the opening motion, so the places read are where the question rests.
-  await ersa.page.waitForFunction(() => document.getAnimations().length === 0, undefined, { timeout: 5_000 });
+  await settled(ersa.page);
   return { stranger, question, box: screen.locator(".composer") };
 }
 
