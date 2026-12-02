@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // The shelf in the running window (#176): a real Claude Code session asks for permission, another session is made
 // active, and the first one's chevron opens its shelf beside its tile over the transcript, in both themes.
@@ -56,10 +57,10 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
   const railBox = (await rail.boundingBox())!;
   expect(shelfBox.x).toBeLessThan(railBox.x + railBox.width);
   expect(shelfBox.x + shelfBox.width).toBeGreaterThan(railBox.x + railBox.width);
-  await page.waitForTimeout(500);
+  await settled(page);
   await ersa.shot("shelf-light");
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(300);
+  await settled(page);
   await ersa.shot("shelf-dark");
   await page.emulateMedia({ colorScheme: "light" });
 
