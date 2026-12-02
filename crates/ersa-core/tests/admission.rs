@@ -2187,6 +2187,37 @@ fn nothing_starts_once_core_is_closing() {
     assert_eq!(run_of(&state, "s1"), Some(Run::Running));
 }
 
+/// A start again is told apart from the session's other exclusive
+/// operations by the row that admits it, and ends as they do: from its
+/// admission, through its launch, until its end is reported, the session is
+/// being started again, and its view is kept whoever leaves it.
+// verifies: PROTO-AGENT-EVENTS-R27
+// verifies: ARCH-CORE-R14
+#[test]
+fn a_start_again_is_told_apart_until_it_ends() {
+    let under_way = |state: &State| state.session("s1").and_then(|s| s.exclusive.clone());
+    let mut state = world_with(&["s1"]);
+    assert_eq!(
+        command(&mut state, begin_start("s1")),
+        admitted(Operation::Exclusive("s1".into()))
+    );
+    assert_eq!(under_way(&state), Some(Exclusive::Start));
+    // Its launch leaves it a start until the start lets go.
+    command(&mut state, launch("s1"));
+    assert_eq!(under_way(&state), Some(Exclusive::Start));
+    let ended = Report::Ended(Operation::Exclusive("s1".into()));
+    assert_eq!(report(&mut state, ended.clone()), Outcome::Noted);
+    assert_eq!(under_way(&state), None);
+
+    // A removal's turn, and any other exclusive operation, is not a start.
+    let mut state = world_with(&["s1"]);
+    command(&mut state, begin_removal("s1"));
+    assert_eq!(under_way(&state), Some(Exclusive::Other));
+    report(&mut state, ended.clone());
+    command(&mut state, begin_exclusive("s1"));
+    assert_eq!(under_way(&state), Some(Exclusive::Other));
+}
+
 /// `s1`, stored in the isolated workspace, with a run that was announced
 /// ended and that Core has not let go of.
 fn winding_down() -> State {
@@ -3434,7 +3465,7 @@ fn ends_of_what_is_under_way(state: &State) -> Vec<Report> {
             Some(Exclusive::Arrange { .. }) => {
                 reports.push(Report::Ended(Operation::Arrange(id.clone())));
             }
-            Some(Exclusive::Other) => {
+            Some(Exclusive::Other | Exclusive::Start) => {
                 reports.push(Report::Ended(Operation::Exclusive(id.clone())));
             }
             None => {}
@@ -4137,6 +4168,15 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
     }
     assert!(whole.iter().any(|s| s.closing()));
     assert!(whole.iter().any(|s| s.held().len() == 2));
+    // A start again told apart from the session's other exclusive
+    // operations, before its launch and once its run is admitted
+    // (PROTO-AGENT-EVENTS-R27).
+    let starting = |s: &State, run: Run| {
+        s.session("s1")
+            .is_some_and(|entry| entry.exclusive == Some(Exclusive::Start) && entry.run == run)
+    };
+    assert!(whole.iter().any(|s| starting(s, Run::Stopped)));
+    assert!(whole.iter().any(|s| starting(s, Run::Running)));
     assert!(
         whole
             .iter()
