@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // Sections in the running window, on the stand-in backend (FLOW-ORGANIZE-SESSIONS, steps 3 and 5): a tile's Move to
 // section ▸ New section… groups the rail by section and makes the section with the session in it; the arrange menu's
@@ -13,9 +14,6 @@ test("sections made from the window, a heading renames in place and deletes keep
   const folder = path.join(ersa.dir, "sections-check");
   mkdirSync(folder);
   const rail = page.getByRole("navigation", { name: "Rail" });
-  // Each shot waits for the rail's motion to finish, leaving out the working glyph's, which loops.
-  const settled = () =>
-    page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
 
   await page.getByRole("button", { name: "Project: Choose a folder" }).click();
   const answered = ersa.answerDialog(folder);
@@ -42,7 +40,7 @@ test("sections made from the window, a heading renames in place and deletes keep
   await moveTo("New section…");
   await expect(nameField).toBeFocused();
   await expect(nameField).toHaveValue("");
-  await settled();
+  await settled(page);
   await ersa.shot("new-section-field");
   await nameField.fill("Docs");
   await nameField.press("Enter");
@@ -56,7 +54,7 @@ test("sections made from the window, a heading renames in place and deletes keep
   await nameField.fill("Later");
   await nameField.press("Enter");
   await expect(names).toHaveText(["Docs", "Later"]);
-  await settled();
+  await settled(page);
   await ersa.shot("grouped-by-section");
 
   // Move to section shows where the session is, and moves it.
@@ -64,7 +62,7 @@ test("sections made from the window, a heading renames in place and deletes keep
   await tile.getByRole("button", { name: /^More for / }).click();
   await page.getByRole("menuitem", { name: "Move to section" }).click();
   await expect(page.getByRole("menuitemradio", { name: "Docs" })).toHaveAttribute("aria-checked", "true");
-  await settled();
+  await settled(page);
   await ersa.shot("move-to-section");
   await page.getByRole("menuitemradio", { name: "Later" }).click();
   await expect(rail.locator(".rail-projects > .rail-project", { hasText: "Later" }).locator(`[data-session-id="${id}"]`)).toBeVisible();
@@ -78,7 +76,7 @@ test("sections made from the window, a heading renames in place and deletes keep
   await page.getByRole("menuitem", { name: "Rename" }).click();
   const field = rail.getByRole("textbox", { name: "Section name" });
   await expect(field).toBeFocused();
-  await settled();
+  await settled(page);
   await ersa.shot("renaming");
   await field.fill("Someday");
   await field.press("Enter");
@@ -91,6 +89,6 @@ test("sections made from the window, a heading renames in place and deletes keep
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(names).toHaveText(["Someday", "No section"]);
   await expect(rail.locator(".rail-projects > .rail-project", { hasText: "No section" }).locator(`[data-session-id="${id}"]`)).toBeVisible();
-  await settled();
+  await settled(page);
   await ersa.shot("deleted");
 });
