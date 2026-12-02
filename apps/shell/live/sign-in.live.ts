@@ -83,16 +83,8 @@ test("with the trust question open, the note grows and fades out, and no ResizeO
 
   // Signed in elsewhere; the window comes back and reads the backends: the note fades out, the question stays.
   ersa.signInElsewhere();
-  // The close message is sent again until the window is hidden: one sent can go unheeded (two of four tries once).
-  await expect
-    .poll(
-      async () => {
-        await ersa.closeWindow();
-        return ersa.windowShown();
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(false);
+  await ersa.closeWindow();
+  await expect.poll(() => ersa.windowShown(), { timeout: 10_000 }).toBe(false);
   await ersa.openWindow();
   // Shot as it fades, when the shot is quick enough to catch it; the count below is what the check reads.
   await page.locator(".composer-note[data-leaving]").waitFor({ timeout: 15_000 }).then(

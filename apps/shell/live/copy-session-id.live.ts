@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // Copy session ID and a session whose folder is gone, in the running window (#340, #524; FLOW-RESUME-SESSION-R16, R18,
 // R19, R03, PROTO-CORE-API-R80), with the stand-in backend: the tile's menu copies the id Core lists once Core has found
@@ -70,7 +71,7 @@ test("Copy session ID copies the listed id, and writing to a session whose folde
   await ersa.shot("folder-gone-light");
 
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(300);
+  await settled(page);
   await ersa.shot("folder-gone-dark");
   await page.emulateMedia({ colorScheme: "light" });
 });

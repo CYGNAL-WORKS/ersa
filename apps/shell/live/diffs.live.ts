@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // Diff cards in the running window (#333): a real Claude Code turn edits a file and writes a new one; each call shows
 // as a diff card, open from the start, waiting for the user with its change in view, then done with its counts.
@@ -51,9 +52,9 @@ test("an edit and a new file show as diff cards, with the change in view while t
   await transcript.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(transcript.getByRole("button", { name: /^Write docs[\\/]new\.txt, Done, 2 lines added, 0 lines removed$/ })).toBeVisible({ timeout: 60_000 });
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(500);
+  await settled(page);
   await ersa.shot("diffs-done-light");
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(300);
+  await settled(page);
   await ersa.shot("diffs-done-dark");
 });
