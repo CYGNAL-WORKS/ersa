@@ -5,12 +5,15 @@ mod support;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
-use ersa_core::Adapter;
+use ersa_core::transport::LocalTreeTransport;
+use ersa_core::{Adapter, CommandTransport};
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
-use support::{Client, TestCore, git, git_repo, git_repo_on, kind, start_with_adapters, tempdir};
+use support::{
+    Client, Stall, StallingTransport, TestCore, git, git_repo, git_repo_on, kind,
+    start_with_adapters, tempdir,
+};
 
 /// A started Core with the fake backend, so sessions can be created, a
 /// client, and `workspaces.root` pointed into the test's temporary
@@ -708,28 +711,51 @@ async fn without_git_s_record_the_token_follows_ignored_entries_and_nested_repos
 // verifies: PROTO-CORE-API-R47
 #[tokio::test(flavor = "multi_thread")]
 async fn other_requests_on_the_connection_never_wait_for_it() {
-    let (core, mut client) = setup().await;
+    // A slow `git status`, as a repository whose file system monitor takes
+    // its time: the first process Core starts once the stall is armed waits
+    // until the test lets it go, so the test waits on that state, never on
+    // a pause.
+    let stall = Stall::new();
+    let _let_go = LetGo(Arc::clone(&stall));
+    let transport = Arc::new(StallingTransport {
+        stall: Arc::clone(&stall),
+        inner: LocalTreeTransport::for_commands(),
+    });
+    let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(FakeAdapter::new(1))];
+    let core = start_with_adapters(
+        tempdir(),
+        move |config| config.command_transport = Some(CommandTransport(transport)),
+        adapters,
+    )
+    .await;
+    let mut client = core.client().await;
     let repo = core.dir.path().join("repo");
     git_repo(&repo);
     let (workspace, _folder) = workspace_of(&mut client, &repo).await;
-    // A slow `git status`: git asks the file system monitor the repository
-    // names, run through the shell, before it answers. The worktree shares
-    // the repository's configuration.
-    git(&repo, &["config", "core.fsmonitor", "sleep 4 #"]);
 
-    let started = std::time::Instant::now();
+    stall.arm();
     let slow = client
         .request("workspace.changes", json!({ "id": workspace["id"] }))
         .await;
+    stall.reached().await;
     let quick = client.request("session.list", json!({})).await;
     let listed = client.response(quick).await;
     assert!(listed.get("result").is_some(), "{listed:#}");
     // Nothing arrived ahead of session.list's answer: workspace.changes'
-    // answer, had it come first, would be waiting here.
+    // answer, had it come first, would be waiting here. It cannot have:
+    // its git is still held.
     assert_eq!(client.responses_waiting(), 0);
+    stall.go();
     let counted = client.response(slow).await;
     assert!(counted.get("result").is_some(), "{counted:#}");
-    // The slow one really was slow.
-    let slow_took = started.elapsed();
-    assert!(slow_took >= Duration::from_secs(4), "{slow_took:?}");
+}
+
+/// Lets a held process go however the test ends, so a failing test fails
+/// instead of hanging on a request parked at the stall.
+struct LetGo(Arc<Stall>);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.go();
+    }
 }
