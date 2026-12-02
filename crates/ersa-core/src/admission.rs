@@ -174,6 +174,11 @@ pub enum Exclusive {
     /// An arrangement, into section `into` when it moves the session into
     /// one: that section is not removed meanwhile.
     Arrange { into: Option<Id> },
+    /// A start again ([`Command::BeginStart`]): from its admission until it
+    /// ends, the session's view stays, whoever leaves it
+    /// (PROTO-AGENT-EVENTS-R27). Ended as any other, by
+    /// `Report::Ended(Operation::Exclusive)`.
+    Start,
     /// Any other.
     Other,
 }
@@ -414,7 +419,7 @@ impl State {
     fn arranging_into(&self, id: &str) -> bool {
         self.sessions.values().any(|entry| match &entry.exclusive {
             Some(Exclusive::Arrange { into }) => into.as_deref() == Some(id),
-            Some(Exclusive::Archive | Exclusive::Other) | None => false,
+            Some(Exclusive::Archive | Exclusive::Start | Exclusive::Other) | None => false,
         })
     }
 
@@ -1757,7 +1762,13 @@ fn begin_after_run(state: &mut State, session: &Id, starts: bool) -> Outcome {
     if starts && closing {
         return Outcome::Refused(Refusal::Closing);
     }
-    entry.exclusive = Some(Exclusive::Other);
+    // A start is told apart from a removal, so the session's view is kept
+    // while it is under way (PROTO-AGENT-EVENTS-R27).
+    entry.exclusive = Some(if starts {
+        Exclusive::Start
+    } else {
+        Exclusive::Other
+    });
     Outcome::Admitted(Operation::Exclusive(session.clone()))
 }
 
@@ -2082,8 +2093,10 @@ fn note(state: &mut State, report: Report) -> Outcome {
                 }
                 Some(_) | None => Outcome::Stale,
             },
+            // A start's exclusive operation is admitted as any other's, so it
+            // ends the same way.
             Operation::Exclusive(session) => end_exclusive(state, &session, |exclusive| {
-                matches!(exclusive, Exclusive::Other)
+                matches!(exclusive, Exclusive::Other | Exclusive::Start)
             }),
             Operation::Archive(session) => end_exclusive(state, &session, |exclusive| {
                 matches!(exclusive, Exclusive::Archive)
@@ -2485,6 +2498,16 @@ impl Admission {
     /// it, unless a later start succeeded.
     pub fn start_failure(&self, session: &str) -> Option<String> {
         self.lock().state.session(session)?.start_failure.clone()
+    }
+
+    /// Whether `session` is being started again: a start's exclusive
+    /// operation is under way on it. Its view is not let go meanwhile,
+    /// whoever leaves it (PROTO-AGENT-EVENTS-R27).
+    pub fn starting(&self, session: &str) -> bool {
+        self.lock()
+            .state
+            .session(session)
+            .is_some_and(|entry| entry.exclusive == Some(Exclusive::Start))
     }
 
     /// What is attached to every run that is not stopped.

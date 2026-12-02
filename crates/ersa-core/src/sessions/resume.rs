@@ -112,11 +112,31 @@ impl SessionManager {
             .admission
             .begin_start(&handle.id, self.limits.stop)
             .await;
-        let _exclusive = match begun {
+        let exclusive = match begun {
             Ok(exclusive) => exclusive,
             Err(Refusal::Running) => return Ok(()),
             Err(refusal) => return Err(refused_session(refusal, &workspace_id, &handle.id)),
         };
+        // While the start is under way its view stays, whoever leaves it
+        // (PROTO-AGENT-EVENTS-R27).
+        let started = self.start_held(handle, how, folder).await;
+        drop(exclusive);
+        // Then it goes if nobody reads it and nothing runs: the start
+        // failed, or its run has already ended, as a backend that fails to
+        // start can before the start lets go. A run still going keeps it
+        // until it ends.
+        handle.close_if_idle();
+        started
+    }
+
+    /// [`Self::start_again`] once the start is admitted, holding the
+    /// session's exclusive operation.
+    async fn start_held(
+        &self,
+        handle: &Arc<Handle>,
+        how: Resumption,
+        folder: FolderChecked,
+    ) -> Result<(), SessionError> {
         self.refuse_if_deleting(handle)?;
         let row = handle.row()?;
         // A put-away workspace is put back first: one being put away, or
@@ -152,9 +172,17 @@ impl SessionManager {
         // The view clients are reading goes on, so they see the new run
         // after what they have; with nobody reading, the record is read
         // afresh, as opening the session would.
+        // A view nobody reads goes first, in the same step as the look, so
+        // nobody registers on a view about to be replaced: a subscribe
+        // meanwhile waits behind the start for the new one
+        // (PROTO-AGENT-EVENTS-R27).
         let reading = {
             let hub = lock(&handle.hub);
-            hub.view.is_some() && !hub.subscribers.is_empty()
+            let reading = hub.view.is_some() && !hub.subscribers.is_empty();
+            if !reading {
+                handle.close_unread(hub);
+            }
+            reading
         };
         if !reading {
             let transport = Arc::clone(&how.transport);

@@ -892,3 +892,47 @@ async fn a_resume_with_its_folder_in_place_reports_nothing() {
     assert!(after.is_empty(), "after: {after:?}");
     assert_eq!(s.stats.started(2).await.len(), 2);
 }
+
+// -- A start again that fails while nobody reads (PROTO-AGENT-EVENTS-R27) ----
+
+/// A resume whose put-back fails after its only reader let go of the
+/// session while it started: nobody reads the view, so the failed start
+/// lets it go with the raw log, and the next opening from a later `seq`
+/// gets a new view of the session's history.
+// verifies: PROTO-AGENT-EVENTS-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_that_fails_while_nobody_reads_lets_its_view_go() {
+    let gate = Arc::new(Gate::default());
+    let _let_go = LetGo(Arc::clone(&gate));
+    let (mut s, _git) = stopping_adds(&gate).await;
+    let workspace = workspace_through(&mut s, &gate).await;
+    let session = s.stopped_session(&workspace).await;
+    s.put_away(&workspace).await.expect("put away");
+    // The person has it open: the view it was stopped in.
+    let open = json!({ "id": session, "from_seq": 0 });
+    let opened = s.client.result("session.subscribe", open).await;
+
+    let mut starter = s.core.client().await;
+    let resuming = starter
+        .request("session.resume", json!({ "id": session }))
+        .await;
+    // The put-back's add, stopped: the start is under way.
+    reached(&gate).await;
+    s.client
+        .result("session.unsubscribe", json!({ "id": session }))
+        .await;
+    // Its branch goes meanwhile, so the add fails.
+    git(&s.repo, &["branch", "-D", branch(&workspace)]);
+    gate.go();
+    let answer = starter.response(resuming).await;
+    assert!(answer["error"].is_object(), "{answer:#}");
+
+    let lines = s
+        .client
+        .result("session.raw_log", json!({ "id": session }))
+        .await;
+    assert_eq!(lines, json!([]), "the raw log has no lines");
+    let again = json!({ "id": session, "from_seq": 1 });
+    let again = s.client.result("session.subscribe", again).await;
+    assert_ne!(again["view"], opened["view"], "{again:#}");
+}
