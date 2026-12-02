@@ -122,13 +122,20 @@ fn assert_reported_throughout(
     );
     // Reported again while it waited, not only as it began: a send that
     // reports once and then stays quiet can leave a single gap under the
-    // bound above when the hold began well before the send did. Only the
-    // reports before the hold can have ended count: the send reports
-    // `checking` once more as it takes its turn.
-    let held_until = holding + HELD;
-    let while_held = reports.iter().filter(|(_, at)| *at < held_until).count();
+    // bound above when the hold began well before the send did. As the
+    // send takes its turn it reports `checking` once more (PROTO-CORE-API,
+    // `session.send_progress`: a waiting send getting its turn reports at
+    // once), so the last `checking` is that one, and every one before it
+    // came while the send waited. Counted by phase rather than by a time
+    // window, so a slow setup before the send cannot move a report across
+    // it.
+    let checking = reports
+        .iter()
+        .filter(|(phase, _)| phase == "checking")
+        .count();
+    let while_waiting = checking.saturating_sub(1);
     assert!(
-        while_held >= 2,
+        while_waiting >= 2,
         "not reported again while it waited: {reports:?}"
     );
 }
