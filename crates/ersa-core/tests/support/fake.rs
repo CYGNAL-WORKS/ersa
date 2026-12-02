@@ -151,6 +151,10 @@ pub struct Stats {
     pub changes: Mutex<Vec<SessionControl>>,
     /// The backend refuses every change of a live session's controls.
     pub refuse_changes: AtomicBool,
+    /// Reads of a record's settings for a relaunch that have come to
+    /// `settings_gate`, counted as each arrives, before it waits: a start
+    /// again is then between its view and its launch.
+    pub settings_reads: AtomicUsize,
 }
 
 impl Stats {
@@ -1122,6 +1126,10 @@ impl Adapter for FakeAdapter {
         backend_session_id: &str,
         _requested: Requested,
     ) -> Result<RelaunchSettings, AdapterError> {
+        self.stats.settings_reads.fetch_add(1, Ordering::SeqCst);
+        // A start again waits here between keeping its view and launching
+        // the backend, for a test that orders it (PROTO-AGENT-EVENTS-R27).
+        self.schedule.point("the record's settings").await;
         drop(self.settings_gate.lock().await);
         if self.settings_fail.load(Ordering::SeqCst) {
             return Err(AdapterError::Protocol(
