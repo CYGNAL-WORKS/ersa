@@ -77,7 +77,7 @@ mod settings;
 pub use fork::{Beginning, Forkable};
 pub use put_back::PutBack;
 pub use resume::Resumption;
-pub use send::{Pacer, Waiting};
+pub use send::{PROGRESS_EVERY, Pacer, Waiting};
 
 /// How many events may wait for one subscriber before it counts as unable
 /// to keep up. Streaming text produces many small events, so this is
@@ -133,8 +133,8 @@ const SCRATCH_REMOVAL: Duration = Duration::from_secs(30);
 /// not hold the session's other operations for ever.
 pub const RECORD_READ_LIMIT: Duration = Duration::from_secs(30);
 
-/// How long Core waits on a session's backend and its record, as
-/// [`crate::CoreConfig`] sets them. Copied into each session's handle, so
+/// How long Core waits on a session's backend and its record, and how
+/// often it reports a send's progress, as [`crate::CoreConfig`] sets them. Copied into each session's handle, so
 /// that code holding only the handle waits as long.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -142,6 +142,8 @@ pub struct Limits {
     pub stop: Duration,
     /// [`crate::CoreConfig::record_read_limit`].
     pub record_read: Duration,
+    /// [`crate::CoreConfig::send_progress_every`].
+    pub progress_every: Duration,
 }
 
 impl Default for Limits {
@@ -150,6 +152,7 @@ impl Default for Limits {
         Limits {
             stop: STOP_LIMIT,
             record_read: RECORD_READ_LIMIT,
+            progress_every: PROGRESS_EVERY,
         }
     }
 }

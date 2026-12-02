@@ -2,7 +2,9 @@
 //! from when Core receives it, `session.send_progress` says `checking` at
 //! least every 5 seconds, whether it waits behind an earlier request on its
 //! session or for a run that is winding down. Through the Core API with the
-//! fake adapter (`support/fake.rs`), on the real clock.
+//! fake adapter (`support/fake.rs`), on the real clock, with Core reporting
+//! every [`EVERY`] in place of its 5 seconds, which the first test pins as
+//! the default.
 
 mod support;
 
@@ -15,15 +17,17 @@ use support::fake::{self, FakeAdapter};
 use support::{Client, TestCore, start_with_adapters, tempdir, workspace};
 use tokio::time::Instant;
 
-/// How long each wait in these tests holds the send: longer than the 5
-/// seconds between reports, so a send that reports nothing while it waits
-/// is caught.
-const HELD: Duration = Duration::from_secs(9);
+/// How long each wait in these tests holds the send: longer than
+/// [`EVERY`] and its [`SLACK`], so the send is held past its second report.
+const HELD: Duration = Duration::from_secs(2);
 
-/// The slack a busy machine gets over 5 seconds between reports, and over
+/// The slack a busy machine gets over [`EVERY`] between reports, and over
 /// "at once" for the first one.
 const SLACK: Duration = Duration::from_millis(800);
-const EVERY: Duration = Duration::from_secs(5);
+
+/// The pace these tests set ([`ersa_core::CoreConfig::send_progress_every`]):
+/// a second, the least time between two reports of one send.
+const EVERY: Duration = Duration::from_secs(1);
 
 async fn start_fake(
     adapter: FakeAdapter,
@@ -83,7 +87,7 @@ async fn reports_until_answer(
 }
 
 /// The reports start at once, say `checking` first, and come at least every
-/// 5 seconds until the answer, which came no sooner than `HELD` after
+/// [`EVERY`] until the answer, which came no sooner than `HELD` after
 /// `holding`: a moment before the test asked for what holds the send, so
 /// the wait inside Core cannot have begun before it.
 fn assert_reported_throughout(
@@ -118,12 +122,45 @@ fn assert_reported_throughout(
     );
 }
 
+/// The send was reported again while it waited, not only as it began: a
+/// send that reports once and then stays quiet can leave a single gap
+/// under [`assert_reported_throughout`]'s bound when the hold began well
+/// before the send did. As the send takes its turn it reports `checking`
+/// once more (PROTO-CORE-API, `session.send_progress`: a waiting send
+/// getting its turn reports at once), so the last `checking` is that one,
+/// and every one before it came while the send waited. Counted by phase
+/// rather than by a time window, so a slow setup before the send cannot
+/// move a report across it.
+fn assert_reported_again(reports: &[(String, Instant)]) {
+    let checking = reports
+        .iter()
+        .filter(|(phase, _)| phase == "checking")
+        .count();
+    let while_waiting = checking.saturating_sub(1);
+    assert!(
+        while_waiting >= 2,
+        "not reported again while it waited: {reports:?}"
+    );
+}
+
+/// Core reports a waiting send at least every 5 seconds: the default the
+/// tests below shorten.
+// verifies: PROTO-CORE-API-R90
+#[test]
+fn a_waiting_send_is_reported_at_least_every_5_seconds() {
+    let config = ersa_core::CoreConfig::new(std::env::temp_dir()).unwrap();
+    assert_eq!(config.send_progress_every, Duration::from_secs(5));
+}
+
 /// A send behind a stop on the same connection waits for the stop, which
 /// takes a while, and reports `checking` meanwhile.
 // verifies: PROTO-CORE-API-R90
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_behind_an_earlier_request_reports_checking() {
-    let core = start_fake(FakeAdapter::slow_stop(HELD), |_| {}).await;
+    let core = start_fake(FakeAdapter::slow_stop(HELD), |config| {
+        config.send_progress_every = EVERY;
+    })
+    .await;
     let id = running_session(&core).await;
     let mut client = core.client().await;
 
@@ -136,6 +173,7 @@ async fn a_send_behind_an_earlier_request_reports_checking() {
     let (answer, answered, reports) = reports_until_answer(&mut client, send, &id).await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
+    assert_reported_again(&reports);
 }
 
 /// A send waiting its turn while another connection's send has the
@@ -145,7 +183,10 @@ async fn a_send_behind_an_earlier_request_reports_checking() {
 // verifies: PROTO-CORE-API-R90
 #[tokio::test(flavor = "multi_thread")]
 async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
-    let core = start_fake(FakeAdapter::slow_stop(HELD), |_| {}).await;
+    // At Core's own pace of 5 seconds, which the handover must beat by far;
+    // the stop outlasts what the test does while it holds the send, and the
+    // test never sits it out.
+    let core = start_fake(FakeAdapter::slow_stop(Duration::from_secs(9)), |_| {}).await;
     let id = running_session(&core).await;
     // Every report this connection reads is one of the sends below: the
     // interrupt must find the send ahead handed over, or it cancels that
@@ -198,7 +239,11 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
 // verifies: PROTO-CORE-API-R90
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_waiting_for_a_run_winding_down_reports_checking() {
-    let core = start_fake(FakeAdapter::new(1), |config| config.wind_down_pause = HELD).await;
+    let core = start_fake(FakeAdapter::new(1), |config| {
+        config.wind_down_pause = HELD;
+        config.send_progress_every = EVERY;
+    })
+    .await;
     let id = running_session(&core).await;
     // The run ends on a connection the test then leaves, as in
     // `running_session`: the `exit` send's reports are not this send's.
@@ -221,4 +266,5 @@ async fn a_send_waiting_for_a_run_winding_down_reports_checking() {
     let (answer, answered, reports) = reports_until_answer(&mut client, send, &id).await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
+    // No repeat count: the fixed wind-down pause starts before the send can; #750 counts it behind a gate.
 }

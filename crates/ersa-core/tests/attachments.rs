@@ -385,7 +385,12 @@ async fn a_linked_ersa_folder_is_never_written_through() {
 // verifies: PROTO-CORE-API-R79
 #[tokio::test]
 async fn interrupt_cancels_a_send_still_waiting_for_its_backend() {
-    let mut s = setup(FakeAdapter::slow_start(Duration::from_secs(5))).await;
+    // The backend's start is held until the test lets it go: the send
+    // waits for it for as long as the test needs.
+    let fake = FakeAdapter::new(1);
+    let start_gate = Arc::clone(&fake.start_gate);
+    let held = start_gate.lock().await;
+    let mut s = setup(fake).await;
     let id = s.session().await;
     let notes = path(&file(&s.outside, "notes.md", b"x"));
     let send = s
@@ -429,6 +434,7 @@ async fn interrupt_cancels_a_send_still_waiting_for_its_backend() {
         copies(&scratch)
     );
     assert!(s.messages().is_empty());
+    drop(held);
     let again = s.send(&id, "again", json!([])).await;
     assert!(again.get("result").is_some(), "{again:#}");
     assert_eq!(s.messages().len(), 1);
@@ -837,21 +843,29 @@ async fn lines_are_counted_in_a_text_file_of_at_most_10_mib() {
 // verifies: PROTO-CORE-API-R26
 #[tokio::test]
 async fn progress_reaches_the_client_while_a_phase_lasts() {
-    let mut s = setup(FakeAdapter::slow_start(Duration::from_secs(12))).await;
+    // Core reports at least every second here, its floor between reports,
+    // in place of its own 5 seconds (`send_turn.rs` pins that default,
+    // and `send_progress.rs` the exact pace on a paused clock). The backend's
+    // start is held until the test lets it go, so the phase lasts as long as
+    // the test needs.
+    let fake = FakeAdapter::new(1);
+    let start_gate = Arc::clone(&fake.start_gate);
+    let held = start_gate.lock().await;
+    let mut s = setup_with(fake, |config| config.send_progress_every = EVERY).await;
     let id = s.session().await;
     let sent = tokio::time::Instant::now();
     let send = s
         .client
         .request("session.send", json!({ "id": id, "text": "hi" }))
         .await;
-    // The phase stays `starting` for 12 s, and reports reach the client
-    // while it lasts: the first at once (`checking`, then `starting`), then
-    // one at least every 5 s until the answer, which ends the phase. Their
-    // exact pace is tested on a paused clock in `send_progress.rs`; the slack
-    // here leaves room for a busy machine. Timed up to the phase's own end
-    // rather than within a window of the test's, which a machine slow by a
-    // second shifts out of.
+    // The phase stays `starting` until the start is let go, and reports
+    // reach the client while it lasts: the first at once (`checking`, then
+    // `starting`), then one at least every `EVERY` until the answer, which
+    // ends the phase. The slack leaves room for a busy machine. The start
+    // is let go once `starting` was reported again, so the phase lasted;
+    // the answer follows.
     let mut reports = Vec::new();
+    let mut held = Some(held);
     let (response, answered) = loop {
         let line = s
             .client
@@ -870,8 +884,16 @@ async fn progress_reaches_the_client_while_a_phase_lasts() {
         {
             let phase = line["params"]["phase"].as_str().unwrap().to_string();
             reports.push((phase, now));
+            let starting = reports.iter().filter(|(p, _)| p == "starting").count();
+            if starting >= 2 {
+                held.take();
+            }
         }
     };
+    assert!(
+        held.is_none(),
+        "answered while the start was held: {response:#}"
+    );
     assert!(response.get("result").is_some(), "{response:#}");
     let reported: Vec<(&str, Duration)> = reports
         .iter()
@@ -879,10 +901,7 @@ async fn progress_reaches_the_client_while_a_phase_lasts() {
         .collect();
     let answered_after = answered.duration_since(sent);
     let (_, first) = reports.first().expect("a report while the send waited");
-    assert!(
-        first.duration_since(sent) <= Duration::from_millis(1500),
-        "{reported:?}"
-    );
+    assert!(first.duration_since(sent) <= SLACK, "{reported:?}");
     let times: Vec<tokio::time::Instant> = reports
         .iter()
         .map(|(_, at)| *at)
@@ -890,17 +909,20 @@ async fn progress_reaches_the_client_while_a_phase_lasts() {
         .collect();
     for pair in times.windows(2) {
         assert!(
-            pair[1].duration_since(pair[0]) <= Duration::from_millis(6500),
+            pair[1].duration_since(pair[0]) <= EVERY + SLACK,
             "{reported:?}, answered after {answered_after:?}"
         );
     }
-    // The phase lasted: reported again while it did, not only as it began.
-    let starting = reports
-        .iter()
-        .filter(|(phase, _)| phase == "starting")
-        .count();
-    assert!(starting >= 2, "{reported:?}");
 }
+
+/// The pace [`progress_reaches_the_client_while_a_phase_lasts`] sets
+/// ([`CoreConfig::send_progress_every`]): a second, the least time between
+/// two reports of one send.
+const EVERY: Duration = Duration::from_secs(1);
+
+/// The slack a busy machine gets over [`EVERY`] between reports, and over
+/// "at once" for the first one.
+const SLACK: Duration = Duration::from_millis(1500);
 
 impl Setup {
     /// Whether `attachment.inspect` says sending `p` into the workspace copies it.
