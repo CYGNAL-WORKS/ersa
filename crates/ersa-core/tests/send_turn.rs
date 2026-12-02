@@ -120,15 +120,18 @@ fn assert_reported_throughout(
         "the send was not held: answered {:?} after what holds it was asked for",
         answered.duration_since(holding)
     );
-    // Reported again while it waited, not only as it began: a send that
-    // reports once and then stays quiet can leave a single gap under the
-    // bound above when the hold began well before the send did. As the
-    // send takes its turn it reports `checking` once more (PROTO-CORE-API,
-    // `session.send_progress`: a waiting send getting its turn reports at
-    // once), so the last `checking` is that one, and every one before it
-    // came while the send waited. Counted by phase rather than by a time
-    // window, so a slow setup before the send cannot move a report across
-    // it.
+}
+
+/// The send was reported again while it waited, not only as it began: a
+/// send that reports once and then stays quiet can leave a single gap
+/// under [`assert_reported_throughout`]'s bound when the hold began well
+/// before the send did. As the send takes its turn it reports `checking`
+/// once more (PROTO-CORE-API, `session.send_progress`: a waiting send
+/// getting its turn reports at once), so the last `checking` is that one,
+/// and every one before it came while the send waited. Counted by phase
+/// rather than by a time window, so a slow setup before the send cannot
+/// move a report across it.
+fn assert_reported_again(reports: &[(String, Instant)]) {
     let checking = reports
         .iter()
         .filter(|(phase, _)| phase == "checking")
@@ -170,6 +173,7 @@ async fn a_send_behind_an_earlier_request_reports_checking() {
     let (answer, answered, reports) = reports_until_answer(&mut client, send, &id).await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
+    assert_reported_again(&reports);
 }
 
 /// A send waiting its turn while another connection's send has the
@@ -262,4 +266,5 @@ async fn a_send_waiting_for_a_run_winding_down_reports_checking() {
     let (answer, answered, reports) = reports_until_answer(&mut client, send, &id).await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
+    // No repeat count: the fixed wind-down pause starts before the send can; #750 counts it behind a gate.
 }
