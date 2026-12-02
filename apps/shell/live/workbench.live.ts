@@ -34,6 +34,11 @@ test("the workbench opens, resizes, and opens again at that width after a restar
   const box = (await edge(page).boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
+  // The drag starts on the edge itself. Before #762 the raw-log list painted over the edge's inner half, so a press
+  // there went to the list and the width stayed at 320 (#736): the Interface was wrong, not this drag.
+  expect(await page.evaluate(({ px, py }) => document.elementFromPoint(px, py)?.closest('[role="separator"]')?.getAttribute("aria-label"), { px: x, py: y })).toBe(
+    "Resize workbench",
+  );
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x - 50, y);
