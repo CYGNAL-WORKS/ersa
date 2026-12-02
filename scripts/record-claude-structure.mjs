@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Records the structure of the Claude Code CLI's session records for one
 // folder, and nothing else: how the records of one conversation are tied
-// (FLOW-RESUME-SESSION, Waiting on a recording; ADR 0042).
+// (FLOW-RESUME-SESSION, Waiting on the owner; ADR 0042).
 //
 //   node scripts/record-claude-structure.mjs <name> --project <folder> [--out <dir>]
 //   node scripts/record-claude-structure.mjs <name> --scratch [--signed-in] [--out <dir>]
