@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { components } from "./components";
+import { settled } from "./settled";
 
 // Each section is photographed in a window as tall as its page, so the page does not scroll (#390, #502, #532). In a
 // page that scrolls, what is fixed in the window (an open list, a tooltip) is laid out and drawn one of two ways,
@@ -498,8 +499,8 @@ test("a tile keeps its chevron beside More, and its mark while its title is edit
   const renaming = page.getByRole("figure", { name: "Renaming on the tile", exact: true });
   const edited = renaming.locator(".session-item").filter({ has: page.getByRole("textbox", { name: "Session title" }) });
   await edited.getByRole("textbox", { name: "Session title" }).focus();
-  // Read once any fade has had time to finish, so a mark fading out is not taken for one that stays.
-  await page.waitForTimeout(500);
+  // Read once any fade has finished, so a mark fading out is not taken for one that stays.
+  await settled(edited.locator(".session-mark"));
   expect(await edited.locator(".session-mark").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   await expect(edited.locator(".session-more")).toHaveCount(0);
 });
@@ -728,19 +729,6 @@ async function screenIn(page: Page, scene: string, width: number, height: number
   );
   await settled(section);
   return section;
-}
-
-/**
- * Waits until nothing in the screen is still easing or arriving: the fonts loaded and two frames first, so what a
- * resize or a change sets off has started, then until every animation with an end has ended.
- */
-async function settled(section: Locator) {
-  // The fonts first: the box's place follows the composer's height, which the fonts set.
-  await section.evaluate(() => document.fonts.ready);
-  await section.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await expect
-    .poll(() => section.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity).length))
-    .toBe(0);
 }
 
 test("the sign-in note leaves the box and the session controls in place, and the wordmark clear above it", async ({ page }) => {
