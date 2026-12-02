@@ -1019,3 +1019,278 @@ async fn a_tile_goes_out_when_the_backend_names_the_session_anew() {
     .await
     .expect("no session.tile carried the new id");
 }
+
+// -- Leaving a session while it starts again (PROTO-AGENT-EVENTS-R27) --------
+
+/// Waits until `reached` holds, polled, failing past a generous limit.
+async fn until(what: &str, reached: impl Fn() -> bool) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !reached() {
+        assert!(tokio::time::Instant::now() < deadline, "never: {what}");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Starts `id` again by `method` with its relaunch held at the fake's
+/// settings read: between the start keeping its view and its launch.
+/// Returns the request's id and what holds the start there.
+async fn held_before_launch(
+    client: &mut Client,
+    stats: &Stats,
+    gate: &Arc<tokio::sync::Mutex<()>>,
+    method: &str,
+    id: &str,
+) -> (i64, tokio::sync::OwnedMutexGuard<()>) {
+    let held = Arc::clone(gate).lock_owned().await;
+    let before = stats.settings_reads.load(Ordering::SeqCst);
+    let params = match method {
+        "session.send" => json!({ "id": id, "text": "again" }),
+        _ => json!({ "id": id }),
+    };
+    let starting = client.request(method, params).await;
+    until("the start reads the record's settings", || {
+        stats.settings_reads.load(Ordering::SeqCst) > before
+    })
+    .await;
+    (starting, held)
+}
+
+/// The session's tile, as `session.list` has it, follows its run: the
+/// backend runs, and the rail reads it so rather than as ended.
+async fn follows_the_run(client: &mut Client, id: &str) {
+    let row = session_row(client, id).await;
+    assert_eq!(row["state"], "running", "{row:#}");
+    assert_eq!(row["tile"]["state"], "running", "{row:#}");
+}
+
+/// The run's `session.started`: one numbered after `after`, the last event
+/// the view held before the session was started again.
+async fn the_runs_start(reader: &mut Client, after: u64) -> Value {
+    reader
+        .notification_where(|n| {
+            let event = &n["params"]["event"];
+            n["method"] == "session.event"
+                && event["event"]["type"] == "session.started"
+                && event["seq"].as_u64().is_some_and(|seq| seq > after)
+        })
+        .await
+}
+
+/// The person has the session open, sends to it (or resumes it) while it is
+/// stopped, and opens another session before it has started: their only
+/// subscription goes. The start keeps the view it found, so the run's events
+/// are in it: opening the session again answers with that same view, which
+/// holds the run's `session.started`, and the tile follows the run.
+async fn a_view_left_while_its_session_starts_again_stays_for_the_run(method: &str) {
+    let fake = FakeAdapter::new(1);
+    let gate = Arc::clone(&fake.settings_gate);
+    let (core, stats) = start_fake(fake).await;
+    let mut client = core.client().await;
+    let id = stopped_session(&core, &mut client).await;
+    let mut reader = core.client().await;
+    let opened = reader
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    let last = opened["last_seq"].as_u64().expect("the record's events");
+
+    let (starting, held) = held_before_launch(&mut client, &stats, &gate, method, &id).await;
+    // Opening another session lets this one go.
+    reader
+        .result("session.unsubscribe", json!({ "id": id }))
+        .await;
+    drop(held);
+    let answer = client.response(starting).await;
+    assert!(answer["result"].is_object(), "{method}: {answer:#}");
+
+    // Opened again: the view the start kept, with the run in it.
+    let again = reader
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    assert_eq!(again["view"], opened["view"], "{method}: {again:#}");
+    reader.clear_notifications();
+    the_runs_start(&mut reader, last).await;
+    // The tile follows the run rather than reading it as ended.
+    follows_the_run(&mut client, &id).await;
+    assert_eq!(stats.starts.load(Ordering::SeqCst), 2);
+}
+
+// verifies: PROTO-AGENT-EVENTS-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_left_while_a_send_starts_it_again_keeps_its_view() {
+    a_view_left_while_its_session_starts_again_stays_for_the_run("session.send").await;
+}
+
+// verifies: PROTO-AGENT-EVENTS-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_left_while_it_resumes_keeps_its_view() {
+    a_view_left_while_its_session_starts_again_stays_for_the_run("session.resume").await;
+}
+
+/// A second window opens the session from the start while it starts again,
+/// after the first let go of it: that subscribe waits behind the start and
+/// answers once the backend has started, with the view the start kept and
+/// the run's events, while the run goes on. It never waits for the run to
+/// end.
+// verifies: PROTO-CORE-API-R173
+// verifies: PROTO-AGENT-EVENTS-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subscribe_made_while_its_session_starts_again_answers_once_it_has_started() {
+    let fake = FakeAdapter::new(1);
+    let gate = Arc::clone(&fake.settings_gate);
+    let (core, stats) = start_fake(fake).await;
+    let mut client = core.client().await;
+    let id = stopped_session(&core, &mut client).await;
+    let mut first = core.client().await;
+    let opened = first
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    let last = opened["last_seq"].as_u64().expect("the record's events");
+
+    let (starting, held) =
+        held_before_launch(&mut client, &stats, &gate, "session.send", &id).await;
+    first
+        .result("session.unsubscribe", json!({ "id": id }))
+        .await;
+    // From the start with nobody else reading: it would build a view, so it
+    // waits behind the start, held in admission.
+    let mut second = core.client().await;
+    let subscribing = second
+        .request("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    let core_now = core.core();
+    until("the subscribe waits behind the start", || {
+        let state = core_now.admission.snapshot();
+        state.held().iter().any(|held| {
+            matches!(
+                held,
+                ersa_core::admission::Command::BeginExclusive { session } if *session == id
+            )
+        })
+    })
+    .await;
+    drop(held);
+
+    let answer = second.response(subscribing).await;
+    let subscribed = &answer["result"];
+    assert_eq!(subscribed["view"], opened["view"], "{answer:#}");
+    second.clear_notifications();
+    the_runs_start(&mut second, last).await;
+    assert!(client.response(starting).await["result"].is_object());
+    // The run it answered during is still going.
+    follows_the_run(&mut client, &id).await;
+    let state = core_now.admission.snapshot();
+    assert_eq!(
+        state.session(&id).map(|s| s.run),
+        Some(ersa_core::admission::Run::Running)
+    );
+}
+
+/// A start whose backend fails, left by its only reader while it started:
+/// nobody reads the view, so it goes with the run, and the next opening
+/// from a later `seq` gets a new view, with no raw lines from a run
+/// nobody had open (FLOW-READ-RAW-LOG).
+// verifies: PROTO-AGENT-EVENTS-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_left_by_its_reader_whose_backend_fails_lets_its_view_go() {
+    let fake = FakeAdapter::new(1);
+    let (gate, fail_start) = (
+        Arc::clone(&fake.settings_gate),
+        Arc::clone(&fake.fail_start),
+    );
+    let (core, stats) = start_fake(fake).await;
+    let mut client = core.client().await;
+    let id = stopped_session(&core, &mut client).await;
+    let mut reader = core.client().await;
+    let opened = reader
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+
+    fail_start.store(true, Ordering::SeqCst);
+    let (starting, held) =
+        held_before_launch(&mut client, &stats, &gate, "session.resume", &id).await;
+    reader
+        .result("session.unsubscribe", json!({ "id": id }))
+        .await;
+    drop(held);
+    client.response(starting).await;
+    stats.started(2).await;
+
+    // The run ends unread: its view and raw log go.
+    let mut lines = Value::Null;
+    for _ in 0..3_000 {
+        lines = client.result("session.raw_log", json!({ "id": id })).await;
+        if lines.as_array().is_some_and(Vec::is_empty) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(lines, json!([]), "the raw log has no lines");
+    let again = reader
+        .result("session.subscribe", json!({ "id": id, "from_seq": 1 }))
+        .await;
+    assert_ne!(again["view"], opened["view"], "{again:#}");
+}
+
+/// A second window opens the session from where it left off while the
+/// start, its first reader gone, reads the record afresh for a new view:
+/// it is never registered on the old view the new one replaces, but waits
+/// behind the start and answers with the run's view.
+// verifies: PROTO-AGENT-EVENTS-R27
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subscribe_while_the_start_projects_anew_answers_with_the_new_view() {
+    let fake = FakeAdapter::new(1);
+    let (versions, reads) = (Arc::clone(&fake.version_gate), Arc::clone(&fake.read_gate));
+    let at_gate = Arc::clone(&fake.stats);
+    let (core, _stats) = start_fake(fake).await;
+    let mut client = core.client().await;
+    let id = stopped_session(&core, &mut client).await;
+    let mut first = core.client().await;
+    let opened = first
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+
+    // The start, held before it looks at the view.
+    let looking = Arc::clone(&versions).lock_owned().await;
+    let resuming = client.request("session.resume", json!({ "id": id })).await;
+    let core_now = core.core();
+    until("the start is under way", || {
+        let state = core_now.admission.snapshot();
+        state.session(&id).and_then(|s| s.exclusive.clone())
+            == Some(ersa_core::admission::Exclusive::Start)
+    })
+    .await;
+    first
+        .result("session.unsubscribe", json!({ "id": id }))
+        .await;
+    // Nobody reads it now: the start reads the record for a new view.
+    let reading = Arc::clone(&reads).lock_owned().await;
+    drop(looking);
+    until("the start reads the record", || {
+        at_gate.at_gate.load(Ordering::SeqCst) > 0
+    })
+    .await;
+    let mut second = core.client().await;
+    let subscribing = second
+        .request("session.subscribe", json!({ "id": id, "from_seq": 1 }))
+        .await;
+    until("the subscribe waits behind the start", || {
+        let state = core_now.admission.snapshot();
+        state.held().iter().any(|held| {
+            matches!(
+                held,
+                ersa_core::admission::Command::BeginExclusive { session } if *session == id
+            )
+        })
+    })
+    .await;
+    drop(reading);
+
+    let answer = second.response(subscribing).await;
+    assert!(client.response(resuming).await["result"].is_object());
+    let view = &answer["result"]["view"];
+    assert_ne!(*view, opened["view"], "{answer:#}");
+    let now = first
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    assert_eq!(now["view"], *view, "{now:#}");
+}

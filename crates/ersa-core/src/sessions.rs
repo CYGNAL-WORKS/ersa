@@ -926,13 +926,30 @@ impl Handle {
         }
     }
 
-    /// Lets the view and the raw log go when Core is not running the session
-    /// and nobody reads it: a session opened again is projected afresh.
+    /// Lets the view and the raw log go when Core is neither running the
+    /// session nor starting it again, and nobody reads it: a session opened
+    /// again is projected afresh. A start again keeps the view whoever
+    /// leaves it, until the start fails or its run ends
+    /// (PROTO-AGENT-EVENTS-R27): leaving a session while it starts never
+    /// leaves the run with nothing to show it in.
     fn close_if_idle(&self) {
+        // Read under the hub's lock, as `close_unread` reads the run: a start
+        // admitted meanwhile is seen (admission is only ever taken after the
+        // hub, never before it).
+        let hub = lock(&self.hub);
+        if self.admission.starting(&self.id) {
+            return;
+        }
+        self.close_unread(hub);
+    }
+
+    /// Lets the view and the raw log go when Core is not running the session
+    /// and nobody reads it, whether or not it is being started: for the
+    /// start itself, which holds the session's exclusive operation.
+    fn close_unread(&self, mut hub: MutexGuard<'_, Hub>) {
         // Checked under the hub's lock, so a session that starts meanwhile is
         // seen as live rather than losing its view (live is only ever taken
         // after the hub, never before it).
-        let mut hub = lock(&self.hub);
         if self.live().is_some() || !hub.subscribers.is_empty() || hub.view.is_none() {
             return;
         }
@@ -2299,6 +2316,16 @@ impl SessionManager {
             {
                 let mut hub = lock(&handle.hub);
                 let live = handle.live().is_some();
+                // A run with no view has nothing to register on, and no view
+                // comes until the run ends: answered at once rather than
+                // waiting for that (PROTO-CORE-API-R173). Nothing leaves a
+                // run without one (PROTO-AGENT-EVENTS-R27).
+                if live && hub.view.is_none() {
+                    return Err(SessionError::Internal(format!(
+                        "session {} is running with no view of it",
+                        handle.id
+                    )));
+                }
                 // A view just opened goes in only if it is still wanted: a
                 // client that subscribed to the open one meanwhile keeps it.
                 if let Some((view, events)) = opened.take()
