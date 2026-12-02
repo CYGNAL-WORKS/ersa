@@ -23,7 +23,8 @@ Read from the app's own program files: its two Electron archives (app.asar, the 
   [read] The app's list of CLI flags it knows includes `--session-began-as-copy`. No code in this build that passes it was found.
 
 4. What a reader of the CLI's records alone can tell
-  Nothing in the app tells a continuation from a fork through `derived-from`: the app never reads the entry, and a fork it makes carries its original's entries as they were. Claude Desktop decides what is one session from its own store.
+  [read] The app never reads the `derived-from` entry, and decides what is one session from its own store (part 2).
+  [inferred] So nothing in the app tells a continuation from a fork through `derived-from`, and a fork it makes carries its original's entries as they were (part 1).
   [inferred] One mark is possible but was never recorded: a fork made in Claude Desktop begins with entries whose `sessionId` is the original's id, in a file named by another id, and when the original held a Remote Control pointer or a worktree, its copied part ends with the cleared `bridge-session` or `worktree-state` entries above, naming the original. Whether the CLI rewrites those ids when it resumes the copy, and whether its own `--fork-session` copy looks the same, is not in these files.
 
-Not determined: what the CLI writes in `derived-from` and when, including what `started` means and whether `via` is ever written; whether any other path in the app starts a new CLI record for a session; and anything about the app's behavior that only running it would show.
+Not observed: what the CLI writes in `derived-from` and when, including what `started` means and whether `via` is ever written; whether any other path in the app starts a new CLI record for a session; and anything about the app's behavior that only running it would show.
