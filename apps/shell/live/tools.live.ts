@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // Tool cards and the thinking row in the running window (#327): a real Claude Code turn's tool calls show as cards
 // that open and close, a subagent's call sits inside the card of the call that started it, a path in the workspace
@@ -77,11 +78,11 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
   await expect(agent).toHaveAttribute("aria-expanded", "true");
   await expect(agent.locator("xpath=..").getByRole("button", { name: /^Glob .*, Done$/ })).toBeVisible();
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(500);
+  await settled(page);
   await shot("cards-open-light");
 
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(300);
+  await settled(page);
   await shot("cards-open-dark");
   await page.emulateMedia({ colorScheme: "light" });
 
@@ -89,6 +90,6 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
   await expect(read).toHaveAttribute("aria-expanded", "false");
   await agent.click();
   await expect(agent).toHaveAttribute("aria-expanded", "false");
-  await page.waitForTimeout(500);
+  await settled(page);
   await shot("cards-closed-again-light");
 });

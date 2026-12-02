@@ -134,10 +134,10 @@ const LET_GO_MS = 30_000;
 
 let counter = 0;
 
-// PowerShell, given process ids as `$ids`: every monitor's area, and every shown top-level window those processes own,
-// as JSON. Read through Windows' own window list, since a hidden window leaves the Interface's page reporting itself
-// visible. Per-monitor DPI aware, so every rectangle is in the physical pixels the Shell placed its window in.
-const WINDOWS = `Add-Type -TypeDefinition @'
+// PowerShell defining `ErsaWindows`, which reads Windows' own window list, since a hidden window leaves the
+// Interface's page reporting itself visible. Per-monitor DPI aware, so every rectangle is in the physical pixels the
+// Shell placed its window in.
+const WINDOW_LIST = `Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public class ErsaRect { public int left, top, right, bottom; }
 public class ErsaWindow : ErsaRect { public int pid; public string title; public string className; public long exStyle; public bool cloaked; }
@@ -157,6 +157,24 @@ public static class ErsaWindows {
   [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  // Sends WM_CLOSE, as the window's close button does, to each shown window of the process that is Ersa's own (Tauri's
+  // class, Ersa's title), and says how many. Not Process.CloseMainWindow: the Shell has a second shown top-level window,
+  // Tao's "Thread Event Target", and the main window .NET picks is whichever of the two is first in the z-order.
+  public static int Close(int process) {
+    int sent = 0;
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      var text = new StringBuilder(256); GetWindowText(window, text, 256);
+      var name = new StringBuilder(256); GetClassName(window, name, 256);
+      if ((int)owner == process && IsWindowVisible(window) && text.ToString() == "Ersa" && name.ToString() == "Tauri Window") {
+        // WM_CLOSE.
+        if (PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero)) sent += 1;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return sent;
+  }
   public static ErsaPlacement Read(int[] processes) {
     // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2.
     SetThreadDpiAwarenessContext(new IntPtr(-4));
@@ -184,7 +202,11 @@ public static class ErsaWindows {
     return placement;
   }
 }
-'@; ConvertTo-Json -Compress -Depth 4 -InputObject ([ErsaWindows]::Read([int[]]$ids))`;
+'@`;
+
+// PowerShell, given process ids as `$ids`: every monitor's area, and every shown top-level window those processes own,
+// as JSON.
+const WINDOWS = `${WINDOW_LIST}; ConvertTo-Json -Compress -Depth 4 -InputObject ([ErsaWindows]::Read([int[]]$ids))`;
 
 // What this worker started and has not yet ended. If the worker exits without a fixture's cleanup (Ctrl+C, a crash),
 // this ends them as the process exits.
@@ -248,15 +270,6 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         );
         const read = JSON.parse(stdout) as Omit<Placement, "shell">;
         return { shell: shell?.pid as number, foreground: read.foreground, monitors: read.monitors ?? [], windows: read.windows ?? [] };
-      };
-      // Runs a PowerShell expression about the Shell's process and returns what it printed.
-      const aboutShell = async (expression: string) => {
-        const { stdout } = await promisify(execFile)(
-          "powershell",
-          ["-NoProfile", "-NonInteractive", "-Command", `$p = Get-Process -Id ${shell?.pid}; ${expression}`],
-          { windowsHide: true },
-        );
-        return stdout.trim();
       };
       // Starts Core, then the window attached to it, within the start's limit; returns the window.
       const launch = async () => {
@@ -346,7 +359,13 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
             await testInfo.attach(name, { path: file, contentType: "image/png" });
           },
           async closeWindow() {
-            await aboutShell("[void]$p.CloseMainWindow()");
+            const { stdout } = await promisify(execFile)(
+              "powershell",
+              ["-NoProfile", "-NonInteractive", "-Command", `${WINDOW_LIST}; [ErsaWindows]::Close(${shell?.pid})`],
+              { windowsHide: true },
+            );
+            // A close sent to no window would leave the test waiting for a hide that never comes.
+            if (stdout.trim() !== "1") throw new Error(`closeWindow: the close message went to ${stdout.trim()} shown Ersa windows, not one`);
           },
           windowShown: async () => (await windowsOf()).windows.some((w) => w.pid === shell?.pid && w.title === "Ersa"),
           async placement() {

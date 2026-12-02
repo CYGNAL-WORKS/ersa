@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { settled } from "../e2e/settled";
 
 // The agent's words as formatted text in the running window (#320): a real Claude Code reply with a table, a list,
 // a link and a code block renders as those elements, and Copy puts the block's code on the clipboard.
@@ -72,7 +73,7 @@ test("a reply with a table, a list, a link and a code block renders as formatted
 
   await page.mouse.move(0, 0);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(300);
+  await settled(page);
   await ersa.shot("formatted-dark");
   await page.emulateMedia({ colorScheme: "light" });
 });
