@@ -23,7 +23,7 @@ use std::time::Duration;
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{Process, ProcessSpec, Transport};
 use ersa_core::admission::{ProjectPhase, Run, WorkspacePhase};
-use ersa_core::api::{self, ConnectionState};
+use ersa_core::api::{self, ConnectionState, Peer};
 use ersa_core::app_log::AppLog;
 use ersa_core::persistence::Store;
 use ersa_core::{Adapter, CommandTransport, Core};
@@ -615,4 +615,192 @@ fn an_archive_against_a_send() {
             "archive invalid_state (session_busy), send ok",
         ],
     );
+}
+
+// -- Leaving a session while it starts again (PROTO-AGENT-EVENTS-R27) --------
+
+/// A client's connection to Core, past its hello, with what Core writes to
+/// it: a subscription's events arrive there.
+async fn connect(core: &Arc<Core>) -> (ConnectionState, tokio::sync::mpsc::Receiver<String>) {
+    let (outbound, written) = tokio::sync::mpsc::channel(4096);
+    let kick = Arc::new(tokio::sync::watch::Sender::new(false));
+    let mut connection = ConnectionState::new(outbound, kick);
+    let hello = json!({ "client": "schedules", "client_version": "0", "api_versions": [9] });
+    let request = Request::new(RequestId::Number(0), "core.hello", hello);
+    let (response, _) = api::handle(core, &mut connection, request).await;
+    let response = serde_json::to_value(&response).unwrap();
+    assert!(response.get("error").is_none(), "core.hello: {response:#}");
+    (connection, written)
+}
+
+/// One request on a connection, as Core's server runs a request about a
+/// session: detached, beside the connection's others. A subscription
+/// starts sending once its answer is out, as on a socket.
+async fn on(core: Arc<Core>, peer: Peer, method: &'static str, params: Value) -> Answer {
+    let session = params["id"].as_str().map(String::from);
+    let request = Request::new(RequestId::Number(1), method, params);
+    let response = api::handle_detached(&core, request, &peer).await;
+    peer.after_answer(method, session.as_deref());
+    let response = serde_json::to_value(&response).unwrap();
+    match response.get("error") {
+        Some(error) => Err(error.clone()),
+        None => Ok(response["result"].clone()),
+    }
+}
+
+impl World {
+    /// An idle session of the fake backend in the project's own folder,
+    /// stopped: the next send starts it again.
+    async fn stopped_session(&self) -> String {
+        let id = self.idle_session(&self.root()).await;
+        self.ok("session.stop", json!({ "id": id })).await;
+        id
+    }
+
+    /// The session as a person opening it now sees it: a subscribe from 0
+    /// answers, its view holds the message `text` the run took, and its
+    /// tile follows the run to `idle` rather than reading it as ended.
+    /// Returns the view's id.
+    async fn the_run_is_shown(&self, id: &str, text: &str) -> Value {
+        let (connection, mut written) = connect(&self.core).await;
+        let params = json!({ "id": id, "from_seq": 0 });
+        let subscribe = on(
+            Arc::clone(&self.core),
+            connection.peer(),
+            "session.subscribe",
+            params,
+        );
+        let subscribed = subscribe.await.unwrap_or_else(|error| panic!("{error:#}"));
+        let took = |line: &str| {
+            let line: Value = serde_json::from_str(line).unwrap();
+            let event = &line["params"]["event"]["event"];
+            line["method"] == "session.event"
+                && event["type"] == "user.message"
+                && event["text"] == text
+        };
+        loop {
+            let line = tokio::time::timeout(Duration::from_secs(60), written.recv()).await;
+            let line = line.expect("the view holds the run's message in time");
+            if took(&line.expect("the connection stays open")) {
+                break;
+            }
+        }
+        for _ in 0..2_000 {
+            let state = self.session(id).await.expect("listed")["state"].clone();
+            if state == "idle" {
+                return subscribed["view"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("session {id} never showed its run as idle");
+    }
+}
+
+/// A person sends to a stopped session they have open (a message the
+/// backend ends its turn on) and opens another
+/// one, which lets go of the first on the same connection, in every order
+/// against the start: the unsubscribe runs once the send has the session's
+/// slot, as Core's server lets it. The run's events reach whoever opens the
+/// session next, its tile follows the run, and that subscribe answers with
+/// the run's view: the one the start kept when its reader was still there,
+/// a new one when the reader had gone before the start began.
+// verifies: PROTO-AGENT-EVENTS-R27
+// verifies: PROTO-CORE-API-R173
+#[test]
+fn a_send_that_starts_a_session_again_against_its_readers_unsubscribe() {
+    let seen = under_every_schedule("send against unsubscribe", |choices| async move {
+        let world = World::new().await;
+        let id = world.stopped_session().await;
+        let (connection, _written) = connect(&world.core).await;
+        let peer = connection.peer();
+        let core = || Arc::clone(&world.core);
+        let open = json!({ "id": id, "from_seq": 0 });
+        let opened = on(core(), peer.clone(), "session.subscribe", open)
+            .await
+            .expect("opened");
+
+        let send = json!({ "id": id, "text": "idle" });
+        let leave = json!({ "id": id });
+        let operations: Vec<Operation<Answer>> = vec![
+            (
+                "session.send",
+                Box::pin(on(core(), peer.clone(), "session.send", send)),
+            ),
+            (
+                "session.unsubscribe",
+                Box::pin(on(core(), peer.clone(), "session.unsubscribe", leave)),
+            ),
+        ];
+        let answers = world.schedule(&choices, operations).await;
+        let outcomes = format!(
+            "send {}, unsubscribe {}",
+            outcome(&answers[0]),
+            outcome(&answers[1])
+        );
+        assert!(
+            answers.iter().all(Result::is_ok),
+            "{outcomes}: {answers:#?}"
+        );
+
+        let view = world.the_run_is_shown(&id, "idle").await;
+        let kept = if view == opened["view"] {
+            "kept"
+        } else {
+            "new"
+        };
+        format!("{outcomes}, view {kept}")
+    });
+    all_happened(
+        &seen,
+        &[
+            "send ok, unsubscribe ok, view kept",
+            "send ok, unsubscribe ok, view new",
+        ],
+    );
+}
+
+/// A second window opens a stopped session from where it left off and lets
+/// it go again, in every order against a send that starts the session
+/// again: it registers at once on the view it finds, the start's own among
+/// them, and leaving closes nothing the run needs. The run's events reach
+/// whoever opens the session next, and its tile follows the run.
+// verifies: PROTO-AGENT-EVENTS-R27
+// verifies: PROTO-CORE-API-R173
+#[test]
+fn a_send_that_starts_a_session_again_against_a_second_windows_subscribe_and_unsubscribe() {
+    let seen = under_every_schedule("send against a second window", |choices| async move {
+        let world = World::new().await;
+        let id = world.stopped_session().await;
+        let (connection, _written) = connect(&world.core).await;
+        let peer = connection.peer();
+        let core = Arc::clone(&world.core);
+        let session = id.clone();
+        // From a later `seq`, as a window that had the session open before.
+        let glance = async move {
+            let open = json!({ "id": session, "from_seq": 1 });
+            let opened = on(Arc::clone(&core), peer.clone(), "session.subscribe", open).await;
+            let leave = json!({ "id": session });
+            on(core, peer, "session.unsubscribe", leave).await?;
+            opened
+        };
+        let send = json!({ "id": id, "text": "idle" });
+        let operations: Vec<Operation<Answer>> = vec![
+            world.request("session.send", send),
+            ("a second window", Box::pin(glance)),
+        ];
+        let answers = world.schedule(&choices, operations).await;
+        let outcomes = format!(
+            "send {}, window {}",
+            outcome(&answers[0]),
+            outcome(&answers[1])
+        );
+        assert!(
+            answers.iter().all(Result::is_ok),
+            "{outcomes}: {answers:#?}"
+        );
+
+        world.the_run_is_shown(&id, "idle").await;
+        outcomes
+    });
+    all_happened(&seen, &["send ok, window ok"]);
 }
