@@ -1258,11 +1258,6 @@ struct RefusedFork {
     adds: Arc<ersa_core::Gate>,
 }
 
-/// The wait for a turn in [`refused_fork`] with `held_turn`: long against
-/// the second create's wait, which must not run out, and short to sit out
-/// for the cleanup's, which must.
-const HELD_TURN_WAIT: Duration = Duration::from_secs(2);
-
 /// Lets every add go however the test ends, so no request stays parked.
 struct LetAddsGo(Arc<ersa_core::Gate>);
 
@@ -1277,15 +1272,10 @@ impl Drop for LetAddsGo {
 /// [`RefusedFork`], its cleanup under way. With `held_turn`, another
 /// `workspace.create` asked for the project's turn while the fork's add
 /// held it, and once the fork's add is done takes the turn and keeps it,
-/// its own add stopped, longer than the cleanup's wait.
-///
-/// Core has one wait for a turn, and here it does two jobs. The second
-/// create waits from before Core begins shutting down until the fork's add
-/// is done (about a sixth of a second on an idle machine), and must not run
-/// out. The cleanup's must run out, and the test sits it out. So with
-/// `held_turn` it is [`HELD_TURN_WAIT`], over ten times the first; without,
-/// only the waits that must not run out are left, and it is 10 seconds,
-/// which no busy machine reaches.
+/// its own add stopped, longer than the cleanup's wait. Every wait for a
+/// turn is 10 seconds: the second create waits from before Core begins
+/// shutting down until the fork's add is done, which must stay under it
+/// however busy the machine is, and the cleanup gives up after it.
 async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> RefusedFork {
     use support::deleting::FailingGit;
     let fake = Arc::new(FakeAdapter::new(1));
@@ -1297,11 +1287,7 @@ async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> R
         move |config| {
             support::detecting(config);
             failing.install(config);
-            config.worktree_turn_wait = if held_turn {
-                HELD_TURN_WAIT
-            } else {
-                Duration::from_secs(10)
-            };
+            config.worktree_turn_wait = Duration::from_secs(10);
         },
         adapters,
     )
