@@ -1,0 +1,122 @@
+{
+  "recorded_at": "2026-12-02",
+  "claude_code_version": "2.1.330",
+  "source": "a project's folder: the CLI's records for it, read as they were; claude_code_version is the CLI installed when they were read, and each record's own versions are under it",
+  "reading": {
+    "records": "One per record file directly in the folder, by stand-in, in the order their conversations start. Conversation entries are the `user` and `assistant` entries that are not a subagent's (`isSidechain`), in the record's order.",
+    "title_group": "Records the CLI's list would give one title share a letter (the latest custom-title, else ai-title, else the last prompt). title_from says which one titled it. The title itself is not written.",
+    "times": "Every time is cut to its day (UTC): first_conversation_at, latest_conversation_at and recorded_at name a day, never an hour.",
+    "entries": "Each record's entries counted by `type`, and by `system/<subtype>` for a system entry, listing the kinds in the order they first appear in the record.",
+    "counts": "The count beside a field path counts values, not entries: an entry whose array holds the value three times counts three.",
+    "fields_naming_own_session": "Each field path of the record's entries whose value is its own session id, with how many times a value there is it.",
+    "session_fields_naming_no_record": "Fields whose name holds 'session' and whose value is a session id that is neither the record's own nor any record's in the folder, with how many times a value there is such an id.",
+    "derived_from": "Each `derived-from` entry of the record, in the file's order: whether it comes before or after the record's first conversation entry, how many bytes into the file its line starts, and for each item of its `sessions` array a stand-in for what `id` and `started` hold: a record's stand-in (r3), self (the record's own session id), no-record (a session id no record of the folder has), time, other (anything else), or null (the item has no such field). Never the value.",
+    "shared_values": "For each entry kind that some but not all of the records hold, each field path (not the kind's own `type`) whose same value two or more records hold: a letter per such value, scoped to the field, with the records that hold it. Never the value.",
+    "ran_in_folder": "Whether the record's conversation entries name the folder asked about as their working folder (all, some, none).",
+    "pairs": "For each record (record) against another (other) that shares anything with it: whether its first and latest conversation entries are among the other's under the same `uuid`, how many of its conversation entries are, and each field path of its entries whose value is the other's session id or the `uuid` of one of the other's entries, counted as values in entries both records hold (same `uuid`) and in its own. A path is the entry's kind, then each key (`*` for a key that is not a plain name), with [] for each array level. Pairs not listed share nothing."
+  },
+  "records": [
+    {
+      "name": "r1",
+      "title_group": "A",
+      "title_from": "custom-title",
+      "entrypoints": [
+        "claude-desktop"
+      ],
+      "versions": [
+        "2.1.330"
+      ],
+      "first_conversation_at": "2026-12-02",
+      "latest_conversation_at": "2026-12-02",
+      "conversation_entries": 12,
+      "compact_boundary": true,
+      "entries": {
+        "queue-operation": 10,
+        "user": 8,
+        "attachment": 24,
+        "data-flow-records": 7,
+        "last-prompt": 9,
+        "custom-title": 13,
+        "agent-name": 11,
+        "file-history-snapshot": 4,
+        "atis-latch": 10,
+        "api-request-shape": 2,
+        "api-request-blob": 8,
+        "api-request": 4,
+        "assistant": 4,
+        "system/stop_hook_summary": 4,
+        "derived-from": 2,
+        "system/compact_boundary": 1
+      },
+      "derived_from": [
+        {
+          "position": "after-first-conversation",
+          "byte_offset": 593833,
+          "sessions": [
+            {
+              "id": "no-record",
+              "started": null
+            }
+          ]
+        },
+        {
+          "position": "after-first-conversation",
+          "byte_offset": 1193996,
+          "sessions": [
+            {
+              "id": "no-record",
+              "started": null
+            },
+            {
+              "id": "no-record",
+              "started": null
+            },
+            {
+              "id": "no-record",
+              "started": null
+            },
+            {
+              "id": "no-record",
+              "started": "self"
+            }
+          ]
+        }
+      ],
+      "fields_naming_own_session": {
+        "custom-title.sessionId": 3,
+        "agent-name.sessionId": 2,
+        "atis-latch.sessionId": 1,
+        "derived-from.sessionId": 1,
+        "derived-from.sessions[].started": 1,
+        "queue-operation.sessionId": 2,
+        "user.sessionId": 1,
+        "attachment.sessionId": 1,
+        "api-request-blob.sessionId": 1,
+        "api-request.sessionId": 1,
+        "data-flow-records.sessionId": 1,
+        "assistant.sessionId": 1,
+        "system/stop_hook_summary.sessionId": 1
+      },
+      "session_fields_naming_no_record": {
+        "queue-operation.sessionId": 8,
+        "user.sessionId": 7,
+        "attachment.sessionId": 23,
+        "data-flow-records.sessionId": 6,
+        "last-prompt.sessionId": 9,
+        "custom-title.sessionId": 10,
+        "agent-name.sessionId": 9,
+        "atis-latch.sessionId": 9,
+        "api-request-shape.sessionId": 2,
+        "api-request-blob.sessionId": 7,
+        "api-request.sessionId": 3,
+        "assistant.sessionId": 3,
+        "system/stop_hook_summary.sessionId": 3,
+        "derived-from.sessionId": 1,
+        "system/compact_boundary.sessionId": 1
+      },
+      "ran_in_folder": "some"
+    }
+  ],
+  "pairs": [],
+  "shared_values": []
+}
