@@ -137,6 +137,12 @@ pub struct CoreConfig {
     /// it. [`crate::sessions::RECORD_READ_LIMIT`], except in tests that let it
     /// run out.
     pub record_read_limit: Duration,
+    /// How often, at least, `session.send_progress` goes out while a send
+    /// runs (PROTO-CORE-API-R26, R90). [`crate::sessions::PROGRESS_EVERY`],
+    /// except in tests that watch the pace without sitting out 5 seconds
+    /// for each report. Reports of one send stay at least a second apart,
+    /// so a value under a second acts as a second.
+    pub send_progress_every: Duration,
     /// The wait before a removal's first retry, doubled for each one after.
     /// [`crate::workspace::REMOVAL_FIRST_WAIT`], except in tests whose
     /// removals keep failing.
@@ -368,6 +374,7 @@ impl CoreConfig {
             sign_in_limit: crate::sign_in::SIGN_IN_LIMIT,
             stop_limit: crate::sessions::STOP_LIMIT,
             record_read_limit: crate::sessions::RECORD_READ_LIMIT,
+            send_progress_every: crate::sessions::PROGRESS_EVERY,
             removal_first_wait: crate::workspace::REMOVAL_FIRST_WAIT,
         })
     }
@@ -476,6 +483,7 @@ impl Core {
                 .with_limits(crate::sessions::Limits {
                     stop: config.stop_limit,
                     record_read: config.record_read_limit,
+                    progress_every: config.send_progress_every,
                 });
         Core {
             config,

@@ -26,8 +26,10 @@ use crate::attachments::{self, Prepared, Refused, Target, Work};
 const FS_STEP: Duration = Duration::from_secs(30);
 /// The most time all the file system work for one message may take.
 const FS_JOB: Duration = Duration::from_secs(5 * 60);
-/// `session.send_progress` goes out at least this often while a send runs,
-const PROGRESS_EVERY: Duration = Duration::from_secs(5);
+/// `session.send_progress` goes out at least this often while a send runs
+/// (PROTO-CORE-API-R26, R90): [`crate::CoreConfig::send_progress_every`]'s
+/// default,
+pub const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 /// and at most this often.
 const PROGRESS_GAP: Duration = Duration::from_secs(1);
 
@@ -537,7 +539,10 @@ fn set_putting_back(handle: &Handle, putting_back: bool) {
 /// Publishes the session's `session.send_progress` while its send runs,
 /// as [`Pacer`] paces it. Ends when the send does.
 async fn report_progress(handle: Weak<Handle>, tiles: Arc<TileHub>, changed: Arc<Notify>) {
-    let mut pacer = Pacer::default();
+    let Some(every) = handle.upgrade().map(|h| h.limits.progress_every) else {
+        return;
+    };
+    let mut pacer = Pacer::new(every);
     loop {
         {
             let Some(handle) = handle.upgrade() else {
@@ -581,12 +586,13 @@ async fn report_waiting(
     done: Arc<AtomicBool>,
     admitted: watch::Receiver<bool>,
 ) {
-    let mut pacer = Pacer::default();
     // Nothing changes a waiting send's phase; the pacer waits on its clock.
     let unchanged = Notify::new();
     let Some(handle_now) = handle.upgrade() else {
         return;
     };
+    let every = handle_now.limits.progress_every;
+    let mut pacer = Pacer::new(every);
     let (admission, session) = (Arc::clone(&handle_now.admission), handle_now.id.clone());
     drop(handle_now);
     // Waits in admission until the session's send slot is as `until` says.
@@ -631,7 +637,7 @@ async fn report_waiting(
                 if heard != Outcome::Done || until(SendIs::Free).await != Outcome::Done {
                     return;
                 }
-                pacer = Pacer::default();
+                pacer = Pacer::new(every);
                 taken = Box::pin(until(SendIs::Taken));
             }
             () = pacer.wait(&unchanged) => {}
@@ -641,21 +647,37 @@ async fn report_waiting(
 
 /// When a send's progress goes out (PROTO-CORE-API-R26): whenever it
 /// changes (the phase, or the bytes copied) and at least every
-/// [`PROGRESS_EVERY`] regardless, at most once every [`PROGRESS_GAP`].
-/// Kept apart from the session so a test can drive it on a paused clock.
-#[derive(Debug, Default)]
+/// `every` regardless ([`PROGRESS_EVERY`] unless a test sets
+/// [`crate::CoreConfig::send_progress_every`]), at most once every
+/// [`PROGRESS_GAP`]. Kept apart from the session so a test can drive it on
+/// a paused clock.
+#[derive(Debug)]
 pub struct Pacer {
     /// The last progress sent, and when.
     last: Option<(SendProgressParams, tokio::time::Instant)>,
+    /// How long unchanged progress waits before it goes out again.
+    every: Duration,
+}
+
+impl Default for Pacer {
+    /// Core's own pace, [`PROGRESS_EVERY`].
+    fn default() -> Self {
+        Pacer::new(PROGRESS_EVERY)
+    }
 }
 
 impl Pacer {
+    /// A pacer that repeats unchanged progress every `every`.
+    pub fn new(every: Duration) -> Self {
+        Pacer { last: None, every }
+    }
+
     /// Whether `progress` should go out now; when it should, it counts as
     /// sent.
     pub fn due(&mut self, progress: &SendProgressParams) -> bool {
         let due = match &self.last {
             None => true,
-            Some((before, at)) => before != progress || at.elapsed() >= PROGRESS_EVERY,
+            Some((before, at)) => before != progress || at.elapsed() >= self.every,
         };
         if due {
             self.last = Some((progress.clone(), tokio::time::Instant::now()));
@@ -674,7 +696,7 @@ impl Pacer {
         tokio::select! {
             () = changed.notified() => {}
             () = tokio::time::sleep(PROGRESS_GAP) => {}
-            () = tokio::time::sleep_until(*at + PROGRESS_EVERY) => {}
+            () = tokio::time::sleep_until(*at + self.every) => {}
         }
         tokio::time::sleep_until(*at + PROGRESS_GAP).await;
     }
