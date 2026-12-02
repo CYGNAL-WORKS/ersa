@@ -42,6 +42,39 @@ test("ignores everything that is not a commit", () => {
   }
 });
 
+// The short runs come first, so that an expression that doubles its work with
+// each repeat fails at 30 after some seconds instead of never returning at
+// 20,000; 36 does the same for a repeated last piece, whose doublings are
+// cheaper. The run of 10 matters: V8 interprets an expression on its first use,
+// which is many times slower, and compiles it for the next.
+test("a long run of quoted arguments or value pieces with no commit is rejected quickly", () => {
+  for (const repeats of [10, 30, 36, 20_000]) {
+    // Many values, then many pieces in one value.
+    const runs = [' -C ""', " -C ''"].map((option) => option.repeat(repeats));
+    runs.push(...['""', "a"].map((piece) => " -C " + piece.repeat(repeats)));
+    for (const run of runs) {
+      const started = performance.now();
+      assert.equal(commitTarget(`git${run} x`), null);
+      const elapsed = performance.now() - started;
+      assert.ok(elapsed < 5000, `${repeats} repeats in "${run.slice(0, 12)}" took ${elapsed} ms`);
+    }
+  }
+});
+
+test("a -c or -C value is one value, however much of it is quoted", () => {
+  assert.deepEqual(commitTarget('git -c "user.name"=x commit'), { dir: null, all: false });
+  assert.deepEqual(commitTarget("git -c 'user.name'=x commit"), { dir: null, all: false });
+  assert.deepEqual(commitTarget('git -C a"b c"d commit'), { dir: "ab cd", all: false });
+  assert.deepEqual(commitTarget(`git -C "D:/a b"/'c d' commit`), { dir: "D:/a b/c d", all: false });
+  assert.deepEqual(commitTarget("git -C '' commit"), { dir: "", all: false });
+  assert.deepEqual(commitTarget('git -c "user.name=A B" -C x commit -a'), { dir: "x", all: true });
+  // A `-C` inside a quoted value is part of that value.
+  assert.deepEqual(commitTarget('git -c "k=a -C b" -C x commit'), { dir: "x", all: false });
+  // A quote that never closes.
+  assert.equal(commitTarget('git -C a"b commit'), null);
+  assert.equal(commitTarget('git -C "a commit'), null);
+});
+
 test("every listed problem blocks", () => {
   assert.deepEqual(blockingProblems("## Problems\n\n- x: missing id\r\n- y: cycle\n"), ["- x: missing id", "- y: cycle"]);
   // An open inbox entry, when --inbox lists it, blocks like any other problem.
