@@ -8,8 +8,8 @@ How a brief is written and changed. Read this before writing or changing one; `C
 |------|-----------|-----------|-----------------|
 | product | what Ersa is, for whom, and the principles that resolve trade-offs | `PRD-` | verified by review |
 | flow | what a user does across screens and systems to reach an outcome | `FLOW-` | yes, tested |
-| layout | which elements a screen or region contains and how they relate | `LAY-` | yes, tested |
-| component | one behavior-heavy interface piece: purpose, behavior, accessibility | `CMP-` | yes, tested |
+| layout | which elements a screen or region contains and how they relate | `LAY-` | none until the first dogfood milestone is complete (ADR 0013) |
+| component | one behavior-heavy interface piece: purpose, behavior, accessibility | `CMP-` | none until the first dogfood milestone is complete (ADR 0013) |
 | protocol | how two parts of the system talk: messages, schemas, sequencing | `PROTO-` | yes, tested |
 | architecture | how the system is built: parts, boundaries, responsibilities | `ARCH-` | verified by review |
 

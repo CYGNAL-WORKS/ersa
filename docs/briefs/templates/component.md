@@ -29,7 +29,7 @@ Role, name, keyboard operation, and what screen readers announce on state change
 
 ## Requirements
 
-- **CMP-EXAMPLE-R01**: ...
+Allocated only after the first dogfood milestone.
 
 ## Out of scope
 

@@ -103,7 +103,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 ## Process
 
 - **Brief**: a source-of-truth document describing behavior from the user's perspective. Types: product, flow, layout, component, protocol, architecture.
-- **Requirement**: one testable statement inside a flow, protocol, layout or component brief, carrying a stable ID such as `FLOW-NEW-SESSION-R03`.
+- **Requirement**: one testable statement inside a flow or protocol brief, carrying a stable ID such as `FLOW-NEW-SESSION-R03`.
 - **ADR**: an architecture decision record. One decision per file, superseded rather than edited.
 - **Inbox**: the committed file where implementing sessions record findings that need a planning pass.
 - **Merge review**: the review Docket posts on a pull request's head once CI passes, and the only review a change gets. A clean merge review lets the pull request merge (ADR 0030).

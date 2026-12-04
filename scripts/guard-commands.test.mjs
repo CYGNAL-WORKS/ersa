@@ -41,7 +41,23 @@ test("refuses npx and an online package install, and says what to run instead", 
   for (const c of ["npx vitest run", "cd apps/shell && npx tsc", "FOO=1 npx x", "C:/tools/npx.cmd x", "pnpm dlx foo", "npm exec foo", 'bash -c "npx foo"']) {
     assert.match(refusal(c) ?? "", /can download and run a package\. Run a tool the repository installs with `pnpm exec <tool>`/, c);
   }
-  for (const c of ["pnpm install", "npm i", "npm ci", "npm install -g pnpm@12", "pnpm add left-pad", "yarn", "yarn add x", "pnpm update"]) {
+  assert.match(refusal("pnpm -C apps/shell dlx foo") ?? "", /can download and run a package/, "an option before dlx");
+  for (const c of [
+    "pnpm install",
+    "npm i",
+    "npm ci",
+    "npm install -g pnpm@12",
+    "pnpm add left-pad",
+    "yarn",
+    "yarn add x",
+    "pnpm update",
+    // An option, or a wrapper, before the subcommand.
+    "pnpm -C apps/shell install",
+    "pnpm --dir apps/shell install",
+    "npm --prefix apps/shell install",
+    "pnpm -w add x",
+    "corepack pnpm install",
+  ]) {
     assert.match(refusal(c) ?? "", /installs packages online\. Install the interface's packages with `node scripts\/install-packages\.mjs`/, c);
   }
 });
@@ -63,6 +79,14 @@ test("allows ordinary commands, an offline install, and text that only names a r
     "git commit -F - <<'EOF'\nnpx is gone\nstart here\nEOF\ngit log",
     "cat > a.md <<EOF\nexplorer .\nEOF",
     "$x = @'\nnpx\n'@; echo $x",
+    // An apostrophe in a here-string's body would open a quote if the body were read as code.
+    "$x = @'\nit's\nnpx\n'@; echo $x",
+    // A nested shell named inside quoted text or a heredoc is data too.
+    "git commit -m \"refuse bash -c 'npx foo' and cmd /c start x\"",
+    "git commit -F - <<'EOF'\ncmd /c start x\nEOF",
+    "pnpm -C apps/shell exec vitest run",
+    "pnpm --filter shell run install",
+    "corepack pnpm install --offline",
     "",
   ]) {
     assert.equal(refusal(c), null, c);
@@ -76,7 +100,7 @@ function hook(command, run = (input) => spawnSync(process.execPath, [HOOK], { in
 test("the hook exits 2 with the reason on a refused command and 0 otherwise, and lets a payload it can't read through", () => {
   const blocked = hook("npx foo");
   assert.equal(blocked.status, 2);
-  assert.match(blocked.stderr, /^Blocked: `npx` can download/);
+  assert.match(blocked.stderr, /^Blocked: `npx foo` can download/);
   assert.equal(hook("git status").status, 0);
   assert.equal(spawnSync(process.execPath, [HOOK], { input: "not json", encoding: "utf8" }).status, 0);
 });

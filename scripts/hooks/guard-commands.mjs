@@ -32,28 +32,47 @@ const LAUNCHERS = new Set(["start", "start-process", "saps", "explorer", "invoke
 const INSTALLERS = new Set(["npm", "pnpm", "yarn"]);
 const INSTALLS = new Set(["install", "i", "add", "ci", "update", "up", "upgrade"]);
 
-// A nested shell's command, quoted or (for cmd) the rest of the line.
-const NESTED = [
-  /\bcmd(?:\.exe)?\s+(?:\/\/?|-)[ck]\s+("([^"]*)"|'([^']*)'|[^\n;|&]+)/gi,
-  /\b(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?!c\b|command\b)\w+(?:\s+(?!-)[^\s"']+)?)*\s+-(?:c|command)\s+("([^"]*)"|'([^']*)')/gi,
-  /\b(?:ba|z)?sh(?:\.exe)?\s+-c\s+("([^"]*)"|'([^']*)')/gi,
-];
+// Where a nested shell's command starts: after `cmd /c`, `powershell -Command`, `bash -c`.
+const NESTED = /\bcmd(?:\.exe)?\s+(?:\/\/?|-)[ck]\s+|\b(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?!c\b|command\b)\w+(?:\s+(?!-)[^\s"']+)?)*\s+-(?:c|command)\s+|\b(?:ba|z)?sh(?:\.exe)?\s+-c\s+/gi;
+const QUOTED = /"(?:[^"\\`]|[\\`].)*"|'[^']*'/g;
 
-// The commands a command line runs: itself and each nested shell's command.
+// Heredoc and here-string bodies are data: they go first.
+function withoutBodies(text) {
+  return text
+    .replace(/<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, "")
+    .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "");
+}
+
+// The commands a command line runs: itself, and each nested shell's command,
+// found only outside quoted text (a commit message that names one is data).
+// The nested command is its quoted argument, or for cmd the rest of the line.
 function commandTexts(command) {
-  const texts = [command];
-  for (const re of NESTED) {
-    for (const m of command.matchAll(re)) texts.push(m[2] ?? m[3] ?? m[1]);
+  const text = withoutBodies(command);
+  const texts = [text];
+  // Quoted text blanked to the same length, so a match's place is its place in `text`.
+  const masked = text.replace(QUOTED, (q) => q[0] + " ".repeat(q.length - 2) + q[0]);
+  for (const m of masked.matchAll(NESTED)) {
+    const rest = text.slice(m.index + m[0].length);
+    const arg = /^(?:"((?:[^"\\`]|[\\`].)*)"|'([^']*)')/.exec(rest);
+    if (arg) texts.push(withoutBodies(arg[1] ?? arg[2]));
+    else if (/^cmd/i.test(m[0])) texts.push(/^[^\n;|&]*/.exec(rest)[0]);
   }
   return texts;
 }
 
-// Heredoc and here-string bodies, then quoted strings, become empty: they are data.
+// Quoted strings are data too.
 function code(text) {
-  return text
-    .replace(/<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, "")
-    .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "")
-    .replace(/"(?:[^"\\`]|[\\`].)*"|'[^']*'/g, '""');
+  return text.replace(QUOTED, '""');
+}
+
+// Whether an installer's subcommand is one of `wanted`. Options, some with a
+// value (`-C <dir>`, `--prefix <dir>`), can stand before it, so the subcommand
+// is the first argument that is either wanted or runs a script: in
+// `pnpm --filter shell run install`, `install` is the script's name.
+const SCRIPTS = new Set(["run", "run-script", "exec", "test", "start"]);
+const DLX = new Set(["dlx"]);
+function subcommand(args, wanted) {
+  return wanted.has(args.find((a) => wanted.has(a) || SCRIPTS.has(a)));
 }
 
 // A command's name as typed: no folder, no extension, lower case.
@@ -72,14 +91,16 @@ export function refusal(command) {
       const words = segment.trim().split(/\s+/).filter(Boolean);
       while (words.length && /^\w+=/.test(words[0])) words.shift();
       if (!words.length) continue;
+      // `corepack pnpm ...` runs pnpm.
+      if (name(words[0]) === "corepack" && words.length > 1) words.shift();
       const cmd = name(words[0]);
       const args = words.slice(1).map((w) => w.toLowerCase());
+      const shown = `\`${segment.trim()}\``;
       if (LAUNCHERS.has(cmd)) return `Blocked: \`${words[0]}\` ${LAUNCHER}`;
-      if (cmd === "npx" || (cmd === "pnpm" && args[0] === "dlx") || (cmd === "npm" && args[0] === "exec")) {
-        return `Blocked: \`${[words[0], ...words.slice(1, cmd === "npx" ? 1 : 2)].join(" ")}\` ${NPX}`;
-      }
-      const installs = INSTALLERS.has(cmd) && (INSTALLS.has(args[0]) || (cmd === "yarn" && args.length === 0));
-      if (installs && !args.includes("--offline")) return `Blocked: \`${[words[0], ...words.slice(1, 2)].join(" ")}\` ${INSTALL}`;
+      const first = args.find((a) => !a.startsWith("-"));
+      if (cmd === "npx" || (cmd === "pnpm" && subcommand(args, DLX)) || (cmd === "npm" && first === "exec")) return `Blocked: ${shown} ${NPX}`;
+      const installs = INSTALLERS.has(cmd) && (subcommand(args, INSTALLS) || (cmd === "yarn" && first === undefined));
+      if (installs && !args.includes("--offline")) return `Blocked: ${shown} ${INSTALL}`;
     }
   }
   return null;
