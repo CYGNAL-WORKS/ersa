@@ -681,11 +681,16 @@ fn joined_across(spelled: &str) -> bool {
 // verifies: PROTO-CLAUDE-CODE-STREAM-R93
 #[test]
 fn working_folders_compare_as_the_host_compares_folders() {
-    // A trailing separator names the same folder on every host.
-    assert!(joined_across(r"C:\work\repo\"));
+    // A trailing separator, the host's own, names the same folder on every
+    // host.
+    assert!(joined_across(&format!(
+        "{CWD}{}",
+        std::path::MAIN_SEPARATOR
+    )));
     // On Windows, letter case aside and `/` taken as `\`.
     #[cfg(windows)]
     for spelled in [
+        r"C:\work\repo\",
         r"c:\work\repo",
         r"C:\WORK\Repo",
         "C:/work/repo",
