@@ -3,6 +3,7 @@ import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useE
 import { t } from "../catalog";
 import type { ShellControl } from "../core/shell";
 import { type Attached, addAll, overInline, pastedImage, same, willCopy } from "../session/attachments";
+import type { InFlight } from "../session/draft";
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
 import { AttachmentChip } from "./AttachmentChip";
@@ -59,6 +60,14 @@ interface ComposerProps {
   /** For the gallery: the attach menu shown open, one of its choices in a pointer or keyboard state. */
   attachMenuOpen?: boolean;
   forceAttachChoice?: { what: AttachWhat; state: "hover" | "pressed" | "focus" };
+  /**
+   * A message an earlier composer of this session sent that Core has not answered yet: the user left the session and
+   * came back meanwhile. Its words and attachments are cleared once Core accepts it, and a refusal naming one of its
+   * attachments marks that one, as for a message sent from here (FLOW-SEND-MESSAGE-R05, R10).
+   */
+  inFlight?: InFlight;
+  /** The composer goes, as when another session is shown: what is in the box then, to give back on return (R05). */
+  onLeave?: (text: string, attachments: readonly Attached[]) => void;
   /** The user changed the text. */
   onWrite?: () => void;
   /** What a screen opens above the box in the status line's place, such as the trust question: the line says nothing meanwhile. */
@@ -103,7 +112,7 @@ interface ComposerProps {
  * Where the user writes to the agent (docs/design/COMPOSER.md): the status line above the box, and the box holding
  * attach, the words and send. Enter sends; Shift+Enter starts a new line (FLOW-SEND-MESSAGE-R01).
  */
-export function Composer({ unavailable, sending, refusedChange, onSend, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef }: ComposerProps) {
+export function Composer({ unavailable, sending, refusedChange, onSend, inFlight, onLeave, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef }: ComposerProps) {
   const [text, setText] = useState(initialText);
   const [attachments, setAttachments] = useState<Attached[]>(initialAttachments ?? []);
   const words = useRef<HTMLTextAreaElement>(null);
@@ -122,7 +131,7 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
   const canSend = !unavailable && !busy && !held && !heldByScreen && (text.trim() !== "" || live.length > 0);
 
   // The attachments last sent, so a refusal naming one by its place marks that one (R10), even if others went since.
-  const sent = useRef<readonly Attached[]>([]);
+  const sent = useRef<readonly Attached[]>(inFlight?.attachments ?? []);
   const refused = sending?.state === "failed" ? sending : undefined;
   // The attachment refused, while it is still here to be marked: its reason is said beside it, not in the status line.
   const refusedOne = refused?.index === undefined ? undefined : sent.current[refused.index];
@@ -257,18 +266,36 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
     }
   }, [unavailable]);
 
+  // Clear only what was sent: anything typed or attached meanwhile is the next message (FLOW-SEND-MESSAGE-R02).
+  const clearSent = (written: string, going: readonly Attached[]) => {
+    setText((now) => (now === written ? "" : now));
+    setAttachments((now) => now.filter((a) => !going.includes(a)));
+  };
   const send = async () => {
     if (!canSend) return;
     const written = text;
     const going = live;
     sent.current = going;
     setDialogFailed(false);
-    // Clear only what was sent: anything typed or attached meanwhile is the next message (FLOW-SEND-MESSAGE-R02).
-    if (await onSend(written, going)) {
-      setText((now) => (now === written ? "" : now));
-      setAttachments((now) => now.filter((a) => !going.includes(a)));
-    }
+    if (await onSend(written, going)) clearSent(written, going);
   };
+  // A message sent before the user left and came back is cleared as one sent from here, once Core accepts it.
+  useEffect(() => {
+    if (!inFlight) return;
+    let here = true;
+    void inFlight.accepted.then((accepted) => {
+      if (here && accepted) clearSent(inFlight.text, inFlight.attachments);
+    });
+    return () => {
+      here = false;
+    };
+  }, [inFlight]);
+  // What the box holds as it goes, read as each render leaves it.
+  const holds = useRef({ text, attachments: live });
+  holds.current = { text, attachments: live };
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(() => () => leave.current?.(holds.current.text, holds.current.attachments), []);
 
   // The sign-in note's room (docs/design/COMPOSER.md, The sign-in note, under a session): with a note, the room above
   // the box holds the note and the status line beneath it, and takes their height, so the note covers nothing the
