@@ -4675,7 +4675,6 @@ const DAILY_BUDGET: usize = 100_000_000;
 // The daily world, exhaustively: one session and one command held, with
 // every input but a sign-in's. Too long for every check:
 // `cargo test -p ersa-core --release --test admission -- --ignored`.
-// verifies: ARCH-CORE-R21
 #[test]
 #[ignore = "over an hour in an optimized build"]
 fn every_input_in_every_reachable_state_of_the_daily_world() {
