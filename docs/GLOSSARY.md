@@ -64,6 +64,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **App log**: Core's log of its own operational records (process started, exited, failed to start, Core restarted). Not part of any session record; Core reads it back at startup for each session's first and last facts.
 - **Diagnostic log**: what Core writes for a person to read when something goes wrong: warnings and errors with their reasons, kept in a file in Ersa's data folder. Not the app log: Core never reads it back.
 - **Harness tools server**: the MCP tools Core exposes to every session's backend: cross-session messaging, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
+- **Orchestrator**: an agent session that hands work to other sessions: it lists, messages and starts them.
 
 ## Interface
 
@@ -96,6 +97,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Working mark**: the animated mark at the foot of a turn, beside the elapsed time and tokens, shown while the agent works on that turn.
 - **Theme**: light or dark. Follows the system unless the user chooses one. Every palette has both.
 - **Palette**: a named, complete set of color tokens for both themes, such as Midnight, the default. The user chooses one; components name color roles, never a palette's values.
+- **Motion module**: the one place in the theme where the Interface's motion is defined: every keyframe animation and named motion, and the three primitives that animate from script, presence (what React removes leaves where it was), size ease (a region eases to the size its contents decide) and reorder (elements slide to their new places). Components ask it for a motion by kind (ADR 0049).
 - **String catalog**: the one place every string the Interface shows is kept, keyed by area and purpose, with named values and plural forms; components refer to keys. US English is its source locale. *Not: string table, resource file.*
 - **Show me**: a guided-help mode in which the agent, with the user's visible consent, drives the interface to demonstrate something. It can never operate permission controls.
 
