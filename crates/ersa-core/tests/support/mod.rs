@@ -622,3 +622,34 @@ pub async fn workspace(client: &mut Client, dir: &Path) -> String {
         .await;
     workspace["id"].as_str().expect("workspace id").to_string()
 }
+
+/// Lets every stop at a gate go when the test ends, passed or failed: work
+/// left parked there would keep Core, or a blocking thread, from ending,
+/// so a failing test would hang instead of failing.
+pub struct LetGo(pub Arc<ersa_core::Gate>);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.open();
+    }
+}
+
+/// Waits until Core's work stops at `gate`, failing instead of hanging.
+pub async fn reached(gate: &ersa_core::Gate) {
+    tokio::time::timeout(Duration::from_secs(60), gate.reached())
+        .await
+        .expect("Core reached the gate in time");
+}
+
+/// Waits, up to a minute, until admission holds a request: one the test
+/// sent, now waiting on work the test holds (a run winding down).
+pub async fn until_held(core: &ersa_core::Core) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while core.admission.snapshot().held().is_empty() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no request waited in admission"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}

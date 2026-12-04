@@ -13,7 +13,10 @@ use ersa_adapter::OpenElsewhere;
 use ersa_core::Adapter;
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter, Records, Stats};
-use support::{Client, TestCore, kind, start_with_adapters, tempdir, wait_for_state, workspace};
+use support::{
+    Client, LetGo, TestCore, kind, reached, start_with_adapters, tempdir, until_held,
+    wait_for_state, workspace,
+};
 
 async fn start_fake(adapter: FakeAdapter) -> (TestCore, Arc<Stats>) {
     let stats = Arc::clone(&adapter.stats);
@@ -839,12 +842,18 @@ async fn a_send_just_after_the_backend_exited_resumes_the_session() {
     let fake = FakeAdapter::new(1);
     let stats = Arc::clone(&fake.stats);
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(fake)];
+    let wind_down = Arc::new(ersa_core::Gate::default());
     let core = start_with_adapters(
         tempdir(),
-        |config| config.wind_down_pause = std::time::Duration::from_secs(2),
+        |config| {
+            config
+                .holds
+                .set(ersa_core::Point::WindDown, Arc::clone(&wind_down))
+        },
         adapters,
     )
     .await;
+    let _wound_down = LetGo(Arc::clone(&wind_down));
     let mut client = core.client().await;
     let workspace_id = workspace(&mut client, core.dir.path()).await;
     let id = client
@@ -864,9 +873,15 @@ async fn a_send_just_after_the_backend_exited_resumes_the_session() {
         .await;
     client.events_until("session.ended").await;
 
-    client
-        .result("session.send", json!({ "id": id, "text": "again" }))
+    // Asked while the run winds down, and waiting on it.
+    reached(&wind_down).await;
+    let send = client
+        .request("session.send", json!({ "id": id, "text": "again" }))
         .await;
+    until_held(&core.core()).await;
+    wind_down.go();
+    let answer = client.response(send).await;
+    assert!(answer.get("result").is_some(), "{answer:#}");
     let configs = stats.started(2).await;
     assert!(configs[1].resume.is_some(), "{:?}", configs[1]);
 }
@@ -880,12 +895,18 @@ async fn a_resume_just_after_the_backend_exited_starts_the_session_again() {
     let fake = FakeAdapter::new(1);
     let stats = Arc::clone(&fake.stats);
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(fake)];
+    let wind_down = Arc::new(ersa_core::Gate::default());
     let core = start_with_adapters(
         tempdir(),
-        |config| config.wind_down_pause = std::time::Duration::from_secs(2),
+        |config| {
+            config
+                .holds
+                .set(ersa_core::Point::WindDown, Arc::clone(&wind_down))
+        },
         adapters,
     )
     .await;
+    let _wound_down = LetGo(Arc::clone(&wind_down));
     let mut client = core.client().await;
     let workspace_id = workspace(&mut client, core.dir.path()).await;
     let id = client
@@ -905,7 +926,13 @@ async fn a_resume_just_after_the_backend_exited_starts_the_session_again() {
         .await;
     client.events_until("session.ended").await;
 
-    client.result("session.resume", json!({ "id": id })).await;
+    // Asked while the run winds down, and waiting on it.
+    reached(&wind_down).await;
+    let resume = client.request("session.resume", json!({ "id": id })).await;
+    until_held(&core.core()).await;
+    wind_down.go();
+    let answer = client.response(resume).await;
+    assert!(answer.get("result").is_some(), "{answer:#}");
     let configs = stats.started(2).await;
     assert!(configs[1].resume.is_some(), "{:?}", configs[1]);
 }

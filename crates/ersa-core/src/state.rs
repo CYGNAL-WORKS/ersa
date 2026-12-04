@@ -42,22 +42,9 @@ pub struct CoreConfig {
     /// that would change anything (see `replay`). Set by
     /// `Server::bind_replay`.
     pub replay: bool,
-    /// A pause after each chunk an attachment's copy writes. Zero, except
-    /// in tests that need a copy to be under way long enough to cancel it.
-    pub copy_pause: Duration,
-    /// A pause between a session's end being announced and Core letting go
-    /// of its run. Zero, except in tests that need a request to land while
-    /// a run winds down.
-    pub wind_down_pause: Duration,
-    /// Where the folder inspection of `project.add` and `project.find`, and
-    /// each try at a workspace's folder (every removal, PROTO-CORE-API-R122), stops, on its
-    /// own thread before it touches the folder, until a test lets it go: a
-    /// folder that does not answer. `None`, except in tests.
-    pub folder_gate: Option<Arc<Gate>>,
-    /// Where each `attachment.inspect` read stops, on its thread before it
-    /// reads the path, until a test lets it go: a path that does not answer.
-    /// `None`, except in tests.
-    pub inspect_gate: Option<Arc<Gate>>,
+    /// Where Core's own work stops until a test lets it go, at each
+    /// [`Point`] a test holds. Empty, except in tests.
+    pub holds: Holds,
     /// How long the folder inspection of `project.add` and `project.find`
     /// may take before they answer `permission` (PROTO-CORE-API-R93).
     /// [`FOLDER_INSPECTION_LIMIT`], except in tests that let it run out.
@@ -80,10 +67,6 @@ pub struct CoreConfig {
     /// leaves its size unsaid (PROTO-CORE-API, Clean up).
     /// [`crate::workspace::MEASURE_LIMIT`], except in tests that let it run out.
     pub measure_limit: Duration,
-    /// Where measuring a folder for `cleanup.inspect` stops, on its own
-    /// thread before it reads the folder, until a test lets it go. `None`,
-    /// except in tests.
-    pub measure_gate: Option<Arc<Gate>>,
     /// In tests, measuring a folder for `cleanup.inspect` stops as when its
     /// time runs out on reaching a folder this many levels down: 1 stops
     /// once the folder's own entries are all read, before anything deeper,
@@ -120,10 +103,6 @@ pub struct CoreConfig {
     /// [`crate::sign_in::SIGN_IN_START_LIMIT`], except in tests that let it
     /// run out.
     pub sign_in_start_limit: Duration,
-    /// Where the task of a sign-in that did not start stops once it has
-    /// answered, until a test lets it go: a task slow to end. `None`, except
-    /// in tests.
-    pub sign_in_end_gate: Option<Arc<Gate>>,
     /// How long a backend's sign-in may run once started
     /// (PROTO-CORE-API-R161). [`crate::sign_in::SIGN_IN_LIMIT`], except in
     /// tests that let it run out.
@@ -267,13 +246,73 @@ impl std::fmt::Debug for CommandTransport {
     }
 }
 
-/// A point a request stops at in tests until the test lets it go
-/// ([`CoreConfig::folder_gate`]). Each stop is one [`Gate::reached`]
-/// for the test and one [`Gate::go`] from it, in order.
+/// A place in Core's own work where a test can hold it ([`Holds`]): work
+/// that waits on nothing outside Core, so neither a fake backend nor a
+/// command transport can hold it there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Point {
+    /// Before a folder is touched, on its own thread: the inspection of
+    /// `project.add` and `project.find`, and each try at a workspace's
+    /// folder (every removal, PROTO-CORE-API-R122). A folder that does not
+    /// answer.
+    Folder,
+    /// Before an `attachment.inspect` read touches its path, on its own
+    /// thread: a path that does not answer.
+    Inspect,
+    /// Before measuring a folder for `cleanup.inspect`, on its own thread.
+    Measure,
+    /// Once a sign-in that did not start has answered: a task slow to end,
+    /// still holding what it holds.
+    SignInEnd,
+    /// Once a session's end is announced and its view finished, before Core
+    /// lets go of its run: a run still winding down.
+    WindDown,
+    /// After each chunk an attachment's copy writes, on its thread: a copy
+    /// under way.
+    Copy,
+    /// Once a fork's session was refused, before Core removes the workspace
+    /// made for it.
+    ForkCleanup,
+}
+
+/// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]
+/// for each [`Point`] a test holds. Empty, except in tests; at a point with
+/// no gate, Core goes straight on. Shared, so work that stops on a thread of
+/// its own takes a copy there for the cost of a count.
+#[derive(Debug, Clone, Default)]
+pub struct Holds(Arc<HashMap<Point, Arc<Gate>>>);
+
+impl Holds {
+    /// From here, Core's work stops at `point` until `gate` lets it go.
+    pub fn set(&mut self, point: Point, gate: Arc<Gate>) {
+        Arc::make_mut(&mut self.0).insert(point, gate);
+    }
+
+    /// Stops at `point` when a test holds it.
+    pub async fn stop(&self, point: Point) {
+        if let Some(gate) = self.0.get(&point) {
+            gate.stop().await;
+        }
+    }
+
+    /// [`Holds::stop`] for work on a thread of its own, which the runtime
+    /// started (`spawn_blocking`) or which has entered it.
+    pub fn stop_blocking(&self, point: Point) {
+        if let Some(gate) = self.0.get(&point) {
+            tokio::runtime::Handle::current().block_on(gate.stop());
+        }
+    }
+}
+
+/// Where a test holds Core's work at one [`Point`]. Each stop is one
+/// [`Gate::reached`] for the test and one [`Gate::go`] from it, in order,
+/// until [`Gate::open`].
 #[derive(Debug)]
 pub struct Gate {
     reached: tokio::sync::Semaphore,
     go: tokio::sync::Semaphore,
+    /// Whether [`Gate::open`] was called.
+    opened: std::sync::atomic::AtomicBool,
 }
 
 impl Default for Gate {
@@ -282,6 +321,7 @@ impl Default for Gate {
         Gate {
             reached: tokio::sync::Semaphore::new(0),
             go: tokio::sync::Semaphore::new(0),
+            opened: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -306,6 +346,16 @@ impl Gate {
     /// Lets the request go on from where it stopped.
     pub fn go(&self) {
         self.go.add_permits(1);
+    }
+
+    /// Lets every request go, those stopped and every later one: for a test
+    /// done holding, so nothing it held is left parked as Core shuts down.
+    pub fn open(&self) {
+        // Once: the semaphore panics past its most permits. Half of them
+        // is more stops than any test makes.
+        if !self.opened.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            self.go.add_permits(tokio::sync::Semaphore::MAX_PERMITS / 2);
+        }
     }
 }
 
@@ -352,16 +402,12 @@ impl CoreConfig {
             handshake_timeout: HANDSHAKE_TIMEOUT,
             max_line_bytes: MAX_LINE_BYTES,
             replay: false,
-            copy_pause: Duration::ZERO,
-            wind_down_pause: Duration::ZERO,
-            folder_gate: None,
-            inspect_gate: None,
+            holds: Holds::default(),
             folder_inspection_limit: FOLDER_INSPECTION_LIMIT,
             record_deletion_limit: RECORD_DELETION_LIMIT,
             folder_removal_limit: crate::workspace::GIT_TIMEOUT,
             folder_try_window: crate::workspace::FOLDER_TRY_WINDOW,
             measure_limit: crate::workspace::MEASURE_LIMIT,
-            measure_gate: None,
             measure_depth_limit: None,
             worktree_turn_wait: crate::workspace::WORKTREE_TURN_WAIT,
             command_transport: None,
@@ -370,7 +416,6 @@ impl CoreConfig {
             backend_look_limit: LOOK_LIMIT,
             sweeps: Sweeps::Hourly,
             sign_in_start_limit: crate::sign_in::SIGN_IN_START_LIMIT,
-            sign_in_end_gate: None,
             sign_in_limit: crate::sign_in::SIGN_IN_LIMIT,
             stop_limit: crate::sessions::STOP_LIMIT,
             record_read_limit: crate::sessions::RECORD_READ_LIMIT,
@@ -478,8 +523,7 @@ impl Core {
         let admission = Arc::new(Admission::default());
         let sessions =
             SessionManager::new(store.clone(), adapters, app_log, Arc::clone(&admission))
-                .with_copy_pause(config.copy_pause)
-                .with_wind_down_pause(config.wind_down_pause)
+                .with_holds(config.holds.clone())
                 .with_limits(crate::sessions::Limits {
                     stop: config.stop_limit,
                     record_read: config.record_read_limit,

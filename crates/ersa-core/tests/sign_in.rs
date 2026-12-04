@@ -331,10 +331,10 @@ async fn a_sign_in_held_behind_one_that_is_ending_answers_within_its_limit() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_after_one_that_did_not_start_starts_afresh() {
     let gate = Arc::new(ersa_core::Gate::default());
-    let _let_go = support::put_away::LetGo(Arc::clone(&gate));
+    let _let_go = support::LetGo(Arc::clone(&gate));
     let held = Arc::clone(&gate);
     let (_core, fake, mut client) = core_with(SignInMode::NotFound, move |config| {
-        config.sign_in_end_gate = Some(held);
+        config.holds.set(ersa_core::Point::SignInEnd, held);
     })
     .await;
 

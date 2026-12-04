@@ -56,7 +56,7 @@ async fn a_folder_try_that_cannot_begin_fails_the_delete_at_once() {
         tempdir(),
         move |config| {
             git.install(config);
-            config.folder_gate = Some(gate);
+            config.holds.set(ersa_core::Point::Folder, gate);
             config.folder_removal_limit = Duration::from_millis(200);
         },
         adapters,

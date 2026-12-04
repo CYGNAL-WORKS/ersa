@@ -12,8 +12,8 @@ use ersa_core::Adapter;
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
 use support::{
-    Client, TestCore, git, kind, project, restarted, start_with_adapters, tempdir, wait_for_state,
-    workspace,
+    Client, LetGo, TestCore, git, kind, project, reached, restarted, start_with_adapters, tempdir,
+    wait_for_state, workspace,
 };
 
 async fn start(fake: &Arc<FakeAdapter>) -> (TestCore, Client) {
@@ -1258,36 +1258,39 @@ struct RefusedFork {
     adds: Arc<ersa_core::Gate>,
 }
 
-/// Lets every add go however the test ends, so no request stays parked.
-struct LetAddsGo(Arc<ersa_core::Gate>);
-
-impl Drop for LetAddsGo {
-    fn drop(&mut self) {
-        for _ in 0..16 {
-            self.0.go();
-        }
-    }
-}
-
 /// [`RefusedFork`], its cleanup under way. With `held_turn`, another
-/// `workspace.create` asked for the project's turn while the fork's add
-/// held it, and once the fork's add is done takes the turn and keeps it,
-/// its own add stopped, longer than the cleanup's wait. Every wait for a
-/// turn is 10 seconds: the second create waits from before Core begins
-/// shutting down until the fork's add is done, which must stay under it
-/// however busy the machine is, and the cleanup gives up after it.
+/// `workspace.create` takes the project's turn between the fork's add and
+/// its cleanup, and keeps it, its own add stopped, longer than the
+/// cleanup's wait for the turn, [`TURN_WAIT`]. The second create is sent
+/// before Core begins shutting down, since from then no request is read,
+/// and is held at its base's resolve until the fork's cleanup is held at
+/// its start ([`ersa_core::Point::ForkCleanup`]): it waits for no turn,
+/// so nothing that must not run out is timed.
+/// How long the fork's cleanup waits for the project's turn before it gives
+/// up ([`ersa_core::CoreConfig::worktree_turn_wait`]): the one wait for a
+/// turn in these tests that must run out.
+const TURN_WAIT: Duration = Duration::from_secs(1);
+
 async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> RefusedFork {
     use support::deleting::FailingGit;
     let fake = Arc::new(FakeAdapter::new(1));
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
     let adds = Arc::new(ersa_core::Gate::default());
     let failing = Arc::new(FailingGit::new(removal, None).stopping_adds(Arc::clone(&adds)));
+    let git_stand_in = Arc::clone(&failing);
+    let cleanup = Arc::new(ersa_core::Gate::default());
+    let held_cleanup = Arc::clone(&cleanup);
     let core = start_with_adapters(
         tempdir(),
         move |config| {
             support::detecting(config);
-            failing.install(config);
-            config.worktree_turn_wait = Duration::from_secs(10);
+            git_stand_in.install(config);
+            config.worktree_turn_wait = TURN_WAIT;
+            if held_turn {
+                config
+                    .holds
+                    .set(ersa_core::Point::ForkCleanup, held_cleanup);
+            }
         },
         adapters,
     )
@@ -1308,14 +1311,13 @@ async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> R
 
     let _fork = client.request("session.fork", json!({ "id": id })).await;
     reached(&adds).await;
+    // The second create, held before it is admitted or asks for the turn.
+    let resolves = Arc::new(ersa_core::Gate::default());
+    let mut holder = core.client().await;
     if held_turn {
-        let mut holder = core.client().await;
-        let _holding = holder.request("workspace.create", create).await;
-        // Its row is stored as `creating` just before it asks for the turn.
-        until(&store, "the second create to wait for its turn", |rows| {
-            rows.iter().filter(|(_, state)| state == "creating").count() == 2
-        })
-        .await;
+        failing.stop_base_resolves(Arc::clone(&resolves));
+        holder.request("workspace.create", create).await;
+        reached(&resolves).await;
     }
     let mut other = core.client().await;
     let _shutdown = other.request("core.shutdown", json!({})).await;
@@ -1328,6 +1330,16 @@ async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> R
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     adds.go();
+    if held_turn {
+        // The fork's add is done and its turn free; its session was
+        // refused, and its cleanup has not yet asked for the turn.
+        reached(&cleanup).await;
+        // The second create takes the turn, its add stopped.
+        resolves.open();
+        reached(&adds).await;
+        cleanup.go();
+    }
+    drop(holder);
     RefusedFork {
         core,
         repo,
@@ -1337,13 +1349,6 @@ async fn refused_fork(removal: support::deleting::Removal, held_turn: bool) -> R
         store,
         adds,
     }
-}
-
-/// Waits, up to a minute, for a request to stop at `gate`.
-async fn reached(gate: &ersa_core::Gate) {
-    tokio::time::timeout(Duration::from_secs(60), gate.reached())
-        .await
-        .expect("a request reached the gate in time");
 }
 
 /// Every stored workspace's id and state, in the order they were made.
@@ -1387,7 +1392,7 @@ async fn until(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fork_that_fails_to_start_leaves_no_workspace_folder_or_branch() {
     let fork = refused_fork(support::deleting::Removal::DropsRecordThenFails, false).await;
-    let _let_go = LetAddsGo(Arc::clone(&fork.adds));
+    let _let_go = LetGo(Arc::clone(&fork.adds));
 
     // The fork's cleanup runs on: its workspace's folder, branch and row go.
     // Core removes the row only once its git calls for the cleanup are done,
@@ -1413,7 +1418,7 @@ async fn a_fork_that_fails_to_start_leaves_no_workspace_folder_or_branch() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fork_cleanup_that_fails_leaves_the_workspace_error() {
     let fork = refused_fork(support::deleting::Removal::Fails, false).await;
-    let _let_go = LetAddsGo(Arc::clone(&fork.adds));
+    let _let_go = LetGo(Arc::clone(&fork.adds));
     let original = fork.original["id"].as_str().unwrap().to_string();
 
     let rows = until(&fork.store, "the fork's workspace to be error", |rows| {
@@ -1436,10 +1441,10 @@ async fn a_fork_cleanup_that_fails_leaves_the_workspace_error() {
 async fn a_fork_cleanup_refused_its_turn_leaves_the_workspace_as_it_was() {
     let log = support::log::Log::installed();
     let fork = refused_fork(support::deleting::Removal::DropsRecordThenFails, true).await;
-    let _let_go = LetAddsGo(Arc::clone(&fork.adds));
-    // The second create took the turn: its add stopped.
-    reached(&fork.adds).await;
+    let _let_go = LetGo(Arc::clone(&fork.adds));
 
+    // The second create holds the turn, its add stopped: the cleanup's
+    // wait for it runs out.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     while !log.warned(
         "could not remove a fork's workspace",

@@ -12,8 +12,9 @@ use std::time::Duration;
 
 use ersa_core::Gate;
 use serde_json::json;
+use support::LetGo;
 use support::clean_up::{archive, inspect, listing_with, session_in, worktrees, ws_id};
-use support::put_away::{LetGo, Setup, folder, setup_with};
+use support::put_away::{Setup, folder, setup_with};
 use support::{git, kind};
 
 /// As many folder removals and reads as Core runs at once.
@@ -33,7 +34,8 @@ async fn an_inspect_holds_one_place_and_with_none_free_answers_at_once() {
     let gate = Arc::new(Gate::default());
     let _let_go = LetGo(Arc::clone(&gate));
     let stops = Arc::clone(&gate);
-    let mut s: Setup = setup_with(move |config| config.measure_gate = Some(stops)).await;
+    let mut s: Setup =
+        setup_with(move |config| config.holds.set(ersa_core::Point::Measure, stops)).await;
     let project = s.project["id"].as_str().unwrap().to_string();
     let name = s.project["name"].as_str().unwrap().to_string();
     let here = s.core.dir.path().join("worktrees").join(&name);
@@ -90,7 +92,7 @@ async fn a_measuring_whose_read_does_not_answer_stops_with_what_it_read() {
     let stops = Arc::clone(&gate);
     let (mut s, clock) = listing_with(move |config| {
         config.measure_limit = Duration::ZERO;
-        config.measure_gate = Some(stops);
+        config.holds.set(ersa_core::Point::Measure, stops);
     })
     .await;
     let project = s.project["id"].as_str().unwrap().to_string();
@@ -120,7 +122,8 @@ async fn a_folder_gone_before_it_is_measured_is_not_found() {
     let gate = Arc::new(Gate::default());
     let _let_go = LetGo(Arc::clone(&gate));
     let stops = Arc::clone(&gate);
-    let (s, _clock) = listing_with(move |config| config.measure_gate = Some(stops)).await;
+    let (s, _clock) =
+        listing_with(move |config| config.holds.set(ersa_core::Point::Measure, stops)).await;
     let project = s.project["id"].as_str().unwrap().to_string();
     let stray = worktrees(&s).join("stray");
     std::fs::create_dir_all(&stray).unwrap();

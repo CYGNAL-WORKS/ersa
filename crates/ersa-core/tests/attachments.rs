@@ -707,12 +707,15 @@ async fn a_folder_nested_thousands_deep_is_copied_whole() {
 // verifies: PROTO-CORE-API-R25
 #[tokio::test]
 async fn interrupt_cancels_a_send_while_it_copies() {
-    // Each 64 KiB chunk takes 30 ms, so this 16 MiB copy takes about 8 s.
-    const SIZE: usize = 16 * 1024 * 1024;
+    // Four 64 KiB chunks: the copy is held after its first, and stops at
+    // its next once interrupted.
+    const SIZE: usize = 4 * 64 * 1024;
+    let copy = Arc::new(ersa_core::Gate::default());
     let mut s = setup_with(FakeAdapter::new(1), |config| {
-        config.copy_pause = Duration::from_millis(30);
+        config.holds.set(ersa_core::Point::Copy, Arc::clone(&copy));
     })
     .await;
+    let copy_held = support::LetGo(Arc::clone(&copy));
     let id = s.session().await;
     let big = path(&file(&s.outside, "big.bin", &vec![7u8; SIZE]));
     let send = s
@@ -729,6 +732,7 @@ async fn interrupt_cancels_a_send_while_it_copies() {
         })
         .await;
     assert_eq!(copying["params"]["total_bytes"], SIZE);
+    support::reached(&copy).await;
     let interrupted_at = tokio::time::Instant::now();
     let interrupted = s
         .client
@@ -737,12 +741,13 @@ async fn interrupt_cancels_a_send_while_it_copies() {
     assert!(interrupted.get("result").is_some(), "{interrupted:#}");
     let response = s.client.response(send).await;
     assert_eq!(kind(&response["error"]), "invalid_state", "{response:#}");
-    // Answered at once, not when the copy would have finished.
+    // Answered at once, while the copy is still held.
     assert!(
         interrupted_at.elapsed() < Duration::from_secs(2),
         "{:?}",
         interrupted_at.elapsed()
     );
+    drop(copy_held);
     // The copy stops at its next chunk and removes itself: waited for, not
     // timed, as a slow runner takes longer.
     let scratch = s.scratch(&id);
@@ -1106,10 +1111,10 @@ async fn many_inspects_of_one_workspace_at_once_each_judge_where_the_path_lies()
 #[tokio::test(flavor = "multi_thread")]
 async fn each_core_reads_up_to_eight_paths_at_once_in_places_of_its_own() {
     let gate = Arc::new(ersa_core::Gate::default());
-    let _let_go = support::put_away::LetGo(Arc::clone(&gate));
+    let _let_go = support::LetGo(Arc::clone(&gate));
     let held = Arc::clone(&gate);
     let s = setup_with(FakeAdapter::new(1), move |config| {
-        config.inspect_gate = Some(held)
+        config.holds.set(ersa_core::Point::Inspect, held)
     })
     .await;
     let other = setup(FakeAdapter::new(1)).await;

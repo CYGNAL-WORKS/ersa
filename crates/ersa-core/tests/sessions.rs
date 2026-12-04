@@ -16,7 +16,8 @@ use ersa_protocol::events::PROJECTION_VERSION;
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter, Records, Stats};
 use support::{
-    Client, TestCore, app_log_facts, kind, restarted, start_with_adapters, tempdir, workspace,
+    Client, LetGo, TestCore, app_log_facts, kind, reached, restarted, start_with_adapters, tempdir,
+    until_held, workspace,
 };
 
 async fn start_fake(adapter: FakeAdapter) -> (TestCore, Arc<Stats>) {
@@ -1607,11 +1608,15 @@ async fn a_session_its_backend_never_named_cannot_be_renamed() {
 // verifies: PROTO-CORE-API-R79
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rename_after_session_ended_is_a_stopped_sessions_while_the_run_winds_down() {
-    // Core holds the run this long after announcing its end: the window a
-    // busy machine opens by chance.
+    // Core holds each run after announcing its end, until the rename waits
+    // on it: the window a busy machine opens by chance.
+    let wind_down = Arc::new(ersa_core::Gate::default());
     let winding_down = |config: &mut ersa_core::CoreConfig| {
-        config.wind_down_pause = Duration::from_secs(2);
+        config
+            .holds
+            .set(ersa_core::Point::WindDown, Arc::clone(&wind_down));
     };
+    let _wound_down = LetGo(Arc::clone(&wind_down));
 
     // Named: its backend exited on its own, and the record takes the title.
     let records = Records::default();
@@ -1631,10 +1636,8 @@ async fn a_rename_after_session_ended_is_a_stopped_sessions_while_the_run_winds_
         .result("session.send", json!({ "id": id, "text": "exit" }))
         .await;
     client.events_until("session.ended").await;
-    let renamed = client
-        .result("session.set_title", json!({ "id": id, "title": "Renamed" }))
-        .await;
-    assert_eq!(renamed["title"], "Renamed");
+    let renamed = rename_while_the_run_winds_down(&core, &mut client, &id, &wind_down).await;
+    assert_eq!(renamed["result"]["title"], "Renamed", "{renamed:#}");
     assert_eq!(stats.record_renames.load(Ordering::SeqCst), 1);
     assert_eq!(stats.live_renames.load(Ordering::SeqCst), 0);
 
@@ -1647,10 +1650,26 @@ async fn a_rename_after_session_ended_is_a_stopped_sessions_while_the_run_winds_
         .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
         .await;
     client.events_until("session.ended").await;
-    let error = client
-        .error("session.set_title", json!({ "id": id, "title": "Renamed" }))
+    let answer = rename_while_the_run_winds_down(&core, &mut client, &id, &wind_down).await;
+    let error = &answer["error"];
+    assert_eq!(error["data"]["reason"], "backend_unnamed", "{answer:#}");
+}
+
+/// Asks to rename session `id` once its run is held winding down, waits
+/// until the rename waits on that run, then lets the run go; the answer.
+async fn rename_while_the_run_winds_down(
+    core: &TestCore,
+    client: &mut Client,
+    id: &str,
+    wind_down: &ersa_core::Gate,
+) -> Value {
+    reached(wind_down).await;
+    let rename = client
+        .request("session.set_title", json!({ "id": id, "title": "Renamed" }))
         .await;
-    assert_eq!(error["data"]["reason"], "backend_unnamed", "{error:#}");
+    until_held(&core.core()).await;
+    wind_down.go();
+    client.response(rename).await
 }
 
 /// A read of the record that took the old title before a rename, and lands

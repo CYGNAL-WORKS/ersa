@@ -41,7 +41,8 @@ pub use api::server::{ServeError, Server, connect};
 // What a binary needs to register adapters with `Server::bind_with`.
 pub use ersa_adapter::Adapter;
 pub use state::{
-    CommandTransport, Core, CoreConfig, Gate, StoredEnvironmentSource, SweepClock, Sweeps,
+    CommandTransport, Core, CoreConfig, Gate, Holds, Point, StoredEnvironmentSource, SweepClock,
+    Sweeps,
 };
 
 /// Locks a std mutex, carrying on if a panicking thread poisoned it. Core

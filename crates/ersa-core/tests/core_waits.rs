@@ -10,12 +10,12 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use ersa_core::sessions::SessionError;
-use ersa_core::{Adapter, CoreConfig};
+use ersa_core::{Adapter, CoreConfig, Gate, Point};
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
 use support::{
-    Client, TestCore, kind, listed, shut_down, start_with_adapters, tempdir, wait_for_state,
-    workspace,
+    Client, LetGo, TestCore, kind, listed, reached, shut_down, start_with_adapters, tempdir,
+    wait_for_state, workspace,
 };
 
 /// The short limit these tests let run out. Every other step they take is
@@ -142,17 +142,20 @@ async fn a_stop_that_runs_out_answers_internal_and_archives_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_behind_a_run_still_winding_down_gives_up_after_the_limit() {
     let fake = Arc::new(FakeAdapter::new(1));
+    let wind_down = Arc::new(Gate::default());
     let (core, mut client) = start(&fake, |config| {
         config.stop_limit = LIMIT;
-        // Far past every request below: the run is winding down throughout.
-        config.wind_down_pause = LIMIT * 60;
+        config.holds.set(Point::WindDown, Arc::clone(&wind_down));
     })
     .await;
+    // Held until the test ends: the run is winding down throughout.
+    let _wound_down = LetGo(Arc::clone(&wind_down));
     let id = idle_session(core.dir.path(), &mut client).await;
     client
         .result("session.send", json!({ "id": id, "text": "exit" }))
         .await;
     client.events_until("session.ended").await;
+    reached(&wind_down).await;
 
     for (method, params) in [
         ("session.start", json!({ "id": id })),
@@ -207,15 +210,17 @@ async fn a_send_to_a_failed_start_is_answered_once_the_run_ends_or_after_the_lim
 async fn send_to_a_failed_start(meets: SendMeets, runs_out: bool) {
     let case = format!("{meets:?}, runs out: {runs_out}");
     let fake = Arc::new(FakeAdapter::failing());
+    let wind_down = Arc::new(Gate::default());
     let (core, mut client) = start(&fake, |config| {
         if runs_out {
             config.stop_limit = LIMIT;
-            // Far past the limit and the test's upper bound: the run is
-            // winding down throughout the send.
-            config.wind_down_pause = LIMIT * 60;
+            config.holds.set(Point::WindDown, Arc::clone(&wind_down));
         }
     })
     .await;
+    // Held until the test ends: the run is winding down throughout the
+    // send.
+    let _wound_down = LetGo(Arc::clone(&wind_down));
     let stop_limit = if runs_out {
         LIMIT
     } else {
@@ -252,6 +257,9 @@ async fn send_to_a_failed_start(meets: SendMeets, runs_out: bool) {
             drop(held);
             // From here the run is winding down until Core lets go of it.
             client.events_until("session.ended").await;
+            if runs_out {
+                reached(&wind_down).await;
+            }
             let began = Instant::now();
             let answer = client
                 .call("session.send", json!({ "id": id, "text": "hello" }))
@@ -307,16 +315,20 @@ async fn new_session(core: &TestCore, client: &mut Client) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_that_found_the_start_under_way_is_answered_the_same_after_the_limit() {
     let fake = Arc::new(FakeAdapter::failing());
+    let wind_down = Arc::new(Gate::default());
     let (core, mut client) = start(&fake, |config| {
         config.stop_limit = LIMIT;
-        config.wind_down_pause = LIMIT * 60;
+        config.holds.set(Point::WindDown, Arc::clone(&wind_down));
     })
     .await;
+    // Held until the test ends: the run is winding down throughout.
+    let _wound_down = LetGo(Arc::clone(&wind_down));
     let id = new_session(&core, &mut client).await;
     client
         .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
         .await;
     client.events_until("session.ended").await;
+    reached(&wind_down).await;
 
     let began = Instant::now();
     let answer = core
