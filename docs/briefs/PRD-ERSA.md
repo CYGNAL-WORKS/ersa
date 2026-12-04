@@ -5,7 +5,7 @@ title: Ersa
 status: ready
 verified-by: review
 references: [FLOW-NEW-SESSION, FLOW-SIGN-IN, FLOW-APPROVE-PERMISSION, FLOW-RESUME-SESSION, FLOW-REMOTE-SESSION, FLOW-APPLY-PACK, FLOW-SHOW-ME]
-adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0012, 0017, 0019, 0040]
+adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0040, 0045]
 ---
 
 # Ersa
@@ -99,6 +99,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 
 ## Changes
 
+- 2026-12-03: planning pass for #584: the front matter cites the records in force, ADR 0014 for ADR 0012 and ADR 0045 for ADR 0017, both superseded. No requirement IDs changed.
 - 2026-11-25: owner's decision of 2026-11-25 that a person signs in to a backend through Ersa (ADR 0040): the principle on the user's existing auth says so, the Solution speaks of the person's own sign-in where it said the login the user already has, and FLOW-SIGN-IN joins the flows. PRD-ERSA-R01 is unchanged: Ersa still never prompts for, stores or transmits a key. No requirement IDs changed.
 - 2026-11-12: owner's direction: Ersa is a wrapper around the vendor CLIs that extends them, aimed at agentic game development, with designers, artists and other non-technical people among its users. Two principles and one user added. No requirement IDs changed.
 - 2026-11-05: the rail lists projects and their sessions; workspaces are not a level in it (LAY-SHELL). No requirement IDs changed.

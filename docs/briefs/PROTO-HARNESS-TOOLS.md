@@ -4,18 +4,16 @@ type: protocol
 title: Harness tools server
 status: draft
 references: [PROTO-AGENT-EVENTS]
-adrs: [0012]
+adrs: [0014]
 ---
 
 # Harness tools server
 
 ## Intent
 
-An MCP server that Ersa exposes to every session's backend. From milestone 0 it serves the permission-prompt tool that Claude Code is pointed at, so permission requests arrive as tool calls and are answered from the shelf. Later it adds: list sessions and their states, send a message to another session, read session metadata, user-defined tools the owner adds, and the interface-driving tools for show-me (focus a pane, highlight a control, explain). Each session receives a token identifying it; the token is advisory since all local sessions share the OS user. Interface-driving tools require visible per-invocation consent and can never operate permission controls. Remote hosts reach the server through a reverse tunnel on the host's SSH connection.
+The MCP tools Ersa exposes to every session's backend: list sessions and their states, send a message to another session, read session metadata, user-defined tools the owner adds, and the interface-driving tools for show-me (focus a pane, highlight a control, explain). Interface-driving tools require visible per-invocation consent and can never operate permission controls. Permission requests do not go through this server: for Claude Code they arrive over the CLI's control channel (ADR 0014, `FLOW-APPROVE-PERMISSION`).
 
-## Transport note (2026-10-31)
-
-Claude Code's `initialize` control request accepts `sdkMcpServers`: the host declares in-process MCP servers and the CLI routes their traffic over the stdio control channel as `mcp_message` requests. If ADR 0014 is accepted, the harness tools server is served this way per session, with no socket, port, or token. The per-session identity question is answered by construction. Backends without an equivalent would use a stdio MCP server process instead.
+For Claude Code the server is declared in `initialize`'s `sdkMcpServers`, and the CLI routes its traffic over the stdio control channel as `mcp_message` requests (ADR 0014). It needs no socket, port or token, the calling session is known by construction, and a remote session reaches it over the same connection that carries the session's stdio.
 
 ## Open questions
 
@@ -26,5 +24,6 @@ Claude Code's `initialize` control request accepts `sdkMcpServers`: the host dec
 
 ## Changes
 
+- 2026-12-03: planning pass for #584: Intent follows ADR 0014, which superseded ADR 0012: permission requests come over Claude Code's control channel, not through this server, and the server rides each session's control channel with no socket, token or reverse tunnel. The transport note it replaces is folded into Intent.
 - 2026-10-31: permission-prompt tool moved to milestone 0; user-defined tools added; permission controls forbidden; remote tunnel noted.
 - 2026-10-31: created as draft.
