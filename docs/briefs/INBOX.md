@@ -15,3 +15,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
+- [ ] 2026-12-04 PROTO-CLAUDE-CODE-STREAM: R94's walk ("directly or through records of the folder that it continues in turn, apart from...") does not say whether it goes on through a record it leaves out, nor how a record whose head names no working folder, or names it in another spelling, counts. Built meanwhile (#803), the narrower reading, so no record is claimed by two current records: the walk goes on only through records that are earlier records themselves; a record of the folder that names no working folder in what is read counts as one whose last activity can't be read (not earlier, not walked); and folders match by exact spelling, as R92 reports them, so `d:\x` and `D:\x` are two folders.
