@@ -61,6 +61,7 @@ use tokio::task::AbortHandle;
 
 use crate::admission::{Admission, Attached, Command, Refusal, Report, RowChange, UnderWay};
 use crate::app_log::{AppLog, Facts, LifecycleFact};
+use crate::lock;
 use crate::persistence::{self, SessionRow, Store, now_rfc3339};
 use crate::projection::View;
 use crate::raw_log::RawLog;
@@ -3903,12 +3904,6 @@ async fn forward(task: Forward) {
     }
     // Ended because the hub dropped this subscriber: when the client fell
     // behind, the hub has already closed its connection.
-}
-
-/// Locks a std mutex, carrying on if a panicking thread poisoned it: every
-/// value behind these locks stays consistent between single updates.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]

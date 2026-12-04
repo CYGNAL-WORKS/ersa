@@ -1084,11 +1084,7 @@ pub(super) async fn subscribe(
     // Only now is the old subscription, if any, dropped: a resubscribe that
     // fails leaves the client the stream it had. It is dropped outside the
     // lock.
-    let old = peer
-        .subscriptions
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(params.id, subscription);
+    let old = crate::lock(&peer.subscriptions).insert(params.id, subscription);
     drop(old);
     Ok(SubscribeResult {
         last_seq: subscribed.last_seq,
@@ -1098,11 +1094,7 @@ pub(super) async fn subscribe(
 }
 
 pub(super) fn unsubscribe(peer: &Peer, params: IdParams) -> Result<Empty, ApiError> {
-    let old = peer
-        .subscriptions
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&params.id);
+    let old = crate::lock(&peer.subscriptions).remove(&params.id);
     drop(old);
     Ok(Empty {})
 }

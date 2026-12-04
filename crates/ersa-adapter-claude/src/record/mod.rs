@@ -41,6 +41,8 @@ use std::time::SystemTime;
 use ersa_adapter::{ConversationEnd, Removal, remove_tree};
 use ersa_protocol::events::{Event, MessageAttachment, UserMessage};
 
+use crate::lock;
+
 pub(crate) use listing::MAX_TITLE_CHARS;
 pub use listing::{SessionList, SessionSummary, list_records, list_sessions, summarize_session};
 pub use projection::{RecordEvent, conversation_end_from, project_record, project_record_from};
@@ -671,12 +673,6 @@ fn heap_bytes(value: &serde_json::Value) -> usize {
                     .sum::<usize>()
         }
     }
-}
-
-/// Locks a mutex, carrying on if a panicking thread poisoned it: what it
-/// guards is a cache, consistent between single updates.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Whether `id` has the shape of a Claude Code session id: a UUID in its

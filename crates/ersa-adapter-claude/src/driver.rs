@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ersa_adapter::recording::Recording;
@@ -37,6 +37,7 @@ use tokio::sync::{oneshot, watch};
 
 mod sign_in;
 
+use crate::lock;
 use crate::projector::ClaudeProjector;
 use crate::questions::{self, QUESTION_TOOL};
 use crate::record::{self, LiveCheck};
@@ -1288,12 +1289,6 @@ async fn raised(flag: &mut watch::Receiver<bool>) {
     if flag.wait_for(|raised| *raised).await.is_err() {
         std::future::pending::<()>().await;
     }
-}
-
-/// Locks a std mutex, carrying on if a panicking thread poisoned it: every map
-/// here stays consistent between single insertions and removals.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The task that owns the process. It reads stdout until the process exits

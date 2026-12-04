@@ -39,6 +39,7 @@ use std::sync::{Arc, Mutex};
 
 use ersa_adapter::AdapterError;
 
+use crate::lock;
 use crate::persistence;
 use crate::sessions::{Kick, SessionError, Subscription};
 use crate::state::Core;
@@ -251,11 +252,6 @@ impl Peer {
             subscription.start();
         }
     }
-}
-
-/// Locks a std mutex, carrying on if a panicking thread poisoned it.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// What the connection does after answering.

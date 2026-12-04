@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use ersa_adapter::{CallOff, CallOffOnDrop, ProcessSpec, Removal, Transport, remove_tree};
 
+use crate::lock;
 use crate::platform;
 use crate::state::Gate;
 use crate::transport::{self, Output, RunError};
@@ -2487,13 +2488,6 @@ pub async fn measure_folder(
         Err(_) if lock(&own).walking => Ok(Some(stopped(&own))),
         other => other,
     }
-}
-
-/// `own` locked; a walk that panicked holding it left nothing half written,
-/// since each change is one push or one flag.
-fn lock(own: &std::sync::Mutex<OwnEntries>) -> std::sync::MutexGuard<'_, OwnEntries> {
-    own.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// What a measuring that stopped before the end found: no size, and the

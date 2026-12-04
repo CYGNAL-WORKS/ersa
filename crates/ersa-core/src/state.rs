@@ -220,13 +220,13 @@ impl SweepClock {
     /// later time.
     pub fn time_passed(&self, by: Duration) {
         // A poisoned lock still holds a duration worth reading.
-        let mut passed = self.passed.lock().unwrap_or_else(|e| e.into_inner());
+        let mut passed = crate::lock(&self.passed);
         *passed += by;
     }
 
     /// The time the sweep reads now.
     pub(crate) fn now(&self) -> time::OffsetDateTime {
-        let passed = *self.passed.lock().unwrap_or_else(|e| e.into_inner());
+        let passed = *crate::lock(&self.passed);
         time::OffsetDateTime::now_utc() + passed
     }
 
