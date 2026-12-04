@@ -20,20 +20,6 @@ describe("the sessions page on the stage", () => {
     expect(chosen.activeId).toBe("s2");
   });
 
-  it("keeps a first message's refusal when the same session is chosen again, and not when another is", () => {
-    const refused = { ...onPage, firstSend: { id: "s1", text: "hello", sending: { state: "failed" as const, message: "busy" } } };
-    expect(stage(refused, { type: "select", id: "s1" }).firstSend?.text).toBe("hello");
-    expect(stage(refused, { type: "select", id: "s2" }).firstSend).toBeUndefined();
-  });
-
-  it("clears that refusal otherwise: with no page open, or with the new-session screen behind the page", () => {
-    const firstSend = { id: "s1", text: "hello", sending: { state: "failed" as const, message: "busy" } };
-    const noPage = { ...run([{ type: "listed", newest: "s1" }]), firstSend };
-    expect(stage(noPage, { type: "select", id: "s1" }).firstSend).toBeUndefined();
-    const composing = { ...run([{ type: "listed", newest: "s1" }, { type: "newSession" }, { type: "allSessions" }]), firstSend };
-    expect(stage(composing, { type: "select", id: "s1" }).firstSend).toBeUndefined();
-  });
-
   it("gives way to New session", () => {
     const composing = stage(onPage, { type: "newSession" });
     expect(composing.page).toBeUndefined();
@@ -122,7 +108,7 @@ describe("the stage", () => {
       { type: "listed", newest: "s-old" },
       { type: "newSession", projectId: "p1" },
       { type: "sending" },
-      { type: "started", id: "s-new", text: "Fix the build" },
+      { type: "started", id: "s-new" },
     ]);
     // Still the screen, sending, until the transcript can show: never an empty stage between them.
     expect(started).toMatchObject({ activeId: "s-new", opening: "s-new", starting: { state: "sending" } });
@@ -138,7 +124,7 @@ describe("the stage", () => {
     // makes the window read the list again, which offers the newest session before the start has answered.
     let state = run([{ type: "sending" }, { type: "listed", newest: "s-new" }]);
     expect(state.activeId).toBeUndefined();
-    state = stage(state, { type: "started", id: "s-new", text: "Fix the build" });
+    state = stage(state, { type: "started", id: "s-new" });
     state = stage(state, { type: "followed", id: "s-new" });
     expect(state).toMatchObject({ activeId: "s-new", starting: undefined, opening: undefined, composing: undefined });
     // The stage is free again.
@@ -146,7 +132,7 @@ describe("the stage", () => {
   });
 
   it("settles a start at once when the window already follows the session", () => {
-    const state = run([{ type: "followed", id: "s1" }, { type: "newSession" }, { type: "sending" }, { type: "started", id: "s1", text: "hi" }]);
+    const state = run([{ type: "followed", id: "s1" }, { type: "newSession" }, { type: "sending" }, { type: "started", id: "s1" }]);
     expect(state).toMatchObject({ activeId: "s1", starting: undefined, opening: undefined, composing: undefined });
   });
 
@@ -161,30 +147,6 @@ describe("the stage", () => {
     ]);
     expect(state.activeId).toBeUndefined();
     expect(state.starting).toEqual({ state: "failed", message: "the backend could not be started: not logged in" });
-  });
-
-  it("opens a kept session with why its first message did not go through, and gives the text back when it should", () => {
-    const giveBack = run([{ type: "sending" }, { type: "started", id: "s1", text: "Fix it", firstSend: { sending: { state: "failed", message: "still starting" }, giveBack: true } }]);
-    expect(giveBack.firstSend).toEqual({ id: "s1", text: "Fix it", attachments: undefined, sending: { state: "failed", message: "still starting" } });
-    const kept = run([{ type: "sending" }, { type: "started", id: "s1", text: "Fix it", firstSend: { sending: { state: "failed", message: "not projected" }, giveBack: false } }]);
-    expect(kept.firstSend).toEqual({ id: "s1", sending: { state: "failed", message: "not projected" } });
-  });
-
-  // verifies: FLOW-SEND-MESSAGE-R10
-  it("gives a first message's attachments back with it, the one Core refused marked with why", () => {
-    const a = { path: "D:\\w\\a.png", name: "a.png", kind: "image" as const, detail: "84 KB" };
-    const b = { path: "D:\\w\\b.md", name: "b.md", kind: "file" as const, detail: "3 lines" };
-    const refused = run([
-      { type: "sending" },
-      { type: "started", id: "s1", text: "Look", attachments: [a, b], firstSend: { sending: { state: "failed", message: "This image is too large.", index: 0 }, giveBack: true } },
-    ]);
-    expect(refused.firstSend?.attachments).toEqual([{ ...a, problem: "This image is too large." }, b]);
-  });
-
-  // verifies: FLOW-SEND-MESSAGE-R15
-  it("opens a session whose first message Ersa can't tell arrived as that, never as failed, keeping the message", () => {
-    const unknown = run([{ type: "sending" }, { type: "started", id: "s1", text: "Look", firstSend: { sending: { state: "unknown" }, giveBack: true } }]);
-    expect(unknown.firstSend).toMatchObject({ text: "Look", sending: { state: "unknown" } });
   });
 
   // verifies: FLOW-NEW-SESSION-R03

@@ -8,8 +8,9 @@
 //!   variable's value to stderr, as a CLI says why it cannot run, and exits 1.
 //! - With `ERSA_STAND_IN_FAIL_RESUME` naming a file, while that file is
 //!   there a start with `--resume`, as Core starts a stopped session again,
-//!   fails: after a few seconds, as a CLI slow to say why it can't run, it
-//!   writes `RESUME_FAILED` to stderr and exits 1. Detection and new
+//!   fails: it waits until the file says `go` (a minute at most), as a CLI
+//!   slow to say why it can't run, then writes `RESUME_FAILED` to stderr and
+//!   exits 1. So a check decides when the start fails. Detection and new
 //!   sessions, which pass no `--resume`, are not touched.
 //! - With `ERSA_STAND_IN_ANSWER` set, it answers the host's `initialize`
 //!   request with one model, the CLI's own `default` entry, so detection
@@ -66,8 +67,15 @@ fn main() {
     let told_to_fail = std::env::var_os("ERSA_STAND_IN_FAIL_RESUME")
         .is_some_and(|file| std::path::Path::new(&file).exists());
     if resuming && told_to_fail {
-        // Slow enough that a check can leave the session before the start fails.
-        std::thread::sleep(Duration::from_secs(5));
+        // Held until the check says `go`, so the start fails when the check
+        // has done what it does first, such as leaving the session.
+        let file = std::env::var_os("ERSA_STAND_IN_FAIL_RESUME").unwrap_or_default();
+        for _ in 0..600 {
+            if std::fs::read_to_string(&file).is_ok_and(|said| said.trim() == "go") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         eprintln!("{RESUME_FAILED}");
         std::process::exit(1);
     }

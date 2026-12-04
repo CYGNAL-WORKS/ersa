@@ -111,8 +111,11 @@ export interface Ersa {
   installBackend(): void;
   /** With `signedOut`: the stand-in reports it can run from Core's next look, as after a sign-in in a terminal. */
   signInElsewhere(): void;
-  /** With the stand-in: from now on, starting a stopped session again fails a few seconds in, with the stand-in's reason. */
-  failResumes(): void;
+  /**
+   * With the stand-in: from now on, starting a stopped session again fails with the stand-in's reason, held until the
+   * function this returns is called, so the check decides when.
+   */
+  failResumes(): () => void;
   /** Whether Windows shows the window: the Shell's process has a visible top-level window titled Ersa. */
   windowShown(): Promise<boolean>;
   /** The shown windows of the Shell's process tree, the foreground window's process, and the monitors, as Windows has them now. */
@@ -263,7 +266,7 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
       // Where Core looks for the stand-in when it is installed later: nothing is there until `installBackend()`.
       const later = path.join(dir, "later", path.basename(bin.standIn));
       const signedOutFile = path.join(dir, "signed-out");
-      // While this file is there, the stand-in fails to resume a session (`failResumes()` makes it).
+      // While this file is there, the stand-in fails to resume a session, once it says `go` (`failResumes()`).
       const failResumeFile = path.join(dir, "fail-resume");
       // The shown windows of `pids` (the Shell's by default), and the monitors, as Windows has them now.
       const windowsOf = async (pids = [shell?.pid as number]): Promise<Placement> => {
@@ -389,7 +392,8 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
             rmSync(signedOutFile, { force: true });
           },
           failResumes() {
-            writeFileSync(failResumeFile, "");
+            writeFileSync(failResumeFile, "hold");
+            return () => writeFileSync(failResumeFile, "go");
           },
           running: () => running.length > 0 && running.every((child) => !ended(child)),
           async restart(between) {
