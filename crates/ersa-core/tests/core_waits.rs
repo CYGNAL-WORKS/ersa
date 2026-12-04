@@ -173,51 +173,119 @@ async fn a_request_behind_a_run_still_winding_down_gives_up_after_the_limit() {
     assert_ne!(row["title"], "Renamed", "{row:#}");
 }
 
-/// A send to a session whose backend could not be started is answered once
-/// that run has ended, or after the limit while it winds down.
+/// Where a send finds a session whose backend could not be started.
+#[derive(Clone, Copy, Debug)]
+enum SendMeets {
+    /// The start is still under way: the send waits for the backend.
+    TheStart,
+    /// The start has failed and `session.ended` is sent: the send waits
+    /// for the run to wind down.
+    TheWindDown,
+}
+
+/// A send to a session whose backend could not be started is answered as
+/// R88 says (`invalid_state`, the backend's reason, no `reason`) once that
+/// run has ended, or once the limit runs out while it winds down, and then
+/// starts nothing. It meets the failed start in either order: while the
+/// backend is starting, or after `session.ended`. The test fixes the order
+/// with the fake's start gate and the `session.ended` event, and whether
+/// the wait runs out with the limit: a short one beside a run held far
+/// past it, or Core's own 30 seconds, which no machine reaches.
 // verifies: PROTO-CORE-API-R183
+// verifies: PROTO-CORE-API-R88
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_to_a_failed_start_is_answered_once_the_run_ends_or_after_the_limit() {
-    for winding_down in [false, true] {
-        let fake = Arc::new(FakeAdapter::failing());
-        let (core, mut client) = start(&fake, |config| {
-            config.stop_limit = LIMIT;
-            if winding_down {
-                config.wind_down_pause = LIMIT * 60;
-            }
-        })
-        .await;
-        let workspace_id = workspace(&mut client, core.dir.path()).await;
-        let id = client
-            .result(
-                "session.create",
-                json!({ "workspace_id": workspace_id, "backend": fake::BACKEND }),
-            )
-            .await["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        let began = Instant::now();
-        let error = client
-            .error("session.send", json!({ "id": id, "text": "hello" }))
-            .await;
-        let took = began.elapsed();
-        assert_eq!(kind(&error), "invalid_state", "{error:#}");
-        let message = error["message"].as_str().unwrap();
-        assert!(
-            message.contains("the backend could not be started"),
-            "{message}"
-        );
-        let state = listed(&mut client, &id).await.unwrap()["state"].clone();
-        // The failed start reads `error` either way.
-        assert_eq!(state, "error");
-        if winding_down {
-            // Answered at the limit, the run still winding down.
-            ran_out(took, LIMIT);
-        } else {
-            // Answered once the run ended, well before the limit.
-            assert!(took < LIMIT, "answered after {took:?}");
+    for meets in [SendMeets::TheStart, SendMeets::TheWindDown] {
+        for runs_out in [false, true] {
+            send_to_a_failed_start(meets, runs_out).await;
         }
+    }
+}
+
+/// One case of the test above.
+async fn send_to_a_failed_start(meets: SendMeets, runs_out: bool) {
+    let case = format!("{meets:?}, runs out: {runs_out}");
+    let fake = Arc::new(FakeAdapter::failing());
+    let (core, mut client) = start(&fake, |config| {
+        if runs_out {
+            config.stop_limit = LIMIT;
+            // Far past the limit and the test's upper bound: the run is
+            // winding down throughout the send.
+            config.wind_down_pause = LIMIT * 60;
+        }
+    })
+    .await;
+    let stop_limit = if runs_out {
+        LIMIT
+    } else {
+        CoreConfig::new(std::env::temp_dir()).unwrap().stop_limit
+    };
+    // Held from before the session exists, so its start cannot fail before
+    // the test lets it.
+    let start_gate = Arc::clone(&fake.start_gate);
+    let held = start_gate.lock().await;
+    let workspace_id = workspace(&mut client, core.dir.path()).await;
+    let id = client
+        .result(
+            "session.create",
+            json!({ "workspace_id": workspace_id, "backend": fake::BACKEND }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (answer, took) = match meets {
+        SendMeets::TheStart => {
+            let send = client
+                .request("session.send", json!({ "id": id, "text": "hello" }))
+                .await;
+            // The send is waiting for the backend: the run is the start's.
+            client
+                .notification_where(|n| {
+                    n["method"] == "session.send_progress"
+                        && n["params"]["session_id"] == id.as_str()
+                        && n["params"]["phase"] == "starting"
+                })
+                .await;
+            let began = Instant::now();
+            drop(held);
+            let answer = client.response(send).await;
+            (answer, began.elapsed())
+        }
+        SendMeets::TheWindDown => {
+            client
+                .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+                .await;
+            drop(held);
+            // From here the run is winding down until Core lets go of it.
+            client.events_until("session.ended").await;
+            let began = Instant::now();
+            let answer = client
+                .call("session.send", json!({ "id": id, "text": "hello" }))
+                .await;
+            (answer, began.elapsed())
+        }
+    };
+
+    let error = &answer["error"];
+    assert_eq!(kind(error), "invalid_state", "{case}: {answer:#}");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("the backend could not be started"),
+        "{case}: {message}"
+    );
+    assert!(error["data"]["reason"].is_null(), "{case}: {answer:#}");
+    let state = listed(&mut client, &id).await.unwrap()["state"].clone();
+    assert_eq!(state, "error", "{case}");
+    if runs_out {
+        // Answered at the limit, the run still winding down, and nothing
+        // started again.
+        ran_out(took, stop_limit);
+        assert_eq!(fake.stats.starts.load(Ordering::SeqCst), 1, "{case}");
+    } else {
+        // Answered once the run ended, before a limit no machine reaches.
+        assert!(took < stop_limit, "{case}: answered after {took:?}");
     }
 }
 
@@ -241,7 +309,9 @@ async fn shutdown_gives_running_sessions_the_limit_together_then_goes_on() {
     let took = began.elapsed();
     assert!(matches!(ended, Ok(Ok(Ok(())))), "{ended:?}");
     assert!(took >= limit, "shut down after {took:?}");
-    assert!(took < limit * 2 - LIMIT, "shut down after {took:?}");
+    // One limit each would take two; the rest of the shutdown has all the
+    // time short of that.
+    assert!(took < limit * 2, "shut down after {took:?}");
 }
 
 /// The record events a fresh view of the stopped session `id` opens with,

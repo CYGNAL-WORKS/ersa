@@ -42,6 +42,14 @@ pub(super) enum FolderChecked {
     No,
 }
 
+/// Which request waits for a session's run to settle: a send's wait that
+/// runs out is answered apart from every other's (PROTO-CORE-API-R183).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asking {
+    Send,
+    Other,
+}
+
 /// How the backend is started again, from what its record says.
 struct HowToStart {
     /// The id a new session, or a fork made again, starts under.
@@ -69,7 +77,16 @@ impl SessionManager {
     /// has wound down.
     pub async fn is_running(&self, id: &str) -> Result<bool, SessionError> {
         let handle = self.handle(id)?;
-        self.runs_once_settled(&handle).await
+        self.runs_once_settled(&handle, Asking::Other).await
+    }
+
+    /// [`SessionManager::is_running`], asked by a send: when the wait runs
+    /// out for a session whose backend could not be started, the answer is
+    /// that the backend could not be started, with its reason
+    /// (PROTO-CORE-API-R183), not `internal`.
+    pub async fn is_running_to_send(&self, id: &str) -> Result<bool, SessionError> {
+        let handle = self.handle(id)?;
+        self.runs_once_settled(&handle, Asking::Send).await
     }
 
     /// Whether Core runs the session, once a run that has ended and is only
@@ -78,7 +95,17 @@ impl SessionManager {
     /// `session.ended` before Core let go of the run, and a resume or a
     /// send then starts the session again rather than finding it still
     /// running.
-    pub(super) async fn runs_once_settled(&self, handle: &Handle) -> Result<bool, SessionError> {
+    ///
+    /// A wait that runs out answers `internal`, except that a send to a
+    /// session whose backend could not be started is answered with the
+    /// backend's reason, as when it finds the session not running
+    /// (PROTO-CORE-API-R183, R88). That run may be winding down when the
+    /// send arrives: its start failed before the send could see it.
+    pub(super) async fn runs_once_settled(
+        &self,
+        handle: &Handle,
+        asking: Asking,
+    ) -> Result<bool, SessionError> {
         match self
             .admission
             .run_settled(&handle.id, self.limits.stop)
@@ -86,6 +113,11 @@ impl SessionManager {
         {
             Ok(()) => Ok(false),
             Err(Refusal::Running) => Ok(true),
+            Err(Refusal::GaveUp)
+                if asking == Asking::Send && self.admission.start_failure(&handle.id).is_some() =>
+            {
+                Err(handle.not_running())
+            }
             Err(refusal) => Err(refused_session(refusal, &handle.workspace_id, &handle.id)),
         }
     }

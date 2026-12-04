@@ -657,7 +657,7 @@ pub(super) async fn send(
     }
     // Looked up only for a session that is not running, which the send
     // resumes first (FLOW-RESUME-SESSION-R02).
-    let resumption = if core.sessions.is_running(&params.id).await? {
+    let resumption = if core.sessions.is_running_to_send(&params.id).await? {
         None
     } else {
         Some(resumption(core, &params.id).await?)

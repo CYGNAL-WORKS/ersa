@@ -1768,7 +1768,9 @@ impl SessionManager {
         // first, held in admission up to the stop limit, and the rename is
         // then a stopped session's.
         let (live, exclusive) = loop {
-            if self.runs_once_settled(&handle).await?
+            if self
+                .runs_once_settled(&handle, resume::Asking::Other)
+                .await?
                 && let Some(live) = handle.live()
             {
                 break (Some(live), None);
