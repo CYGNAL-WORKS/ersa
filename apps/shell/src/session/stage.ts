@@ -3,9 +3,7 @@
 // the settings page, or the Resume list. Kept free of React so the tests drive each transition; the window holds it
 // with `useReducer`.
 
-import type { Attached } from "./attachments";
 import type { Sending } from "./follow";
-import type { FirstSendFailure } from "./start";
 
 /** What can stand over the stage, in place of the transcript or the new-session screen. */
 export type StagePage = "sessions" | "settings" | "resume";
@@ -25,11 +23,6 @@ export interface StageState {
   opening?: string;
   /** The session the window follows, as it last said. */
   following?: string;
-  /**
-   * A session kept alive whose first message did not go through: its composer shows why, and the text and attachments
-   * if they are to be sent again, the one Core refused marked (FLOW-SEND-MESSAGE-R10).
-   */
-  firstSend?: { id: string; text?: string; attachments?: Attached[]; sending: Exclude<Sending, { state: "sending" }> };
   /** The last `composing.key` given. */
   keys: number;
   /**
@@ -78,7 +71,7 @@ export type StageAction =
   | { type: "failed"; message: string }
   /** Stop ended the start before the message reached the agent: the screen stays, its message with it, and says nothing. */
   | { type: "stopped" }
-  | { type: "started"; id: string; text: string; attachments?: readonly Attached[]; firstSend?: FirstSendFailure }
+  | { type: "started"; id: string }
   /** The window now follows session `id`, so its transcript can show. */
   | { type: "followed"; id: string };
 
@@ -128,20 +121,12 @@ export function stage(state: StageState, action: StageAction): StageState {
       // Left by then (a tile, New session, View all or Settings), what the window shows doesn't change: the session
       // only joins the rail. Otherwise it opens as a session chosen on the sessions page does.
       if (action.id === undefined || state.page !== "resume") return done;
-      return { ...done, activeId: action.id, composing: undefined, starting: undefined, firstSend: undefined, page: undefined };
+      return { ...done, activeId: action.id, composing: undefined, starting: undefined, page: undefined };
     }
     case "select":
       // Leaving the screen leaves nothing behind: nothing was created (FLOW-NEW-SESSION-R03).
       if (isStarting(state)) return state;
-      // Back to the same session from the sessions page, its composer is as it was: a first message's refusal stays.
-      return {
-        ...state,
-        activeId: action.id,
-        composing: undefined,
-        starting: undefined,
-        firstSend: state.page !== undefined && !state.composing && action.id === state.activeId ? state.firstSend : undefined,
-        page: undefined,
-      };
+      return { ...state, activeId: action.id, composing: undefined, starting: undefined, page: undefined };
     case "listed": {
       // Every list after the first leaves the stage as it is: sessions joining the rail, as a project added from the
       // new-session screen brings them, never take the user off what they are doing (FLOW-NEW-SESSION-R27).
@@ -159,20 +144,10 @@ export function stage(state: StageState, action: StageAction): StageState {
       // The screen stays as it is, so its composer keeps the message (FLOW-NEW-SESSION-R08).
       return { ...state, starting: { state: "failed", message: action.message } };
     case "started": {
-      const failed = action.firstSend;
-      const refused = failed?.sending.state === "failed" ? failed.sending : undefined;
-      const firstSend = failed && {
-        id: action.id,
-        sending: failed.sending,
-        // The attachment Core refused is marked with why, which shows beside it rather than in the status line.
-        ...(failed.giveBack
-          ? { text: action.text, attachments: action.attachments?.map((a, i) => (refused && i === refused.index ? { ...a, problem: refused.message } : a)) }
-          : {}),
-      };
       // The session becomes the active one (FLOW-NEW-SESSION-R12); the screen stays until the window follows it,
       // and goes now when the window already does.
-      if (state.following === action.id) return { ...state, activeId: action.id, opening: undefined, composing: undefined, starting: undefined, firstSend };
-      return { ...state, activeId: action.id, opening: action.id, firstSend };
+      if (state.following === action.id) return { ...state, activeId: action.id, opening: undefined, composing: undefined, starting: undefined };
+      return { ...state, activeId: action.id, opening: action.id };
     }
     case "followed":
       return state.opening === action.id
