@@ -12,11 +12,18 @@ adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0040, 0045]
 
 ## Problem
 
-Running several coding agents at once is now normal, and the vendors' own desktop apps handle the basics well: parallel sessions, isolated checkouts, remote machines, a side pane. Three things they do not do, and will not, because they are not in the vendor's interest:
+<!-- PROPOSED for the owner's decision (#584, decision sheet question 1). Not in force until he says so; the section it replaces is in this pull request's diff. -->
 
-1. **Let you extend the harness.** The tools the agent can call about its own environment (other sessions, the interface, the team's conventions) are whatever the vendor ships. You cannot add your own.
-2. **Let you change vendors.** Each app is one model family. If the right model next year is a different vendor's, or a local one, you start over: new app, new habits, new session history.
-3. **Work outside git.** Isolation per session means a git worktree. Game development and much of the rest of the industry runs on Perforce or other version control, where the vendor apps offer nothing.
+Running several coding agents at once is now normal, and the vendors' own desktop apps handle it well: parallel sessions, isolated checkouts, remote machines, side panes for files, diffs, a terminal and a browser, the person's own tools added to the agent, and sessions that message each other. Other desktop apps already run several vendors' agents side by side. All of them assume a programmer working in git.
+
+Game development is not that. Its projects mostly live in Perforce, where no agent app isolates a session, and its teams include designers, artists and others who direct the work and should never need to know git, a terminal or a CLI's vocabulary. A game team that wants to work with agents today gets a programmer's tool on git, or nothing.
+
+Ersa is for that team:
+
+1. **Isolation whatever the version control.** Each session works in its own workspace, in git or Perforce, so agents never work over each other and nobody has to know how.
+2. **Plain for everyone.** What a person does in Ersa reads in plain words, so a designer can start, steer and review an agent's work beside the programmers.
+3. **The vendors' own agents, the person's own sign-in.** Each session is an ordinary session of the vendor's own CLI, found again in the vendor's own tools, and changing or mixing vendors does not change the window.
+4. **One harness across them.** Tools about Ersa itself (other sessions, the interface, showing the person how) and the team's own tools reach every session, whichever vendor runs it.
 
 Alongside those, the everyday problem that started this: with ten sessions open you need one glance to know which ones are waiting on you, what each has consumed, and what it is doing, without opening each one.
 
@@ -99,6 +106,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 
 ## Changes
 
+- 2026-12-03: PROPOSED for the owner (#584), not in force until he decides: the Problem section is rewritten against what the vendors' apps and other multi-vendor apps do on 2026-12-03. Two of its three claims no longer hold (the vendors' apps can be extended; other apps already change vendors); it now leads with game teams on Perforce with non-technical members. No requirement IDs changed.
 - 2026-12-03: planning pass for #584: the front matter cites the records in force, ADR 0014 for ADR 0012 and ADR 0045 for ADR 0017, both superseded. No requirement IDs changed.
 - 2026-11-25: owner's decision of 2026-11-25 that a person signs in to a backend through Ersa (ADR 0040): the principle on the user's existing auth says so, the Solution speaks of the person's own sign-in where it said the login the user already has, and FLOW-SIGN-IN joins the flows. PRD-ERSA-R01 is unchanged: Ersa still never prompts for, stores or transmits a key. No requirement IDs changed.
 - 2026-11-12: owner's direction: Ersa is a wrapper around the vendor CLIs that extends them, aimed at agentic game development, with designers, artists and other non-technical people among its users. Two principles and one user added. No requirement IDs changed.
