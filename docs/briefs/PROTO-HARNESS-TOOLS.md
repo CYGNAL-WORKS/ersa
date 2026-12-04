@@ -13,7 +13,7 @@ adrs: [0014]
 
 The MCP tools Ersa exposes to every session's backend: list sessions and their states, send a message to another session, read session metadata, user-defined tools the owner adds, and the interface-driving tools for show-me (focus a pane, highlight a control, explain). Interface-driving tools require visible per-invocation consent and can never operate permission controls. Permission requests do not go through this server: for Claude Code they arrive over the CLI's control channel (ADR 0014, `FLOW-APPROVE-PERMISSION`).
 
-For Claude Code the server is declared in `initialize`'s `sdkMcpServers`, and the CLI routes its traffic over the stdio control channel as `mcp_message` requests (ADR 0014). It needs no socket, port or token, the calling session is known by construction, and a remote session reaches it over the same connection that carries the session's stdio.
+For Claude Code the server is declared in `initialize`'s `sdkMcpServers`, and the CLI routes its traffic over the stdio control channel as `mcp_message` requests (ADR 0014). It needs no socket, port or token, the calling session is known by construction, and a session on a remote host reaches it over the same connection that carries its stdio; which Core serves it there, and so which sessions its tools can reach, follows ARCH-CORE's open question on the remote design.
 
 ## Open questions
 
