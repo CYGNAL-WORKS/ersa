@@ -2645,6 +2645,39 @@ describe("a send that settles while another session shows", () => {
   });
 
   // verifies: FLOW-SEND-MESSAGE-R25
+  it.each(["View all", "Resume a session", "Settings"])("keeps the words through %s's page and back", async (item) => {
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    await settle();
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("Half a thought");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R23
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("does not keep the line saying the attach dialog failed through a switch", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockRejectedValue(new Error("the dialog failed"));
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add files…" }));
+    await settle();
+    expect(line()).toBe("Ersa couldn't open the dialog to add attachments. Try again.");
+    await show("s1");
+    await show("s2");
+    expect(line()).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
   // verifies: FLOW-SEND-MESSAGE-R05
   it("keeps the words written and not sent through a switch, and only for their session", async () => {
     const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });

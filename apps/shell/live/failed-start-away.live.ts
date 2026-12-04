@@ -5,8 +5,8 @@ import { expect, test } from "./harness";
 
 // A message whose start fails while the person is on another session (#796; FLOW-SEND-MESSAGE-R05,
 // FLOW-RESUME-SESSION, The backend fails to start), in the running window with the stand-in backend: written to a
-// stopped session, which starts it again, and another session opened at once. The stand-in fails the start a few
-// seconds in. Coming back, the composer holds the message and the status line says why, in light and in dark.
+// stopped session, which starts it again, and another session opened at once. The stand-in holds the start and fails
+// it only once the other session shows. Coming back, the composer holds the message and the status line says why, in light and in dark.
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 
@@ -45,7 +45,7 @@ test("a message whose start failed while away is in the composer on return, with
   await tile(firstId).click();
   await expect(tile(firstId)).toHaveAttribute("aria-current", "true");
   await expect(tile(firstId)).toContainText("Ended");
-  ersa.failResumes();
+  const failStart = ersa.failResumes();
 
   // Written to, and left at once for the other session, before the start fails.
   const words = page.getByRole("textbox", { name: "Message" });
@@ -54,7 +54,8 @@ test("a message whose start failed while away is in the composer on return, with
   await tile(otherId).click();
   await expect(tile(otherId)).toHaveAttribute("aria-current", "true");
   await expect(words).toHaveValue("");
-  // The start begins, then fails: the session's tile reads Error.
+  // Only now does the start fail: the session's tile reads Error.
+  failStart();
   await expect(tile(firstId)).toContainText("Error", { timeout: 60_000 });
   await ersa.shot("away-while-it-failed");
 
