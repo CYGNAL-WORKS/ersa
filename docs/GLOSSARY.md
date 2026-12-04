@@ -64,6 +64,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **App log**: Core's log of its own operational records (process started, exited, failed to start, Core restarted). Not part of any session record; Core reads it back at startup for each session's first and last facts.
 - **Diagnostic log**: what Core writes for a person to read when something goes wrong: warnings and errors with their reasons, kept in a file in Ersa's data folder. Not the app log: Core never reads it back.
 - **Harness tools server**: the MCP tools Core exposes to every session's backend: cross-session messaging, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
+- **Orchestrator**: an agent session that hands work to other sessions: it lists, messages and starts them.
 
 ## Interface
 

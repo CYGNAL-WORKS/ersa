@@ -7,7 +7,7 @@ Every reviewer and the verifier of the merge review follow this rubric. The seve
 Rate a finding by who gets hurt.
 
 - **High:** a wrong result, data loss or a security hole for Ersa's user or the owner, or unreviewed code reaching main. Cleanup that can destroy something live is high.
-- **Medium:** a defect Ersa's user, the owner or the review loop meets in normal use, including a gap in owner-run tooling that fails silently. A timeout around work that cannot be canceled, which leaves a thread or process behind on each expiry, is medium at least.
+- **Medium:** a defect Ersa's user, the owner or the review loop meets in normal use, including a gap in owner-run tooling that fails silently, such as a scheduled run that ends cancelled or out of time and reports nothing. A timeout around work that cannot be canceled, which leaves a thread or process behind on each expiry, is medium at least.
 - **Low:** everything else, including a gap in owner-run tooling that fails loudly.
 
 High and medium findings block the merge, whichever round found them. Low findings are reported and do not block.

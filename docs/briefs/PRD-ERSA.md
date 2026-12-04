@@ -5,18 +5,27 @@ title: Ersa
 status: ready
 verified-by: review
 references: [FLOW-NEW-SESSION, FLOW-SIGN-IN, FLOW-APPROVE-PERMISSION, FLOW-RESUME-SESSION, FLOW-REMOTE-SESSION, FLOW-APPLY-PACK, FLOW-SHOW-ME]
-adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0012, 0017, 0019, 0040]
+adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0040, 0042, 0047]
 ---
 
 # Ersa
 
+Ersa is a beautiful, easy-to-use harness for orchestrating many coding agents at once, on more than one backend, for technical and non-technical developers alike, with each agent in an isolated environment so that parallel work stays solid.
+
 ## Problem
 
-Running several coding agents at once is now normal, and the vendors' own desktop apps handle the basics well: parallel sessions, isolated checkouts, remote machines, a side pane. Three things they do not do, and will not, because they are not in the vendor's interest:
+Running several coding agents at once is now normal, and the vendors' own desktop apps handle it well: parallel sessions, isolated checkouts, remote machines, side panes for files, diffs, a terminal and a browser, the person's own tools added to the agent, and sessions that message each other. Other desktop apps already run several vendors' agents side by side. All of them assume a programmer working in git.
 
-1. **Let you extend the harness.** The tools the agent can call about its own environment (other sessions, the interface, the team's conventions) are whatever the vendor ships. You cannot add your own.
-2. **Let you change vendors.** Each app is one model family. If the right model next year is a different vendor's, or a local one, you start over: new app, new habits, new session history.
-3. **Work outside git.** Isolation per session means a git worktree. Game development and much of the rest of the industry runs on Perforce or other version control, where the vendor apps offer nothing.
+Game development is not that. Its projects mostly live in Perforce, where no agent app isolates a session, and its teams include designers, artists and others who direct the work and should never need to know git, a terminal or a CLI's vocabulary. The vendor's app doesn't bend to a game developer's own setup: trying something new means giving up the workspace built around the project. The open apps that run many vendors' agents bend further but are generic, shaped for no one's work in particular. A game team that wants to work with agents today gets a programmer's tool on git, or a blank one, when what it wants is a harness like the vendor's app, shaped for game development and holding its own tools.
+
+Ersa is for that team:
+
+1. **Isolation whatever the version control.** Each session works in its own workspace, in git or Perforce, so agents never work over each other and nobody has to know how.
+2. **Plain for everyone.** What a person does in Ersa reads in plain words, so a designer can start, steer and review an agent's work beside the programmers.
+3. **The vendors' own agents, the person's own sign-in.** Each session is an ordinary session of the vendor's own CLI, found again in the vendor's own tools, and changing or mixing vendors does not change the window.
+4. **One harness across them.** Tools about Ersa itself (other sessions, the interface, showing the person how) and the team's own tools reach every session, whichever vendor runs it.
+
+What the vendors' apps and the multi-vendor apps do was read on 2026-12-03 from https://code.claude.com/docs/en/desktop.md, https://code.claude.com/docs/en/plugins/mods/overview, https://code.claude.com/docs/en/cross-session-messaging.md, https://code.claude.com/docs/en/worktrees.md and https://agentclientprotocol.com/get-started/clients; read them again before relying on this section.
 
 Alongside those, the everyday problem that started this: with ten sessions open you need one glance to know which ones are waiting on you, what each has consumed, and what it is doing, without opening each one.
 
@@ -30,11 +39,11 @@ Alongside those, the everyday problem that started this: with ten sessions open 
 
 ## Solution
 
-Ersa is a desktop application that hosts many agent sessions in one window. Each session drives a vendor's own CLI (Claude Code first, GitHub Copilot second, others and local inference later) through that CLI's structured-event interface, using the person's own sign-in with that vendor. Each session runs in an isolated workspace on a local or remote host; isolation is provided by a pluggable version-control layer, git worktrees first and Perforce next.
+Ersa is a desktop application that hosts many agent sessions in one window, and one session can hand work to others: it can list, message and start them. Each session drives a vendor's own CLI (Claude Code first, GitHub Copilot second, others and local inference later) through that CLI's structured-event interface, using the person's own sign-in with that vendor. Each session runs in an isolated workspace on a local or remote host; isolation is provided by a pluggable version-control layer, git worktrees first and Perforce next.
 
 The window has four regions. The rail lists projects and, under each, its sessions; each session is a rich tile showing title, backend, activity state, a context ring, and cost as the backend reports it, and a tile pulls out a shelf when the session needs the user (a permission, a question) so it can be answered without leaving the current session. The transcript renders the active session as a document with cards for tool calls and diffs. The composer is where the user writes. The workbench holds purpose-built panes: files, diff, a full hosted terminal in the workspace, browser.
 
-Ersa exposes its own tool server to every session, so agents can message other sessions, read session state, and, with consent, show the user how to do something in the interface. Users can add their own tools to that server. Packs are a neutral description of agents, skills, tool servers, and prompts, rendered into each backend's native format and fetched from a simple versioned source. Modes are named presets (base instructions, allowed tools, tool servers) chosen per session.
+Ersa exposes its own tool server to every session, so agents can message other sessions, read session state, and, with consent, show the user how to do something in the interface. Users can add their own tools to that server. Packs are a neutral description of agents, skills, tool servers, and prompts, rendered into each backend's native format and fetched from a simple versioned source. Modes are named presets (base instructions, allowed tools, tool servers) chosen per session. Later, a team decides in Ersa who can do what; that is planned, not yet specified.
 
 ## Principles
 
@@ -79,6 +88,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 - **PRD-ERSA-R14**: The user can choose a mode per session; a mode is a named preset of base instructions, allowed tools, and tool servers.
 - **PRD-ERSA-R15**: Light and dark themes are both complete and switchable at runtime.
 - **PRD-ERSA-R16**: With the user's visible consent, the agent can drive the interface to demonstrate a task, and can never operate permission controls.
+- **PRD-ERSA-R17**: Nothing a person must do in Ersa asks them to know git or a terminal; Ersa's interface copy follows `docs/design/CONTENT.md` and comes from the string catalog.
 
 ## Out of scope
 
@@ -86,7 +96,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 - Driving any backend through a pseudo-terminal or by parsing console output.
 - Being a code editor. The workbench shows files and diffs; it does not replace an editor.
 - Hosting the pack source as a service. A pack source is a directory, share, or HTTP endpoint the user already has.
-- A content-oriented mode or persona until a named user exists for it.
+- A separate content-oriented mode or persona. Non-technical people use the same screens, written plainly (PRD-ERSA-R17).
 - Mobile or web clients.
 - macOS and Linux for the first dogfood milestone (the core must not preclude them).
 
@@ -95,10 +105,12 @@ Verified by review at this level; testable requirements live in the flow and pro
 - Which local-inference harness to target first as proof that backends are pluggable beyond the two vendors.
 - How much of each vendor's native permission vocabulary to surface versus normalize.
 - Whether modes are per session, per workspace, or per project by default.
-- Perforce isolation model: per-session workspace with its own client spec, or shared workspace with changelists.
+- Perforce isolation model: per-session workspace with its own client spec, or shared workspace with changelists. Answered by measuring both against a real depot, the second piece after M1.
 
 ## Changes
 
+- 2026-12-04: owner's decisions on #584 (2026-12-04). The Problem is rewritten against what the vendors' apps and the open multi-vendor apps do, read on 2026-12-03: two of its three claims no longer held (the vendors' apps can be extended; other apps already change vendors), so it leads with game teams on Perforce with non-technical members, a harness shaped for their work, as the owner put it, where the vendor's app won't bend to their setup and the open apps are generic. The opening states the owner's goal. The Solution says a session can hand work to others, and that deciding who can do what is planned for later. The non-technical user is in scope now, as a rule for every screen as it is built (PRD-ERSA-R17 added, carried by `docs/design/CONTENT.md`'s Voice and the string catalog); the content-oriented mode stays out of scope as a separate mode. The Perforce open question names how it will be answered. #584's item 6, the rule that a statement of what a vendor does carries its source and the date read, is placed by #811 in the briefs' rules, since by the owner's answer rules do not live in READMEs; this pass applies it, in the Problem's sources and ADR 0047's, each with the date read. No requirement retired.
+- 2026-12-03: planning pass for #584: the front matter cites the records in force, ADR 0014 for ADR 0012 and ADR 0042 for ADR 0017, both superseded; ADR 0042 restates what ADR 0017 decided. No requirement IDs changed.
 - 2026-11-25: owner's decision of 2026-11-25 that a person signs in to a backend through Ersa (ADR 0040): the principle on the user's existing auth says so, the Solution speaks of the person's own sign-in where it said the login the user already has, and FLOW-SIGN-IN joins the flows. PRD-ERSA-R01 is unchanged: Ersa still never prompts for, stores or transmits a key. No requirement IDs changed.
 - 2026-11-12: owner's direction: Ersa is a wrapper around the vendor CLIs that extends them, aimed at agentic game development, with designers, artists and other non-technical people among its users. Two principles and one user added. No requirement IDs changed.
 - 2026-11-05: the rail lists projects and their sessions; workspaces are not a level in it (LAY-SHELL). No requirement IDs changed.

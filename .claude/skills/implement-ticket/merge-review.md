@@ -16,12 +16,12 @@ Docket holds the request until your head reaches a state in the table below, or 
 | --- | --- |
 | `ci-failed` | Fix the checks it lists and push. CI runs on GitHub-hosted Linux and Windows runners: a test that assumes a platform's path form or locale fails on the other one. When the only failure is a test your change does not reach and it passes here, it failed by chance: add the run's link to that test's issue (`gh issue list --search "<test name>"`; file one labeled `needs-triage` when none exists), rerun the failed jobs once (`gh run list --branch <branch>` gives the run's id; `gh run rerun <id> --failed`, then `gh run watch <id>`), and ask Docket again. |
 | `conflicts` | `git merge origin/main`, resolve, run the checks again and push. When the manifest check then reports a brief line the merge kept twice, only a planning pass can remove it: message the session that started you as the `waits-on-planning` row says. |
-| `dequeued` | The merge queue's own run on the merge with `main` failed twice. Read that run on the pull request, fix what is yours and push. When it is a test your change does not reach, add the run's link to that test's issue, report to the owner and stop. |
+| `dequeued` | The merge queue's own run on the merge with `main` failed twice. Read that run on the pull request, fix what is yours and push. When it is a test your change does not reach, add the run's link to that test's issue, report and stop. |
 | `findings` | Fix every high and medium finding, push, and wait again (below). |
 | `merged` | Done. |
 | `waits-on-owner` | When the `reason` is review rounds spent and the state lists findings, treat it as `findings` (see the last bullet of Fixing findings). Otherwise report the `reason` and stop. |
 | `waits-on-planning` | Send one message with `SendMessage` to the session that started you (`get_session` on `self` gives its id as `parentSessionId`): the pull request, the `reason`, and your inbox lines verbatim. It runs the planning pass. Then report and stop. When no session started you, report and stop. |
-| `error`, twice in a row on the same head | Report the `reason` to the owner and stop. |
+| `error`, twice in a row on the same head | Report the `reason` and stop. |
 
 ## Fixing findings
 
@@ -30,7 +30,7 @@ Docket holds the request until your head reaches a state in the table below, or 
 - State you are already patching is the exception. When a round finds a defect in the last round's fix, or a second order of the same two events, another flag opens a third: list every state and every event that can arrive in it as a table in the plan, test each row, and rebuild the fix from the table, removing the flags it replaces. Between two of Core's operations the table exists: add an input and its rows to admission, never a lock, flag or guard (ADR 0037).
 - A finding on a planning-only path, or a contradiction between two harness rules, needs a planning pass (ADR 0039). Fix and push the round's other findings first, then message the session that started you as the `waits-on-planning` row says, with the finding in place of inbox lines, and report and stop: never spend a round trying to fix it.
 - A finding marked as a follow-up goes in the pull request's follow-ups; it takes no round.
-- After the fifth round (`round` in the state), keep fixing while each round finds new defects you can fix within the ticket. Stop and report to the owner in plain English when a finding needs a decision `CLAUDE.md` leaves to the owner, or a round finds again a defect you already fixed.
+- After the fifth round (`round` in the state), keep fixing while each round finds new defects you can fix within the ticket. Stop and report when a finding needs a call `CLAUDE.md` (Decide the details) makes the owner's, or a round finds again a defect you already fixed.
 
 ## Pushing
 

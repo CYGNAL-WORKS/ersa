@@ -29,7 +29,6 @@ repository = "https://github.com/CYGNAL-WORKS/ersa"
 # Shared dependency versions. A crate opts in with `name.workspace = true`;
 # nothing here is compiled unless some crate asks for it.
 [workspace.dependencies]
-anyhow = "1"
 async-trait = "0.1"
 # Images go to a backend inline as base64 (PROTO-CORE-API, Turns and attachments).
 base64 = "0.23"
