@@ -51,9 +51,10 @@ pub(super) struct Head {
 pub(super) fn read_head(path: &Path, own_id: &str) -> io::Result<Head> {
     let mut reader = BufReader::new(File::open(path)?.take(SHAPE_LIMIT));
     let mut head = Head::default();
-    // What the shape needs, gathered ahead of the first conversation entry.
+    // What the shape needs, gathered ahead of the first conversation entry:
+    // the ids its own `derived-from` entries name, and whether it holds a
+    // compaction boundary of its own.
     let mut named = BTreeSet::new();
-    let mut derived_from = false;
     let mut boundary = false;
     let mut in_conversation = false;
     let mut read = 0u64;
@@ -88,10 +89,7 @@ pub(super) fn read_head(path: &Path, own_id: &str) -> io::Result<Head> {
                 in_conversation = true;
             } else if stamped(&entry, own_id) {
                 match kind(&entry) {
-                    ("derived-from", _) => {
-                        derived_from = true;
-                        named.extend(sessions_named(&entry, own_id));
-                    }
+                    ("derived-from", _) => named.extend(sessions_named(&entry, own_id)),
                     ("system", Some("compact_boundary")) => boundary = true,
                     _ => {}
                 }
@@ -102,8 +100,9 @@ pub(super) fn read_head(path: &Path, own_id: &str) -> io::Result<Head> {
         }
     }
     // Both marks, stamped with the record's own id and ahead of the
-    // conversation, or the record continues nothing.
-    if derived_from && boundary {
+    // conversation, or the record continues nothing. With no `derived-from`
+    // entry there is nothing named.
+    if boundary {
         head.continues = named;
     }
     Ok(head)
