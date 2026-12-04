@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
@@ -3535,8 +3535,8 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     let context = || format!("{input:?} -> {outcome:?}\nbefore {before:#?}\nafter {after:#?}");
     // A sign-in's step changes its sign-ins and the sign-ins waiting in
     // the queue, and nothing else; every other step leaves sign-ins as
-    // they were. The daily world leaves sign-ins out on that ground (see
-    // `no_row_of_an_input_the_daily_world_keeps_reads_a_sign_in`).
+    // they were. The worlds without sign-ins leave them out on that ground
+    // (see `no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in`).
     if about_a_sign_in(input) {
         assert!(same_but_sign_ins(before, after), "{}", context());
     } else {
@@ -3953,10 +3953,9 @@ const SHARDS: usize = 256;
 
 /// The states an exploration has reached, each kept as a 128-bit
 /// fingerprint of the whole state: two independent 64-bit hashes of it.
-/// A state takes kilobytes and the whole world reaches tens of millions;
-/// kept whole, or as numbers for their parts, they need more memory than a
-/// CI runner has, and a fingerprint takes about 35 bytes with its share of
-/// the table. Two different states share one with a chance of about
+/// A state takes kilobytes, and a fingerprint about 35 bytes with its
+/// share of the table, so a world can grow a hundredfold before an
+/// exploration's memory matters. Two different states share one with a chance of about
 /// n²/2¹²⁹ for n states: below 10⁻²² for a hundred million, far below the
 /// chance of a fault in the machine that runs it.
 struct Reached {
@@ -3993,8 +3992,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// How each state an exploration reached was first reached: the place in
 /// the level before of the state it came from, and the input that led from
 /// there. Kept this way a state takes five bytes, and is made again when its
-/// inputs are applied: whole, it takes kilobytes, and the whole world's
-/// widest levels hold millions.
+/// inputs are applied: whole, it takes kilobytes.
 #[derive(Default)]
 struct Level {
     from: Vec<u32>,
@@ -4204,8 +4202,8 @@ fn explore_from(
     sends: bool,
     visit: &(dyn Fn(&State) + Sync),
 ) -> usize {
-    // As many threads as the scheduled run's runner has, and no more: a
-    // run on someone's own machine leaves them the rest of it.
+    // As many threads as a CI runner has, and no more: a run on someone's
+    // own machine leaves them the rest of it.
     let threads = std::thread::available_parallelism()
         .map_or(1, NonZeroUsize::get)
         .min(4);
@@ -4566,52 +4564,62 @@ impl Dice {
     }
 }
 
-/// Says which walk failed, and where, when a check panics.
-struct Walking {
+/// Says which walk failed, and where, when a check panics, and stops the
+/// walks on other threads.
+struct Walking<'a> {
     seed: u64,
     step: usize,
+    failed: &'a AtomicBool,
 }
 
-impl Drop for Walking {
+impl Drop for Walking<'_> {
     fn drop(&mut self) {
         if std::thread::panicking() {
+            self.failed.store(true, Ordering::Relaxed);
             let (seed, step) = (self.seed, self.step);
             eprintln!("the walk failed at step {step} under ERSA_WALK={seed}");
         }
     }
 }
 
-// The exhaustive worlds above each leave some kind of input out, with the
-// reason no row they keep reads it. This takes no such reason on trust: it
-// walks the one world with every input there is (two sessions, sections,
-// sends, forks, runs, the project and its workspaces, shutdown, up to three
-// commands held), at random from a seed, and checks every step and every
-// state it passes as the exhaustive worlds do. That world whole is too
-// large for every check: see the ignored test below.
-// verifies: ARCH-CORE-R20
-#[test]
-fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
-    let inputs = every_input_of_the_whole_world(&["s1", "s2"]);
-    let one = std::env::var("ERSA_WALK").ok();
-    let seeds: Vec<u64> = match &one {
-        Some(seed) => vec![seed.parse().expect("ERSA_WALK is a number")],
-        None => (1..=2_000).collect(),
-    };
-    // Shutdown ends a walk: nothing starts after it. One walk in four may
-    // meet it; the others go on without.
-    let closing = Input::Report(Report::Closing);
-    let open: Vec<Input> = inputs.iter().filter(|i| **i != closing).cloned().collect();
-    let mut passed: HashSet<State> = HashSet::new();
-    for seed in seeds {
-        let mut walking = Walking { seed, step: 0 };
+/// Every input of the world the walks go through: every input there is,
+/// two sessions' worth. `walk` takes it with and without shutdown.
+struct Walks {
+    inputs: Vec<Input>,
+    open: Vec<Input>,
+}
+
+impl Walks {
+    fn new() -> Self {
+        let inputs = every_input_of_the_whole_world(&["s1", "s2"]);
+        let closing = Input::Report(Report::Closing);
+        let open = inputs.iter().filter(|i| **i != closing).cloned().collect();
+        Walks { inputs, open }
+    }
+
+    /// One walk of 300 steps, at random from `seed`, checking every step
+    /// and every state `first` says it reaches for the first time. The
+    /// same seed walks the same way on every machine.
+    fn walk(&self, seed: u64, failed: &AtomicBool, first: &mut dyn FnMut(&State) -> bool) {
+        let mut walking = Walking {
+            seed,
+            step: 0,
+            failed,
+        };
         let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         // From nothing, and from a project that is there already.
-        let mut state = if seed % 2 == 0 {
+        let mut state = if seed.is_multiple_of(2) {
             State::default()
         } else {
             world()
         };
-        let inputs = if seed % 4 == 0 { &inputs } else { &open };
+        // Shutdown ends a walk: nothing starts after it. One walk in four
+        // may meet it; the others go on without.
+        let inputs = if seed.is_multiple_of(4) {
+            &self.inputs
+        } else {
+            &self.open
+        };
         for step_number in 0..300 {
             walking.step = step_number;
             let input = inputs[dice.roll(inputs.len())].clone();
@@ -4624,11 +4632,34 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
                 state = before;
                 continue;
             }
-            if passed.insert(state.clone()) {
+            if first(&state) {
                 check_state(&state);
                 check_every_held_command_is_answered(&state);
             }
         }
+    }
+}
+
+// The exhaustive worlds above each leave some kind of input out, with the
+// reason no row they keep reads it. This takes no such reason on trust: it
+// walks the one world with every input there is (two sessions, sections,
+// sends, forks, runs, sign-ins, the project and its workspaces, shutdown,
+// up to three commands held), at random from a seed, and checks every step
+// and every state it passes as the exhaustive worlds do. A walk that fails
+// prints its seed; `ERSA_WALK=<seed>` walks that one alone, here.
+// verifies: ARCH-CORE-R20
+#[test]
+fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
+    let walks = Walks::new();
+    let one = std::env::var("ERSA_WALK").ok();
+    let seeds: Vec<u64> = match &one {
+        Some(seed) => vec![seed.parse().expect("ERSA_WALK is a number")],
+        None => (1..=2_000).collect(),
+    };
+    let mut passed: HashSet<State> = HashSet::new();
+    let failed = AtomicBool::new(false);
+    for seed in seeds {
+        walks.walk(seed, &failed, &mut |state| passed.insert(state.clone()));
     }
     // One walk run alone says nothing of where they all go.
     if one.is_some() {
@@ -4654,43 +4685,38 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
     assert!(reached(|s| s.closing() && !s.held().is_empty()));
 }
 
-/// Every input of the whole world with one session but a sign-in's: the
-/// world the scheduled run explores. No row of an input it keeps reads a
-/// sign-in, and a sign-in changes nothing but sign-ins
-/// (`no_row_of_an_input_the_daily_world_keeps_reads_a_sign_in`); two
-/// backends' sign-ins are explored on their own and beside a command of
-/// another kind waiting with them (`signing in`, `signing in beside`).
-fn every_input_of_the_daily_world() -> Vec<Input> {
-    let mut inputs = every_input_of_the_whole_world(&["s1"]);
-    inputs.retain(|input| !about_a_sign_in(input));
-    inputs
-}
+/// How long the scheduled run walks.
+const SCHEDULED_WALKING: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
-/// The most states the scheduled run may reach before it fails: past it,
-/// the run would not end well inside its time limit, so a world grown past
-/// it fails the day the input that grew it is added, with this message,
-/// rather than the day the runner gives up.
-const DAILY_BUDGET: usize = 100_000_000;
-
-// The daily world, exhaustively: one session and one command held, with
-// every input but a sign-in's. Too long for every check:
-// `cargo test -p ersa-core --release --test admission -- --ignored`.
+// The scheduled run: the walks above, from seeds of its own for each run,
+// on four threads for half an hour, each state checked as it is passed (a
+// set of the states passed would grow for as long as it runs). Its seeds
+// count up from the time it starts, far past the walks above. Too long for
+// every check: `cargo test -p ersa-core --release --test admission --
+// --ignored`.
+// verifies: ARCH-CORE-R24
 #[test]
-#[ignore = "over an hour in an optimized build"]
-fn every_input_in_every_reachable_state_of_the_daily_world() {
-    let reached = AtomicUsize::new(0);
+#[ignore = "half an hour"]
+fn walks_from_new_seeds_for_half_an_hour_keep_what_admission_promises() {
+    let walks = Walks::new();
+    let since_1970 = std::time::UNIX_EPOCH.elapsed().expect("a clock past 1970");
+    let first_seed = since_1970.as_secs() * 1_000_000;
+    eprintln!("walking from seed {first_seed} for {SCHEDULED_WALKING:?}");
     let started = std::time::Instant::now();
-    let states = explore(&every_input_of_the_daily_world(), 1, true, &|_| {
-        let count = reached.fetch_add(1, Ordering::Relaxed) + 1;
-        assert!(
-            count <= DAILY_BUDGET,
-            "the daily world passed its budget of {DAILY_BUDGET} states: an input \
-             added since its last run grew it; shrink the world or raise the \
-             budget and the workflow's time limit together"
-        );
+    let next_seed = AtomicU64::new(first_seed);
+    let failed = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while started.elapsed() < SCHEDULED_WALKING && !failed.load(Ordering::Relaxed) {
+                    let seed = next_seed.fetch_add(1, Ordering::Relaxed);
+                    walks.walk(seed, &failed, &mut |_| true);
+                }
+            });
+        }
     });
-    eprintln!("{states} states in {:?}", started.elapsed());
-    assert!(states > 30_000_000, "only {states} states");
+    let walked = next_seed.load(Ordering::Relaxed) - first_seed;
+    eprintln!("{walked} walks of 300 steps in {:?}", started.elapsed());
 }
 
 /// Three backends' sign-ins, one in each phase, begun in `state`.
@@ -4720,8 +4746,8 @@ fn owned((of, phase): (&SignInOf, &SignInPhase)) -> (SignInOf, SignInPhase) {
     (of.clone(), *phase)
 }
 
-// The daily world leaves sign-ins out because no row of an input it keeps
-// reads a sign-in. The worlds below hold every input but a sign-in's
+// Most worlds leave sign-ins out because no row of an input they keep reads
+// a sign-in. Together the worlds below hold every input but a sign-in's
 // (`every_input_is_in_a_world`); each is explored from its starts with three
 // sign-ins under way, one in each phase, and in every state every input is
 // applied with and without them: the same answer, the same commands
@@ -4730,7 +4756,7 @@ fn owned((of, phase): (&SignInOf, &SignInPhase)) -> (SignInOf, SignInPhase) {
 // `check_released` check on every step of every world.
 // verifies: ARCH-CORE-R22
 #[test]
-fn no_row_of_an_input_the_daily_world_keeps_reads_a_sign_in() {
+fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
     // Each world with no sign-in, as the checks of every input explore it:
     // how many commands may be held, and whether a send's writes are
     // explored from.
