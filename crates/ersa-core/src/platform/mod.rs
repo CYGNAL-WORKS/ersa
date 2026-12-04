@@ -12,7 +12,9 @@
 //!   current user; [`connect`] is the client side, which talks only to an
 //!   endpoint the current user serves.
 //! - [`canonicalize`] and [`path_key`]: one spelling of a local path, and the
-//!   key under which two spellings of the same folder compare equal.
+//!   key under which two spellings of the same folder compare equal. The key
+//!   is `ersa_adapter`'s, re-exported here, since an adapter compares a
+//!   record's working folder by the same rule.
 //! - [`names_device`]: whether a path names a pipe or a device by its
 //!   name alone (only Windows has such names), for refusing one before
 //!   anything opens it; [`open_without_waiting`] opens a file to read
@@ -43,17 +45,21 @@ pub use self::unix::refuse_renames_onto;
 #[cfg(unix)]
 pub use self::unix::{
     Listener, ProcessTree, canonicalize, connect, default_data_dir, default_endpoint, host_name,
-    is_program, labelled_endpoint, names_device, open_without_waiting, path_key, program_names,
-    stored_paths, stored_variable,
+    is_program, labelled_endpoint, names_device, open_without_waiting, program_names, stored_paths,
+    stored_variable,
 };
 #[cfg(all(windows, test))]
 pub use self::windows::refuse_renames_onto;
 #[cfg(windows)]
 pub use self::windows::{
     Listener, ProcessTree, canonicalize, connect, default_data_dir, default_endpoint, host_name,
-    is_program, labelled_endpoint, names_device, open_without_waiting, path_key, program_names,
-    stored_paths, stored_variable,
+    is_program, labelled_endpoint, names_device, open_without_waiting, program_names, stored_paths,
+    stored_variable,
 };
+// How a host compares two spellings of one folder: written once, in the
+// crate Core and every adapter share, so Core counts a record as a folder's
+// by the rule an adapter joins records by (PROTO-CLAUDE-CODE-STREAM-R93).
+pub use ersa_adapter::path_key;
 
 /// The key a project's folder is stored and compared under: its canonical
 /// path (from [`canonicalize`]) as [`path_key`] gives it. Every place that

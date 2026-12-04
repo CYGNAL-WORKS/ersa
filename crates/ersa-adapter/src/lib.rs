@@ -31,6 +31,7 @@
 
 mod adapter;
 mod local;
+mod platform;
 mod raw;
 pub mod recording;
 mod remove;
@@ -51,6 +52,7 @@ pub use adapter::{
     TitleRules,
 };
 pub use local::LocalTransport;
+pub use platform::path_key;
 pub use raw::{Direction, RawLine};
 pub use remove::{Removal, remove_tree};
 pub use transport::{LineReader, LineWriter, Process, ProcessExit, ProcessSpec, Transport};
