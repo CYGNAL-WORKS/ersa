@@ -38,6 +38,11 @@ export function progressOf(notification: SessionSendProgressNotification): SendP
   return { phase: "copying", share: total > 0 ? Math.min(Math.max(copied / total, 0), 1) : 0 };
 }
 
+/** A message on its way once Core says where it is (FLOW-SEND-MESSAGE-R16); any other message as it was. */
+export function progressed(message: Sending | undefined, notification: SessionSendProgressNotification): Sending | undefined {
+  return message?.state === "sending" ? { state: "sending", progress: progressOf(notification) } : message;
+}
+
 /**
  * What a failed `session.send` means for the message: Core handed it over and can't tell (`delivery_unknown`), or
  * the send reached Core and then lost its connection or got no answer, so Ersa can't tell either
@@ -375,8 +380,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
 
     progress(notification) {
       if (notification.session_id !== id || view.message?.state !== "sending") return;
-      const progress = progressOf(notification);
-      set((v) => ({ ...v, message: { state: "sending", progress } }));
+      set((v) => ({ ...v, message: progressed(v.message, notification) }));
     },
 
     async interrupt() {
