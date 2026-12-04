@@ -3,16 +3,17 @@
 //! exist. No Core runs here and nothing waits: an ordering is a list of
 //! inputs.
 
+use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, BuildHasherDefault, Hash};
-use std::sync::Arc;
+use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
+use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
-    Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Id, Input, Operation,
-    Outcome, ProjectEntry, ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run,
-    SectionPhase, SendIs, SendStage, Sending, SessionEntry, Setting, SignInOf, SignInPhase, State,
-    WorkspaceEntry, WorkspacePhase, step,
+    Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
+    ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run, SectionPhase, SendIs,
+    SendStage, Sending, Setting, SignInOf, SignInPhase, State, WorkspacePhase, step,
 };
 use ersa_core::persistence::SessionRow;
 use ersa_protocol::core_api::Deleting;
@@ -3863,152 +3864,271 @@ fn check_released(input: &Input, stepped: &ersa_core::admission::Step) {
     }
 }
 
-/// Numbers each distinct value it is given: equal values, one number.
-struct Numbering<T>(HashMap<T, u32>);
-
-impl<T: Hash + Eq> Numbering<T> {
-    fn of(&mut self, value: T) -> u32 {
-        let next = u32::try_from(self.0.len()).expect("fewer than 2^32 values");
-        *self.0.entry(value).or_insert(next)
-    }
-}
-
-impl<T> Default for Numbering<T> {
-    fn default() -> Self {
-        Numbering(HashMap::new())
-    }
-}
-
-fn owned<K: Clone, V: Clone>((key, value): (&K, &V)) -> (K, V) {
-    (key.clone(), value.clone())
-}
-
-/// The states an exploration has reached, each kept as the numbers of its
-/// parts. A whole state takes kilobytes and the whole world reaches
-/// millions, while each part repeats across thousands of states: kept
-/// whole, they need more memory than a CI runner has. Two states are the
-/// same exactly when their parts are.
+/// Hashes a fingerprint by its low half: it is spread evenly already, and
+/// hashing it again would cost every step of an exploration time.
 #[derive(Default)]
+struct Spread(u64);
+
+impl Hasher for Spread {
+    fn write(&mut self, _: &[u8]) {
+        unreachable!("only fingerprints are hashed with this");
+    }
+
+    fn write_u128(&mut self, fingerprint: u128) {
+        // The low half; the high half picks the shard (`Reached::insert`).
+        self.0 = (fingerprint & u128::from(u64::MAX)) as u64;
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// How many locks the reached states are split under: many more than an
+/// exploration has threads, so two seldom want the same one.
+const SHARDS: usize = 256;
+
+/// The states an exploration has reached, each kept as a 128-bit
+/// fingerprint of the whole state: two independent 64-bit hashes of it.
+/// A state takes kilobytes and the whole world reaches tens of millions;
+/// kept whole, or as numbers for their parts, they need more memory than a
+/// CI runner has, and a fingerprint takes about 35 bytes with its share of
+/// the table. Two different states share one with a chance of about
+/// n²/2¹²⁹ for n states: below 10⁻²² for a hundred million, far below the
+/// chance of a fault in the machine that runs it.
 struct Reached {
-    projects: Numbering<Vec<(Id, ProjectEntry)>>,
-    workspaces: Numbering<Vec<(Id, WorkspaceEntry)>>,
-    sessions: Numbering<Vec<(Id, SessionEntry)>>,
-    sections: Numbering<Vec<(Id, SectionPhase)>>,
-    sign_ins: Numbering<Vec<(SignInOf, SignInPhase)>>,
-    bringing_in: Numbering<Vec<(RecordOf, Option<Id>)>>,
-    held: Numbering<Vec<Command>>,
-    states: HashSet<([u32; 7], bool)>,
+    shards: Vec<Mutex<HashSet<u128, BuildHasherDefault<Spread>>>>,
 }
 
 impl Reached {
+    fn new() -> Self {
+        let shards = (0..SHARDS).map(|_| Mutex::default()).collect();
+        Reached { shards }
+    }
+
     /// Whether `state` is reached for the first time.
-    fn insert(&mut self, state: &State) -> bool {
-        let projects: Vec<_> = state.projects().map(owned).collect();
-        let workspaces: Vec<_> = state.workspaces().map(owned).collect();
-        let sessions: Vec<_> = state.sessions().map(owned).collect();
-        let sections: Vec<_> = state.sections().map(owned).collect();
-        let sign_ins: Vec<_> = state.sign_ins().map(owned).collect();
-        let bringing_in: Vec<_> = state.bringing_in().map(owned).collect();
-        let held = state.held().to_vec();
-        let closing = state.closing();
-        // The parts are the whole state: in its fields' order they hash as
-        // it does. A part the state gains and these leave out fails here
-        // rather than make two states one.
+    fn insert(&self, state: &State) -> bool {
         let hashing = BuildHasherDefault::<DefaultHasher>::default();
-        let parts = (
-            &projects,
-            &workspaces,
-            &sessions,
-            &sections,
-            &sign_ins,
-            &bringing_in,
-            closing,
-            &held,
-        );
-        assert_eq!(hashing.hash_one(parts), hashing.hash_one(state));
-        let numbers = [
-            self.projects.of(projects),
-            self.workspaces.of(workspaces),
-            self.sessions.of(sessions),
-            self.sections.of(sections),
-            self.sign_ins.of(sign_ins),
-            self.bringing_in.of(bringing_in),
-            self.held.of(held),
-        ];
-        self.states.insert((numbers, closing))
+        let high = hashing.hash_one((0u8, state));
+        let low = hashing.hash_one((1u8, state));
+        let fingerprint = (u128::from(high) << 64) | u128::from(low);
+        let shard = usize::try_from(high >> 56).expect("eight bits") % SHARDS;
+        lock(&self.shards[shard]).insert(fingerprint)
+    }
+
+    fn len(&self) -> usize {
+        self.shards.iter().map(|shard| lock(shard).len()).sum()
+    }
+}
+
+/// The lock's value, even when a thread panicked holding it: a failed
+/// check panics, and the other threads only need to learn to stop.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The states found and checked whose inputs no thread is applying yet,
+/// and how many threads wait for one.
+struct Pool {
+    states: Vec<State>,
+    waiting: usize,
+    /// Every state is explored, or a check failed: every thread stops.
+    done: bool,
+}
+
+/// What an exploration's threads share.
+struct Explorers<'a> {
+    inputs: &'a [Input],
+    held: usize,
+    sends: bool,
+    visit: &'a (dyn Fn(&State) + Sync),
+    reached: Reached,
+    pool: Mutex<Pool>,
+    wakes: Condvar,
+    /// How many threads wait for a state, read without the lock by a thread
+    /// deciding whether to hand one over.
+    hungry: AtomicUsize,
+    threads: usize,
+}
+
+impl Explorers<'_> {
+    /// Checks a state reached for the first time and shows it to `visit`.
+    fn arrive(&self, state: &State) {
+        check_state(state);
+        check_every_held_command_is_answered(state);
+        (self.visit)(state);
+    }
+
+    /// One thread's work: explores the states it takes from the pool, and
+    /// returns how many steps it took.
+    fn work(&self) -> usize {
+        // A failed check panics; this stops the other threads rather than
+        // leave them waiting for a state from this one.
+        struct StopAll<'a, 'b>(&'a Explorers<'b>);
+        impl Drop for StopAll<'_, '_> {
+            fn drop(&mut self) {
+                if std::thread::panicking() {
+                    lock(&self.0.pool).done = true;
+                    self.0.wakes.notify_all();
+                }
+            }
+        }
+        let _stop = StopAll(self);
+        let mut steps = 0;
+        while let Some(state) = self.take() {
+            steps += self.explore_from(state);
+        }
+        steps
+    }
+
+    /// A state to explore from, or `None` once every state is explored:
+    /// when every thread waits and the pool is empty, no thread holds a
+    /// state whose inputs are still to be applied.
+    fn take(&self) -> Option<State> {
+        let mut pool = lock(&self.pool);
+        loop {
+            if pool.done {
+                return None;
+            }
+            if let Some(state) = pool.states.pop() {
+                return Some(state);
+            }
+            pool.waiting += 1;
+            if pool.waiting == self.threads {
+                pool.done = true;
+                self.wakes.notify_all();
+                return None;
+            }
+            self.hungry.store(pool.waiting, Ordering::Relaxed);
+            pool = self
+                .wakes
+                .wait(pool)
+                .unwrap_or_else(PoisonError::into_inner);
+            pool.waiting -= 1;
+            self.hungry.store(pool.waiting, Ordering::Relaxed);
+        }
+    }
+
+    /// Hands `state` to a waiting thread, or gives it back when none
+    /// waits for one.
+    fn offer(&self, state: State) -> Option<State> {
+        if self.hungry.load(Ordering::Relaxed) == 0 {
+            return Some(state);
+        }
+        let mut pool = lock(&self.pool);
+        if pool.states.len() >= pool.waiting {
+            return Some(state);
+        }
+        pool.states.push(state);
+        self.wakes.notify_one();
+        None
+    }
+
+    /// Applies every input in `start` and in every state first reached from
+    /// it, depth first: only the states on the way to the one being
+    /// explored are kept whole, each with the next input to apply in it.
+    /// Returns how many steps it took.
+    fn explore_from(&self, start: State) -> usize {
+        let mut path: Vec<(State, usize)> = vec![(start, 0)];
+        let mut steps = 0usize;
+        while let Some((before, next)) = path.last_mut() {
+            let Some(input) = self.inputs.get(*next) else {
+                path.pop();
+                continue;
+            };
+            *next += 1;
+            let before: &State = before;
+            let mut after = before.clone();
+            // Every input has an answer in every state: `step` never panics.
+            let stepped = step(&mut after, input.clone());
+            steps += 1;
+            check_step(before, input, &stepped.outcome, &after);
+            check_released(input, &stepped);
+            // A write changes one session's row and nothing else, answers no
+            // held command, and no row of the table reads a row's contents:
+            // the state it leads to decides every input as this one does, so
+            // it is checked here and not explored again.
+            match input {
+                // So is how a start ended: it changes why the session's
+                // last start failed, which no row of the table reads.
+                Input::Report(Report::StartEnded { session, .. }) => {
+                    assert!(stepped.released.is_empty(), "{input:?}");
+                    let mut same = after.clone();
+                    let forgotten = Input::Report(Report::StartEnded {
+                        session: session.clone(),
+                        failure: None,
+                    });
+                    step(&mut same, forgotten);
+                    assert_eq!(&same, before, "{input:?}");
+                    continue;
+                }
+                Input::Report(Report::RowWritten { session, change })
+                    if !self.sends || !read_by_a_send(change) =>
+                {
+                    assert!(stepped.released.is_empty(), "{input:?}");
+                    assert!(
+                        same_but_rows(before, &after, |id| id == session),
+                        "{input:?}"
+                    );
+                    check_state(&after);
+                    continue;
+                }
+                Input::Command(_) | Input::Report(_) => {}
+            }
+            if after.held().len() <= self.held && self.reached.insert(&after) {
+                self.arrive(&after);
+                if let Some(after) = self.offer(after) {
+                    path.push((after, 0));
+                }
+            }
+        }
+        steps
     }
 }
 
 /// Every state `inputs` reach with at most `held` commands held, each
 /// checked and shown to `visit` once, with every input applied in it.
 /// `sends`: whether the inputs hold the writes a send's row reads, which
-/// are then explored from. Returns how many states there are.
-fn explore(inputs: &[Input], held: usize, sends: bool, mut visit: impl FnMut(&State)) -> usize {
-    let mut reached = Reached::default();
-    // Depth first: only the states on the way to the one being explored
-    // are kept whole, each with the next input to apply in it.
-    let mut path: Vec<(State, usize)> = Vec::new();
-    let mut arrive = |state: State, path: &mut Vec<(State, usize)>| {
-        check_state(&state);
-        check_every_held_command_is_answered(&state);
-        visit(&state);
-        path.push((state, 0));
+/// are then explored from. Each of the machine's threads explores from a
+/// state of its own and hands one over to a thread that has none. Returns
+/// how many states there are.
+fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
+    let threads = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let explorers = Explorers {
+        inputs,
+        held,
+        sends,
+        visit,
+        reached: Reached::new(),
+        pool: Mutex::new(Pool {
+            states: Vec::new(),
+            waiting: 0,
+            done: false,
+        }),
+        wakes: Condvar::new(),
+        hungry: AtomicUsize::new(0),
+        threads,
     };
     for start in [State::default(), world()] {
-        if reached.insert(&start) {
-            arrive(start, &mut path);
+        if explorers.reached.insert(&start) {
+            explorers.arrive(&start);
+            lock(&explorers.pool).states.push(start);
         }
     }
-    let mut steps = 0usize;
-    while let Some((before, next)) = path.last_mut() {
-        let Some(input) = inputs.get(*next) else {
-            path.pop();
-            continue;
-        };
-        *next += 1;
-        let before: &State = before;
-        let mut after = before.clone();
-        // Every input has an answer in every state: `step` never panics.
-        let stepped = step(&mut after, input.clone());
-        steps += 1;
-        check_step(before, input, &stepped.outcome, &after);
-        check_released(input, &stepped);
-        // A write changes one session's row and nothing else, answers no
-        // held command, and no row of the table reads a row's contents:
-        // the state it leads to decides every input as this one does, so
-        // it is checked here and not explored again.
-        match input {
-            // So is how a start ended: it changes why the session's
-            // last start failed, which no row of the table reads.
-            Input::Report(Report::StartEnded { session, .. }) => {
-                assert!(stepped.released.is_empty(), "{input:?}");
-                let mut same = after.clone();
-                let forgotten = Input::Report(Report::StartEnded {
-                    session: session.clone(),
-                    failure: None,
-                });
-                step(&mut same, forgotten);
-                assert_eq!(&same, before, "{input:?}");
-                continue;
-            }
-            Input::Report(Report::RowWritten { session, change })
-                if !sends || !read_by_a_send(change) =>
-            {
-                assert!(stepped.released.is_empty(), "{input:?}");
-                assert!(
-                    same_but_rows(before, &after, |id| id == session),
-                    "{input:?}"
-                );
-                check_state(&after);
-                continue;
-            }
-            Input::Command(_) | Input::Report(_) => {}
-        }
-        if after.held().len() <= held && reached.insert(&after) {
-            arrive(after, &mut path);
-        }
-    }
-    let states = reached.states.len();
+    let steps: usize = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| scope.spawn(|| explorers.work()))
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .sum()
+    });
+    let states = explorers.reached.len();
     assert!(steps > states);
     states
 }
@@ -4016,11 +4136,11 @@ fn explore(inputs: &[Input], held: usize, sends: bool, mut visit: impl FnMut(&St
 /// The states [`explore`] reaches, for a small world's checks of what is
 /// among them.
 fn explore_with(inputs: Vec<Input>, held: usize, sends: bool) -> HashSet<State> {
-    let mut states = HashSet::new();
-    explore(&inputs, held, sends, |state| {
-        states.insert(state.clone());
+    let states = Mutex::new(HashSet::new());
+    explore(&inputs, held, sends, &|state| {
+        lock(&states).insert(state.clone());
     });
-    states
+    states.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `input` with the second session's name for the first's: an input about
@@ -4434,7 +4554,7 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
 #[test]
 #[ignore = "about forty minutes in an optimized build"]
 fn every_input_in_every_reachable_state_of_the_whole_world() {
-    let states = explore(&every_input_of_the_whole_world(&["s1"]), 1, true, |_| {});
+    let states = explore(&every_input_of_the_whole_world(&["s1"]), 1, true, &|_| {});
     assert!(states > 8_000_000, "only {states} states");
 }
 
