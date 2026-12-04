@@ -5,7 +5,7 @@ title: Ersa system architecture
 status: ready
 verified-by: review
 references: [PROTO-CORE-API, PROTO-AGENT-EVENTS, PROTO-CLAUDE-CODE-STREAM, PROTO-COPILOT-SDK, PROTO-HARNESS-TOOLS]
-adrs: [0004, 0006, 0007, 0008, 0009, 0011, 0014, 0017, 0028, 0026, 0031, 0033, 0037, 0038, 0041, 0043, 0044]
+adrs: [0004, 0006, 0007, 0008, 0009, 0011, 0014, 0017, 0028, 0026, 0031, 0033, 0037, 0038, 0041, 0043, 0044, 0049]
 ---
 
 # Ersa system architecture
@@ -54,7 +54,7 @@ The native window (Tauri 2). Owns the webview, window lifecycle, tray, and launc
 
 ### Interface
 
-The TypeScript application in the webview. Renders the rail, transcript, composer, and workbench from Core's protocols. Owns presentation state only. Speaks `PROTO-CORE-API` for requests (projects, hosts, workspaces, sessions, settings, files, diffs) and consumes `PROTO-AGENT-EVENTS` as a per-session stream. Never touches a process, a file, or the network directly. During development it can be pointed at a replay server instead of a live Core.
+The TypeScript application in the webview. Renders the rail, transcript, composer, and workbench from Core's protocols. Owns presentation state only. Speaks `PROTO-CORE-API` for requests (projects, hosts, workspaces, sessions, settings, files, diffs) and consumes `PROTO-AGENT-EVENTS` as a per-session stream. Never touches a process, a file, or the network directly. During development it can be pointed at a replay server instead of a live Core. All its motion comes from one motion module, the only place that defines keyframe animations or starts and waits on animations from script (ADR 0049, R24, R25).
 
 ### Core
 
@@ -111,7 +111,7 @@ The what; the why is in the linked ADRs.
 - Worktrees use short IDs under a configurable root outside the project tree, run a post-create hook (for dependency and build caches), and are removed one way by every caller, with retries (PROTO-CORE-API, Removing a folder).
 - SQLite via a bundled driver.
 - A replay server (a fake Core that serves recorded fixtures over the two protocols) is a first-class development tool used for interface work and tests.
-- Interface in React 19 and TypeScript, with Motion for transitions and a development-only gallery view with screenshot tests (ADR 0008).
+- Interface in React 19 and TypeScript, with a development-only gallery view with screenshot tests (ADR 0008), and its motion from its own motion module on the platform's CSS and Web Animations, with no animation library (ADR 0049).
 
 ## Milestones
 
@@ -150,6 +150,8 @@ Verified by review at this level; testable requirements live in the protocol bri
 - **ARCH-CORE-R21**: A scheduled run on `main`, at least daily, shall apply every input to every reachable state of a world that holds every input of the table at once, with the checks R22 names.
 - **ARCH-CORE-R22**: Core's tests shall apply every input to every reachable state of small worlds of projects, workspaces, sessions and sections, directly to admission, where every input of the table is in at least one world and a world leaves out an input only when no row of an input it keeps reads what that input changes, and shall check in each state that a session has at most one exclusive operation, that no session is admitted into a workspace that is not ready or is held, that no workspace is removed or held for removal with a session in it, that a session leaves admission's state only when its stored row is deleted or, for one never stored, when its creation ends, that no workspace goes from `error` to `ready`, that nothing starts once Core is closing, and that a refusal changes nothing.
 - **ARCH-CORE-R23**: When Core starts on a store that is not new and a migration it is about to apply deletes what no later Core can rebuild, it shall first write a whole copy of the store as it stood, beside it in Ersa's data folder, named for the schema version the store stood at, replacing a copy of that name; it shall write one copy for the migrations of that start, none when every migration ahead deletes only what Core rebuilds, and none on a later start; it shall apply no migration when the copy cannot be written; and it shall never read, send or remove a copy.
+- **ARCH-CORE-R24**: The Interface shall define keyframe animations, start animations from script, wait on an animation's or a transition's end, and transition anything other than a component's own paint (its color, background, border color, text decoration color, shadow, opacity, visibility, a gauge's stroke, or a transform that turns) only in its motion module, and a test over the Interface's source, its gallery and tests aside, shall fail when any of these appears elsewhere.
+- **ARCH-CORE-R25**: With reduced motion on, every transition and animation in the Interface shall end as soon as it starts, nothing shall loop, and what a motion would have brought in, taken away, resized or moved shall take its end state at once.
 
 ## Out of scope
 
@@ -165,6 +167,7 @@ Verified by review at this level; testable requirements live in the protocol bri
 
 ## Changes
 
+- 2026-12-04: for ADR 0049 (how the interface animates; the owner's direction of 2026-12-04 left the call to planning): Interface says all its motion comes from one motion module. R24 added: keyframe animations, animations started or waited on from script, and any transition but a component's own paint live only in the module, and a test over the source fails on one elsewhere. R25 added: with reduced motion on every transition and animation ends as it starts, nothing loops, and everything takes its end state at once. No requirement retired.
 - 2026-12-01: planning pass for #583 (PROTO-AGENT-EVENTS-R27): Concurrency says a view has several writers, and that whether one with no subscriber may go is read from admission's state, never while its session is being started again or its run is live. Telling a start from admission's other exclusive operations is the building ticket's to do through admission's table (R14, R15); R14 to R17 unchanged. No requirement IDs changed.
 - 2026-11-30: from #707 inbox (pull request #775). Core has kept a copy of its store before migration 3 since that migration, and no brief said so; FLOW-RESUME-SESSION-R31's change deletes what no later Core can rebuild too. Decided here, one rule for every such migration (R23 added): on a start whose migrations include one that deletes what Core can't rebuild, Core first writes one whole copy of the store as it stood, beside it in the data folder, named for the schema version it stood at, and makes no change when it can't write it. A copy of the same name is replaced, and a store passes each version once, so copies are bounded by the migrations of that kind, two today, and do not pile up. Kept indefinitely: it is the only way back from a change that forgets, it is small, and the person can delete it. It holds project and workspace paths, section names, settings and session ids and marks, and for a store from before ADR 0017 titles and raw log lines, so Persistence (both statements) now names it as the one exception to what the store holds, and says nothing in Ersa reads, sends or removes it; it never leaves the data folder. No requirement retired.
 - 2026-11-30: from #706 inbox, as the change of 2026-11-28 said a planning commit on that ticket's branch would: admission's table holds no session found in the backend's records, so every session in it is one Core holds and the checks cover them all. They also check what FLOW-RESUME-SESSION-R28 adds: no workspace is held for removal with a session in it, and no input forgets a session. R19 retired for R22, which names those checks. R20 and R21 now name R22 for the checks they apply; what each requires, how the table is explored, is unchanged, so they keep their IDs and the daily run keeps its own. Concurrency cites R20 to R22.

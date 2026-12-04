@@ -201,7 +201,7 @@ Principles that resolve trade-offs:
 - **Familiar conversation, readable output.** The user's messages sit in chat bubbles. The agent's output has no bubble and reads as a document in `prose` at the `measure` column. No avatars.
 - **Status lives in tiles.** Cost, context, permissions and progress are compact tiles with the same anatomy everywhere, so the eye learns one shape.
 - **Calm and luminous.** One thing draws the eye at a time. Light and depth carry the design: soft tonal gradients give surfaces and primary controls a sense of material, a faint wash keeps the canvas from being flat, and a gentle accent glow marks the one thing that is focused or waiting for you. A screen has one focal glow; everything else rests.
-- **Nothing pops in.** Things fade, slide, or glow into place, and leave the same way. Motion shows where something came from or went to, stays calm, never delays input, and uses the motion tokens. With reduced motion on, everything appears at once and nothing loops: the ring and a working glyph hold still at full tone. Elevation & Depth gives each moving thing its motion.
+- **Nothing pops in.** Things fade, slide, or glow into place, and leave the same way. Motion shows where something came from or went to, stays calm, never delays input, and uses the motion tokens. With reduced motion on, everything appears at once and nothing loops: the ring and a working glyph hold still at full tone. Motion gives the kinds of motion, the one way to do each, and each moving thing's motion.
 - **Both themes are first-class.** Light and dark are designed together. A component is not done until it is right in both.
 - **Light on dew.** Ersa is the Greek goddess of dew, a daughter of Selene, the moon. Dew forms under moonlight and catches the first light of morning: a cool, clear, quiet base with small points of brightness. That image is where the palette, the wash and the glow take their character from, and it is what keeps Ersa from looking like every other developer tool.
 - **Attention is an edge or a glyph, never a fill.** A session that needs the user shows a chevron where its state glyph would be, in the tone of what it wants. A failed one shows the danger glyph. Filled attention rows are forbidden: with ten sessions they become a wall of color within a week. The open session is visibly distinct from the others, quietly.
@@ -251,7 +251,31 @@ Each of these is a token, built from color roles so it follows the theme and the
 
 Shadows are kept for transient layers (menus, popovers, drag previews), soft and short: `shadow-transient`, with `radius-lg` corners. A transient layer stacks above the page it opens over by a `stack` token (`stack-menu`), never a bare number. So does the one lasting layer, the workbench's resize edge (`stack-edge`): its strip lies over the pane beside it and under every transient layer, as VS Code's sashes lie over the views they divide and under its menus, so the whole strip takes the pointer and an open menu still covers it.
 
-**Motion.** Each moving thing has one motion, reviewed live in the design system's Motion card:
+## Motion
+
+Motion shows where something came from or went to. Every motion in Ersa is one of the kinds below, and each kind is done one way, through the theme's motion module (ADR 0049): it defines every keyframe animation and every named motion, and holds the three primitives, presence, size ease and reorder, which run on the Web Animations API. A component names the motion it wants; the only motion it writes itself is a change of its own paint. A check fails a change that animates any other way (ARCH-CORE-R24).
+
+| Kind | What moves | Tokens | The one way |
+|---|---|---|---|
+| Change | A control's paint under the pointer, pressed, focused or chosen; a kept control fading in and out, such as More or Copy, or a tooltip; a chevron's turn; a gauge filling to its value; the focal glow | `motion-quick`, `motion-ease-out`; a gauge and the focal glow `motion-settle` | A CSS transition in the component's own stylesheet, of these and nothing else: color, background, border color, text decoration color, shadow, opacity, visibility, a gauge's stroke, and a transform that turns. |
+| Enter | Something drawn that wasn't there: a page, a dialog, a menu, a note, a status message, an attachment | `motion-quick` for a menu, a chip's list, an attachment or a mark; `motion-settle` for a page, a dialog, a note or the status line; `motion-ease-out` | A named enter from the module: *fade*, alpha only; or *arrive*, a fade while it moves `space-xs` from the side it comes from (`space-md` for the shelf). |
+| Exit | Something going away | As its enter | Its enter played back. What stays in the page while hidden, such as a rail note or a project heading's "Not trusted" and count, leaves by the module's CSS: hidden, its `display` held until the fade ends. What React removes, such as a menu, a chip's list, the sign-in note, an attachment or replaced words, leaves through presence, which keeps it where it was, out of reach and hidden from assistive technology, plays its exit, then lets it go. One that comes back while leaving turns around from where it is. |
+| Crossfade | One place whose contents change, such as the sign-in note's words, the shelf's next request or Send becoming Stop | `motion-quick`, `motion-ease-out` | The old contents exit as the new enter, both by fade, in the same place. |
+| Resize | A region whose size its contents decide, as it opens, closes or its contents change: the status line's room, a rail note, a tool card, a collapsing project, the workbench, the developer pane's detail and filter | `motion-settle`, `motion-ease-out` | Size ease, on either axis, from the size it had to the size it has, starting again from where it has got to when the size changes mid-way. A region that closes to nothing is let go once it has closed. CSS doesn't resize: no transition of a height, a width, a margin, a padding or a grid's tracks. |
+| Move | Tiles that change place in the rail, a new tile making room, and a line that slides to its place when another comes or goes, such as the raw log's second problem | `motion-settle`, `motion-ease-in-out`; a new tile `motion-slow`, `motion-ease-out`; a line `motion-quick`, `motion-ease-out` | Reorder: each element slides from where it was; what the change brings fades in, and what it takes away fades out where it sat. An element holding an anchored layer, such as an open menu, moves by its place rather than a transform, so the layer stays on its anchor. |
+| Loop | Work under way: the turning ring, a working glyph's breath | `motion-loop-ring`, `motion-linear`; `motion-breath`, `motion-ease-in-out` | A named loop from the module, applied only while the work runs. |
+| Cue | A chevron that comes to need the user | `motion-breathe-once`, `motion-ease-in-out` | The module's breathe-once, played once where the mark is. |
+
+Rules every kind keeps:
+
+- **Never delays input.** Nothing waits for a motion before it takes input, and what is leaving is out of reach. A motion interrupted by a change starts the next from where the element is; it never queues or jumps.
+- **A motion always ends.** A motion that is cut short, or never runs, ends the way a finished one does: what was leaving goes, and what waits on its end goes on. Nothing is left half-shown or out of reach, except a motion the gallery holds part-way for a screenshot, which stays where it was held.
+- **Reduced motion is one rule.** With reduced motion on, one rule in the theme gives every transition and animation no duration and one iteration, so each ends at once and its end still arrives, and the primitives start nothing: everything appears and goes at once, and nothing loops. A component never writes its own reduced-motion rule for motion; it writes one only for how it looks when still, such as a ring that holds still open by a quarter.
+- **Seen by the tests.** Every motion is a CSS transition, a CSS animation or a Web Animation, never a change driven frame by frame from script, so the gallery can hold any motion part-way for a screenshot and a test can see whether one runs.
+
+### Each moving thing
+
+Each moving thing has one motion, reviewed live in the design system's Motion card:
 
 - **A sent message** fades in at the foot of the transcript: alpha only, over `motion-slow` with `motion-ease-out`, and no movement. A message flying in was tried and rejected.
 - **Streaming prose** fades in chunk by chunk, as Claude Desktop's does: each piece of the agent's text fades from transparent to full ink over `motion-stream` with `motion-ease-out` as it arrives, with no movement. Text read from the session record when a session opens appears at once; only text arriving live fades.
@@ -283,6 +307,7 @@ Component style tokens are added here as component briefs reach `ready`. Each co
 
 - Do give every state (hover, focus, pressed, disabled, loading, empty, error) a deliberate appearance in both themes.
 - Do use the motion tokens for every transition, and keep motion calm.
+- Do take every motion from the motion module by its kind (Motion); write keyframes, a script-started animation or a leaving state of your own nowhere else.
 - Do bring things in with a fade, a slide, or a glow, and take them out the same way; nothing pops in.
 - Do loop only while work runs, and stop every loop when reduced motion is on.
 - Do keep a tile in place when its status changes: its mark changes and breathes, the tile stays. Move tiles only for a new session or a reorder the user asked for.
