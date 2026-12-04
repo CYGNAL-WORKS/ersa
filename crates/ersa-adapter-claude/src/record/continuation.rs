@@ -24,6 +24,7 @@ use serde_json::Value;
 use time::OffsetDateTime;
 
 use super::is_session_id;
+use crate::platform::folder_key;
 
 /// How far into a record the shape is looked for (R93): 1 MB. A record that
 /// continues nothing has its first conversation entry on its first or second
@@ -158,7 +159,8 @@ pub(super) struct Record {
 /// The earlier records of record `of` (R94): every session id it continues,
 /// directly or through records of its working folder that it continues in
 /// turn, apart from a record of the folder that was not last active before
-/// it, whose last activity can't be read, or that ran in another folder.
+/// it, whose last activity can't be read, or that ran in another folder or
+/// names none (R93): folders compare as the host compares them.
 /// None at all when `of`'s own last activity can't be read.
 ///
 /// `records` holds every record file of the directory by session id, `None`
@@ -195,7 +197,11 @@ pub(super) fn earlier_records(
             // Held but unreadable: neither earlier nor walked through.
             Some(None) => {}
             Some(Some(other)) => {
-                let same_folder = other.cwd.is_some() && other.cwd == record.cwd;
+                // A record that names no working folder is of no folder.
+                let same_folder = match (&other.cwd, &record.cwd) {
+                    (Some(a), Some(b)) => folder_key(a) == folder_key(b),
+                    _ => false,
+                };
                 let before = other.last_activity.is_some_and(|at| at < active);
                 if same_folder && before {
                     earlier.insert(id.to_string());

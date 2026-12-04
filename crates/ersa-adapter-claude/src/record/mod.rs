@@ -124,9 +124,11 @@ fn path_hash(cwd: &str) -> String {
 /// The directory holding the session records of working directory `cwd`.
 ///
 /// `cwd` must be spelled as the CLI spelled it, which is the `cwd` its
-/// `system/init` reports: a canonicalised path (`\?\D:\...`), another
-/// drive-letter case or a trailing separator encodes to another directory,
-/// and that directory simply has no sessions.
+/// `system/init` reports: a canonicalised path (`\?\D:\...`) or a trailing
+/// separator encodes to another directory, and that directory simply has no
+/// sessions. Another letter case encodes to a name that differs only in case,
+/// which on Windows is the same directory, except for a name long enough to
+/// be cut and hashed, whose hash differs.
 pub fn project_dir(claude_home: &Path, cwd: &str) -> PathBuf {
     claude_home.join("projects").join(encoded_cwd(cwd))
 }

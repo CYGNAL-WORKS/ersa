@@ -1,6 +1,6 @@
 //! Platform code: whether a process is still running, for the CLI's
-//! live-session registry (ARCH-CORE-R07 keeps Windows-only code in modules
-//! named `platform`).
+//! live-session registry, and when two spellings name one folder
+//! (ARCH-CORE-R07 keeps Windows-only code in modules named `platform`).
 //!
 //! Each platform asks its own kernel: nothing here starts a process or reads
 //! another program's output.
@@ -65,6 +65,28 @@ pub fn is_running(pid: u32) -> bool {
         return true;
     }
     std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// The key two spellings of one folder share, as the records' host compares
+/// folders (PROTO-CLAUDE-CODE-STREAM-R93): Windows file systems ignore case,
+/// so `D:\Repo` and `d:\repo` are one folder, and `/` is taken as `\`,
+/// since git writes `D:/repo`; a trailing separator is dropped. Records are
+/// read from this machine's files for now, so this machine's rule is the
+/// host's. The same rule as Core's `platform::path_key`, which counts a
+/// record as a folder's; keep the two alike.
+#[cfg(windows)]
+pub fn folder_key(path: &str) -> String {
+    let unified = path.replace('/', "\\");
+    unified.trim_end_matches('\\').to_lowercase()
+}
+
+/// The key two spellings of one folder share: Unix file systems are case
+/// sensitive, so only a trailing separator is dropped. The same rule as
+/// Core's `platform::path_key`.
+#[cfg(unix)]
+pub fn folder_key(path: &str) -> String {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() { "/" } else { trimmed }.to_string()
 }
 
 #[cfg(test)]

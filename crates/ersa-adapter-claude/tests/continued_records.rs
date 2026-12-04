@@ -620,13 +620,17 @@ fn the_walk_goes_through_earlier_records_only() {
     assert_eq!(listed(home.path()), [row(R3, &[R1, R2])]);
 
     // When r2 was written to after r3, r2 is no earlier record of r3, and
-    // r1 is r2's alone: r3 does not reach it through r2 (#803, inbox).
+    // the walk does not go on through it: r1 is r2's alone.
     let home = home_with(&chain("2026-11-27T10:00:00.000Z"));
     assert_eq!(listed(home.path()), [row(R2, &[R1]), row(R3, &[])]);
+}
 
-    // A record of the folder that names no working folder can't be placed
-    // in this one: it is no earlier record, and is not walked through
-    // (#803, inbox). It is not listed either, as before.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R93
+#[test]
+fn a_record_that_names_no_working_folder_is_of_no_folder() {
+    // r2 has the shape and continues r1, and r3 continues r2, but none of
+    // r2's entries names a working folder: it continues nothing and nothing
+    // continues it. It is not listed either, as before (R92).
     let mut placeless = continuing(
         R2,
         &[R1],
@@ -639,31 +643,61 @@ fn the_walk_goes_through_earlier_records_only() {
             entry.remove("cwd");
         }
     }
-    let mut records = chain("2026-11-25T10:00:01.000Z");
-    records[1] = placeless;
-    let home = home_with(&records);
+    let home = home_with(&[
+        plain(R1, "2026-11-24T10:00:00.000Z", "2026-11-24T10:00:01.000Z"),
+        placeless,
+        continuing(
+            R3,
+            &[R2],
+            CWD,
+            "2026-11-26T10:00:00.000Z",
+            "2026-11-26T10:00:01.000Z",
+        ),
+    ]);
     assert_eq!(listed(home.path()), [row(R1, &[]), row(R3, &[])]);
 }
 
-// verifies: PROTO-CLAUDE-CODE-STREAM-R93
-#[test]
-fn folders_match_by_their_spelling() {
-    // The same folder spelled with other separators is another
-    // working folder to the rule (#803, inbox): a missed join, never a
-    // wrong one.
-    let other = "C:/work/repo";
-    assert_eq!(encoded_cwd(other), encoded_cwd(CWD));
+/// Whether record r2, which ran in `spelled`, continues r1, which ran in
+/// `CWD`: the listing in `CWD`'s directory.
+fn joined_across(spelled: &str) -> bool {
     let home = home_with(&[
         plain(R1, "2026-11-24T10:00:00.000Z", "2026-11-24T10:00:01.000Z"),
         continuing(
             R2,
             &[R1],
-            other,
+            spelled,
             "2026-11-25T10:00:00.000Z",
             "2026-11-25T10:00:01.000Z",
         ),
     ]);
-    assert_eq!(listed(home.path()), [row(R1, &[]), row(R2, &[])]);
+    let listed = listed(home.path());
+    assert!(
+        listed == [row(R2, &[R1])] || listed == [row(R1, &[]), row(R2, &[])],
+        "{listed:?}"
+    );
+    listed.len() == 1
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R93
+#[test]
+fn working_folders_compare_as_the_host_compares_folders() {
+    // A trailing separator names the same folder on every host.
+    assert!(joined_across(r"C:\work\repo\"));
+    // On Windows, letter case aside and `/` taken as `\`.
+    #[cfg(windows)]
+    for spelled in [
+        r"c:\work\repo",
+        r"C:\WORK\Repo",
+        "C:/work/repo",
+        "c:/work/repo/",
+    ] {
+        assert!(joined_across(spelled), "{spelled}");
+    }
+    // Elsewhere a file system tells letter case apart.
+    #[cfg(unix)]
+    assert!(!joined_across(r"c:\work\repo"));
+    // A folder whose name only encodes like this one's is another.
+    assert!(!joined_across(r"C:\work-repo"));
 }
 
 // verifies: PROTO-CLAUDE-CODE-STREAM-R94
