@@ -15,4 +15,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
-- [ ] 2026-12-03 PROTO-CORE-API: R183 excepts "a send whose backend could not be started" from `internal` when its wait runs out, but a send to such a session can arrive after `session.ended`, while the failed run winds down, and Core then answered `internal`; which answer a send got depended on whether it beat the start's failure (#794). Built meanwhile: such a send answers as R88 says in either order and starts nothing, reading R183's exception as covering a send that arrives after `session.ended` too.
