@@ -58,7 +58,9 @@ async fn a_core_launched_from_a_shell_in_a_job_outlives_the_job() {
     // A handle to Core, taken while Core is sure to be running: Windows
     // keeps a process's id from being reused while a handle to it is open,
     // so the last-resort stop below can only ever reach Core itself.
-    let core = report.and_then(|(pid, _)| CoreProcess::open(pid).ok());
+    // Held in a guard, so the stop runs however the test ends, a panic
+    // that `finish` raises again included.
+    let _core = StopCore(report.and_then(|(pid, _)| CoreProcess::open(pid).ok()));
     let _ = shell.kill();
     let _ = shell.wait();
 
@@ -82,12 +84,20 @@ async fn a_core_launched_from_a_shell_in_a_job_outlives_the_job() {
         }
     });
     finish(checks, &location).await;
-    // Should the shutdown above not reach it, Core is outside every job
-    // that would end it: end it through the handle taken above.
-    if let Some(core) = core
-        && !core.has_exited()
-    {
-        let _ = core.kill_tree();
+}
+
+/// The last-resort stop for a Core that `finish`'s shutdown did not reach:
+/// it is outside every job that would end it, so it is ended through its
+/// handle when this guard is dropped.
+struct StopCore(Option<CoreProcess>);
+
+impl Drop for StopCore {
+    fn drop(&mut self) {
+        if let Some(core) = &self.0
+            && !core.has_exited()
+        {
+            let _ = core.kill_tree();
+        }
     }
 }
 
