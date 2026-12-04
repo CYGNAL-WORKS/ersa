@@ -24,7 +24,7 @@ use serde_json::Value;
 use time::OffsetDateTime;
 
 use super::is_session_id;
-use crate::platform::folder_key;
+use ersa_adapter::path_key;
 
 /// How far into a record the shape is looked for (R93): 1 MB. A record that
 /// continues nothing has its first conversation entry on its first or second
@@ -199,7 +199,7 @@ pub(super) fn earlier_records(
             Some(Some(other)) => {
                 // A record that names no working folder is of no folder.
                 let same_folder = match (&other.cwd, &record.cwd) {
-                    (Some(a), Some(b)) => folder_key(a) == folder_key(b),
+                    (Some(a), Some(b)) => path_key(a) == path_key(b),
                     _ => false,
                 };
                 let before = other.last_activity.is_some_and(|at| at < active);

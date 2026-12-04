@@ -9,7 +9,7 @@ mod support;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
-use ersa_core::platform::{Listener, default_endpoint, labelled_endpoint, path_key};
+use ersa_core::platform::{Listener, default_endpoint, labelled_endpoint};
 
 fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).expect("metadata").mode() & 0o777
@@ -101,11 +101,4 @@ async fn a_file_that_is_not_a_socket_is_kept() {
         .expect("refused");
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
     assert_eq!(std::fs::read_to_string(&endpoint).unwrap(), "keep me");
-}
-
-#[test]
-fn path_keys_keep_case() {
-    assert_eq!(path_key("/srv/repo/"), "/srv/repo");
-    assert_ne!(path_key("/srv/Repo"), path_key("/srv/repo"));
-    assert_eq!(path_key("/"), "/");
 }
