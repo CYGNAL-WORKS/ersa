@@ -30,7 +30,7 @@ Option 1. No animation library and no View Transitions.
 - **Size is eased by script, never by CSS.** Today some regions collapse by a CSS transition of a grid's tracks, a margin or `interpolate-size`, which WebKit lacks; they move to size ease, the one way that also follows contents that change while open.
 - **Everything is a CSS animation, a CSS transition or a Web Animation**, so `getAnimations()` sees every motion: the gallery can hold any of them for a screenshot, and tests can see each one run or not run. Nothing is driven frame by frame from script.
 - **Nothing waits on a motion before taking input.** A leaving element is out of reach while it leaves, and a motion that is interrupted starts the next from where the element is.
-- **A check keeps it that way** (ARCH-CORE-R24).
+- **A check keeps it that way** (ARCH-CORE-R26).
 
 The rest of ADR 0008 stands unchanged: React 19 and TypeScript, and the gallery as a development-only view inside Ersa with screenshot tests in place of Storybook.
 

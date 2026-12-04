@@ -253,7 +253,7 @@ Shadows are kept for transient layers (menus, popovers, drag previews), soft and
 
 ## Motion
 
-Motion shows where something came from or went to. Every motion in Ersa is one of the kinds below, and each kind is done one way, through the theme's motion module (ADR 0049): it defines every keyframe animation and every named motion, and holds the three primitives, presence, size ease and reorder, which run on the Web Animations API. A component names the motion it wants; the only motion it writes itself is a change of its own paint. A check fails a change that animates any other way (ARCH-CORE-R24).
+Motion shows where something came from or went to. Every motion in Ersa is one of the kinds below, and each kind is done one way, through the theme's motion module (ADR 0049): it defines every keyframe animation and every named motion, and holds the three primitives, presence, size ease and reorder, which run on the Web Animations API. A component names the motion it wants; the only motion it writes itself is a change of its own paint. A check fails a change that animates any other way (ARCH-CORE-R26).
 
 | Kind | What moves | Tokens | The one way |
 |---|---|---|---|
