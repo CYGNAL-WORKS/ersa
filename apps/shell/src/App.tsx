@@ -35,7 +35,8 @@ import { type ShelfShown, shelfAfter, shelfFollowing, shelfOf, shelfTone, shownA
 import { sharedSubscriptions } from "./session/subscriptions";
 import { type DeletePhase, Deletion } from "./session/deletion";
 import { type Attached, attached, sendable, unreadable, waitingName } from "./session/attachments";
-import { type Follower, type SendProgress, type SessionView, type Sending, type WaitingHere, follow, progressOf, waitingOf } from "./session/follow";
+import { type KeptHere, draftAfter } from "./session/draft";
+import { type Follower, type SendProgress, type SessionView, type Sending, follow, keptAfter, progressOf, waitingOf } from "./session/follow";
 import { type Moving, sectionsUnavailable, useSections } from "./session/sections";
 import { initialStage, showsScreen, stage } from "./session/stage";
 import { RESET_PATCH, choicePatch, collapsePatch, useLocalDay, useRailArrangement } from "./session/arrangement";
@@ -126,9 +127,13 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   pageNow.current = page;
   const [session, setSession] = useState<SessionView>();
   const follower = useRef<Follower | null>(null);
-  // What this window sent that still waits in the backend, by session, kept while another session is shown, so the
-  // status line names it again on coming back (FLOW-SEND-MESSAGE-R19). In memory only: a reload names none.
-  const waitingKept = useRef<Record<string, readonly WaitingHere[] | undefined>>({});
+  // The session `follower` follows.
+  const followed = useRef<string | undefined>(undefined);
+  // What each session's follower and composer leave when another session is shown, so coming back finds them again:
+  // what this window sent that waits in the backend, so the status line names it (FLOW-SEND-MESSAGE-R19); the last
+  // message, on its way or refused with why, and the words and attachments in the box (R05); and the message on its
+  // way, so the composer clears it once Core accepts it. In memory only: a reload keeps none.
+  const keptBy = useRef<Record<string, KeptHere>>({});
 
   // What each host's readings of its backends left, by host id: the last listing Core answered with, and why the
   // latest reading failed, if it did. Held together so that one update settles both.
@@ -195,6 +200,13 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
       // Where a send is (FLOW-SEND-MESSAGE-R16): the active session's, or the first message of a session starting.
       if (notification.method === "session.send_progress") {
         follower.current?.progress(notification.params);
+        // A send to a session shown no longer goes on: where it is shows on coming back (R16).
+        const away = notification.params.session_id;
+        const left = keptBy.current[away];
+        if (away !== followed.current && left?.message?.state === "sending") {
+          const progress = progressOf(notification.params);
+          keptBy.current[away] = { ...left, message: { state: "sending", progress } };
+        }
         if (notification.params.session_id === startStop.current?.session) setStartProgress(progressOf(notification.params));
         // A Resume from the archived note, still unanswered, waits for the session's folder to be put back: its note
         // says so until the resume is answered (FLOW-CLEAN-UP-R21). A report with no Resume under way here is not its.
@@ -297,20 +309,37 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
 
   useEffect(() => {
     if (activeId === undefined) return;
+    const id = activeId;
+    // A new session's first message that did not go through starts its follower, so the reason is kept with the
+    // session when the user leaves it, as for any message sent from its composer (FLOW-SEND-MESSAGE-R25).
+    const left = keptBy.current[id] ?? {};
+    const start = left.message || firstSend?.id !== id ? left : { ...left, message: firstSend.sending };
     const following = follow(
       shared(),
-      activeId,
+      id,
       (view) => {
-        waitingKept.current[view.id] = view.waitingHere;
+        keptBy.current[id] = { ...keptBy.current[id], waitingHere: view.waitingHere, message: view.message };
         setSession(view);
       },
-      waitingKept.current[activeId],
+      start,
+      // A send that settled after the user left: shown by the session's follower if they came back, else kept.
+      (outcome) => {
+        if (followed.current === id) follower.current?.settle(outcome);
+        else {
+          const { waitingHere: _, message: __, ...composer } = keptBy.current[id] ?? {};
+          keptBy.current[id] = { ...composer, ...keptAfter(keptBy.current[id] ?? {}, outcome) };
+        }
+      },
     );
     follower.current = following;
+    followed.current = id;
     dispatch({ type: "followed", id: activeId });
     return () => {
       following.stop();
-      if (follower.current === following) follower.current = null;
+      if (follower.current === following) {
+        follower.current = null;
+        followed.current = undefined;
+      }
     };
   }, [shared, activeId]);
 
@@ -1000,6 +1029,8 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const rawLogSession = sessions.state === "ready" ? sessions.sessions.find((s) => s.id === shownId) : undefined;
   const rawLogBackend = rawLogSession ? backendLabel(rawLogSession, backends) : "";
   const firstSendHere = firstSend && firstSend.id === shown?.id ? firstSend : undefined;
+  // What the session's composer left when the user last showed another session; read as the composer mounts.
+  const keptHere = shown ? keptBy.current[shown.id] : undefined;
 
   // A file dropped while a page shows (the sessions page, the settings page or the Resume list) reaches no composer
   // behind it.
@@ -1296,8 +1327,14 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               quietFocus={listed?.tile.pending.some((p) => p.kind === "permission")}
               // A kept session's first message that did not go through: why, and the text when it is to go again.
               sending={shown.message ?? firstSendHere?.sending}
-              initialText={firstSendHere?.text}
-              initialAttachments={firstSendHere?.attachments}
+              // What the box held when the user left the session, else a kept session's first message to send again.
+              initialText={keptHere?.draft?.text ?? firstSendHere?.text}
+              initialAttachments={keptHere?.draft ? [...keptHere.draft.attachments] : firstSendHere?.attachments}
+              inFlight={keptHere?.inFlight}
+              onLeave={(text, attachments) => {
+                const { draft: _, ...left } = keptBy.current[shown.id] ?? {};
+                keptBy.current[shown.id] = text === "" && attachments.length === 0 ? left : { ...left, draft: { text, attachments } };
+              }}
               onAttach={attach && ((what) => attach(what, listed?.workspace_id))}
               onRead={read && ((paths) => read(paths, listed?.workspace_id))}
               dragDrop={dragDrop}
@@ -1310,10 +1347,15 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
                 const id = shown.id;
                 const through = shown.transcript.lastSeq;
                 const sent = follower.current?.send(text, sendable(attachments), waitingName(text, attachments)) ?? Promise.resolve(false);
-                return sent.then((accepted) => {
+                const answered = sent.then((accepted) => {
                   if (accepted) sessionNote.sent(id, through);
+                  // The composer that sent it may be gone, the user on another session: what it left is settled here.
+                  const { inFlight: _, ...left } = keptBy.current[id] ?? {};
+                  keptBy.current[id] = { ...left, ...(left.draft ? { draft: draftAfter(left.draft, text, attachments, accepted, left.message) } : {}) };
                   return accepted;
                 });
+                keptBy.current[id] = { ...keptBy.current[id], inFlight: { text, attachments, accepted: answered } };
+                return answered;
               }}
               note={sessionNote.note && <SignInNote place="session" {...sessionNote.note} />}
               refusedChange={changeHere.refused}

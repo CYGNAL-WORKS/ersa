@@ -6,6 +6,11 @@
 //! - With `ERSA_STAND_IN_SLEEP` set, it sleeps: the grandchild below.
 //! - With `ERSA_STAND_IN_FAIL` set, it fails to start: it writes the
 //!   variable's value to stderr, as a CLI says why it cannot run, and exits 1.
+//! - With `ERSA_STAND_IN_FAIL_RESUME` naming a file, while that file is
+//!   there a start with `--resume`, as Core starts a stopped session again,
+//!   fails: after a few seconds, as a CLI slow to say why it can't run, it
+//!   writes `RESUME_FAILED` to stderr and exits 1. Detection and new
+//!   sessions, which pass no `--resume`, are not touched.
 //! - With `ERSA_STAND_IN_ANSWER` set, it answers the host's `initialize`
 //!   request with one model, the CLI's own `default` entry, so detection
 //!   lists it and the session starts and takes messages; it answers
@@ -36,6 +41,9 @@
 
 use std::io::{BufRead, Read, Write};
 
+/// Why a resume fails while `ERSA_STAND_IN_FAIL_RESUME`'s file is there.
+const RESUME_FAILED: &str = "This stand-in was told not to resume.";
+
 /// What the stand-in says when asked to sign in, which it never does.
 const SIGN_IN_REFUSED: &str = "This stand-in doesn't sign in.";
 use std::process::{Command, Stdio};
@@ -52,6 +60,15 @@ fn main() {
     }
     if let Some(message) = std::env::var_os("ERSA_STAND_IN_FAIL") {
         eprintln!("{}", message.to_string_lossy());
+        std::process::exit(1);
+    }
+    let resuming = std::env::args().any(|arg| arg == "--resume");
+    let told_to_fail = std::env::var_os("ERSA_STAND_IN_FAIL_RESUME")
+        .is_some_and(|file| std::path::Path::new(&file).exists());
+    if resuming && told_to_fail {
+        // Slow enough that a check can leave the session before the start fails.
+        std::thread::sleep(Duration::from_secs(5));
+        eprintln!("{RESUME_FAILED}");
         std::process::exit(1);
     }
     let me = std::env::current_exe().expect("the stand-in's own path");

@@ -42,6 +42,7 @@ An attachment is a file, an image or a folder that goes with a message. The user
 - **FLOW-SEND-MESSAGE-R22**: When the user pastes a clipboard that holds both text and an image, Ersa shall attach the image and paste the text.
 - **FLOW-SEND-MESSAGE-R23**: When the system's dialog for adding an attachment fails to open, the composer shall attach nothing and, while its box is available, say above the box that Ersa couldn't open it, in place of what was said there; it shall stop saying so when the user next chooses an item of the attach menu, attaches something, or sends a message.
 - **FLOW-SEND-MESSAGE-R24**: When, after the dialog failed, a send's outcome becomes one Ersa can't tell, a message is refused or a change to the session is refused, the composer shall stop saying that the dialog failed.
+- **FLOW-SEND-MESSAGE-R25**: When the user leaves a session, for another session, the new-session screen or a page, and later comes back to it, the session's composer shall hold the words and attachments that were in its box when the user left, and the last message sent from it as that message has ended meanwhile: cleared once the session accepted it (R01, R02), kept with its reason once it was refused (R05, R10), kept and said to be unknown when Ersa can't tell (R15), and otherwise showing where it is (R16). Each session's composer shall hold only its own, and shall keep it as long as the window is open, through archiving the session and resuming it. A line about the composer itself, such as R23's, is not kept.
 - **FLOW-SEND-MESSAGE-R20**: When the user chooses stop while a message waits, Ersa shall interrupt only the running turn, and the waiting message shall run next.
 
 ## Verification
@@ -50,10 +51,11 @@ The replay server refuses `session.send` and `session.interrupt` (PROTO-CORE-API
 
 ## Built so far
 
-All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box (R01 to R24).
+All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box, and each session's composer kept through a switch to another session and back (R01 to R25).
 
 ## Open questions
 
+- Whether a session's unsent words should survive a reload of the window or a restart of Ersa, as a draft kept in storage. R25 keeps them while the window lives; what Claude Desktop does across a restart is not recorded.
 - Whether a pasted clipboard holding both text and an image, as copied spreadsheet cells do, should attach the image at all: R22 keeps both so nothing is lost, and the user removes the one they don't want.
 - Dictation: whether the composer takes speech, and through what (the owner's mockup draws a microphone beside the session controls).
 - Whether a block of text the user writes that looks like Ersa's attachment list can be told from Ersa's own (PROTO-CLAUDE-CODE-STREAM, User message).
@@ -63,6 +65,7 @@ All of it: sending and stop, attachments, the states above the box, and sending 
 
 ## Changes
 
+- 2026-12-03: from #796 inbox: a session's composer keeps its unsent words and attachments, and the last message sent from it as that message ends, when the user leaves the session and comes back (FLOW-SEND-MESSAGE-R25), so a refused message is still there with its reason (R05). Decided here: nothing a person wrote is lost by looking elsewhere, and each session keeps only its own. Archiving and resuming keep it, since resuming brings the session back as it was; deleting ends it with the session. Bound to the window's life, which is what is built: a reload of the window keeps none, and keeping a draft across a reload or a restart needs storage, so it is an open question. R25 added; none retired.
 - 2026-11-24: from #588 inbox: the attach menu takes a chip's list's sideways placement, which `COMPOSER.md` (A chip's list) now states (FLOW-NEW-SESSION, Changes). No requirement IDs changed.
 - 2026-11-20: from #378 inbox (merge review): the failed dialog's line shows in place of a line already there because it answers what the user just did; a refusal or an unknown send that arrives after it is the newer news, and behind a fixed order it was hidden and never announced. It ends the dialog's line (FLOW-SEND-MESSAGE-R24), which does not come back when the newer line goes: bringing it back needed a record of which line was newer, and that record was wrong for two lines of different ages and for a refusal said beside its attachment. R23 reworded before it reached `main`, to say it shows in place of what was said there and only while the box is available; R24 added; no requirement retired.
 - 2026-11-20: from #378 inbox: a system dialog that fails to open was taken for a cancel, so the user saw nothing happen. The composer says above its box that Ersa couldn't open it, until the user next chooses an attach item, attaches something, or sends a message (FLOW-SEND-MESSAGE-R23). `COMPOSER.md` (The status line) gives its row and its place: it answers what the user just did, so it shows before an older line that leaves the box at rest (a send Ersa can't tell the outcome of, a refused message or change, a send on its way), which shows again once it goes; it is the composer's own, not kept for the session, and it is announced as an alert. R23 added; no requirement retired.
