@@ -1,6 +1,6 @@
 # 0008: UI framework
 
-- Status: accepted
+- Status: superseded by 0049
 - Date: 2026-10-31
 - Related briefs: ARCH-CORE, LAY-SHELL
 
