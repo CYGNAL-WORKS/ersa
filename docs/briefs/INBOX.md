@@ -15,3 +15,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
+- [ ] 2026-12-03 FLOW-SEND-MESSAGE: no brief says that words written in a session's composer and not sent, with their attachments, are kept for that session through a switch to another session and back (in memory only: a reload of the window keeps none). #796 keeps them, as Claude Desktop keeps a draft per session, since the same keeping carries a refused message back (R05); App.test.ts asserts it. A requirement for it is needed.
