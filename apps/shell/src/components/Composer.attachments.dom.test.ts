@@ -11,6 +11,7 @@ import { type Attached, sendable } from "../session/attachments";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { Composer } from "./Composer";
+import { localDraft } from "../session/draft";
 
 afterEach(() => {
   cleanup();
@@ -137,14 +138,10 @@ describe("attachments", () => {
 describe("an attachment Ersa can't send", () => {
   // verifies: FLOW-SEND-MESSAGE-R10
   it("is marked itself with why, and nothing is sent until it is removed", async () => {
-    let answer: (ok: boolean) => void = () => {};
-    const onSend = vi.fn(() => new Promise<boolean>((r) => (answer = r)));
-    const { rerender } = render(draw({ initialAttachments: [notes, shot], initialText: "Look", onSend }));
-    await act(async () => {
-      fireEvent.click(send());
-    });
-    answer(false);
-    rerender(draw({ initialAttachments: [notes, shot], initialText: "Look", onSend, sending: { state: "failed", message: "This image is too large.", index: 1 } }));
+    // What the send left in the box, as the draft's owner settles it (session/draft.ts): the refused one marked.
+    const onSend = vi.fn(async () => false);
+    const why = "This image is too large.";
+    render(draw({ initialAttachments: [notes, { ...shot, problem: why }], initialText: "Look", onSend, sending: { state: "failed", message: why, index: 1 } }));
     await act(async () => {});
     const marked = document.querySelector(".composer-attachment[data-problem]");
     expect(marked?.textContent).toBe("shot.pngThis image is too large.");
@@ -155,7 +152,7 @@ describe("an attachment Ersa can't send", () => {
     expect(statusLine()).toBeNull();
     expect(send().getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(send());
-    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove shot.png" }));
     expect(send().getAttribute("aria-disabled")).toBeNull();
   });
@@ -496,5 +493,20 @@ describe("a system dialog that fails to open, then a newer line", () => {
     expect(statusLine()?.textContent).toBe(failed);
     rerender(props({ unavailable: "detecting" }));
     expect(statusLine()?.textContent).toBe("Detecting the backends on this host…");
+  });
+});
+
+describe("a session's draft held outside the composer", () => {
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps what is in the box when the composer goes, but not an attachment still fading out after its removal", () => {
+    // Motion on, so a removed attachment fades before it goes; jsdom never ends the fade.
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    const draft = localDraft({ text: "Look", attachments: [notes, shot] });
+    const { unmount } = render(createElement(Composer, { autoFocus: false, onSend: async () => true, workspace: "w-1", draft }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove notes.md" }));
+    expect(document.querySelector(".composer-attachment[data-leaving]")).not.toBeNull();
+    unmount();
+    vi.unstubAllGlobals();
+    expect(draft.get()).toEqual({ text: "Look", attachments: [shot] });
   });
 });
