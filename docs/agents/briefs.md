@@ -78,4 +78,4 @@ One testable statement per requirement, written in the form "When X, Ersa shall 
 
 ## Manifest
 
-`node scripts/manifest.mjs` regenerates `docs/MANIFEST.md` and the ADR index, and reports what breaks these rules: duplicate IDs, reference cycles, dangling references, cited fixtures that do not exist, retired IDs still cited, unverified requirements in ready or built flow and protocol briefs, and inbox lines. `--check` exits non-zero on a problem; open inbox entries count only with `--inbox` too, which CI passes on the merge queue and on main (ADR 0025).
+`node scripts/manifest.mjs --check` checks these rules and regenerates `docs/MANIFEST.md` and the ADR index; with `--inbox`, as CI runs it on the merge queue and on `main`, an open inbox entry fails it too (ADR 0025).
