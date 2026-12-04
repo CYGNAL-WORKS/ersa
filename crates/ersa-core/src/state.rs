@@ -246,44 +246,37 @@ impl std::fmt::Debug for CommandTransport {
     }
 }
 
-/// A place in Core's own work where a test can hold it ([`Holds`]): work
-/// that waits on nothing outside Core, so neither a fake backend nor a
-/// command transport can hold it there.
+/// A place in Core's own work, which nothing outside Core can hold, where a
+/// test holds it ([`Holds`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Point {
-    /// Before a folder is touched, on its own thread: the inspection of
-    /// `project.add` and `project.find`, and each try at a workspace's
-    /// folder (every removal, PROTO-CORE-API-R122). A folder that does not
-    /// answer.
+    /// On its thread, before a folder is touched: `project.add` and
+    /// `project.find`'s inspection, and each try at a workspace's folder.
     Folder,
-    /// Before an `attachment.inspect` read touches its path, on its own
-    /// thread: a path that does not answer.
+    /// On its thread, before an `attachment.inspect` read.
     Inspect,
-    /// Before measuring a folder for `cleanup.inspect`, on its own thread.
+    /// On its thread, before measuring a folder for `cleanup.inspect`.
     Measure,
-    /// Once a sign-in that did not start has answered: a task slow to end,
-    /// still holding what it holds.
+    /// Once a sign-in that did not start has answered: a task slow to end.
     SignInEnd,
-    /// Once a session's end is announced and its view finished, before Core
-    /// lets go of its run: a run still winding down.
+    /// Once a session's end is announced, before Core lets go of its run.
     WindDown,
-    /// After each chunk an attachment's copy writes, on its thread: a copy
-    /// under way.
+    /// On its thread, after each chunk an attachment's copy writes.
     Copy,
-    /// Once a fork's session was refused, before Core removes the workspace
-    /// made for it.
+    /// Once a fork's session was refused, before its workspace's cleanup.
     ForkCleanup,
 }
 
 /// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]
-/// for each [`Point`] a test holds. Empty, except in tests; at a point with
-/// no gate, Core goes straight on. Shared, so work that stops on a thread of
-/// its own takes a copy there for the cost of a count.
+/// for each [`Point`] a test holds. Only tests can set one (`test-support`),
+/// so elsewhere every point goes straight on. Shared: a thread's copy costs
+/// a count.
 #[derive(Debug, Clone, Default)]
 pub struct Holds(Arc<HashMap<Point, Arc<Gate>>>);
 
 impl Holds {
     /// From here, Core's work stops at `point` until `gate` lets it go.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set(&mut self, point: Point, gate: Arc<Gate>) {
         Arc::make_mut(&mut self.0).insert(point, gate);
     }
@@ -295,8 +288,7 @@ impl Holds {
         }
     }
 
-    /// [`Holds::stop`] for work on a thread of its own, which the runtime
-    /// started (`spawn_blocking`) or which has entered it.
+    /// [`Holds::stop`] on a thread the runtime started or that entered it.
     pub fn stop_blocking(&self, point: Point) {
         if let Some(gate) = self.0.get(&point) {
             tokio::runtime::Handle::current().block_on(gate.stop());
@@ -305,14 +297,11 @@ impl Holds {
 }
 
 /// Where a test holds Core's work at one [`Point`]. Each stop is one
-/// [`Gate::reached`] for the test and one [`Gate::go`] from it, in order,
-/// until [`Gate::open`].
+/// [`Gate::reached`] for the test and one [`Gate::go`] from it, in order.
 #[derive(Debug)]
 pub struct Gate {
     reached: tokio::sync::Semaphore,
     go: tokio::sync::Semaphore,
-    /// Whether [`Gate::open`] was called.
-    opened: std::sync::atomic::AtomicBool,
 }
 
 impl Default for Gate {
@@ -321,7 +310,6 @@ impl Default for Gate {
         Gate {
             reached: tokio::sync::Semaphore::new(0),
             go: tokio::sync::Semaphore::new(0),
-            opened: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -348,14 +336,10 @@ impl Gate {
         self.go.add_permits(1);
     }
 
-    /// Lets every request go, those stopped and every later one: for a test
-    /// done holding, so nothing it held is left parked as Core shuts down.
+    /// Lets go every request stopped here and every later one: a million
+    /// stops, more than any test makes.
     pub fn open(&self) {
-        // Once: the semaphore panics past its most permits. Half of them
-        // is more stops than any test makes.
-        if !self.opened.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            self.go.add_permits(tokio::sync::Semaphore::MAX_PERMITS / 2);
-        }
+        self.go.add_permits(1 << 20);
     }
 }
 

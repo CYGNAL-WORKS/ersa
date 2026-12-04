@@ -987,6 +987,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "ersa-adapter",
+ "ersa-core",
  "ersa-protocol",
  "libc",
  "rusqlite",
