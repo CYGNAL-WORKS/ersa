@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
     Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
@@ -3927,14 +3927,37 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The states found and checked whose inputs no thread is applying yet,
-/// and how many threads wait for one.
-struct Pool {
-    states: Vec<State>,
-    waiting: usize,
-    /// Every state is explored, or a check failed: every thread stops.
-    done: bool,
+/// How each state an exploration reached was first reached: the place in
+/// the level before of the state it came from, and the input that led from
+/// there. Kept this way a state takes five bytes, and is made again when its
+/// inputs are applied: whole, it takes kilobytes, and the whole world's
+/// widest levels hold millions.
+#[derive(Default)]
+struct Level {
+    from: Vec<u32>,
+    by: Vec<u8>,
 }
+
+impl Level {
+    fn len(&self) -> usize {
+        self.from.len()
+    }
+
+    fn push(&mut self, from: usize, by: usize) {
+        self.from
+            .push(u32::try_from(from).expect("fewer than 2^32 states a level"));
+        self.by
+            .push(u8::try_from(by).expect("fewer than 256 inputs"));
+    }
+
+    fn extend(&mut self, other: Level) {
+        self.from.extend(other.from);
+        self.by.extend(other.by);
+    }
+}
+
+/// How many states of a level a thread takes at a time.
+const CHUNK: usize = 256;
 
 /// What an exploration's threads share.
 struct Explorers<'a> {
@@ -3943,12 +3966,10 @@ struct Explorers<'a> {
     sends: bool,
     visit: &'a (dyn Fn(&State) + Sync),
     reached: Reached,
-    pool: Mutex<Pool>,
-    wakes: Condvar,
-    /// How many threads wait for a state, read without the lock by a thread
-    /// deciding whether to hand one over.
-    hungry: AtomicUsize,
-    threads: usize,
+    /// The states it starts from; the first level holds their places.
+    starts: Vec<State>,
+    /// A check failed on one thread: the others stop.
+    failed: AtomicBool,
 }
 
 impl Explorers<'_> {
@@ -3959,89 +3980,107 @@ impl Explorers<'_> {
         (self.visit)(state);
     }
 
-    /// One thread's work: explores the states it takes from the pool, and
-    /// returns how many steps it took.
-    fn work(&self) -> usize {
-        // A failed check panics; this stops the other threads rather than
-        // leave them waiting for a state from this one.
-        struct StopAll<'a, 'b>(&'a Explorers<'b>);
-        impl Drop for StopAll<'_, '_> {
-            fn drop(&mut self) {
-                if std::thread::panicking() {
-                    lock(&self.0.pool).done = true;
-                    self.0.wakes.notify_all();
+    /// The state at `place` in the last of `levels`, made again from where
+    /// it started by the inputs of its route.
+    fn remake(&self, levels: &[Level], place: usize) -> State {
+        let (first, later) = levels.split_first().expect("a first level");
+        let mut route = Vec::with_capacity(later.len());
+        let mut place = place;
+        for level in later.iter().rev() {
+            route.push(level.by[place]);
+            place = level.from[place] as usize;
+        }
+        let mut state = self.starts[first.from[place] as usize].clone();
+        for &by in route.iter().rev() {
+            step(&mut state, self.inputs[usize::from(by)].clone());
+        }
+        state
+    }
+
+    /// Applies every input in each state of the last of `levels`, on every
+    /// thread, and returns the states first reached from them, as the next
+    /// level, and how many steps it took.
+    fn expand(&self, levels: &[Level], threads: usize) -> (Level, usize) {
+        let last = levels.last().expect("a level");
+        let chunks = last.len().div_ceil(CHUNK);
+        let taken = AtomicUsize::new(0);
+        let work = || {
+            // A failed check panics; this stops the other threads at their
+            // next chunk rather than let them finish the level.
+            struct Stop<'a>(&'a AtomicBool);
+            impl Drop for Stop<'_> {
+                fn drop(&mut self) {
+                    if std::thread::panicking() {
+                        self.0.store(true, Ordering::Relaxed);
+                    }
                 }
             }
-        }
-        let _stop = StopAll(self);
+            let _stop = Stop(&self.failed);
+            let mut made = Vec::new();
+            let mut steps = 0;
+            // States of one level are made from the level before, and those
+            // that share a state they came from lie next to each other: the
+            // last one made again is kept for the next.
+            let mut kept: Option<(usize, State)> = None;
+            loop {
+                let chunk = taken.fetch_add(1, Ordering::Relaxed);
+                if chunk >= chunks || self.failed.load(Ordering::Relaxed) {
+                    break;
+                }
+                let mut next = Level::default();
+                for place in chunk * CHUNK..last.len().min((chunk + 1) * CHUNK) {
+                    let state = match levels.split_last() {
+                        Some((_, [])) | None => self.remake(levels, place),
+                        Some((level, before)) => {
+                            let from = level.from[place] as usize;
+                            if kept.as_ref().is_none_or(|(at, _)| *at != from) {
+                                kept = Some((from, self.remake(before, from)));
+                            }
+                            let (_, parent) = kept.as_ref().expect("kept above");
+                            let mut state = parent.clone();
+                            step(
+                                &mut state,
+                                self.inputs[usize::from(level.by[place])].clone(),
+                            );
+                            state
+                        }
+                    };
+                    steps += self.apply_every_input(&state, place, &mut next);
+                }
+                made.push((chunk, next));
+            }
+            (made, steps)
+        };
+        let mut made = Vec::new();
         let mut steps = 0;
-        while let Some(state) = self.take() {
-            steps += self.explore_from(state);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+            for worker in workers {
+                let (chunks, taken) = worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                made.extend(chunks);
+                steps += taken;
+            }
+        });
+        // In the order of the states they came from, so those that share
+        // one lie next to each other.
+        made.sort_unstable_by_key(|(chunk, _)| *chunk);
+        let mut next = Level::default();
+        for (_, level) in made {
+            next.extend(level);
         }
-        steps
+        (next, steps)
     }
 
-    /// A state to explore from, or `None` once every state is explored:
-    /// when every thread waits and the pool is empty, no thread holds a
-    /// state whose inputs are still to be applied.
-    fn take(&self) -> Option<State> {
-        let mut pool = lock(&self.pool);
-        loop {
-            if pool.done {
-                return None;
-            }
-            if let Some(state) = pool.states.pop() {
-                return Some(state);
-            }
-            pool.waiting += 1;
-            if pool.waiting == self.threads {
-                pool.done = true;
-                self.wakes.notify_all();
-                return None;
-            }
-            self.hungry.store(pool.waiting, Ordering::Relaxed);
-            pool = self
-                .wakes
-                .wait(pool)
-                .unwrap_or_else(PoisonError::into_inner);
-            pool.waiting -= 1;
-            self.hungry.store(pool.waiting, Ordering::Relaxed);
-        }
-    }
-
-    /// Hands `state` to a waiting thread, or gives it back when none
-    /// waits for one.
-    fn offer(&self, state: State) -> Option<State> {
-        if self.hungry.load(Ordering::Relaxed) == 0 {
-            return Some(state);
-        }
-        let mut pool = lock(&self.pool);
-        if pool.states.len() >= pool.waiting {
-            return Some(state);
-        }
-        pool.states.push(state);
-        self.wakes.notify_one();
-        None
-    }
-
-    /// Applies every input in `start` and in every state first reached from
-    /// it, depth first: only the states on the way to the one being
-    /// explored are kept whole, each with the next input to apply in it.
-    /// Returns how many steps it took.
-    fn explore_from(&self, start: State) -> usize {
-        let mut path: Vec<(State, usize)> = vec![(start, 0)];
-        let mut steps = 0usize;
-        while let Some((before, next)) = path.last_mut() {
-            let Some(input) = self.inputs.get(*next) else {
-                path.pop();
-                continue;
-            };
-            *next += 1;
-            let before: &State = before;
+    /// Applies every input in `before`, at `place` in its level, checks
+    /// each step, and adds each state first reached to `next`. Returns how
+    /// many steps it took.
+    fn apply_every_input(&self, before: &State, place: usize, next: &mut Level) -> usize {
+        for (by, input) in self.inputs.iter().enumerate() {
             let mut after = before.clone();
             // Every input has an answer in every state: `step` never panics.
             let stepped = step(&mut after, input.clone());
-            steps += 1;
             check_step(before, input, &stepped.outcome, &after);
             check_released(input, &stepped);
             // A write changes one session's row and nothing else, answers no
@@ -4077,57 +4116,48 @@ impl Explorers<'_> {
             }
             if after.held().len() <= self.held && self.reached.insert(&after) {
                 self.arrive(&after);
-                if let Some(after) = self.offer(after) {
-                    path.push((after, 0));
-                }
+                next.push(place, by);
             }
         }
-        steps
+        self.inputs.len()
     }
 }
 
 /// Every state `inputs` reach with at most `held` commands held, each
 /// checked and shown to `visit` once, with every input applied in it.
 /// `sends`: whether the inputs hold the writes a send's row reads, which
-/// are then explored from. Each of the machine's threads explores from a
-/// state of its own and hands one over to a thread that has none. Returns
-/// how many states there are.
+/// are then explored from. Explored a level at a time, the states one step
+/// further than the last, on every thread the machine has. Returns how
+/// many states there are.
 fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
     let threads = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let explorers = Explorers {
+    let mut explorers = Explorers {
         inputs,
         held,
         sends,
         visit,
         reached: Reached::new(),
-        pool: Mutex::new(Pool {
-            states: Vec::new(),
-            waiting: 0,
-            done: false,
-        }),
-        wakes: Condvar::new(),
-        hungry: AtomicUsize::new(0),
-        threads,
+        starts: Vec::new(),
+        failed: AtomicBool::new(false),
     };
     for start in [State::default(), world()] {
         if explorers.reached.insert(&start) {
             explorers.arrive(&start);
-            lock(&explorers.pool).states.push(start);
+            explorers.starts.push(start);
         }
     }
-    let steps: usize = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|_| scope.spawn(|| explorers.work()))
-            .collect();
-        workers
-            .into_iter()
-            .map(|worker| {
-                worker
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .sum()
-    });
+    let mut first = Level::default();
+    for place in 0..explorers.starts.len() {
+        // A start came from nowhere: its place is its own.
+        first.push(place, 0);
+    }
+    let mut levels = vec![first];
+    let mut steps = 0;
+    while levels.last().is_some_and(|level| level.len() > 0) {
+        let (next, taken) = explorers.expand(&levels, threads);
+        steps += taken;
+        levels.push(next);
+    }
     let states = explorers.reached.len();
     assert!(steps > states);
     states
