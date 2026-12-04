@@ -2418,6 +2418,32 @@ describe("the attachments of a new session's first message", () => {
     expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
   });
 
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a refused first message and its reason through a page and back", async () => {
+    const refused = { kind: "rpc", error: { code: -32000, message: "session.send: the backend could not be started: it exited", data: { kind: "invalid_state" } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(refused)));
+    await sendIt();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s-new"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
+  });
+
+  it("opens the session with why, and not the message, when the backend already has the first message", async () => {
+    const internal = { kind: "rpc", error: { code: -32603, message: "session.send: the turn was not projected", data: { kind: "internal" } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(internal)));
+    await attachNotes();
+    await sendIt();
+    expect(screen.queryByRole("region", { name: "New session" })).toBeNull();
+    expect(words().value).toBe("");
+    expect(shown()).toEqual([]);
+    expect(document.querySelector(".composer-status-line")?.textContent).toContain("the turn was not projected");
+  });
+
   // verifies: FLOW-SEND-MESSAGE-R15
   it("opens the session saying Ersa can't tell whether the first message arrived, the message kept", async () => {
     const lost = { kind: "unavailable", message: "Ersa got no answer in time.", sent: true };
@@ -2642,6 +2668,59 @@ describe("a send that settles while another session shows", () => {
     expect(words().value).toBe("");
     await show("s2");
     expect(words().value).toBe("Half a thought");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it.each(["View all", "Resume a session", "Settings"])("keeps the words through %s's page and back", async (item) => {
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    await settle();
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("Half a thought");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R23
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("does not keep the line saying the attach dialog failed through a switch", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockRejectedValue(new Error("the dialog failed"));
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add files…" }));
+    await settle();
+    expect(line()).toBe("Ersa couldn't open the dialog to add attachments. Try again.");
+    await show("s1");
+    await show("s2");
+    expect(line()).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R23
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("does not keep the line saying the attach dialog failed through a page and back", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockRejectedValue(new Error("the dialog failed"));
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add files…" }));
+    await settle();
+    expect(line()).toBe("Ersa couldn't open the dialog to add attachments. Try again.");
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
+    await settle();
+    await show("s2");
+    expect(line()).toBeNull();
   });
 
   // verifies: FLOW-SEND-MESSAGE-R25

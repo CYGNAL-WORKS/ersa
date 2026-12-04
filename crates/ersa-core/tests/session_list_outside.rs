@@ -53,7 +53,6 @@ fn ids(answer: &Value) -> Vec<String> {
     ids
 }
 
-// verifies: FLOW-RESUME-SESSION-R25
 #[tokio::test(flavor = "multi_thread")]
 async fn every_record_of_a_ready_folder_core_holds_no_session_for_is_offered_in_its_workspace() {
     let backend = Backend::default();
@@ -305,7 +304,6 @@ async fn folders_are_listed_at_once_each_within_5_seconds_and_one_still_listed_i
 /// `session.list` would list it once brought in: untitled and undated. Its
 /// folder was listed, so the answer is whole. A summary still being read is
 /// not read again.
-// verifies: FLOW-RESUME-SESSION-R25
 #[tokio::test]
 async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
     let (backend, _core, mut client, workspaces) = paused_setup().await;
@@ -352,7 +350,6 @@ async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
 /// A record gone between its folder's listing and the read of its summary
 /// is no longer offered, and says nothing is missing: the backend no longer
 /// holds it (FLOW-RESUME-SESSION, Variations).
-// verifies: FLOW-RESUME-SESSION-R25
 #[tokio::test(flavor = "multi_thread")]
 async fn a_record_gone_once_listed_is_not_offered() {
     let backend = Backend::default();
