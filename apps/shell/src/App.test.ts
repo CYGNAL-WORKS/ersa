@@ -2272,6 +2272,39 @@ describe("the attachments App gives the composer", () => {
     started.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s-new", phase: "starting" } });
     expect(document.querySelector(".composer-status-line")?.textContent).toBe("Starting the backend…");
   });
+
+  // verifies: FLOW-SEND-MESSAGE-R10
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-RESUME-SESSION-R39
+  it("keeps a message's attachments through a switch, the one Core refused meanwhile marked with why", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockResolvedValue(["D:/code/beta/notes.md"]);
+    let refuse: (error: unknown) => void = () => {};
+    const core = fakeCore({
+      "session.subscribe": () => ({ last_seq: -1 }),
+      "attachment.inspect": inspect,
+      "session.send": () => new Promise((_, reject) => (refuse = reject)),
+    });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    await choose("Add files…");
+    fireEvent.change(words(), { target: { value: "Look" } });
+    await act(async () => {
+      fireEvent.keyDown(words(), { key: "Enter" });
+    });
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s1"] .session') as HTMLElement);
+    await settle();
+    expect(shown()).toEqual([]);
+    await act(async () => refuse({ kind: "rpc", error: { code: -32000, message: "session.send: refused", data: { kind: "attachment_refused", detail: "This file is too large.", index: 0 } } }));
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s2"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(shown()).toEqual(["notes.mdThis file is too large."]);
+  });
 });
 
 // A new session's first message with attachments (FLOW-SEND-MESSAGE-R10, R13 to R15).
@@ -2351,6 +2384,38 @@ describe("the attachments of a new session's first message", () => {
     expect(words().value).toBe("Look");
     expect(shown()).toEqual(["notes.mdThis file is too large."]);
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["This file is too large."]);
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a refused first message, its attachment marked and the reason, through the new-session screen and back", async () => {
+    const refused = { kind: "rpc", error: { code: -32000, message: "session.send: refused", data: { kind: "attachment_refused", detail: "This file is too large.", index: 0 } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(refused)));
+    await attachNotes();
+    await sendIt();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    await settle();
+    expect(shown()).toEqual([]);
+    fireEvent.click(document.querySelector('[data-session-id="s-new"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(shown()).toEqual(["notes.mdThis file is too large."]);
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["This file is too large."]);
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a refused first message's reason through a switch and back", async () => {
+    const refused = { kind: "rpc", error: { code: -32000, message: "session.send: the backend could not be started: it exited", data: { kind: "invalid_state" } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(refused)));
+    await sendIt();
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s-new"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
   });
 
   // verifies: FLOW-SEND-MESSAGE-R15

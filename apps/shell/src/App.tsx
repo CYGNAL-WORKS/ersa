@@ -310,6 +310,10 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   useEffect(() => {
     if (activeId === undefined) return;
     const id = activeId;
+    // A new session's first message that did not go through starts its follower, so the reason is kept with the
+    // session when the user leaves it, as for any message sent from its composer (FLOW-SEND-MESSAGE-R25).
+    const left = keptBy.current[id] ?? {};
+    const start = left.message || firstSend?.id !== id ? left : { ...left, message: firstSend.sending };
     const following = follow(
       shared(),
       id,
@@ -317,7 +321,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
         keptBy.current[id] = { ...keptBy.current[id], waitingHere: view.waitingHere, message: view.message };
         setSession(view);
       },
-      keptBy.current[id],
+      start,
       // A send that settled after the user left: shown by the session's follower if they came back, else kept.
       (outcome) => {
         if (followed.current === id) follower.current?.settle(outcome);
