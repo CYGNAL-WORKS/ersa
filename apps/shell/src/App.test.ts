@@ -1454,6 +1454,28 @@ describe("archiving a session from its tile, and an archived session read-only",
     return { core, list };
   }
 
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("gives back the words that were in the box when an archived session is resumed", async () => {
+    const list = { current: titled() };
+    const core = await open(list, {
+      "session.subscribe": () => ({ last_seq: -1 }),
+      "session.resume": () => {
+        list.current = titled();
+        return list.current[1];
+      },
+    });
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    // Archived elsewhere while it shows: a new session's tile makes App read the list again.
+    list.current = titled({ s2: true });
+    core.emit({ kind: "notification", method: "session.tile", params: { session_id: "s9", tile: { state: "idle", pending: [] }, created_at: "2026-11-03T09:00:00Z" } } as CoreEvent);
+    await settle();
+    expect(composerBox()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await settle();
+    await settle();
+    expect(words().value).toBe("Half a thought");
+  });
+
   // verifies: FLOW-ARCHIVE-DELETE-SESSION-R02
   it("shows an archived session's transcript with a note and Resume in place of the composer", async () => {
     await archivedWhileOpen();
@@ -2461,6 +2483,8 @@ describe("a send that settles while another session shows", () => {
   }
 
   // verifies: FLOW-SEND-MESSAGE-R05
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-RESUME-SESSION-R39
   it("keeps a message whose start failed, with the backend's reason, for the session's return", async () => {
     const { refuse } = await sendAndLeave();
     await refuse(refusal("session.send: the backend could not be started: Claude Code is not signed in"));
@@ -2471,6 +2495,7 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBe("the backend could not be started: Claude Code is not signed in");
   });
 
+  // verifies: FLOW-SEND-MESSAGE-R25
   // verifies: FLOW-SEND-MESSAGE-R05
   it("keeps a refused message, with the reason in the catalog's words, for the session's return", async () => {
     const { refuse } = await sendAndLeave();
@@ -2481,6 +2506,7 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBe("This session's folder no longer exists. Put the folder back, then try again.");
   });
 
+  // verifies: FLOW-SEND-MESSAGE-R25
   // verifies: FLOW-SEND-MESSAGE-R05
   it("does not put back a message Core accepted meanwhile", async () => {
     const { answer } = await sendAndLeave();
@@ -2491,6 +2517,7 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBeNull();
   });
 
+  // verifies: FLOW-SEND-MESSAGE-R25
   // verifies: FLOW-SEND-MESSAGE-R05
   it("shows a message still on its way on return, and its reason once it fails", async () => {
     const { refuse } = await sendAndLeave();
@@ -2506,6 +2533,7 @@ describe("a send that settles while another session shows", () => {
   });
 
   // verifies: FLOW-SEND-MESSAGE-R16
+  // verifies: FLOW-SEND-MESSAGE-R25
   it("shows on return how far a message on its way got while the user was away", async () => {
     const { core } = await sendAndLeave();
     core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s2", phase: "starting" } });
@@ -2514,6 +2542,7 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBe("Starting the backend…");
   });
 
+  // verifies: FLOW-SEND-MESSAGE-R25
   // verifies: FLOW-SEND-MESSAGE-R05
   it("clears a message still on its way on return once Core accepts it", async () => {
     const { answer } = await sendAndLeave();
@@ -2525,6 +2554,32 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBeNull();
   });
 
+  // verifies: FLOW-SEND-MESSAGE-R15
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a message Ersa can't tell reached the agent, and says so on return", async () => {
+    const { refuse } = await sendAndLeave();
+    await refuse({ kind: "rpc", error: { code: -32000, message: "session.send: delivery unknown", data: { kind: "delivery_unknown" } } });
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("Fix the build");
+    expect(line()).toBe("Ersa can't tell whether your message reached the agent. If it did, the transcript shows it.");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps the words through the new-session screen and back, and the screen has none of them", async () => {
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    await settle();
+    expect(words().value).toBe("");
+    await show("s2");
+    expect(words().value).toBe("Half a thought");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
   // verifies: FLOW-SEND-MESSAGE-R05
   it("keeps the words written and not sent through a switch, and only for their session", async () => {
     const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
