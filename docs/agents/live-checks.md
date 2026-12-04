@@ -21,7 +21,7 @@ Put it in `apps/shell/live/<name>.live.ts`, and import `test` and `expect` from 
 - `dir`: the test's temporary folder. Make the folders and files the test picks or drops here.
 - `answerDialog(answer)`: answers the next system dialog the Interface opens, with a path, a list of paths, or `null` for Cancel. Call it before the step that opens the dialog, and await it afterward: it resolves with the command and the options the Interface asked for. A dialog that opens with no answer waiting fails the test.
 - `drop(paths, onto?)`: drops files and folders on the window, over the center of the `onto` locator, as a drop from File Explorer arrives (drag-enter, drag-over, then drag-drop).
-- `shot(name)`: saves a numbered screenshot. Take one after each step a reviewer should see.
+- `shot(name)`: saves a numbered screenshot. Take one after each step a reviewer should see, with reduced motion on (`page.emulateMedia({ reducedMotion: "reduce" })` at the test's start), so no shot catches a transition halfway.
 - `openWindow()`: opens the window again as a second launch of Ersa does, which shows it the way the tray icon does.
 - `installBackend()`: with `test.use({ installedLater: true })`, Core finds no backend until this puts the stand-in where it looks, as installing one while Ersa runs would.
 - `closeWindow()`: closes the window as its close button does. `windowShown()` says whether Windows shows it, read from Windows' own window list, since a hidden window's page still reports itself visible; `placement()` reads where Windows has the shown windows of the Shell's process tree. `running()` says whether the Shell and Core both still run.

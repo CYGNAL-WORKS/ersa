@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Claude Code PreToolUse hook: blocks edits to planning-only paths (docs/briefs/,
-// docs/adr/, docs/GLOSSARY.md, CLAUDE.md, REVIEW.md, .claude/skills/, .claude/agents/, .claude/settings.json, .claude/review.json,
+// docs/adr/, docs/agents/briefs.md (the rules for briefs), docs/GLOSSARY.md, CLAUDE.md, REVIEW.md, .claude/skills/, .claude/agents/, .claude/settings.json, .claude/review.json,
 // scripts/hooks/) unless the session has declared the planning role, either with ERSA_ROLE=planning
 // in the environment or by running `node scripts/role.mjs planning`, which writes
 // the uncommitted file .claude/role.local. The inbox is always writable so
@@ -38,10 +38,11 @@ const target = String(
 
 if (!target) process.exit(0);
 
-// Planning-only paths: the specification, the decisions, the vocabulary, the
-// agent instructions, the review rubric and config, and this guard itself.
+// Planning-only paths: the specification and its rules, the decisions, the
+// vocabulary, the agent instructions, the review rubric and config, and this guard itself.
 const guarded =
   /(^|\/)docs\/(briefs|adr)\//.test(target) ||
+  /(^|\/)docs\/agents\/briefs\.md$/.test(target) ||
   /(^|\/)docs\/glossary\.md$/.test(target) ||
   /(^|\/)(claude|review)\.md$/.test(target) ||
   /(^|\/)\.claude\/(skills\/|agents\/|settings\.json$|review\.json$)/.test(target) ||
@@ -57,7 +58,7 @@ function role() {
 
 if (guarded && !inbox && role() !== "planning") {
   process.stderr.write(
-    "Blocked: briefs, ADRs, the glossary, CLAUDE.md, REVIEW.md, .claude/skills, .claude/agents, .claude/settings.json, .claude/review.json and scripts/hooks " +
+    "Blocked: briefs and docs/agents/briefs.md, ADRs, the glossary, CLAUDE.md, REVIEW.md, .claude/skills, .claude/agents, .claude/settings.json, .claude/review.json and scripts/hooks " +
       "are edited only in planning sessions. Record what should change as docs/briefs/INBOX.md says, as an inbox line or a note in the pull request, and continue.\n"
   );
   process.exit(2);

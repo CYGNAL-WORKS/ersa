@@ -25,6 +25,7 @@ test("blocks planning-only paths in an implementing session", () => {
     ".claude/skills/implement-ticket/SKILL.md",
     ".claude/settings.json",
     "docs/briefs/FLOW-X.md",
+    "docs/agents/briefs.md",
     "docs/adr/0001-x.md",
     "docs/GLOSSARY.md",
     "CLAUDE.md",
