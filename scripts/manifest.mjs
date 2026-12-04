@@ -65,9 +65,8 @@ const SKIP_DIRS = new Set([".git", "node_modules", "target", "dist", ".scratch",
 const CODE_EXT = /\.(rs|ts|tsx|js|mjs|py)$/;
 // Only citations inside test files count as verification.
 const TEST_PATH = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[a-z]+$|_test\.rs$/;
-const TYPES_WITH_IDS = new Set(["flow", "protocol"]);
+const TYPES_WITH_IDS = new Set(["flow", "protocol", "layout", "component"]);
 const TYPES_BY_REVIEW = new Set(["product", "architecture"]);
-const TYPES_DEFERRED = new Set(["layout", "component"]);
 
 const rel = (p) => relative(ROOT, p).split(sep).join("/");
 
@@ -206,9 +205,6 @@ const byId = new Map(briefs.map((b) => [b.id, b]));
 for (const b of briefs) {
   for (const ref of b.references) {
     if (!byId.has(ref)) problems.push(`${b.id} references ${ref}, which does not exist`);
-  }
-  if (TYPES_DEFERRED.has(b.type) && b.status === "draft" && b.active.size > 0) {
-    problems.push(`${b.id}: ${b.type} briefs carry no requirement IDs while draft (ADR 0013)`);
   }
   if (TYPES_BY_REVIEW.has(b.type) && b.verifiedBy !== "review") {
     problems.push(`${b.id}: ${b.type} briefs must declare verified-by: review`);
@@ -355,7 +351,7 @@ lines.push("");
 const unverified = briefs
   .filter((b) => TYPES_WITH_IDS.has(b.type) && (b.status === "ready" || b.status === "built"))
   .flatMap((b) => [...b.active].filter((id) => !cited.has(id)));
-lines.push("## Unverified requirements in ready or built flow and protocol briefs");
+lines.push("## Unverified requirements in ready or built flow, protocol, layout and component briefs");
 lines.push("");
 lines.push(unverified.length ? unverified.map((id) => `- ${id}${misplaced(id)}`).join("\n") : "None.");
 lines.push("");
