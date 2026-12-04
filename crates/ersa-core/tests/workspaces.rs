@@ -1467,7 +1467,7 @@ async fn folder_tries_wait_a_quarter_second_doubling_to_2_seconds_and_end_with_t
     let params =
         json!({ "host_id": "local", "path": repo.display().to_string(), "trusted": false });
     let add = client.request("project.add", params).await;
-    gate.reached().await;
+    reached(&gate).await;
     gate.go();
     let project = client.response(add).await["result"].clone();
     let workspace = client

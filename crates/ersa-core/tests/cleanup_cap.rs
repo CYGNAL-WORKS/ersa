@@ -49,7 +49,7 @@ async fn an_inspect_holds_one_place_and_with_none_free_answers_at_once() {
         let mut client = s.core.client().await;
         let id = format!("f:{project}:stray-{n}");
         let asked = client.request("cleanup.inspect", json!({ "id": id })).await;
-        gate.reached().await;
+        support::reached(&gate).await;
         clients.push((client, asked));
     }
 
@@ -132,7 +132,7 @@ async fn a_folder_gone_before_it_is_measured_is_not_found() {
 
     let mut client = s.core.client().await;
     let asked = client.request("cleanup.inspect", json!({ "id": id })).await;
-    gate.reached().await;
+    support::reached(&gate).await;
     std::fs::remove_dir_all(&stray).unwrap();
     gate.go();
     let answer = client.response(asked).await;
