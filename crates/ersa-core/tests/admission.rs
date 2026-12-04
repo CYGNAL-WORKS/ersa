@@ -2914,6 +2914,9 @@ fn worlds() -> Vec<(&'static str, Vec<Input>)> {
         // project, workspace, session or section, and no row of theirs
         // reads one.
         ("signing in", signing_in_world()),
+        // A sign-in waiting in the queue beside a command of another kind:
+        // the queue is the one part of the state both read.
+        ("signing in beside", signing_in_beside()),
         // Bringing a record in, against everything its row reads.
         ("brought in", brought_in_inputs()),
     ]
@@ -2945,6 +2948,15 @@ fn signing_in() -> Vec<Input> {
 fn signing_in_world() -> Vec<Input> {
     let mut inputs = signing_in();
     inputs.push(Input::Report(Report::Closing));
+    inputs
+}
+
+/// Two backends' sign-ins and shutdown, beside the project, its workspaces
+/// and changes to its repository's worktrees: a command that waits for its
+/// turn as a sign-in asked for while one ends does.
+fn signing_in_beside() -> Vec<Input> {
+    let mut inputs = signing_in_world();
+    inputs.extend(worktrees_inputs());
     inputs
 }
 
@@ -3521,6 +3533,15 @@ fn check_every_held_command_is_answered(state: &State) {
 /// What must hold of every step from `before` to `after`.
 fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     let context = || format!("{input:?} -> {outcome:?}\nbefore {before:#?}\nafter {after:#?}");
+    // A sign-in's step changes its sign-ins and the sign-ins waiting in
+    // the queue, and nothing else; every other step leaves sign-ins as
+    // they were. The daily world leaves sign-ins out on that ground (see
+    // `no_row_of_an_input_the_daily_world_keeps_reads_a_sign_in`).
+    if about_a_sign_in(input) {
+        assert!(same_but_sign_ins(before, after), "{}", context());
+    } else {
+        assert!(before.sign_ins().eq(after.sign_ins()), "{}", context());
+    }
     // A refusal, a hold's own state aside, and a report that does not fit
     // change nothing.
     match (input, outcome) {
@@ -3839,6 +3860,38 @@ fn same_but_rows(before: &State, after: &State, changed: impl Fn(&str) -> bool) 
         && before.closing() == after.closing()
 }
 
+/// Whether `input` begins, cancels or reports on a backend's sign-in.
+fn about_a_sign_in(input: &Input) -> bool {
+    matches!(
+        input,
+        Input::Command(Command::SignIn(_) | Command::CancelSignIn(_))
+            | Input::Report(
+                Report::SignInStarted(_)
+                    | Report::SignInEnding(_)
+                    | Report::Ended(Operation::SignIn(_))
+            )
+    )
+}
+
+/// Whether `before` and `after` differ in nothing but their sign-ins and
+/// the sign-ins waiting in the queue: every other part, and every other
+/// held command in its order.
+fn same_but_sign_ins(before: &State, after: &State) -> bool {
+    let others = |state: &State| -> Vec<Command> {
+        let held = state.held().iter();
+        held.filter(|c| !matches!(c, Command::SignIn(_)))
+            .cloned()
+            .collect()
+    };
+    before.projects().eq(after.projects())
+        && before.workspaces().eq(after.workspaces())
+        && before.sessions().eq(after.sessions())
+        && before.sections().eq(after.sections())
+        && before.bringing_in().eq(after.bringing_in())
+        && before.closing() == after.closing()
+        && others(before) == others(after)
+}
+
 /// Whether a send's row, or a fork's, reads what `change` writes: whether
 /// the session is archived or marked deleting.
 fn read_by_a_send(change: &RowChange) -> bool {
@@ -3852,8 +3905,18 @@ fn read_by_a_send(change: &RowChange) -> bool {
     }
 }
 
-/// Only a step that changed the state answers a held command.
-fn check_released(input: &Input, stepped: &ersa_core::admission::Step) {
+/// Only a step that changed the state answers a held command, and a
+/// sign-in's step answers only a held sign-in: nothing else waits for one.
+fn check_released(before: &State, input: &Input, stepped: &ersa_core::admission::Step) {
+    if about_a_sign_in(input) {
+        for (place, _) in &stepped.released {
+            let answered = &before.held()[*place];
+            assert!(
+                matches!(answered, Command::SignIn(_)),
+                "{input:?} answered {answered:?}"
+            );
+        }
+    }
     match (input, &stepped.outcome) {
         // An interrupt that is done marked a send cancelled.
         (Input::Command(Command::Interrupt { .. }), Outcome::Done) => {}
@@ -4082,7 +4145,7 @@ impl Explorers<'_> {
             // Every input has an answer in every state: `step` never panics.
             let stepped = step(&mut after, input.clone());
             check_step(before, input, &stepped.outcome, &after);
-            check_released(input, &stepped);
+            check_released(before, input, &stepped);
             // A write changes one session's row and nothing else, answers no
             // held command, and no row of the table reads a row's contents:
             // the state it leads to decides every input as this one does, so
@@ -4130,7 +4193,22 @@ impl Explorers<'_> {
 /// further than the last, on every thread the machine has. Returns how
 /// many states there are.
 fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
-    let threads = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    explore_from(vec![State::default(), world()], inputs, held, sends, visit)
+}
+
+/// [`explore`], from `starts`.
+fn explore_from(
+    starts: Vec<State>,
+    inputs: &[Input],
+    held: usize,
+    sends: bool,
+    visit: &(dyn Fn(&State) + Sync),
+) -> usize {
+    // As many threads as the scheduled run's runner has, and no more: a
+    // run on someone's own machine leaves them the rest of it.
+    let threads = std::thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(4);
     let mut explorers = Explorers {
         inputs,
         held,
@@ -4140,7 +4218,7 @@ fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) +
         starts: Vec::new(),
         failed: AtomicBool::new(false),
     };
-    for start in [State::default(), world()] {
+    for start in starts {
         if explorers.reached.insert(&start) {
             explorers.arrive(&start);
             explorers.starts.push(start);
@@ -4540,7 +4618,7 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
             let before = state.clone();
             let stepped = step(&mut state, input.clone());
             check_step(&before, &input, &stepped.outcome, &state);
-            check_released(&input, &stepped);
+            check_released(&before, &input, &stepped);
             // More held than three: the walk does not go there.
             if state.held().len() > 3 {
                 state = before;
@@ -4576,16 +4654,159 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
     assert!(reached(|s| s.closing() && !s.held().is_empty()));
 }
 
-// The whole world, exhaustively: one session and one command held, with
-// every input. 8.2 million states and 820 million steps, about 40 minutes
-// and 4 GB on a CI runner, too long for every check:
+/// Every input of the whole world with one session but a sign-in's: the
+/// world the scheduled run explores. No row of an input it keeps reads a
+/// sign-in, and a sign-in changes nothing but sign-ins
+/// (`no_row_of_an_input_the_daily_world_keeps_reads_a_sign_in`); two
+/// backends' sign-ins are explored on their own and beside a command of
+/// another kind waiting with them (`signing in`, `signing in beside`).
+fn every_input_of_the_daily_world() -> Vec<Input> {
+    let mut inputs = every_input_of_the_whole_world(&["s1"]);
+    inputs.retain(|input| !about_a_sign_in(input));
+    inputs
+}
+
+/// The most states the scheduled run may reach before it fails: past it,
+/// the run would not end well inside its time limit, so a world grown past
+/// it fails the day the input that grew it is added, with this message,
+/// rather than the day the runner gives up.
+const DAILY_BUDGET: usize = 100_000_000;
+
+// The daily world, exhaustively: one session and one command held, with
+// every input but a sign-in's. Too long for every check:
 // `cargo test -p ersa-core --release --test admission -- --ignored`.
 // verifies: ARCH-CORE-R21
 #[test]
-#[ignore = "about forty minutes in an optimized build"]
-fn every_input_in_every_reachable_state_of_the_whole_world() {
-    let states = explore(&every_input_of_the_whole_world(&["s1"]), 1, true, &|_| {});
-    assert!(states > 8_000_000, "only {states} states");
+#[ignore = "over an hour in an optimized build"]
+fn every_input_in_every_reachable_state_of_the_daily_world() {
+    let reached = AtomicUsize::new(0);
+    let started = std::time::Instant::now();
+    let states = explore(&every_input_of_the_daily_world(), 1, true, &|_| {
+        let count = reached.fetch_add(1, Ordering::Relaxed) + 1;
+        assert!(
+            count <= DAILY_BUDGET,
+            "the daily world passed its budget of {DAILY_BUDGET} states: an input \
+             added since its last run grew it; shrink the world or raise the \
+             budget and the workflow's time limit together"
+        );
+    });
+    eprintln!("{states} states in {:?}", started.elapsed());
+    assert!(states > 30_000_000, "only {states} states");
+}
+
+/// Three backends' sign-ins, one in each phase, begun in `state`.
+fn with_sign_ins(mut state: State) -> State {
+    let [starting, started, ending] = ["x", "y", "z"].map(sign_in_of);
+    command(&mut state, Command::SignIn(starting));
+    command(&mut state, Command::SignIn(started.clone()));
+    report(&mut state, Report::SignInStarted(started));
+    command(&mut state, Command::SignIn(ending.clone()));
+    command(&mut state, Command::CancelSignIn(ending));
+    state
+}
+
+/// `state` with every sign-in in it ended, which must answer nothing held.
+fn without_sign_ins(state: &State) -> State {
+    let mut without = state.clone();
+    for (of, _) in state.sign_ins() {
+        let ended = Input::Report(Report::Ended(Operation::SignIn(of.clone())));
+        let stepped = step(&mut without, ended);
+        assert!(stepped.released.is_empty(), "{state:#?}");
+    }
+    without
+}
+
+/// A sign-in and its phase, owned.
+fn owned((of, phase): (&SignInOf, &SignInPhase)) -> (SignInOf, SignInPhase) {
+    (of.clone(), *phase)
+}
+
+// The daily world leaves sign-ins out because no row of an input it keeps
+// reads a sign-in. The worlds below hold every input but a sign-in's
+// (`every_input_is_in_a_world`); each is explored from its starts with three
+// sign-ins under way, one in each phase, and in every state every input is
+// applied with and without them: the same answer, the same commands
+// answered, the same change. That a sign-in's step changes nothing but
+// sign-ins, and no other step changes one, `check_step` and
+// `check_released` check on every step of every world.
+// verifies: ARCH-CORE-R22
+#[test]
+fn no_row_of_an_input_the_daily_world_keeps_reads_a_sign_in() {
+    // Each world with no sign-in, as the checks of every input explore it:
+    // how many commands may be held, and whether a send's writes are
+    // explored from.
+    let explored = [
+        ("small", 2, false),
+        ("pairs", 1, false),
+        ("arranged", 2, false),
+        ("sent", 1, true),
+        ("forked", 1, false),
+        ("worktrees", 2, false),
+        ("put away", 1, false),
+        ("brought in", 1, false),
+    ];
+    let without: HashSet<&str> = worlds()
+        .iter()
+        .filter(|(_, inputs)| !inputs.iter().any(about_a_sign_in))
+        .map(|(name, _)| *name)
+        .collect();
+    let names: HashSet<&str> = explored.iter().map(|(name, _, _)| *name).collect();
+    assert_eq!(names, without, "every world with no sign-in, and no other");
+    for (name, held, sends) in explored {
+        let inputs = world_inputs(name);
+        let starts = vec![with_sign_ins(State::default()), with_sign_ins(world())];
+        let under_way: Vec<_> = starts[0].sign_ins().map(owned).collect();
+        assert_eq!(under_way.len(), 3);
+        explore_from(starts, &inputs, held, sends, &|state| {
+            // Nothing the world holds ends or changes a sign-in.
+            assert!(state.sign_ins().map(owned).eq(under_way.iter().cloned()));
+            let bare = without_sign_ins(state);
+            for input in &inputs {
+                let mut with = state.clone();
+                let stepped = step(&mut with, input.clone());
+                let mut alone = bare.clone();
+                let stepped_alone = step(&mut alone, input.clone());
+                let context = || format!("{name}: {input:?}\nin {state:#?}");
+                assert_eq!(stepped.outcome, stepped_alone.outcome, "{}", context());
+                assert_eq!(stepped.released, stepped_alone.released, "{}", context());
+                // The same change, and the sign-ins as they were.
+                assert!(same_but_sign_ins(&with, &alone), "{}", context());
+                assert!(with.sign_ins().eq(state.sign_ins()), "{}", context());
+            }
+        });
+    }
+}
+
+// A held sign-in waits in the one queue beside commands of every other
+// kind: a time limit names a place in it, and a release answers its
+// commands in order. Here two backends' sign-ins and changes to a
+// repository's worktrees, with shutdown, up to two commands held at once:
+// a sign-in waiting before or after another kind of command.
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R17
+#[test]
+fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
+    let states = explore_with(world_inputs("signing in beside"), 2, false);
+    let held = |first: fn(&Command) -> bool, second: fn(&Command) -> bool| {
+        states
+            .iter()
+            .any(|s| matches!(s.held(), [a, b] if first(a) && second(b)))
+    };
+    let sign_in = |c: &Command| matches!(c, Command::SignIn(_));
+    let worktrees = |c: &Command| matches!(c, Command::Worktrees { .. });
+    assert!(held(sign_in, worktrees));
+    assert!(held(worktrees, sign_in));
+    // Shutdown answers a held sign-in at once (nothing starts once Core is
+    // closing), and leaves the change to the worktrees waiting beside a
+    // sign-in still under way.
+    assert!(
+        states
+            .iter()
+            .all(|s| !(s.closing() && s.held().iter().any(sign_in)))
+    );
+    assert!(states.iter().any(|s| {
+        s.closing() && s.sign_ins().next().is_some() && s.held().iter().any(worktrees)
+    }));
 }
 
 // -- One change to a repository's worktrees at a time ----------------------
