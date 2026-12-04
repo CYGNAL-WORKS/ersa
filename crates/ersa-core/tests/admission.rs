@@ -3953,11 +3953,11 @@ const SHARDS: usize = 256;
 
 /// The states an exploration has reached, each kept as a 128-bit
 /// fingerprint of the whole state: two independent 64-bit hashes of it.
-/// A state takes kilobytes, and a fingerprint about 35 bytes with its
-/// share of the table, so a world can grow a hundredfold before an
-/// exploration's memory matters. Two different states share one with a chance of about
-/// n²/2¹²⁹ for n states: below 10⁻²² for a hundred million, far below the
-/// chance of a fault in the machine that runs it.
+/// A state takes kilobytes and a fingerprint 16 bytes, so the threads of
+/// an exploration share the set without copying states into it. Two
+/// different states share a fingerprint with a chance of about n²/2¹²⁹
+/// for n states: below 10⁻²⁹ for the largest world on a check, far below
+/// the chance of a fault in the machine that runs it.
 struct Reached {
     shards: Vec<Mutex<HashSet<u128, BuildHasherDefault<Spread>>>>,
 }
@@ -4188,8 +4188,8 @@ impl Explorers<'_> {
 /// checked and shown to `visit` once, with every input applied in it.
 /// `sends`: whether the inputs hold the writes a send's row reads, which
 /// are then explored from. Explored a level at a time, the states one step
-/// further than the last, on every thread the machine has. Returns how
-/// many states there are.
+/// further than the last, on up to four threads. Returns how many states
+/// there are.
 fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
     explore_from(vec![State::default(), world()], inputs, held, sends, visit)
 }
@@ -4808,7 +4808,6 @@ fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
 // repository's worktrees, with shutdown, up to two commands held at once:
 // a sign-in waiting before or after another kind of command.
 // verifies: ARCH-CORE-R22
-// verifies: ARCH-CORE-R17
 #[test]
 fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
     let states = explore_with(world_inputs("signing in beside"), 2, false);
