@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter, Records, Stats};
 use support::{
     Client, LetGo, TestCore, app_log_facts, kind, reached, restarted, start_with_adapters, tempdir,
-    until_held, workspace,
+    until_behind_the_run, workspace,
 };
 
 async fn start_fake(adapter: FakeAdapter) -> (TestCore, Arc<Stats>) {
@@ -1667,7 +1667,7 @@ async fn rename_while_the_run_winds_down(
     let rename = client
         .request("session.set_title", json!({ "id": id, "title": "Renamed" }))
         .await;
-    until_held(&core.core()).await;
+    until_behind_the_run(&core.core(), id).await;
     wind_down.go();
     client.response(rename).await
 }

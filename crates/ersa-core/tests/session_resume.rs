@@ -14,7 +14,7 @@ use ersa_core::Adapter;
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter, Records, Stats};
 use support::{
-    Client, LetGo, TestCore, kind, reached, start_with_adapters, tempdir, until_held,
+    Client, LetGo, TestCore, kind, reached, start_with_adapters, tempdir, until_behind_the_run,
     wait_for_state, workspace,
 };
 
@@ -878,7 +878,7 @@ async fn a_send_just_after_the_backend_exited_resumes_the_session() {
     let send = client
         .request("session.send", json!({ "id": id, "text": "again" }))
         .await;
-    until_held(&core.core()).await;
+    until_behind_the_run(&core.core(), &id).await;
     wind_down.go();
     let answer = client.response(send).await;
     assert!(answer.get("result").is_some(), "{answer:#}");
@@ -929,7 +929,7 @@ async fn a_resume_just_after_the_backend_exited_starts_the_session_again() {
     // Asked while the run winds down, and waiting on it.
     reached(&wind_down).await;
     let resume = client.request("session.resume", json!({ "id": id })).await;
-    until_held(&core.core()).await;
+    until_behind_the_run(&core.core(), &id).await;
     wind_down.go();
     let answer = client.response(resume).await;
     assert!(answer.get("result").is_some(), "{answer:#}");

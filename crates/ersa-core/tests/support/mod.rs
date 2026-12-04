@@ -641,14 +641,20 @@ pub async fn reached(gate: &ersa_core::Gate) {
         .expect("Core reached the gate in time");
 }
 
-/// Waits, up to a minute, until admission holds a request: one the test
-/// sent, now waiting on work the test holds (a run winding down).
-pub async fn until_held(core: &ersa_core::Core) {
+/// Waits, up to a minute, until admission holds a request of session `id`
+/// behind its run's end: a send's or a rename's look at the run, or a
+/// start, each held while the run winds down.
+pub async fn until_behind_the_run(core: &ersa_core::Core, id: &str) {
+    use ersa_core::admission::Command;
+    let behind = |command: &Command| match command {
+        Command::AwaitRunEnd { session } | Command::BeginStart { session } => session == id,
+        _ => false,
+    };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
-    while core.admission.snapshot().held().is_empty() {
+    while !core.admission.snapshot().held().iter().any(behind) {
         assert!(
             tokio::time::Instant::now() < deadline,
-            "no request waited in admission"
+            "nothing of {id} waited for its run to end"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
