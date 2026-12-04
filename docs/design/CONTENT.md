@@ -4,7 +4,7 @@ These rules cover every word Ersa shows and every document in this repository. T
 
 ## Voice
 
-Plain, calm and brief. Name the thing and what happens. Address the person as "you", and name the agent's backend ("Claude Code") rather than "the AI". Ersa never says "I" or "we" in the interface, never jokes, and never uses exclamation marks or emoji.
+Plain, calm and brief. Name the thing and what happens. Address the person as "you", and name the agent's backend ("Claude Code") rather than "the AI". Ersa never says "I" or "we" in the interface, never jokes, and never uses exclamation marks or emoji. Nothing a person must do asks them to know git or a terminal: say what happens in the person's terms, such as the session's folder or its changes, and use a backend's own words only where the backend names something itself, such as its permission modes (PRD-ERSA-R17).
 
 ## Where the rules apply
 
