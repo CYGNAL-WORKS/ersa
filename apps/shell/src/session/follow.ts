@@ -38,6 +38,11 @@ export function progressOf(notification: SessionSendProgressNotification): SendP
   return { phase: "copying", share: total > 0 ? Math.min(Math.max(copied / total, 0), 1) : 0 };
 }
 
+/** A message on its way once Core says where it is (FLOW-SEND-MESSAGE-R16); any other message as it was. */
+export function progressed(message: Sending | undefined, notification: SessionSendProgressNotification): Sending | undefined {
+  return message?.state === "sending" ? { state: "sending", progress: progressOf(notification) } : message;
+}
+
 /**
  * What a failed `session.send` means for the message: Core handed it over and can't tell (`delivery_unknown`), or
  * the send reached Core and then lost its connection or got no answer, so Ersa can't tell either
@@ -59,6 +64,44 @@ export function sendFailure(error: unknown): Exclude<Sending, { state: "sending"
 export interface WaitingHere {
   name: string;
   after: number;
+}
+
+/**
+ * What a session's follower leaves behind when another session is shown, so the next one to follow it starts from it:
+ * what this window sent that waits in the backend (FLOW-SEND-MESSAGE-R19), and the composer's last message, on its way
+ * or refused with why (R05).
+ */
+export interface Kept {
+  waitingHere?: readonly WaitingHere[];
+  message?: Sending;
+}
+
+/**
+ * How a `session.send` ended: Core's answer, with the name the message waits by and the last event shown when it was
+ * sent; or the error it failed with.
+ */
+export type SendOutcome = { answer: unknown; name?: string; after: number } | { error: unknown };
+
+/**
+ * What an accepted send adds to the messages this window sent that wait: with no turn in Core's answer, Core has not
+ * projected the message, as for one the backend holds behind the running turn (PROTO-CORE-API, Turns and attachments).
+ * It waits here by name until a user.message after it shows.
+ */
+function waitsAfter(waiting: readonly WaitingHere[] | undefined, outcome: { answer: unknown; name?: string; after: number }): readonly WaitingHere[] | undefined {
+  const turn = (outcome.answer as { turn?: unknown } | null | undefined)?.turn;
+  if (outcome.name === undefined || typeof turn === "number") return waiting;
+  return [...(waiting ?? []), { name: outcome.name, after: outcome.after }];
+}
+
+/**
+ * What is kept for a session that no follower follows when a send to it settles: nothing of the message once Core
+ * accepted it, else why it failed (FLOW-SEND-MESSAGE-R05). No stop can have been chosen for it meanwhile, since stop
+ * is offered only where the session shows.
+ */
+export function keptAfter(kept: Kept, outcome: SendOutcome): Kept {
+  if ("error" in outcome) return { ...kept, message: sendFailure(outcome.error) };
+  const waitingHere = waitsAfter(kept.waitingHere, outcome);
+  return waitingHere?.length ? { waitingHere } : {};
 }
 
 /** How many messages wait in the backend, and, when one waits and this window sent it, its name (FLOW-SEND-MESSAGE-R19). */
@@ -121,13 +164,27 @@ export interface Follower {
    * would stop the next one, which a waiting message runs (R20).
    */
   interrupt(): Promise<void>;
-  /** Stops following; `update` is never called again. */
+  /**
+   * Applies how a send ended that an earlier follower of this session began and was stopped before it settled: the
+   * user left the session and came back meanwhile (FLOW-SEND-MESSAGE-R05).
+   */
+  settle(outcome: SendOutcome): void;
+  /** Stops following; `update` is never called again, and a send that settles after hands its outcome to `late`. */
   stop(): void;
 }
 
-/** `waitingHere`: what this window sent to the session that still waits, kept from following it before. */
-export function follow(client: CoreClient, id: string, update: (view: SessionView) => void, waitingHere?: readonly WaitingHere[]): Follower {
-  let view: SessionView = { id, transcript: emptyTranscript, stream: { state: "subscribing" }, ...(waitingHere?.length ? { waitingHere } : {}) };
+/**
+ * `kept`: what following the session before left, which this follower starts from. `late`: hears how a send ended
+ * that settles after this follower stopped, so it can be kept or shown by the next follower.
+ */
+export function follow(client: CoreClient, id: string, update: (view: SessionView) => void, kept?: Kept, late?: (outcome: SendOutcome) => void): Follower {
+  let view: SessionView = {
+    id,
+    transcript: emptyTranscript,
+    stream: { state: "subscribing" },
+    ...(kept?.waitingHere?.length ? { waitingHere: kept.waitingHere } : {}),
+    ...(kept?.message ? { message: kept.message } : {}),
+  };
   let stopped = false;
   // Each subscribe gets a number; only the latest one's answer counts.
   let generation = 0;
@@ -222,6 +279,30 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
     );
   };
 
+  /** Applies how a send ended to what is shown. */
+  const settle = (outcome: SendOutcome) => {
+    if ("error" in outcome) {
+      // Only Core's cancel is the stop's doing; any other failure, even after a stop, is still shown. A cancel
+      // leaves any stop held for a turn as it was.
+      const canceled = view.canceling !== undefined && stoppedBeforeSent(outcome.error);
+      set((v) => ({ ...v, message: canceled ? undefined : sendFailure(outcome.error), canceling: undefined }));
+      return;
+    }
+    const pending = !turnSeen;
+    set((v) => {
+      const waiting = waitsAfter(v.waitingHere, outcome);
+      return {
+        ...v,
+        message: undefined,
+        turnPending: pending || undefined,
+        // A stop chosen to cancel it came too late: Core handed the message over, and the stop meets the running
+        // turn. Unless a stop already holds for that turn, this stop, by its number, is the turn's.
+        ...(v.canceling !== undefined ? { stopChosen: v.stopChosen ?? v.canceling, canceling: undefined } : {}),
+        ...(waiting?.length ? { waitingHere: waiting } : {}),
+      };
+    });
+  };
+
   return {
     receive(envelope) {
       if (!hasSeq(envelope) || (envelope as { session_id?: unknown }).session_id !== id) return;
@@ -282,36 +363,24 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
       // turn this message runs (R20). With no turn running, nothing is being stopped, and this send can be (R03).
       const running = view.transcript.working === true || view.turnPending === true;
       set((v) => ({ ...v, message: { state: "sending" }, stopChosen: running ? v.stopChosen : undefined, canceling: undefined }));
+      let outcome: SendOutcome;
       try {
         const answer = await client.call("session.send", attachments?.length ? { id, text, attachments } : { id, text });
-        const pending = !turnSeen;
-        // No turn in the answer: Core has not projected the message, as for one the backend holds behind the running
-        // turn (PROTO-CORE-API, Turns and attachments). It waits here by name until a user.message after it shows.
-        const turn = (answer as { turn?: unknown } | null | undefined)?.turn;
-        const waits = name !== undefined && typeof turn !== "number";
-        set((v) => ({
-          ...v,
-          message: undefined,
-          turnPending: pending || undefined,
-          // A stop chosen to cancel it came too late: Core handed the message over, and the stop meets the running
-          // turn. Unless a stop already holds for that turn, this stop, by its number, is the turn's.
-          ...(v.canceling !== undefined ? { stopChosen: v.stopChosen ?? v.canceling, canceling: undefined } : {}),
-          ...(waits ? { waitingHere: [...(v.waitingHere ?? []), { name, after }] } : {}),
-        }));
-        return true;
+        outcome = { answer, name, after };
       } catch (error) {
-        // Only Core's cancel is the stop's doing; any other failure, even after a stop, is still shown. A cancel
-        // leaves any stop held for a turn as it was.
-        const stopped = view.canceling !== undefined && stoppedBeforeSent(error);
-        set((v) => ({ ...v, message: stopped ? undefined : sendFailure(error), canceling: undefined }));
-        return false;
+        outcome = { error };
       }
+      // The user left the session before the send settled: whatever shows it next takes the outcome.
+      if (stopped) late?.(outcome);
+      else settle(outcome);
+      return !("error" in outcome);
     },
+
+    settle,
 
     progress(notification) {
       if (notification.session_id !== id || view.message?.state !== "sending") return;
-      const progress = progressOf(notification);
-      set((v) => ({ ...v, message: { state: "sending", progress } }));
+      set((v) => ({ ...v, message: progressed(v.message, notification) }));
     },
 
     async interrupt() {

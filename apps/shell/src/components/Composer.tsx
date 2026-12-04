@@ -1,8 +1,9 @@
 import { ArrowUp, Square, X } from "lucide-react";
-import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../catalog";
 import type { ShellControl } from "../core/shell";
-import { type Attached, addAll, overInline, pastedImage, same, willCopy } from "../session/attachments";
+import { type Attached, addAll, overInline, pastedImage, willCopy } from "../session/attachments";
+import { type Draft, type DraftHandle, answered, localDraft } from "../session/draft";
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
 import { AttachmentChip } from "./AttachmentChip";
@@ -37,8 +38,13 @@ interface ComposerProps {
   sending?: Sending;
   /** Why a change to the session's model, effort or permission mode was refused, until the user sends or opens a chip (FLOW-NEW-SESSION-R30). */
   refusedChange?: string;
-  /** Sends the text and attachments; resolves true once Core accepted them, and the composer clears. */
-  onSend: (text: string, attachments: readonly Attached[]) => Promise<boolean>;
+  /**
+   * Sends the text and attachments. With its own draft, the composer clears what was sent once this resolves true;
+   * a session's draft is settled by its owner once the send is answered (session/draft.ts).
+   */
+  onSend: (text: string, attachments: readonly Attached[]) => Promise<unknown>;
+  /** The box's words and attachments, held by its session so they outlive the composer (FLOW-SEND-MESSAGE-R25); absent, the composer holds its own. */
+  draft?: DraftHandle;
   /**
    * Opens the system's dialog for files, images or a folder and reads each path picked (FLOW-SEND-MESSAGE-R07, R13);
    * rejects when the dialog fails to open; absent where nothing can be attached, and attach is then unavailable.
@@ -59,6 +65,8 @@ interface ComposerProps {
   /** For the gallery: the attach menu shown open, one of its choices in a pointer or keyboard state. */
   attachMenuOpen?: boolean;
   forceAttachChoice?: { what: AttachWhat; state: "hover" | "pressed" | "focus" };
+  /** A page stands over the composer: the user has left it, so a line about the composer itself goes (FLOW-SEND-MESSAGE-R25). */
+  covered?: boolean;
   /** The user changed the text. */
   onWrite?: () => void;
   /** What a screen opens above the box in the status line's place, such as the trust question: the line says nothing meanwhile. */
@@ -103,9 +111,13 @@ interface ComposerProps {
  * Where the user writes to the agent (docs/design/COMPOSER.md): the status line above the box, and the box holding
  * attach, the words and send. Enter sends; Shift+Enter starts a new line (FLOW-SEND-MESSAGE-R01).
  */
-export function Composer({ unavailable, sending, refusedChange, onSend, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef }: ComposerProps) {
-  const [text, setText] = useState(initialText);
-  const [attachments, setAttachments] = useState<Attached[]>(initialAttachments ?? []);
+export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef }: ComposerProps) {
+  // Its own draft, made once, unless its session holds one.
+  const [own] = useState(() => localDraft({ text: initialText, attachments: initialAttachments ?? [] }));
+  const store = draft ?? own;
+  const { text, attachments } = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const setText = (value: string) => store.set((d) => ({ ...d, text: value }));
+  const setAttachments = (update: (now: readonly Attached[]) => readonly Attached[]) => store.set((d): Draft => ({ ...d, attachments: update(d.attachments) }));
   const words = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => words.current as HTMLTextAreaElement);
   const busy = sending?.state === "sending";
@@ -121,21 +133,10 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
   // message still on its way holds the next one back (R02).
   const canSend = !unavailable && !busy && !held && !heldByScreen && (text.trim() !== "" || live.length > 0);
 
-  // The attachments last sent, so a refusal naming one by its place marks that one (R10), even if others went since.
-  const sent = useRef<readonly Attached[]>([]);
   const refused = sending?.state === "failed" ? sending : undefined;
-  // The attachment refused, while it is still here to be marked: its reason is said beside it, not in the status line.
-  const refusedOne = refused?.index === undefined ? undefined : sent.current[refused.index];
-  // A first message's attachments come back already marked (session/stage.ts), with nothing sent from here yet.
-  const refusedHere =
-    refused?.index !== undefined &&
-    (refusedOne !== undefined ? attachments.some((a) => same(a.path, refusedOne.path)) : attachments.some((a) => a.problem === refused.message));
-  useEffect(() => {
-    const at = refused?.index;
-    const which = at === undefined ? undefined : sent.current[at];
-    if (!refused || !which) return;
-    setAttachments((now) => now.map((a) => (same(a.path, which.path) ? { ...a, problem: refused.message } : a)));
-  }, [refused]);
+  // The refused attachment is marked with why when the send is answered (session/draft.ts): while it is still here,
+  // its reason is said beside it, not in the status line.
+  const refusedHere = refused?.index !== undefined && attachments.some((a) => a.problem === refused.message);
 
   // Removing one moves keyboard focus to the next one's remove, else to the words (docs/design/COMPOSER.md).
   const list = useRef<HTMLUListElement>(null);
@@ -155,6 +156,16 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
       return next;
     });
   };
+  // One still fading out when the composer goes was removed: it is not kept for the user's return.
+  const fading = useRef(leaving);
+  fading.current = leaving;
+  useEffect(
+    () => () => {
+      const gone = fading.current;
+      if (gone.size > 0) store.set((d) => ({ ...d, attachments: d.attachments.filter((a) => !gone.has(a)) }));
+    },
+    [store],
+  );
   const remove = (gone: Attached) => {
     // Focus goes to the remove of the attachment that takes its place among those staying.
     focusAfter.current = live.indexOf(gone);
@@ -178,6 +189,10 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
   useLayoutEffect(() => {
     if (refusedChange !== undefined) setDialogFailed(false);
   }, [refusedChange]);
+  // Nor is it kept while the user is on a page and back: it is the composer's own, not its session's (R25).
+  useEffect(() => {
+    if (covered) setDialogFailed(false);
+  }, [covered]);
   const add = (more: readonly Attached[]) => {
     if (more.length === 0) return;
     setDialogFailed(false);
@@ -259,15 +274,10 @@ export function Composer({ unavailable, sending, refusedChange, onSend, onWrite,
 
   const send = async () => {
     if (!canSend) return;
-    const written = text;
-    const going = live;
-    sent.current = going;
     setDialogFailed(false);
-    // Clear only what was sent: anything typed or attached meanwhile is the next message (FLOW-SEND-MESSAGE-R02).
-    if (await onSend(written, going)) {
-      setText((now) => (now === written ? "" : now));
-      setAttachments((now) => now.filter((a) => !going.includes(a)));
-    }
+    const sent = { text, attachments: live };
+    const accepted = await onSend(text, live);
+    if (!draft && accepted === true) own.set((d) => answered(d, sent, true));
   };
 
   // The sign-in note's room (docs/design/COMPOSER.md, The sign-in note, under a session): with a note, the room above

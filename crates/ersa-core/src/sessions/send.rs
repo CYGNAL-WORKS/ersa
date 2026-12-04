@@ -247,7 +247,7 @@ impl SessionManager {
         resumption: Option<Resumption>,
     ) -> Result<Option<u32>, SessionError> {
         let handle = self.handle(id)?;
-        let resuming = !self.runs_once_settled(&handle).await?;
+        let resuming = !self.runs_once_settled(&handle, Asking::Send).await?;
         let (cancel, mut canceled) = watch::channel(false);
         let changed = Arc::new(Notify::new());
         let slot = {

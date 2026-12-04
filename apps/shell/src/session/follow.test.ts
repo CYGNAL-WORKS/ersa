@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BridgeError, CoreClient, Method, Params } from "../core/client";
-import { type SessionView, follow, waitingOf } from "./follow";
+import { type SendOutcome, type SessionView, follow, keptAfter, waitingOf } from "./follow";
 import { events } from "./replays";
 import { EVENT_VERSION } from "./transcript";
 
@@ -487,7 +487,7 @@ describe("a message sent while the agent works", () => {
     expect(kept).toEqual([{ name: "Then update the changelog", after: 0 }]);
     // Followed afresh, as after showing another session: events replayed from before the send leave it waiting.
     const again: SessionView[] = [];
-    const second = follow(client, "s1", (v) => again.push(v), kept);
+    const second = follow(client, "s1", (v) => again.push(v), { waitingHere: kept });
     second.receive(ev(0, { type: "user.message", origin: "human", text: "Fix the build" }));
     expect(again.at(-1)?.waitingHere).toEqual(kept);
     second.receive(ev(1, { type: "user.message", origin: "human", text: "Then update the changelog" }));
@@ -773,5 +773,79 @@ describe("stop while a message waits", () => {
     expect(last().stopChosen).toBeUndefined();
     await follower.interrupt();
     expect(calls.filter((c) => c.method === "session.interrupt")).toHaveLength(3);
+  });
+});
+
+// A send whose session is left before it settles (#796): its outcome reaches whatever shows the session next.
+describe("a send that settles after its follower stopped", () => {
+  const startFailed: BridgeError = { kind: "rpc", error: { code: -32000, message: "session.send: the backend could not be started: it exited", data: { kind: "invalid_state" } } };
+
+  /** A follower whose send waits on the gate it returns, with what its `late` hook heard. */
+  function gated() {
+    let answer: (value: unknown) => void = () => {};
+    let refuse: (error: BridgeError) => void = () => {};
+    const { client } = fakeClient({
+      "session.subscribe": () => Promise.resolve({ last_seq: -1 }),
+      "session.send": () => new Promise((resolve, reject) => ((answer = resolve), (refuse = reject))),
+      "session.interrupt": () => Promise.resolve({}),
+    });
+    const late: SendOutcome[] = [];
+    const seen: SessionView[] = [];
+    const follower = follow(client, "s1", (v) => seen.push(v), undefined, (o) => late.push(o));
+    return { client, follower, late, seen, answer: (v: unknown) => answer(v), refuse: (e: BridgeError) => refuse(e) };
+  }
+
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("hands a failure to its late hook, and updates nothing of its own", async () => {
+    const { follower, late, seen, refuse } = gated();
+    const sent = follower.send("Fix the build");
+    await settle();
+    follower.stop();
+    const before = seen.length;
+    refuse(startFailed);
+    expect(await sent).toBe(false);
+    expect(late).toEqual([{ error: startFailed }]);
+    expect(seen.length).toBe(before);
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("starts a new follower with the kept message, and a late failure settled there shows its reason", async () => {
+    const { client, follower, late, refuse } = gated();
+    const sent = follower.send("Fix the build");
+    await settle();
+    follower.stop();
+    const seen: SessionView[] = [];
+    const again = follow(client, "s1", (v) => seen.push(v), { message: { state: "sending" } });
+    expect(seen.at(-1)?.message).toEqual({ state: "sending" });
+    refuse(startFailed);
+    await sent;
+    for (const outcome of late) again.settle(outcome);
+    expect(seen.at(-1)?.message).toEqual({ state: "failed", message: "the backend could not be started: it exited" });
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R03
+  it("takes a late cancel as the new follower's stop, with no refusal shown", async () => {
+    const { client, follower, late, refuse } = gated();
+    const sent = follower.send("Fix the build");
+    await settle();
+    follower.stop();
+    const seen: SessionView[] = [];
+    const again = follow(client, "s1", (v) => seen.push(v), { message: { state: "sending" } });
+    await again.interrupt();
+    refuse({ kind: "rpc", error: { code: -32000, message: "stopped", data: { kind: "invalid_state", reason: "send_stopped" } } } as never);
+    await sent;
+    for (const outcome of late) again.settle(outcome);
+    expect(seen.at(-1)?.message).toBeUndefined();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("keeps, with no follower, the failure, or nothing once Core accepted the message", () => {
+    expect(keptAfter({}, { error: startFailed })).toEqual({ message: { state: "failed", message: "the backend could not be started: it exited" } });
+    expect(keptAfter({ message: { state: "sending" } }, { answer: { turn: 2 }, after: 4 })).toEqual({});
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R19
+  it("keeps, with no follower, an accepted message that waits in the backend by its name", () => {
+    expect(keptAfter({ message: { state: "sending" } }, { answer: {}, name: "Fix the build", after: 4 })).toEqual({ waitingHere: [{ name: "Fix the build", after: 4 }] });
   });
 });

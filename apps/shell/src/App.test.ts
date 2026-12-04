@@ -1454,6 +1454,28 @@ describe("archiving a session from its tile, and an archived session read-only",
     return { core, list };
   }
 
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("gives back the words that were in the box when an archived session is resumed", async () => {
+    const list = { current: titled() };
+    const core = await open(list, {
+      "session.subscribe": () => ({ last_seq: -1 }),
+      "session.resume": () => {
+        list.current = titled();
+        return list.current[1];
+      },
+    });
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    // Archived elsewhere while it shows: a new session's tile makes App read the list again.
+    list.current = titled({ s2: true });
+    core.emit({ kind: "notification", method: "session.tile", params: { session_id: "s9", tile: { state: "idle", pending: [] }, created_at: "2026-11-03T09:00:00Z" } } as CoreEvent);
+    await settle();
+    expect(composerBox()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await settle();
+    await settle();
+    expect(words().value).toBe("Half a thought");
+  });
+
   // verifies: FLOW-ARCHIVE-DELETE-SESSION-R02
   it("shows an archived session's transcript with a note and Resume in place of the composer", async () => {
     await archivedWhileOpen();
@@ -2250,6 +2272,39 @@ describe("the attachments App gives the composer", () => {
     started.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s-new", phase: "starting" } });
     expect(document.querySelector(".composer-status-line")?.textContent).toBe("Starting the backend…");
   });
+
+  // verifies: FLOW-SEND-MESSAGE-R10
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-RESUME-SESSION-R39
+  it("keeps a message's attachments through a switch, the one Core refused meanwhile marked with why", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockResolvedValue(["D:/code/beta/notes.md"]);
+    let refuse: (error: unknown) => void = () => {};
+    const core = fakeCore({
+      "session.subscribe": () => ({ last_seq: -1 }),
+      "attachment.inspect": inspect,
+      "session.send": () => new Promise((_, reject) => (refuse = reject)),
+    });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    await choose("Add files…");
+    fireEvent.change(words(), { target: { value: "Look" } });
+    await act(async () => {
+      fireEvent.keyDown(words(), { key: "Enter" });
+    });
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s1"] .session') as HTMLElement);
+    await settle();
+    expect(shown()).toEqual([]);
+    await act(async () => refuse({ kind: "rpc", error: { code: -32000, message: "session.send: refused", data: { kind: "attachment_refused", detail: "This file is too large.", index: 0 } } }));
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s2"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(shown()).toEqual(["notes.mdThis file is too large."]);
+  });
 });
 
 // A new session's first message with attachments (FLOW-SEND-MESSAGE-R10, R13 to R15).
@@ -2329,6 +2384,64 @@ describe("the attachments of a new session's first message", () => {
     expect(words().value).toBe("Look");
     expect(shown()).toEqual(["notes.mdThis file is too large."]);
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["This file is too large."]);
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a refused first message, its attachment marked and the reason, through the new-session screen and back", async () => {
+    const refused = { kind: "rpc", error: { code: -32000, message: "session.send: refused", data: { kind: "attachment_refused", detail: "This file is too large.", index: 0 } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(refused)));
+    await attachNotes();
+    await sendIt();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    await settle();
+    expect(shown()).toEqual([]);
+    fireEvent.click(document.querySelector('[data-session-id="s-new"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(shown()).toEqual(["notes.mdThis file is too large."]);
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["This file is too large."]);
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a refused first message's reason through a switch and back", async () => {
+    const refused = { kind: "rpc", error: { code: -32000, message: "session.send: the backend could not be started: it exited", data: { kind: "invalid_state" } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(refused)));
+    await sendIt();
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s-new"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a refused first message and its reason through a page and back", async () => {
+    const refused = { kind: "rpc", error: { code: -32000, message: "session.send: the backend could not be started: it exited", data: { kind: "invalid_state" } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(refused)));
+    await sendIt();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s-new"] .session') as HTMLElement);
+    await settle();
+    await settle();
+    expect(words().value).toBe("Look");
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
+  });
+
+  it("opens the session with why, and not the message, when the backend already has the first message", async () => {
+    const internal = { kind: "rpc", error: { code: -32603, message: "session.send: the turn was not projected", data: { kind: "internal" } } };
+    await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(internal)));
+    await attachNotes();
+    await sendIt();
+    expect(screen.queryByRole("region", { name: "New session" })).toBeNull();
+    expect(words().value).toBe("");
+    expect(shown()).toEqual([]);
+    expect(document.querySelector(".composer-status-line")?.textContent).toContain("the turn was not projected");
   });
 
   // verifies: FLOW-SEND-MESSAGE-R15
@@ -2425,6 +2538,203 @@ describe("a refused send App's composer says", () => {
   it("says why the backend could not be started, from the adapter, when the refusal has no reason", async () => {
     const line = await sendRefused(refuseWith("session.send: the backend could not be started: Claude Code is not signed in"));
     expect(line).toBe("the backend could not be started: Claude Code is not signed in");
+  });
+});
+
+// A send that settles while the user is on another session (#796; FLOW-RESUME-SESSION, The backend fails to start):
+// coming back, the composer holds what it held, and the reason when the send failed, as if they had stayed.
+describe("a send that settles while another session shows", () => {
+  const refusal = (message: string, reason?: string) => ({ kind: "rpc", error: { code: -32000, message, data: { kind: "invalid_state", ...(reason ? { reason } : {}) } } });
+  const show = async (id: string) => {
+    fireEvent.click(document.querySelector(`[data-session-id="${id}"] .session`) as HTMLElement);
+    await settle();
+    await settle();
+  };
+  const line = () => document.querySelector(".composer-status-line")?.textContent ?? null;
+
+  /** Writes to the session shown at launch (s2, the newest), sends, and shows s1 before Core answers the send. */
+  async function sendAndLeave() {
+    let answer: (value: unknown) => void = () => {};
+    let refuse: (error: unknown) => void = () => {};
+    const core = fakeCore({
+      "session.subscribe": () => ({ last_seq: -1 }),
+      "session.send": () => new Promise((resolve, reject) => ((answer = resolve), (refuse = reject))),
+    });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Fix the build" } });
+    await act(async () => {
+      fireEvent.keyDown(words(), { key: "Enter" });
+    });
+    await settle();
+    await show("s1");
+    expect(words().value).toBe("");
+    return { core, answer: (v: unknown) => act(async () => answer(v)), refuse: (e: unknown) => act(async () => refuse(e)) };
+  }
+
+  // verifies: FLOW-SEND-MESSAGE-R05
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-RESUME-SESSION-R39
+  it("keeps a message whose start failed, with the backend's reason, for the session's return", async () => {
+    const { refuse } = await sendAndLeave();
+    await refuse(refusal("session.send: the backend could not be started: Claude Code is not signed in"));
+    await settle();
+    expect(line()).toBeNull();
+    await show("s2");
+    expect(words().value).toBe("Fix the build");
+    expect(line()).toBe("the backend could not be started: Claude Code is not signed in");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("keeps a refused message, with the reason in the catalog's words, for the session's return", async () => {
+    const { refuse } = await sendAndLeave();
+    await refuse(refusal("session.send: the session's folder D:\gone no longer exists", "folder_gone"));
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("Fix the build");
+    expect(line()).toBe("This session's folder no longer exists. Put the folder back, then try again.");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("does not put back a message Core accepted meanwhile", async () => {
+    const { answer } = await sendAndLeave();
+    await answer({ turn: 1 });
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("");
+    expect(line()).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("shows a message still on its way on return, and its reason once it fails", async () => {
+    const { refuse } = await sendAndLeave();
+    await show("s2");
+    expect(words().value).toBe("Fix the build");
+    // Still on its way, as if the user had stayed: stop is offered in send's place, so it is not sent twice.
+    const composer = screen.getByRole("form", { name: "Composer" });
+    expect(within(composer).getByRole("button", { name: "Stop" })).toBeTruthy();
+    await refuse(refusal("session.send: the backend could not be started: it exited"));
+    await settle();
+    expect(words().value).toBe("Fix the build");
+    expect(line()).toBe("the backend could not be started: it exited");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R16
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("shows on return how far a message on its way got while the user was away", async () => {
+    const { core } = await sendAndLeave();
+    core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s2", phase: "starting" } });
+    await settle();
+    await show("s2");
+    expect(line()).toBe("Starting the backend…");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("clears a message still on its way on return once Core accepts it", async () => {
+    const { answer } = await sendAndLeave();
+    await show("s2");
+    expect(words().value).toBe("Fix the build");
+    await answer({ turn: 1 });
+    await settle();
+    expect(words().value).toBe("");
+    expect(line()).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R15
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps a message Ersa can't tell reached the agent, and says so on return", async () => {
+    const { refuse } = await sendAndLeave();
+    await refuse({ kind: "rpc", error: { code: -32000, message: "session.send: delivery unknown", data: { kind: "delivery_unknown" } } });
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("Fix the build");
+    expect(line()).toBe("Ersa can't tell whether your message reached the agent. If it did, the transcript shows it.");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("keeps the words through the new-session screen and back, and the screen has none of them", async () => {
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    await settle();
+    expect(words().value).toBe("");
+    await show("s2");
+    expect(words().value).toBe("Half a thought");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it.each(["View all", "Resume a session", "Settings"])("keeps the words through %s's page and back", async (item) => {
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    await settle();
+    await settle();
+    await show("s2");
+    expect(words().value).toBe("Half a thought");
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R23
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("does not keep the line saying the attach dialog failed through a switch", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockRejectedValue(new Error("the dialog failed"));
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add files…" }));
+    await settle();
+    expect(line()).toBe("Ersa couldn't open the dialog to add attachments. Try again.");
+    await show("s1");
+    await show("s2");
+    expect(line()).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R23
+  // verifies: FLOW-SEND-MESSAGE-R25
+  it("does not keep the line saying the attach dialog failed through a page and back", async () => {
+    const shell = fakeShell();
+    shell.pickFiles.mockRejectedValue(new Error("the dialog failed"));
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client, shell }));
+    await settle();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add files…" }));
+    await settle();
+    expect(line()).toBe("Ersa couldn't open the dialog to add attachments. Try again.");
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
+    await settle();
+    await show("s2");
+    expect(line()).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R25
+  // verifies: FLOW-SEND-MESSAGE-R05
+  it("keeps the words written and not sent through a switch, and only for their session", async () => {
+    const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.change(words(), { target: { value: "Half a thought" } });
+    await show("s1");
+    expect(words().value).toBe("");
+    await show("s2");
+    expect(words().value).toBe("Half a thought");
   });
 });
 

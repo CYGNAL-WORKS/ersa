@@ -1,6 +1,6 @@
 # 0045: Ersa lists only its own sessions, and a backend's other sessions are reached through Resume, a command in Ersa's menus
 
-- Status: accepted
+- Status: superseded by 0042
 - Date: 2026-11-29
 - Supersedes: 0044
 - Related briefs: FLOW-RESUME-SESSION, PROTO-CORE-API, PROTO-CLAUDE-CODE-STREAM, FLOW-ORGANIZE-SESSIONS, FLOW-ARCHIVE-DELETE-SESSION, FLOW-CLEAN-UP, ARCH-CORE, LAY-SHELL

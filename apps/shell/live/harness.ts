@@ -111,6 +111,11 @@ export interface Ersa {
   installBackend(): void;
   /** With `signedOut`: the stand-in reports it can run from Core's next look, as after a sign-in in a terminal. */
   signInElsewhere(): void;
+  /**
+   * With the stand-in: from now on, starting a stopped session again fails with the stand-in's reason, held until the
+   * function this returns is called, so the check decides when.
+   */
+  failResumes(): () => void;
   /** Whether Windows shows the window: the Shell's process has a visible top-level window titled Ersa. */
   windowShown(): Promise<boolean>;
   /** The shown windows of the Shell's process tree, the foreground window's process, and the monitors, as Windows has them now. */
@@ -261,6 +266,8 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
       // Where Core looks for the stand-in when it is installed later: nothing is there until `installBackend()`.
       const later = path.join(dir, "later", path.basename(bin.standIn));
       const signedOutFile = path.join(dir, "signed-out");
+      // While this file is there, the stand-in fails to resume a session, once it says `go` (`failResumes()`).
+      const failResumeFile = path.join(dir, "fail-resume");
       // The shown windows of `pids` (the Shell's by default), and the monitors, as Windows has them now.
       const windowsOf = async (pids = [shell?.pid as number]): Promise<Placement> => {
         const { stdout } = await promisify(execFile)(
@@ -283,6 +290,7 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         if (backend === "stand-in") {
           coreEnv.ERSA_CLAUDE = installedLater ? later : bin.standIn;
           coreEnv.ERSA_STAND_IN_ANSWER = "1";
+          coreEnv.ERSA_STAND_IN_FAIL_RESUME = failResumeFile;
           // Signed out while this file is there (`signInElsewhere()` removes it); made once, so a restart keeps its state.
           if (signedOut) {
             if (nth === 1) writeFileSync(signedOutFile, "");
@@ -382,6 +390,10 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
           },
           signInElsewhere() {
             rmSync(signedOutFile, { force: true });
+          },
+          failResumes() {
+            writeFileSync(failResumeFile, "hold");
+            return () => writeFileSync(failResumeFile, "go");
           },
           running: () => running.length > 0 && running.every((child) => !ended(child)),
           async restart(between) {
