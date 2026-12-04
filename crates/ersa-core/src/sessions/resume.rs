@@ -45,7 +45,7 @@ pub(super) enum FolderChecked {
 /// Which request waits for a session's run to settle: a send's wait that
 /// runs out is answered apart from every other's (PROTO-CORE-API-R183).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Asking {
+pub enum Asking {
     Send,
     Other,
 }
@@ -74,19 +74,10 @@ impl SessionManager {
     }
 
     /// Whether the session's backend is running, once a run that has ended
-    /// has wound down.
-    pub async fn is_running(&self, id: &str) -> Result<bool, SessionError> {
+    /// has wound down, for the request `asking`.
+    pub async fn is_running(&self, id: &str, asking: Asking) -> Result<bool, SessionError> {
         let handle = self.handle(id)?;
-        self.runs_once_settled(&handle, Asking::Other).await
-    }
-
-    /// [`SessionManager::is_running`], asked by a send: when the wait runs
-    /// out for a session whose backend could not be started, the answer is
-    /// that the backend could not be started, with its reason
-    /// (PROTO-CORE-API-R183), not `internal`.
-    pub async fn is_running_to_send(&self, id: &str) -> Result<bool, SessionError> {
-        let handle = self.handle(id)?;
-        self.runs_once_settled(&handle, Asking::Send).await
+        self.runs_once_settled(&handle, asking).await
     }
 
     /// Whether Core runs the session, once a run that has ended and is only

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use ersa_core::sessions::SessionError;
 use ersa_core::{Adapter, CoreConfig};
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
@@ -224,16 +225,7 @@ async fn send_to_a_failed_start(meets: SendMeets, runs_out: bool) {
     // the test lets it.
     let start_gate = Arc::clone(&fake.start_gate);
     let held = start_gate.lock().await;
-    let workspace_id = workspace(&mut client, core.dir.path()).await;
-    let id = client
-        .result(
-            "session.create",
-            json!({ "workspace_id": workspace_id, "backend": fake::BACKEND }),
-        )
-        .await["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let id = new_session(&core, &mut client).await;
 
     let (answer, took) = match meets {
         SendMeets::TheStart => {
@@ -287,6 +279,61 @@ async fn send_to_a_failed_start(meets: SendMeets, runs_out: bool) {
         // Answered once the run ended, before a limit no machine reaches.
         assert!(took < stop_limit, "{case}: answered after {took:?}");
     }
+}
+
+/// A session of the fake's in a new workspace of the project in `core`'s
+/// folder, created but not subscribed.
+async fn new_session(core: &TestCore, client: &mut Client) -> String {
+    let workspace_id = workspace(client, core.dir.path()).await;
+    client
+        .result(
+            "session.create",
+            json!({ "workspace_id": workspace_id, "backend": fake::BACKEND }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// A send looks at the run twice: as Core receives it, to know whether it
+/// may have to start the backend again, and once more as the send itself
+/// begins. A send that found the session starting, then meets its failed
+/// start's run winding down past the limit at the second look, is answered
+/// the same way as the test above. No request can be held between the two
+/// looks, so the test asks the session manager as Core does once the first
+/// look found the session running: with nothing to start it again with.
+// verifies: PROTO-CORE-API-R183
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_that_found_the_start_under_way_is_answered_the_same_after_the_limit() {
+    let fake = Arc::new(FakeAdapter::failing());
+    let (core, mut client) = start(&fake, |config| {
+        config.stop_limit = LIMIT;
+        config.wind_down_pause = LIMIT * 60;
+    })
+    .await;
+    let id = new_session(&core, &mut client).await;
+    client
+        .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    client.events_until("session.ended").await;
+
+    let began = Instant::now();
+    let answer = core
+        .core()
+        .sessions
+        .send(&id, "hello".into(), Vec::new(), || {}, None)
+        .await;
+    let took = began.elapsed();
+    match answer {
+        Err(SessionError::InvalidState(message)) => assert!(
+            message.contains("the backend could not be started"),
+            "{message}"
+        ),
+        other => panic!("{other:?}"),
+    }
+    ran_out(took, LIMIT);
+    assert_eq!(fake.stats.starts.load(Ordering::SeqCst), 1);
 }
 
 /// `core.shutdown` gives the running sessions the limit together, not one

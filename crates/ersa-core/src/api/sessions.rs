@@ -25,7 +25,7 @@ use crate::admission::{Command, Report, end_held};
 use crate::attachments::{self, InspectError};
 use crate::persistence::{self, LOCAL_HOST_ID, SessionRow};
 use crate::raw_log;
-use crate::sessions::{Forkable, PutBack, Resumption};
+use crate::sessions::{Asking, Forkable, PutBack, Resumption};
 use crate::state::Core;
 use crate::workspace;
 
@@ -547,7 +547,7 @@ fn check_choice<'a>(
 
 pub(super) async fn start(core: &Core, params: IdParams) -> Result<Session, ApiError> {
     find(core, &params.id).await?;
-    if core.sessions.is_running(&params.id).await? {
+    if core.sessions.is_running(&params.id, Asking::Other).await? {
         return Err(ApiError::invalid_state(format!(
             "session {} is already running",
             params.id
@@ -657,7 +657,7 @@ pub(super) async fn send(
     }
     // Looked up only for a session that is not running, which the send
     // resumes first (FLOW-RESUME-SESSION-R02).
-    let resumption = if core.sessions.is_running_to_send(&params.id).await? {
+    let resumption = if core.sessions.is_running(&params.id, Asking::Send).await? {
         None
     } else {
         Some(resumption(core, &params.id).await?)
