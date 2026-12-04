@@ -164,7 +164,7 @@ fn spawn(program: &str, arg: &OsStr) -> io::Result<()> {
 fn start_reaped(program: &OsStr, arg: &OsStr) -> io::Result<u32> {
     let child = std::process::Command::new(program).arg(arg).spawn()?;
     let pid = child.id();
-    crate::launch::reap(child);
+    std::mem::forget(child); // PROOF: not reaped
     Ok(pid)
 }
 
