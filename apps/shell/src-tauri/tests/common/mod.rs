@@ -58,8 +58,14 @@ pub fn unique_label(prefix: &str) -> String {
 /// directory and log in `dir`.
 pub fn private_location(dir: &Path) -> CoreLocation {
     end_with_this_run();
-    let label = unique_label("shell-test");
-    let endpoint = ersa_core::platform::labelled_endpoint(&label).expect("an endpoint");
+    location_labelled(dir, &unique_label("shell-test"))
+}
+
+/// [`private_location`] on the endpoint labelled `label`, without joining
+/// the run's job: for a test whose Core must be free to leave a job, and
+/// for a helper process that names the location its test chose.
+pub fn location_labelled(dir: &Path, label: &str) -> CoreLocation {
+    let endpoint = ersa_core::platform::labelled_endpoint(label).expect("an endpoint");
     CoreLocation {
         program: core_program(),
         endpoint,
