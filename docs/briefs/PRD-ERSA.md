@@ -5,7 +5,7 @@ title: Ersa
 status: ready
 verified-by: review
 references: [FLOW-NEW-SESSION, FLOW-SIGN-IN, FLOW-APPROVE-PERMISSION, FLOW-RESUME-SESSION, FLOW-REMOTE-SESSION, FLOW-APPLY-PACK, FLOW-SHOW-ME]
-adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0040, 0045, 0047]
+adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0040, 0042, 0047]
 ---
 
 # Ersa
@@ -24,6 +24,8 @@ Ersa is for that team:
 2. **Plain for everyone.** What a person does in Ersa reads in plain words, so a designer can start, steer and review an agent's work beside the programmers.
 3. **The vendors' own agents, the person's own sign-in.** Each session is an ordinary session of the vendor's own CLI, found again in the vendor's own tools, and changing or mixing vendors does not change the window.
 4. **One harness across them.** Tools about Ersa itself (other sessions, the interface, showing the person how) and the team's own tools reach every session, whichever vendor runs it.
+
+What the vendors' apps and the multi-vendor apps do was read on 2026-12-03 from https://code.claude.com/docs/en/desktop.md, https://code.claude.com/docs/en/plugins/mods/overview, https://code.claude.com/docs/en/cross-session-messaging.md, https://code.claude.com/docs/en/worktrees.md and https://agentclientprotocol.com/get-started/clients; read them again before relying on this section.
 
 Alongside those, the everyday problem that started this: with ten sessions open you need one glance to know which ones are waiting on you, what each has consumed, and what it is doing, without opening each one.
 
@@ -86,7 +88,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 - **PRD-ERSA-R14**: The user can choose a mode per session; a mode is a named preset of base instructions, allowed tools, and tool servers.
 - **PRD-ERSA-R15**: Light and dark themes are both complete and switchable at runtime.
 - **PRD-ERSA-R16**: With the user's visible consent, the agent can drive the interface to demonstrate a task, and can never operate permission controls.
-- **PRD-ERSA-R17**: Nothing a person must do in Ersa asks them to know git or a terminal: Ersa's own words, its interface copy, follow the rules `docs/design/CONTENT.md` gives them and come from the string catalog, and a backend's own words appear only where the backend names something itself, such as its permission modes.
+- **PRD-ERSA-R17**: Nothing a person must do in Ersa asks them to know git or a terminal; Ersa's interface copy follows `docs/design/CONTENT.md` and comes from the string catalog.
 
 ## Out of scope
 
@@ -108,7 +110,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 ## Changes
 
 - 2026-12-04: owner's decisions on #584 (2026-12-04). The Problem is rewritten against what the vendors' apps and the open multi-vendor apps do, read on 2026-12-03: two of its three claims no longer held (the vendors' apps can be extended; other apps already change vendors), so it leads with game teams on Perforce with non-technical members, a harness shaped for their work, as the owner put it, where the vendor's app won't bend to their setup and the open apps are generic. The opening states the owner's goal. The Solution says a session can hand work to others, and that deciding who can do what is planned for later. The non-technical user is in scope now, as a rule for every screen as it is built (PRD-ERSA-R17 added, carried by `docs/design/CONTENT.md`'s Voice and the string catalog); the content-oriented mode stays out of scope as a separate mode. The Perforce open question names how it will be answered. No requirement retired.
-- 2026-12-03: planning pass for #584: the front matter cites the records in force, ADR 0014 for ADR 0012 and ADR 0045 for ADR 0017, both superseded. No requirement IDs changed.
+- 2026-12-03: planning pass for #584: the front matter cites the records in force, ADR 0014 for ADR 0012 and ADR 0042 for ADR 0017, both superseded; ADR 0042 restates what ADR 0017 decided. No requirement IDs changed.
 - 2026-11-25: owner's decision of 2026-11-25 that a person signs in to a backend through Ersa (ADR 0040): the principle on the user's existing auth says so, the Solution speaks of the person's own sign-in where it said the login the user already has, and FLOW-SIGN-IN joins the flows. PRD-ERSA-R01 is unchanged: Ersa still never prompts for, stores or transmits a key. No requirement IDs changed.
 - 2026-11-12: owner's direction: Ersa is a wrapper around the vendor CLIs that extends them, aimed at agentic game development, with designers, artists and other non-technical people among its users. Two principles and one user added. No requirement IDs changed.
 - 2026-11-05: the rail lists projects and their sessions; workspaces are not a level in it (LAY-SHELL). No requirement IDs changed.
