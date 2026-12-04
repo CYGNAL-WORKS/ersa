@@ -55,6 +55,10 @@ async fn a_core_launched_from_a_shell_in_a_job_outlives_the_job() {
         .spawn()
         .expect("start the Shell");
     let report = launched(&mut shell);
+    // A handle to Core, taken while Core is sure to be running: Windows
+    // keeps a process's id from being reused while a handle to it is open,
+    // so the last-resort stop below can only ever reach Core itself.
+    let core = report.and_then(|(pid, _)| CoreProcess::open(pid).ok());
     let _ = shell.kill();
     let _ = shell.wait();
 
@@ -77,12 +81,10 @@ async fn a_core_launched_from_a_shell_in_a_job_outlives_the_job() {
             assert_eq!(how, How::Attached, "the next launch attaches to that Core");
         }
     });
-    let pid = report.map(|(pid, _)| pid);
     finish(checks, &location).await;
     // Should the shutdown above not reach it, Core is outside every job
-    // that would end it: end it by its process id.
-    if let Some(pid) = pid
-        && let Ok(core) = CoreProcess::open(pid)
+    // that would end it: end it through the handle taken above.
+    if let Some(core) = core
         && !core.has_exited()
     {
         let _ = core.kill_tree();
@@ -123,7 +125,10 @@ async fn helper_shell_in_a_job() {
     let dir = std::env::var_os(HELPER_DIR).expect("a folder");
     let label = std::env::var(HELPER_LABEL).expect("a label");
     let location = location_labelled(std::path::Path::new(&dir), &label);
-    let job = join_a_job_that_lets_processes_leave();
+    // A job that lets a process start a child outside it, as some
+    // terminals and launchers make.
+    let job =
+        common::join_a_job(windows_sys::Win32::System::JobObjects::JOB_OBJECT_LIMIT_BREAKAWAY_OK);
 
     let (stream, how, pid) =
         tokio::time::timeout(OPEN, launch::attach_or_launch_tracked(&location))
@@ -137,37 +142,6 @@ async fn helper_shell_in_a_job() {
         .unwrap_or_else(|e| panic!("handshake: {e}"));
     println!("launched {pid} {}", in_job(pid, job));
     tokio::time::sleep(Duration::from_secs(600)).await;
-}
-
-/// Makes a job that ends every process in it when its last handle closes,
-/// and lets a process start a child outside it, and puts this process in
-/// it. The handle is left open on purpose: this process ending closes it.
-fn join_a_job_that_lets_processes_leave() -> windows_sys::Win32::Foundation::HANDLE {
-    use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JobObjectExtendedLimitInformation, SetInformationJobObject,
-    };
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    // SAFETY: plain calls with valid arguments; `limits` outlives the call
-    // that reads it.
-    unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        assert!(!job.is_null(), "create a job object");
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags =
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
-        let set = SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        );
-        assert!(set != 0, "set the job's limits");
-        let joined = AssignProcessToJobObject(job, GetCurrentProcess());
-        assert!(joined != 0, "join the job");
-        job
-    }
 }
 
 /// Whether process `pid` is in `job`, as Windows says.
