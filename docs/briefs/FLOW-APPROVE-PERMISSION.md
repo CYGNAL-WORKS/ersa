@@ -4,7 +4,7 @@ type: flow
 title: Answer a session from the shelf
 status: ready
 references: [LAY-SHELL, PROTO-CORE-API, PROTO-AGENT-EVENTS, PROTO-HARNESS-TOOLS]
-adrs: [0012]
+adrs: [0014]
 ---
 
 # Answer a session from the shelf
@@ -88,6 +88,7 @@ Assistive technology
 
 ## Changes
 
+- 2026-12-03: planning pass for #584: the front matter cites ADR 0014, which superseded ADR 0012: permission requests arrive over Claude Code's control channel. No requirement IDs changed.
 - 2026-11-20: from #372 inbox: the session's events can say a request is answered before the tile's list does, and nothing said what the open shelf shows meanwhile. It keeps what it last showed, a request's answers unavailable (FLOW-APPROVE-PERMISSION-R34, built without an ID), and one that has shown nothing says every request from the session is answered (R35), not closing at once: the user chose the chevron and is told why there is nothing to answer, and R08 closes the shelf a moment later. R08 reworded to say it is the tile's list that closes the shelf, as built; R34 and R35 added; no requirement retired. `RAIL.md` (The shelf) gives the note and the tone. Whether such a shelf says Ersa is reconnecting is an open question.
 - 2026-11-19: from #377 inbox: an answer that was sent and got no reply is not a refusal, since Core may have applied it: the shelf and the transcript's card say Ersa can't tell and offer the answers again, as the composer does for a message (FLOW-APPROVE-PERMISSION-R31). An answer Core accepted that is still on its way is let go on a new connection (R32), and one that could not be sent says why (R33); both were built without an ID. The note leads with a caution glyph, as the composer's does (`RAIL.md`, The shelf). R31 to R33 added; no requirement retired.
 - 2026-11-14: from #385 inbox: an open question on a request left open when its turn ends. No requirement IDs changed.

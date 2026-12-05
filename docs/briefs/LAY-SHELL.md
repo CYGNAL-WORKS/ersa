@@ -71,6 +71,7 @@ A debug build attaches to a labeled Core endpoint, such as a replay, only when t
 ## Open questions
 
 - Minimum window size, and which region collapses first when narrow.
+- Where in the rail a message to the person waits (PRD-ERSA-R19).
 - How M2's panes share the workbench: one at a time behind tabs, or splits. With one pane it has neither.
 - Where global status (connected hosts, usage today) lives, and where Core's version and API version are shown now that the rail's foot is silent while all is well.
 - Whether a turn too short for a tile to show as working should still leave its session unseen.
@@ -92,6 +93,7 @@ Of the rail described above, what is built is the tree grouped by project, by se
 
 ## Changes
 
+- 2026-12-04: for co-work (ADR 0051): an open question on where in the rail a message to the person waits. No requirement IDs changed.
 - 2026-11-29: for ADR 0045 (the owner's direction of 2026-11-29 that commands will live in a title-bar menu, so nothing is designed around its absence): Resume a session leaves the new-session screen, which holds the composer alone again, and is an item of the arrange menu, first of its last group, where Settings waits for the title bar. The Resume list stands over the session or the new-session screen, as the settings page does, and the workbench stays while it shows. The open question on the title bar carries his words and what moves there. No requirement IDs changed.
 - 2026-11-29: for ADR 0044 (the owner overruled the Outside Ersa tab; his words are in FLOW-RESUME-SESSION's Changes): the sessions page has two tabs again; the new-session screen gains one control, Resume a session, beneath the session controls; it shows the Resume list in place of the screen (The rail: The Resume list). The control's place is a call the owner can overrule. No requirement IDs changed.
 - 2026-11-28: for ADR 0041 (the owner's decision of 2026-11-28 that Ersa lists only its own sessions): the rail lists Ersa's own sessions and no others, and the sessions page gains a third tab, Outside Ersa, whose rows are the outside sessions a user can bring in (FLOW-RESUME-SESSION). The new-session screen is unchanged: whether it offers the list too is an open question for the owner there. Copy session ID cites FLOW-RESUME-SESSION-R33 for the retired R18. No requirement IDs changed.

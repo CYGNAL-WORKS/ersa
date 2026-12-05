@@ -6,15 +6,17 @@
 //! read: the first prompt is near the start, and titles and the latest prompt
 //! are appended, so the newest are near the end.
 
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use ersa_adapter::RecordedSettings;
+use ersa_adapter::{ListedRecord, RecordedSettings};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use super::continuation::{Record, earlier_records, read_head};
 use super::settings::settings;
 use super::{is_session_id, project_dir};
 use crate::wire::{ContentBlock, MessageContent, RecordEntry, RecordUser};
@@ -123,20 +125,27 @@ pub fn list_sessions(claude_home: &Path, cwd: &str) -> io::Result<SessionList> {
 /// The records the CLI filed under working directory `cwd`'s directory, each
 /// with the working directory the record itself names: the directory's name
 /// is lossy (`D:\a-b` and `D:\a\b` share one), so a caller tells the two
-/// apart by it (PROTO-CLAUDE-CODE-STREAM-R92). Only the head is read, up to the
-/// first entry that names one, which is the first prompt; a record that
-/// names none there is left out. A record of a run the CLI's own list hides
-/// (an SDK entrypoint) is left out. A directory with no records lists nothing; a
-/// directory that cannot be read is an error; a record that cannot be read
-/// is left out.
-pub fn list_records(claude_home: &Path, cwd: &str) -> io::Result<Vec<(String, String)>> {
+/// apart by it (PROTO-CLAUDE-CODE-STREAM-R92). The start of each record is
+/// read up to its first conversation entry, for that working directory and
+/// for the records it continues (R93), and its tail for its last activity; a
+/// record that names no working directory there is left out. A record of a
+/// run the CLI's own list hides (an SDK entrypoint) is left out (R79). So is
+/// every earlier record of another record read, and each record listed names
+/// its own (R94, R95). A directory with no records lists nothing; a directory that cannot
+/// be read is an error; a record that cannot be read is left out.
+pub fn list_records(claude_home: &Path, cwd: &str) -> io::Result<Vec<ListedRecord>> {
     let dir = project_dir(claude_home, cwd);
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    let mut records = Vec::new();
+    // Every record file of the directory by session id, `None` for one that
+    // could not be read: it is still the folder's, so it is never taken for
+    // a record the CLI's retention removed.
+    let mut records: HashMap<String, Option<Record>> = HashMap::new();
+    // The ones to list, each with its working directory.
+    let mut listed: Vec<(String, String)> = Vec::new();
     // An entry or record that cannot be read is left out: a caller that
     // misses a session it listed before asks for it by id, which tells a
     // record gone (the CLI's retention) from one it could not read.
@@ -150,55 +159,62 @@ pub fn list_records(claude_home: &Path, cwd: &str) -> io::Result<Vec<(String, St
         if !is_session_id(id) || !entry.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
-        match head_of(&entry.path()) {
-            // A run the SDK made with no one at the keyboard: the CLI's own
-            // list hides it, and so does Ersa's (PROTO-CLAUDE-CODE-STREAM-R79).
-            Ok(head) if head.entrypoint.as_deref().is_some_and(is_sdk) => {}
-            // A record that names no folder yet cannot be placed in one.
-            Ok(Head { cwd: Some(cwd), .. }) => records.push((id.to_string(), cwd)),
-            Ok(_) => {}
-            Err(_) => {}
+        let path = entry.path();
+        let head = match read_head(&path, id) {
+            Ok(head) => head,
+            // The CLI's retention deleted it since the directory was read.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                records.insert(id.to_string(), None);
+                continue;
+            }
+        };
+        // A run the SDK made with no one at the keyboard: the CLI's own
+        // list hides it, and so does Ersa's (PROTO-CLAUDE-CODE-STREAM-R79).
+        let hidden = head.entrypoint.as_deref().is_some_and(is_sdk);
+        // A record that names no folder yet cannot be placed in one.
+        if let (Some(cwd), false) = (&head.cwd, hidden) {
+            listed.push((id.to_string(), cwd.clone()));
         }
+        records.insert(
+            id.to_string(),
+            Some(Record {
+                cwd: head.cwd,
+                continues: head.continues,
+                // A tail that can't be read gives no last activity, which
+                // only keeps the record out of any conversation.
+                last_activity: tail_entries(&path)
+                    .ok()
+                    .and_then(|tail| last_activity(&tail))
+                    .and_then(|at| OffsetDateTime::parse(&at, &Rfc3339).ok()),
+            }),
+        );
     }
-    records.sort();
-    Ok(records)
+    // Every record that is an earlier record of another record read is left
+    // out (R94), whether or not that other is listed itself, and each one
+    // listed names its own earlier records (R95).
+    let earlier: HashSet<String> = records
+        .keys()
+        .flat_map(|id| earlier_records(id, &records))
+        .collect();
+    let mut with_earlier: Vec<ListedRecord> = listed
+        .into_iter()
+        .filter(|(id, _)| !earlier.contains(id))
+        .map(|(backend_session_id, cwd)| ListedRecord {
+            earlier_records: earlier_records(&backend_session_id, &records)
+                .into_iter()
+                .collect(),
+            backend_session_id,
+            cwd,
+        })
+        .collect();
+    with_earlier.sort_by(|a, b| a.backend_session_id.cmp(&b.backend_session_id));
+    Ok(with_earlier)
 }
 
 /// The entrypoints of runs the CLI's own session list hides.
 fn is_sdk(entrypoint: &str) -> bool {
     matches!(entrypoint, "sdk-cli" | "sdk-ts" | "sdk-py")
-}
-
-/// What a record's first prompt says of where and how it ran.
-struct Head {
-    cwd: Option<String>,
-    entrypoint: Option<String>,
-}
-
-/// The `cwd` and `entrypoint` of the first entry of the record at `path`
-/// that names a `cwd` (the first prompt, which carries both), read line by
-/// line from the head, at most [`CHUNK`] bytes.
-fn head_of(path: &Path) -> io::Result<Head> {
-    let head = BufReader::new(File::open(path)?.take(CHUNK));
-    for line in head.split(b'\n') {
-        let line = line?;
-        let Ok(entry) = serde_json::from_slice::<serde_json::Value>(&line) else {
-            continue;
-        };
-        if let Some(cwd) = entry.get("cwd").and_then(|cwd| cwd.as_str()) {
-            return Ok(Head {
-                cwd: Some(cwd.to_string()),
-                entrypoint: entry
-                    .get("entrypoint")
-                    .and_then(|e| e.as_str())
-                    .map(String::from),
-            });
-        }
-    }
-    Ok(Head {
-        cwd: None,
-        entrypoint: None,
-    })
 }
 
 /// The summary of one session, read from the head and tail of its record
@@ -256,17 +272,31 @@ fn read_ends(path: &Path) -> io::Result<Ends> {
         });
     }
 
+    Ok(Ends {
+        head: entries(&head, false, true),
+        tail: read_tail(&mut file, len)?,
+        created_at: first_timestamp(&head),
+    })
+}
+
+/// The entries of the complete lines in the last `CHUNK` bytes of the record
+/// at `path`.
+fn tail_entries(path: &Path) -> io::Result<Vec<RecordEntry>> {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    read_tail(&mut file, len)
+}
+
+/// The entries of the complete lines in the last `CHUNK` bytes of `file`,
+/// which is `len` bytes long.
+fn read_tail(file: &mut File, len: u64) -> io::Result<Vec<RecordEntry>> {
     // Start one byte early, so the first line can be told apart from a cut
     // one: it is complete only when that byte ends the line before it.
     let start = len.saturating_sub(CHUNK + 1);
     file.seek(SeekFrom::Start(start))?;
     let mut tail = Vec::new();
     file.take(CHUNK + 1).read_to_end(&mut tail)?;
-    Ok(Ends {
-        head: entries(&head, false, true),
-        tail: entries(&tail, start > 0, false),
-        created_at: first_timestamp(&head),
-    })
+    Ok(entries(&tail, start > 0, false))
 }
 
 /// The `timestamp` of the first complete line in `head` that has one. Read
