@@ -226,14 +226,13 @@
   gap: var(--space-xs);
   margin-inline-start: auto;
   white-space: nowrap;
-  /* Leaving the layout waits for the count to fade out. */
-  transition: display var(--motion-quick) allow-discrete;
 }
 
-/* An expanded, trusted heading has nothing toward its trailing edge: the place leaves the layout, so its gap does
-   not cut the name shorter. */
-.rail-project:not([data-collapsed]) .rail-heading-status:not(:has(.rail-heading-shield)) {
-  display: none;
+/* The place, the words and the count hide by the module's motion-hides (RailTree.tsx sets data-hidden), fading over
+   motion-quick and leaving the layout, and assistive technology, once faded. An expanded, trusted heading has nothing
+   toward its trailing edge, so the whole place leaves and its gap does not cut the name shorter. */
+.motion-hides:is(.rail-heading-status, .rail-heading-trust, .rail-heading-count) {
+  --motion-length: var(--motion-quick);
 }
 
 .rail-heading-shield {
@@ -241,8 +240,7 @@
   color: var(--color-caution);
 }
 
-/* The words and the count share one place and fade into each other as the heading turns: each fades over
-   motion-quick and leaves the layout, and assistive technology, once faded. */
+/* The words and the count share one place and fade into each other as the heading turns. */
 .rail-heading-swap {
   display: grid;
   justify-items: end;
@@ -254,26 +252,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  transition:
-    opacity var(--motion-quick) var(--motion-ease-out),
-    display var(--motion-quick) allow-discrete;
 }
 
 .rail-heading-count {
   font-variant-numeric: tabular-nums;
-}
-
-.rail-project[data-collapsed] .rail-heading-trust,
-.rail-project:not([data-collapsed]) .rail-heading-count {
-  display: none;
-  opacity: 0;
-}
-
-@starting-style {
-  .rail-project[data-collapsed] .rail-heading-count,
-  .rail-project:not([data-collapsed]) .rail-heading-trust {
-    opacity: 0;
-  }
 }
 
 /* Collapsed, the shield's words float beside it as a tooltip under the pointer or with the heading's keyboard
