@@ -48,3 +48,50 @@ export async function letGo(page: Page) {
   });
   await expect.poll(() => page.evaluate(() => (window as unknown as { held: Element }).held.isConnected)).toBe(false);
 }
+
+/**
+ * Holds the next size ease (DESIGN.md, Motion: Resize) on an element matching `selector` half-way, in the first frame
+ * after size ease starts it: a Web Animation the module started, not a CSS one. The held element is `window.held`.
+ */
+export async function holdNextEase(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const w = window as unknown as { held?: Element };
+    w.held = undefined;
+    const until = performance.now() + 10_000;
+    const look = () => {
+      for (const el of document.querySelectorAll(selector)) {
+        const going = el.getAnimations().filter((a) => !("animationName" in a) && !("transitionProperty" in a));
+        if (going.length === 0) continue;
+        for (const a of going) {
+          a.pause();
+          a.currentTime = Number(a.effect?.getComputedTiming().duration) / 2;
+        }
+        w.held = el;
+        return;
+      }
+      if (performance.now() < until) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, selector);
+}
+
+/** Waits until an ease is held, and gives the held element's size on `axis` there. */
+export async function heldSize(page: Page, axis: "height" | "width") {
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { held?: Element }).held))).toBe(true);
+  return page.evaluate((axis) => (window as unknown as { held: Element }).held.getBoundingClientRect()[axis], axis);
+}
+
+/** Lets the held ease play on to its end, and waits until nothing it set is left on the element. */
+export async function letEaseGo(page: Page) {
+  await page.evaluate(() => {
+    for (const a of (window as unknown as { held: Element }).held.getAnimations()) a.play();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const el = (window as unknown as { held: HTMLElement }).held;
+        return !el.isConnected || (el.getAnimations().length === 0 && !el.hasAttribute("data-easing"));
+      }),
+    )
+    .toBe(true);
+}
