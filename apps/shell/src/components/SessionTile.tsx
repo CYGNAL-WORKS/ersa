@@ -101,7 +101,7 @@ export function SessionTile({
   }
   // Once breathed, it is done. A working glyph's breath loops, so it never ends.
   const breathed = (event: AnimationEvent) => {
-    if (event.animationName === "session-breath") setBreath(false);
+    if (event.animationName === "motion-breath") setBreath(false);
   };
   // The chevron is the shelf's handle on every tile but the active one, whose requests the transcript answers
   // (FLOW-APPROVE-PERMISSION-R26); there it stays a mark that names the want.

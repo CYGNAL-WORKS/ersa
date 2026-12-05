@@ -79,25 +79,13 @@
 /* Each new mark fades in where the last one was, over motion-quick. */
 .tool-mark-face {
   display: inline-flex;
-  animation: tool-mark-in var(--motion-quick) var(--motion-ease-out);
-}
-
-@keyframes tool-mark-in {
-  from {
-    opacity: 0;
-  }
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Running: the ring at size-icon, one turn per motion-loop-ring at constant speed. */
 .tool-mark[data-state="running"] .icon {
   color: var(--color-ink-muted);
-  animation: tool-mark-turn var(--motion-loop-ring) var(--motion-linear) infinite;
-}
-
-@keyframes tool-mark-turn {
-  to {
-    transform: rotate(1turn);
-  }
+  animation: motion-turn var(--motion-loop-ring) var(--motion-linear) infinite;
 }
 
 /* Done: a check in ink-muted. Waiting and failed are the shared glyph at size-glyph, caution and danger. */
@@ -152,7 +140,7 @@
   display: inline-flex;
   flex: none;
   color: var(--color-ink-faint);
-  transition: transform var(--motion-settle) var(--motion-ease-out);
+  transition: transform var(--motion-quick) var(--motion-ease-out);
 }
 
 [aria-expanded="true"] > .tool-chevron {

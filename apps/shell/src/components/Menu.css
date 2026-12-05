@@ -19,7 +19,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-transient);
   overflow: visible;
-  animation: menu-in var(--motion-quick) var(--motion-ease-out);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Below what opened it, aligned to its trailing edge; with no room below, above it. */
@@ -50,12 +50,6 @@
 /* Each item stretches to the menu's width. */
 .menu > li {
   display: grid;
-}
-
-@keyframes menu-in {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes menu-out {

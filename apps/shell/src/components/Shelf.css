@@ -23,7 +23,11 @@
   /* Square where it meets the tile; rounded everywhere else. */
   border-radius: 0 var(--radius-lg) var(--radius-lg) var(--radius-lg);
   box-shadow: var(--shadow-transient);
-  animation: shelf-out var(--motion-settle) var(--motion-ease-out);
+  /* Slides out space-md from under the tile's trailing edge and fades in; closing, it slides back and fades the same
+     way. */
+  --motion-arrive-x: calc(-1 * var(--space-md));
+  --motion-arrive-y: 0;
+  animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
   /* Nothing drawn past its edge while its height eases to the next request; its edge, and the join over it, stay. */
   overflow: clip;
   overflow-clip-margin: var(--line-hairline);
@@ -72,13 +76,6 @@
   bottom: 0;
 }
 
-/* Slides out from under the tile's trailing edge and fades in; closing, it slides back and fades the same way. */
-@keyframes shelf-out {
-  from {
-    opacity: 0;
-    transform: translateX(calc(-1 * var(--space-md)));
-  }
-}
 
 @keyframes shelf-back {
   to {
@@ -100,13 +97,7 @@
 }
 
 .shelf-contents[data-next] {
-  animation: shelf-next var(--motion-quick) var(--motion-ease-out);
-}
-
-@keyframes shelf-next {
-  from {
-    opacity: 0;
-  }
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* The last request's contents, over the new ones where the shelf's padding starts, fading out as they fade in. */

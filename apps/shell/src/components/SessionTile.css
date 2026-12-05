@@ -224,7 +224,7 @@
 /* Starting: an arc in the accent, one turn per motion-loop-ring. */
 .session-arc {
   color: var(--color-accent);
-  animation: session-turn var(--motion-loop-ring) var(--motion-linear) infinite;
+  animation: motion-turn var(--motion-loop-ring) var(--motion-linear) infinite;
 }
 
 /* Being deleted: the same arc in ink-muted (docs/design/RAIL.md, A tile). */
@@ -232,36 +232,23 @@
   color: var(--color-ink-muted);
 }
 
-@keyframes session-turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
 /* Working: the glyph's own tone swells and softens for as long as the session works; not a glow, so the screen's one
    focal glow stays where it is (DESIGN.md, Motion). */
 .session-glyph[data-breath="loop"] {
-  animation: session-breath var(--motion-breath) var(--motion-ease-in-out) infinite;
+  animation: motion-breath var(--motion-breath) var(--motion-ease-in-out) infinite;
 }
 
 /* A session that comes to need the user: its chevron's tone swells and fades once, and the tile stays where it is. The
    button's own fills hold still; only the chevron in it breathes. */
 .session-chevron[data-breath="once"],
 .session-chevron-button[data-breath="once"] > * {
-  animation: session-breath var(--motion-breathe-once) var(--motion-ease-in-out);
+  animation: motion-breath var(--motion-breathe-once) var(--motion-ease-in-out);
 }
 
 /* A tile that holds a shelf or an open menu slides by its offset, not a transform, so it stays on its anchor. */
 .session-item[data-slide-top],
 .session-item:has(.menu) {
   position: relative;
-}
-
-/* One breath: from full tone, softening to opacity-breath and back. */
-@keyframes session-breath {
-  50% {
-    opacity: var(--opacity-breath);
-  }
 }
 
 /* Disconnected: a hollow ring with a hairline edge in ink-faint. */

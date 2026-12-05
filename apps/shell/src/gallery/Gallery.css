@@ -213,7 +213,12 @@
 
 /* A named motion's specimen in the Motion section: a small card on the canvas, the way a note or a menu sits. */
 .gallery-motion-card {
-  padding: var(--space-sm) var(--space-md);
+  /* A whole number of pixels tall, so the section ends on a pixel and its screenshot's last row is the same each run. */
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--size-control-lg);
+  padding: 0 var(--space-md);
   background: var(--color-surface-raised);
   border: var(--line-hairline) solid var(--color-line);
   border-radius: var(--radius-md);

@@ -5,13 +5,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-xxl) var(--space-lg) var(--space-lg);
-  animation: page-in var(--motion-settle) var(--motion-ease-out);
-}
-
-@keyframes page-in {
-  from {
-    opacity: 0;
-  }
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
 .page-column {

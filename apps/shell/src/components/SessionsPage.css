@@ -40,7 +40,7 @@
   border: var(--line-hairline) solid var(--color-line);
   border-radius: var(--radius-md);
   transition: border-color var(--motion-quick) var(--motion-ease-out);
-  animation: page-in var(--motion-quick) var(--motion-ease-out);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Escape clears it; the browser's own clear button is outside the tokens and the icon set. */

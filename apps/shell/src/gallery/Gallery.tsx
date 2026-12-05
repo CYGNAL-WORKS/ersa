@@ -1241,25 +1241,28 @@ function MotionCard({ motion, held, hide, from, children }: { motion: string; he
     const el = card.current;
     if (!el || heldAlready.current) return;
     heldAlready.current = true;
-    if (hide) {
-      // Shown first, its way in ended, then hidden: its way out is what plays.
-      for (const going of el.getAnimations()) going.finish();
-      el.dataset.hidden = "";
-    }
-    if (held === undefined) return;
-    // Reading a style starts what the stylesheet gives it.
-    getComputedStyle(el).opacity;
-    const going = el.getAnimations();
-    for (const motion of going) {
-      const length = Number(motion.effect?.getComputedTiming().duration) || 0;
-      motion.pause();
-      motion.currentTime = length * held;
-    }
-    // What the motions show there is kept as inline styles, and then they end, so nothing is left for a screenshot to
-    // play to its end. Read from the computed style rather than by commitStyles, which keeps a CSS transition's end.
-    const style = getComputedStyle(el);
-    for (const property of ["opacity", "translate", "display"] as const) el.style[property] = style[property];
-    for (const motion of going) motion.cancel();
+    // On the first frame drawn, when the page surely runs its transitions: before it, the card's way out may not start.
+    requestAnimationFrame(() => {
+      if (hide) {
+        // Shown first, its way in ended, then hidden: its way out is what plays.
+        for (const going of el.getAnimations()) going.finish();
+        el.dataset.hidden = "";
+      }
+      if (held === undefined) return;
+      // Reading a style starts what the stylesheet gives it.
+      getComputedStyle(el).opacity;
+      const going = el.getAnimations();
+      for (const motion of going) {
+        const length = Number(motion.effect?.getComputedTiming().duration) || 0;
+        motion.pause();
+        motion.currentTime = length * held;
+      }
+      // What the motions show there is kept as inline styles, and then they end, so nothing is left for a screenshot to
+      // play to its end. Read from the computed style rather than by commitStyles, which keeps a CSS transition's end.
+      const style = getComputedStyle(el);
+      for (const property of ["opacity", "translate", "display"] as const) el.style[property] = style[property];
+      for (const motion of going) motion.cancel();
+    });
   }, [held, hide]);
   return (
     <div ref={card} className={`gallery-motion-card ${motion}`} data-arrive-from={from}>

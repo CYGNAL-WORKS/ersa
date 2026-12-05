@@ -80,7 +80,7 @@
   line-height: var(--type-ui-small-leading);
   color: var(--color-ink-muted);
   overflow-wrap: anywhere;
-  animation: composer-status-in var(--motion-settle) var(--motion-ease-out);
+  animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
 }
 
 /* A line that stays one line, as the waiting row: its text is cut with an ellipsis where the line ends. */
@@ -89,14 +89,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-/* It opens upward, growing and fading in. */
-@keyframes composer-status-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-xs));
-  }
 }
 
 /* The box: attach, the words, then send, aligned to the bottom so the buttons stay by the last line. */
@@ -162,13 +154,7 @@
    edge, fading in as it is added. */
 .attachment.composer-attachment {
   padding-right: var(--space-xs);
-  animation: composer-attachment-in var(--motion-quick) var(--motion-ease-out);
-}
-
-@keyframes composer-attachment-in {
-  from {
-    opacity: 0;
-  }
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Removed, it fades out, then goes. */

@@ -73,7 +73,7 @@ describe("a session that comes to need the user", () => {
     // jsdom has no AnimationEvent, so React listens for the prefixed end event, and the name is set on it here.
     for (const type of ["animationend", "webkitAnimationEnd"]) {
       const end = new Event(type, { bubbles: true });
-      Object.defineProperty(end, "animationName", { value: "session-breath" });
+      Object.defineProperty(end, "animationName", { value: "motion-breath" });
       act(() => {
         chevron(container)?.dispatchEvent(end);
       });
