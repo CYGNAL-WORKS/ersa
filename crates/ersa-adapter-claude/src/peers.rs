@@ -1,0 +1,96 @@
+//! A message another session sent this one with the CLI's own `SendMessage`
+//! (PROTO-CLAUDE-CODE-STREAM, `user`: 2.1.330 fixtures 06 and 07). It arrives
+//! as a `user` line, or a record entry, whose `origin` is
+//! `{kind: "peer", from, name, body, ...}`: `from` is the sending session's
+//! address, `name` its session's name and `body` the words it sent. The
+//! line's own text wraps the body in the CLI's `<cross-session-message>`
+//! element, after a lead line and before guidance the CLI writes for its
+//! model, so the body is what the transcript shows (FLOW-CO-WORK-R02).
+
+use ersa_protocol::events::{MessageOrigin, Peer, UserMessage};
+use serde_json::Value;
+
+/// The `user.message` of a message from another session, from its `origin`
+/// and, should the origin carry no `body`, the message's own text, which
+/// `text` gives; `None` when the origin is not a peer's, so the message is
+/// read as any other.
+pub(crate) fn peer_message(
+    origin: Option<&Value>,
+    text: impl FnOnce() -> String,
+) -> Option<UserMessage> {
+    let origin = origin?;
+    if origin.get("kind").and_then(Value::as_str) != Some("peer") {
+        return None;
+    }
+    let field = |key: &str| origin.get(key).and_then(Value::as_str).map(String::from);
+    let text = field("body").unwrap_or_else(|| inside_element(&text()));
+    // Both or neither: the protocol's `peer` needs the two. The CLI gives no
+    // session id of Ersa's, so the sender's address stands for it; the
+    // transcript shows only the name.
+    let peer = match (field("from"), field("name")) {
+        (Some(session_id), Some(name)) => Some(Peer { session_id, name }),
+        _ => None,
+    };
+    Some(UserMessage {
+        text,
+        origin: MessageOrigin::PeerSession,
+        peer,
+        attachments: Vec::new(),
+    })
+}
+
+/// The words inside the CLI's `<cross-session-message ...>` element, without
+/// the lead line and guidance around it; the text as it is when it holds no
+/// such element.
+fn inside_element(text: &str) -> String {
+    const OPEN: &str = "<cross-session-message";
+    const CLOSE: &str = "</cross-session-message>";
+    let Some(start) = text.find(OPEN) else {
+        return text.to_string();
+    };
+    let after_open = &text[start..];
+    let (Some(head_end), Some(end)) = (after_open.find('>'), after_open.find(CLOSE)) else {
+        return text.to_string();
+    };
+    if head_end >= end {
+        return text.to_string();
+    }
+    after_open[head_end + 1..end].trim_matches('\n').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // verifies: FLOW-CO-WORK-R02
+    #[test]
+    fn without_a_body_the_words_inside_the_element_are_the_message() {
+        let origin = json!({ "kind": "peer", "from": "uds:x", "name": "scratch-a" });
+        let text = || {
+            "Another Claude session sent a message:
+<cross-session-message from=\"uds:x\" from-name=\"scratch-a\">
+Hello
+</cross-session-message>
+
+This came from another Claude session."
+                .to_string()
+        };
+        let message = peer_message(Some(&origin), text).unwrap();
+        assert_eq!(message.text, "Hello");
+        assert_eq!(message.origin, MessageOrigin::PeerSession);
+        assert_eq!(
+            message.peer,
+            Some(Peer {
+                session_id: "uds:x".into(),
+                name: "scratch-a".into()
+            })
+        );
+    }
+
+    #[test]
+    fn an_origin_that_is_not_a_peer_is_read_as_any_other_message() {
+        assert!(peer_message(Some(&json!({ "kind": "human" })), String::new).is_none());
+        assert!(peer_message(None, String::new).is_none());
+    }
+}

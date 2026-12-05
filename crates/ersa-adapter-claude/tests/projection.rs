@@ -2104,3 +2104,69 @@ fn an_echo_takes_in_only_the_waiting_messages_it_holds() {
         ]
     );
 }
+
+/// The `user.message` events of a fixture's projection, each with the message
+/// id it carries and whether a turn was open when it came.
+fn user_messages(name: &str) -> Vec<(Option<String>, UserMessage, bool)> {
+    let mut open = false;
+    let mut found = Vec::new();
+    for (_, projected) in project(&fixture(name).raw_log()) {
+        match projected.event {
+            Event::TurnStarted(_) => open = true,
+            Event::TurnCompleted(_) => open = false,
+            Event::UserMessage(message) => found.push((projected.message_id, message, open)),
+            _ => {}
+        }
+    }
+    found
+}
+
+// verifies: FLOW-CO-WORK-R02
+#[test]
+fn a_message_from_another_session_is_from_that_session_live() {
+    // An idle session starts a turn on it (06-b); a busy one takes it in after its tool (07-a).
+    for (name, uuid, from, sender, body) in [
+        (
+            "2.1.330/06-pair-messaging-b",
+            "afafd251-60d9-459e-9436-bf813c58a482",
+            r"uds:\\.\pipe\LOCAL\cc-msg-24266b86a4bf7b0e86b812113d5800d5",
+            "scratch-a-542672",
+            "Hello from A",
+        ),
+        (
+            "2.1.330/07-pair-message-mid-turn-a",
+            "93742f3d-dcee-4dd5-b08f-c08ddb1c653a",
+            r"uds:\\.\pipe\LOCAL\cc-msg-a81a9cc10dbabf54ddd5c73b08842780",
+            "scratch-b-270e89",
+            "Hello from B",
+        ),
+    ] {
+        let messages = user_messages(name);
+        let (id, message, in_turn) = messages
+            .iter()
+            .find(|(_, m, _)| m.origin == MessageOrigin::PeerSession)
+            .unwrap_or_else(|| panic!("{name}: no message from another session"));
+        assert_eq!(id.as_deref(), Some(uuid), "{name}");
+        assert_eq!(
+            message.text, body,
+            "{name}: the words the sender wrote, not the CLI's wrapper"
+        );
+        assert_eq!(
+            message.peer,
+            Some(Peer {
+                session_id: from.into(),
+                name: sender.into()
+            }),
+            "{name}"
+        );
+        assert!(in_turn, "{name}: the message belongs to a turn");
+        // Never the person's own words.
+        assert!(
+            !messages
+                .iter()
+                .any(|(_, m, _)| m.origin == MessageOrigin::Human
+                    && m.text.contains("cross-session-message")),
+            "{name}"
+        );
+    }
+}
