@@ -26,7 +26,7 @@ use crate::attachments::{self, InspectError};
 use crate::persistence::{self, LOCAL_HOST_ID, SessionRow};
 use crate::raw_log;
 use crate::sessions::{Asking, Forkable, PutBack, Resumption};
-use crate::state::Core;
+use crate::state::{Core, Point};
 use crate::workspace;
 
 /// The most raw lines one `session.raw_log` call returns, and the most bytes
@@ -400,6 +400,8 @@ pub(super) async fn fork(core: &Core, params: IdParams) -> Result<Session, ApiEr
         .create_with(fork, beginning, adapter, transport, config, backend_version)
         .await;
     if created.is_err() && made_for_it {
+        // In tests, the cleanup not yet begun.
+        core.config.holds.stop(Point::ForkCleanup).await;
         discard_workspace(core, &project, &workspace).await;
     }
     Ok(created?)
@@ -799,16 +801,11 @@ pub(super) async fn inspect(core: &Core, params: InspectParams) -> Result<Inspec
         _ => None,
     };
     let judged_path = path.clone();
-    let (gate, runtime) = (
-        core.config.inspect_gate.clone(),
-        tokio::runtime::Handle::current(),
-    );
+    let holds = core.config.holds.clone();
     tokio::task::spawn_blocking(move || {
         let _place = place;
         // In tests, the path that does not answer.
-        if let Some(gate) = gate {
-            runtime.block_on(gate.stop());
-        }
+        holds.stop_blocking(Point::Inspect);
         let read = attachments::inspect(&path, &images);
         let kind = match &read {
             Ok(i) if i.kind != AttachmentKind::Image => Some(i.kind),
@@ -1084,11 +1081,7 @@ pub(super) async fn subscribe(
     // Only now is the old subscription, if any, dropped: a resubscribe that
     // fails leaves the client the stream it had. It is dropped outside the
     // lock.
-    let old = peer
-        .subscriptions
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(params.id, subscription);
+    let old = crate::lock(&peer.subscriptions).insert(params.id, subscription);
     drop(old);
     Ok(SubscribeResult {
         last_seq: subscribed.last_seq,
@@ -1098,11 +1091,7 @@ pub(super) async fn subscribe(
 }
 
 pub(super) fn unsubscribe(peer: &Peer, params: IdParams) -> Result<Empty, ApiError> {
-    let old = peer
-        .subscriptions
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&params.id);
+    let old = crate::lock(&peer.subscriptions).remove(&params.id);
     drop(old);
     Ok(Empty {})
 }

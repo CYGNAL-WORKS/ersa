@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use support::deleting::{FailingGit, Removal, StoppingAdds};
 use support::fake::FakeAdapter;
 use support::put_away::*;
-use support::{git, kind, start_with_adapters, tempdir};
+use support::{LetGo, git, kind, reached, start_with_adapters, tempdir};
 
 /// Session `id` as `session.list` lists it.
 async fn session_row(s: &mut Setup, id: &str) -> Value {

@@ -16,8 +16,9 @@ use std::time::Duration;
 
 use ersa_adapter::{CallOff, CallOffOnDrop, ProcessSpec, Removal, Transport, remove_tree};
 
+use crate::lock;
 use crate::platform;
-use crate::state::Gate;
+use crate::state::{Holds, Point};
 use crate::transport::{self, Output, RunError};
 
 /// How long one git command may take. Creating a worktree checks out the
@@ -1907,8 +1908,8 @@ pub struct FolderTries {
     /// except in tests that let it run out.
     pub limit: Duration,
     /// Where each try stops, on its thread before it touches the folder,
-    /// until a test lets it go ([`crate::CoreConfig::folder_gate`]).
-    pub gate: Option<Arc<Gate>>,
+    /// in tests ([`Point::Folder`]).
+    pub holds: Holds,
     /// How long tries at the folder go on: [`FOLDER_TRY_WINDOW`]
     /// (PROTO-CORE-API-R113), except in tests that shorten it.
     pub window: Duration,
@@ -1927,7 +1928,7 @@ impl FolderTries {
         FolderTries {
             held,
             limit: config.folder_removal_limit,
-            gate: config.folder_gate.clone(),
+            holds: config.holds.clone(),
             window: config.folder_try_window,
             first_wait: config.removal_first_wait,
         }
@@ -1946,19 +1947,15 @@ pub async fn remove_folder(path: &str, tries: &FolderTries) -> Result<(), VcsErr
     let call_off = CallOff::default();
     let _called_off_on_return = CallOffOnDrop(call_off.clone());
     let call_off = &call_off;
-    let runtime = &tokio::runtime::Handle::current();
     let once = || async move {
         let folder = std::path::PathBuf::from(path);
         let call_off = call_off.clone();
-        let (held, gate) = (Arc::clone(&tries.held), tries.gate.clone());
-        let runtime = runtime.clone();
+        let (held, holds) = (Arc::clone(&tries.held), tries.holds.clone());
         let deadline = Deadline::after(tries.limit);
         blocking(deadline, "deleting the workspace's folder", move |at| {
             let _held = held;
             // In tests, the folder that does not answer.
-            if let Some(gate) = gate {
-                runtime.block_on(gate.stop());
-            }
+            holds.stop_blocking(Point::Folder);
             let stop = || call_off.is_called_off() || std::time::Instant::now() >= at;
             match remove_tree(&folder, &stop) {
                 Ok(Removal::Removed) => Ok(Ok(())),
@@ -2400,16 +2397,15 @@ impl Drop for Walking {
 /// Measures the folder at `path`: what its files take, links not followed,
 /// for at most `time` (PROTO-CORE-API, Clean up); `None` when there is no
 /// folder there. In tests, `depth` stops it as when its time runs out on
-/// reaching a folder that many levels down, and `gate` stops the walk on
-/// its thread before it reads anything.
+/// reaching a folder that many levels down, and `holds` stops the walk on
+/// its thread before it reads anything ([`Point::Measure`]).
 pub async fn measure_folder(
     path: &str,
     time: Duration,
     depth: Option<usize>,
-    gate: Option<Arc<Gate>>,
+    holds: Holds,
 ) -> Result<Option<Measure>, VcsError> {
     let root = std::path::PathBuf::from(path);
-    let runtime = tokio::runtime::Handle::current();
     let started = std::time::Instant::now();
     let deadline = Deadline::after(time + MEASURE_GRACE);
     let own = Arc::new(std::sync::Mutex::new(OwnEntries::default()));
@@ -2418,9 +2414,7 @@ pub async fn measure_folder(
         let _walking = Walking::begin(&walked);
         let own = walked;
         // In tests, the folder that does not answer.
-        if let Some(gate) = gate {
-            runtime.block_on(gate.stop());
-        }
+        holds.stop_blocking(Point::Measure);
         let stop = started + time;
         let mut evidence = Vec::new();
         let mut size = 0u64;
@@ -2489,13 +2483,6 @@ pub async fn measure_folder(
     }
 }
 
-/// `own` locked; a walk that panicked holding it left nothing half written,
-/// since each change is one push or one flag.
-fn lock(own: &std::sync::Mutex<OwnEntries>) -> std::sync::MutexGuard<'_, OwnEntries> {
-    own.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// What a measuring that stopped before the end found: no size, and the
 /// folder's own entries read, in name order whatever order the file system
 /// gave them in, then a line saying it stopped, so no finished measuring
@@ -2516,6 +2503,7 @@ fn stopped(own: &std::sync::Mutex<OwnEntries>) -> Measure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::Gate;
 
     #[test]
     fn worktree_list_is_parsed() {
@@ -2879,7 +2867,7 @@ mod tests {
         let tries = FolderTries {
             held: Arc::new(()),
             limit: Duration::ZERO,
-            gate: None,
+            holds: Holds::default(),
             window: FOLDER_TRY_WINDOW,
             first_wait: REMOVAL_FIRST_WAIT,
         };
@@ -2923,7 +2911,11 @@ mod tests {
         let tries = FolderTries {
             held: Arc::clone(&held) as _,
             limit: Duration::from_millis(50),
-            gate: Some(Arc::clone(&gate)),
+            holds: {
+                let mut holds = Holds::default();
+                holds.set(Point::Folder, Arc::clone(&gate));
+                holds
+            },
             window: FOLDER_TRY_WINDOW,
             first_wait: REMOVAL_FIRST_WAIT,
         };

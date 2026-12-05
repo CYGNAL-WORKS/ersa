@@ -17,8 +17,8 @@ use support::deleting::{FailingGit, Removal, idle_session, isolated, project, ro
 use support::fake::{self, FakeAdapter, Records};
 use support::log::Log;
 use support::{
-    Client, TestCore, git, git_repo, kind, listed, restarted, shut_down, start_with_adapters,
-    tempdir,
+    Client, LetGo, TestCore, git, git_repo, kind, listed, reached, restarted, shut_down,
+    start_with_adapters, tempdir,
 };
 
 /// A started Core with `fake` as its backend, and a client.
@@ -725,26 +725,6 @@ async fn retries_while_a_record_deletion_is_stuck_begin_no_second_one() {
     assert!(listed(&mut client, &id).await.is_none());
 }
 
-/// Lets every stop at the gate go when the test ends, passed or failed: a
-/// try left parked there on a blocking thread would keep the test's runtime
-/// from shutting down, so a failing test would hang instead of failing.
-struct LetGo(Arc<Gate>);
-
-impl Drop for LetGo {
-    fn drop(&mut self) {
-        for _ in 0..16 {
-            self.0.go();
-        }
-    }
-}
-
-/// Waits until a request stops at `gate`, failing instead of hanging.
-async fn reached(gate: &Gate) {
-    tokio::time::timeout(Duration::from_secs(60), gate.reached())
-        .await
-        .expect("Core reached the gate in time");
-}
-
 /// A delete that gave up on a try at its workspace's folder that never
 /// returns keeps its claim until the try has ended: each try again
 /// meanwhile is refused `busy` and starts no second removal beside the
@@ -762,7 +742,7 @@ async fn retries_while_a_folder_removal_is_stuck_begin_no_second_one() {
         {
             let gate = Arc::clone(&gate);
             move |config| {
-                config.folder_gate = Some(gate);
+                config.holds.set(ersa_core::Point::Folder, gate);
                 // Each try at the folder has this long: enough for the last
                 // one's real removal of it on a busy machine, and short enough
                 // to wait out for the try stuck at the gate (#723).

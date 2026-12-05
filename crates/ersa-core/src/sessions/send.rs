@@ -435,7 +435,7 @@ impl SessionManager {
         attachments: Vec<Attachment>,
         canceled: &mut watch::Receiver<bool>,
     ) -> Result<Prepared, SessionError> {
-        let work = Arc::new(Work::pausing(self.copy_pause));
+        let work = Arc::new(Work::holding(self.holds.clone()));
         if let Some(reporting) = lock(&handle.reporting).as_mut() {
             reporting.work = Some(Arc::clone(&work));
         }

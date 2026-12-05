@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::deleting::{FailingGit, Removal};
 use super::fake::{self, FakeAdapter};
-use super::{Client, TestCore, git, git_repo, start_with_adapters, tempdir};
+use super::{Client, TestCore, git, git_repo, reached, start_with_adapters, tempdir};
 
 /// A Core with the fake backend, a git repository added as a project, and
 /// `workspaces.root` in the test's folder.
@@ -57,7 +57,7 @@ pub async fn stuck_folder_setup_with(
         let gate = Arc::clone(gate);
         move |config: &mut CoreConfig| {
             git_drops.install(config);
-            config.folder_gate = Some(gate);
+            config.holds.set(ersa_core::Point::Folder, gate);
             config.folder_removal_limit = Duration::from_millis(200);
             config.worktree_turn_wait = wait;
             more(config);
@@ -259,24 +259,6 @@ pub fn admitted_ready(core: &ersa_core::Core, workspace: &Value) {
     let state = core.admission.snapshot();
     let phase = state.workspace(id(workspace)).map(|w| w.phase);
     assert_eq!(phase, Some(ersa_core::admission::WorkspacePhase::Ready));
-}
-
-/// Lets every stop at `gate` go however the test ends, so no try at a
-/// folder stays parked.
-pub struct LetGo(pub Arc<Gate>);
-
-impl Drop for LetGo {
-    fn drop(&mut self) {
-        for _ in 0..16 {
-            self.0.go();
-        }
-    }
-}
-
-pub async fn reached(gate: &Gate) {
-    tokio::time::timeout(Duration::from_secs(60), gate.reached())
-        .await
-        .expect("Core reached the gate in time");
 }
 
 /// Waits, up to a generous limit, until nothing holds `workspace` and

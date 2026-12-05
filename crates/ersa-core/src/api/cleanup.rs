@@ -312,7 +312,7 @@ async fn measure(core: &Core, path: &str) -> Result<Option<workspace::Measure>, 
         path,
         config.measure_limit,
         config.measure_depth_limit,
-        config.measure_gate.clone(),
+        config.holds.clone(),
     )
     .await?;
     Ok(measure)

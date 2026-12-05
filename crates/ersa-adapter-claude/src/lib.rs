@@ -33,6 +33,15 @@ pub use driver::{
 };
 pub use projector::{ClaudeProjector, started_in_minimal_mode};
 
+/// Locks a std mutex, carrying on if a panicking thread poisoned it: every
+/// value the adapter keeps behind one (its maps of sessions, its caches of
+/// records) is changed in whole steps, so what a panic left is consistent.
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// The backend's name in `source.backend`, `session.started`, and the Core API.
 pub const BACKEND: &str = "claude-code";
 

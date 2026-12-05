@@ -65,12 +65,14 @@ async fn running_session(core: &TestCore) -> String {
 }
 
 /// Reads until the answer to request `request`, timing each
-/// `session.send_progress` for `session` on the way; returns the answer,
-/// when it came, and each report's phase and time.
+/// `session.send_progress` for `session` on the way, and showing
+/// `on_report` the reports so far after each; returns the answer, when it
+/// came, and each report's phase and time.
 async fn reports_until_answer(
     client: &mut Client,
     request: i64,
     session: &str,
+    mut on_report: impl FnMut(&[(String, Instant)]),
 ) -> (Value, Instant, Vec<(String, Instant)>) {
     let mut reports = Vec::new();
     loop {
@@ -82,6 +84,7 @@ async fn reports_until_answer(
         if line["method"] == "session.send_progress" && line["params"]["session_id"] == session {
             let phase = line["params"]["phase"].as_str().unwrap().to_string();
             reports.push((phase, now));
+            on_report(&reports);
         }
     }
 }
@@ -170,7 +173,7 @@ async fn a_send_behind_an_earlier_request_reports_checking() {
     let send = client
         .request("session.send", json!({ "id": id, "text": "again" }))
         .await;
-    let (answer, answered, reports) = reports_until_answer(&mut client, send, &id).await;
+    let (answer, answered, reports) = reports_until_answer(&mut client, send, &id, |_| {}).await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
     assert_reported_again(&reports);
@@ -235,15 +238,24 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
 }
 
 /// A send to a session whose run is winding down waits for it to end, and
-/// reports `checking` meanwhile.
+/// reports `checking` meanwhile, again and again: the run is held winding
+/// down until the send has reported [`WHILE_HELD`] times.
 // verifies: PROTO-CORE-API-R90
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_waiting_for_a_run_winding_down_reports_checking() {
+    /// The `checking` reports the send makes before the run is let go: at
+    /// once, then at least [`EVERY`] apart, so the send is held past
+    /// [`HELD`].
+    const WHILE_HELD: usize = 3;
+    let wind_down = Arc::new(ersa_core::Gate::default());
     let core = start_fake(FakeAdapter::new(1), |config| {
-        config.wind_down_pause = HELD;
+        config
+            .holds
+            .set(ersa_core::Point::WindDown, Arc::clone(&wind_down));
         config.send_progress_every = EVERY;
     })
     .await;
+    let _wound_down = support::LetGo(Arc::clone(&wind_down));
     let id = running_session(&core).await;
     // The run ends on a connection the test then leaves, as in
     // `running_session`: the `exit` send's reports are not this send's.
@@ -251,20 +263,29 @@ async fn a_send_waiting_for_a_run_winding_down_reports_checking() {
     setup
         .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
         .await;
-    // The wind-down begins once the backend has exited, after this.
-    let holding = Instant::now();
     setup
         .result("session.send", json!({ "id": id, "text": "exit" }))
         .await;
     setup.events_until("session.ended").await;
+    support::reached(&wind_down).await;
     let mut client = core.client().await;
 
+    // The run is held from before the send until it has reported enough.
+    let holding = Instant::now();
     let sent = Instant::now();
     let send = client
         .request("session.send", json!({ "id": id, "text": "again" }))
         .await;
-    let (answer, answered, reports) = reports_until_answer(&mut client, send, &id).await;
+    let mut let_go = false;
+    let (answer, answered, reports) = reports_until_answer(&mut client, send, &id, |reports| {
+        let checking = reports.iter().filter(|(phase, _)| phase == "checking");
+        if !let_go && checking.count() == WHILE_HELD {
+            let_go = true;
+            wind_down.go();
+        }
+    })
+    .await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
-    // No repeat count: the fixed wind-down pause starts before the send can; #750 counts it behind a gate.
+    assert_reported_again(&reports);
 }

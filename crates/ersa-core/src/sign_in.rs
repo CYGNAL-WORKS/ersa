@@ -316,13 +316,11 @@ async fn not_begun(
 }
 
 /// Sends `answer` to the requests waiting on the sign-in's start. In tests,
-/// the task then stops at [`crate::CoreConfig::sign_in_end_gate`], as a task
-/// slow to go on would: whatever it still holds, it holds while it waits.
+/// the task then stops at [`crate::Point::SignInEnd`], as a task slow to go
+/// on would: whatever it still holds, it holds while it waits.
 async fn answer_waiting(core: &Core, started: &watch::Sender<Option<Started>>, answer: Started) {
     started.send_replace(Some(answer));
-    if let Some(gate) = &core.config.sign_in_end_gate {
-        gate.stop().await;
-    }
+    core.config.holds.stop(crate::Point::SignInEnd).await;
 }
 
 /// Raises its flag when dropped.
