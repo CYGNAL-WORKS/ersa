@@ -34,7 +34,7 @@
 // it waits on as `{ "unmatched": <id> }`, one for a request it cancelled as
 // `{ "late": <id> }`, and one whose JSON-RPC id is not the request's as
 // `{ "mcp_mismatch": ... }`. An `interrupt` cancels every `tools/call` still
-// waiting (`control_cancel_request`, logged `{ "cancelled": <id> }`). The session record goes to
+// waiting (an MCP `notifications/cancelled`, logged `{ "cancelled": <id> }`). The session record goes to
 // ~/.claude/projects/<encoded cwd>/<id>.jsonl, and every entry also lands in a
 // `system` entry the recorder must elide.
 
@@ -257,12 +257,15 @@ lines.on("line", (line) => {
       record({ type: "custom-title", customTitle: req.title });
     }
     if (req.subtype === "interrupt") {
-      // Withdraw every tool call still waiting on its server.
+      // Withdraw every tool call still waiting on its server, as 2.1.330 does
+      // (fixture 2.1.330/11-mcp-slow-call): an MCP `notifications/cancelled`
+      // naming the call's JSON-RPC id, in an `mcp_message` of its own.
       for (const [id, waiting] of awaiting) {
-        if (waiting.request.subtype !== "mcp_message" || waiting.request.message?.method !== "tools/call") continue;
+        const { server_name: server, message } = waiting.request;
+        if (waiting.request.subtype !== "mcp_message" || message?.method !== "tools/call") continue;
         awaiting.delete(id);
         cancelled.add(id);
-        say({ type: "control_cancel_request", request_id: id });
+        mcpMessage(server, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: message.id, reason: "AbortError: remote-cancel" } });
         log({ cancelled: id });
         waiting.resolve(null);
       }

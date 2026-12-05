@@ -48,7 +48,7 @@
 // sends for it from a table of canned tools (scripts/mcp-canned.mjs): `echo`,
 // `picture` (an image), `fail` (an error) and `slow`, which answers after the
 // delays --mcp-delay gives in milliseconds, one per call in order and the
-// last for every call after. A `control_cancel_request` for a call still
+// last for every call after. An MCP `notifications/cancelled` for a call still
 // waiting drops its answer. A `mcp_message` for any other server gets an
 // error. The guard refuses every MCP tool but the declared server's.
 //
@@ -542,8 +542,6 @@ function startSession(label, { cwd, args }) {
         if (reason) stop(`a permission prompt: ${reason}`);
       }
       if (msg.type === "control_request" && msg.request?.subtype === "mcp_message") answerMcpMessage(s, msg);
-      // The CLI withdrew a request: its answer, if still to come, never goes.
-      if (msg.type === "control_cancel_request") s.mcpPending.get(msg.request_id)?.cancel();
       if (s.waiting?.want(msg)) s.waiting.resolve(msg);
     }
   });
@@ -580,6 +578,13 @@ function answerMcpMessage(s, msg) {
     s.send({ type: "control_response", response: { subtype: "error", request_id: requestId, error: `no in-process MCP server named ${request.server_name}` } });
     return;
   }
+  // The CLI withdraws a call it no longer waits for (an interrupt, say) with
+  // an MCP `notifications/cancelled` naming the call's JSON-RPC id (fixture
+  // 2.1.330/11-mcp-slow-call): its answer, if still to come, never goes.
+  const { message } = request;
+  if (message?.method === "notifications/cancelled") {
+    for (const pending of [...s.mcpPending.values()]) if (pending.rpcId === message.params?.requestId) pending.cancel();
+  }
   let timer = null;
   let dropped = false;
   const cancel = () => {
@@ -587,7 +592,7 @@ function answerMcpMessage(s, msg) {
     clearTimeout(timer);
     s.mcpPending.delete(requestId);
   };
-  s.mcpPending.set(requestId, { cancel });
+  s.mcpPending.set(requestId, { cancel, rpcId: message?.id });
   const context = { picture: PICTURE, delayFor: nextDelay, wait: (ms) => new Promise((resolve) => (timer = setTimeout(resolve, ms))) };
   Promise.resolve(answerMcp(request.message, context)).then((answer) => {
     s.mcpPending.delete(requestId);

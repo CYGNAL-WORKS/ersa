@@ -313,7 +313,7 @@ test("answers calls in flight together each under its own ids, the slow ones aft
   }
 });
 
-test("drops the answer of a call the CLI cancels after an interrupt", async () => {
+test("drops the answer of a call the CLI cancels with notifications/cancelled after an interrupt", async () => {
   const t = setup();
   try {
     const r = await run(t, ["interrupt", "--mcp", "--mcp-delay", "1500", "nowait:PLAY mcp slow", 'until:"method":"tools/call"', 'control:{"subtype":"interrupt"}', "sleep:2500"]);
@@ -322,6 +322,9 @@ test("drops the answer of a call the CLI cancels after an interrupt", async () =
     // The run outlived the delay: an answer would have come by now.
     assert.deepEqual(mismatches(t), []);
     assert.deepEqual(answers(t).filter((a) => a.method === "tools/call"), []);
+    // The notification itself is answered, as every notification is.
+    const [note] = answers(t).filter((a) => a.method === "notifications/cancelled");
+    assert.deepEqual([note.subtype, note.response], ["success", { jsonrpc: "2.0", id: 0, result: {} }]);
   } finally {
     t.done();
   }
