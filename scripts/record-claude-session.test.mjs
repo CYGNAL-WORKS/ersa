@@ -95,8 +95,9 @@ test("passes --model, --brief, --env and the guard hook in --settings to the CLI
     const start = first.start;
     assert.equal(first.env_brief, "1");
     assert.equal(meta(written(t), "00-flags").env_set.CLAUDE_CODE_BRIEF, "1");
-    // The hook's path names the checkout by the placeholder alone.
-    assert.ok(meta(written(t), "00-flags").args.some((a) => a.includes("C:/Users/user/repo/scripts/scratch-guard-hook.mjs")));
+    // The hook's command names the checkout by the placeholder alone, and
+    // this Node as `node`: no path on the recording machine is written.
+    assert.ok(meta(written(t), "00-flags").args.some((a) => a.includes('\\"node\\" \\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\"')));
     for (const args of [start, meta(written(t), "00-flags").args]) {
       assert.deepEqual(args.slice(args.indexOf("--model"), args.indexOf("--model") + 2), ["--model", "haiku"]);
       assert.ok(args.includes("--brief"));

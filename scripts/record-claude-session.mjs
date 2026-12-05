@@ -168,7 +168,9 @@ const VERBATIM = (entry) =>
 const USER_NAME = userInfo().username;
 // The checkout's own path first: a worktree sits inside the repository, whose
 // rule would leave the worktree's folder name (the guard hook's path names it).
-const scrub = (text) => scrubUserName(redact(text.split(CHECKOUT).join(PLACEHOLDER_REPO)), USER_NAME);
+// And this Node's own path, in the guard hook's command, is written as `node`.
+const NODE = process.execPath.replace(/\\/g, "/");
+const scrub = (text) => scrubUserName(redact(text.split(CHECKOUT).join(PLACEHOLDER_REPO).split(NODE).join("node")), USER_NAME);
 
 // Every line of the record that is not an entry the adapter reads becomes a
 // marker; nothing else passes through, not even a line that does not parse.
