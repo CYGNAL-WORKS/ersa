@@ -22,9 +22,3 @@
     opacity var(--motion-quick) var(--motion-ease-out),
     visibility var(--motion-quick);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .tip {
-    transition: none;
-  }
-}

@@ -11,7 +11,9 @@
 //!   same projection of messages as the live stream, and [`read_record`]
 //!   finds a session's record and does that to it.
 //! - [`list_records`] lists the records filed under a directory with the
-//!   folder each names, leaving out SDK runs; Core lists folders with it.
+//!   folder each names, leaving out SDK runs, and lists a conversation the
+//!   CLI carried on under several records once, on its newest, naming the
+//!   others (`continuation`); Core lists folders with it.
 //!   [`list_sessions`] summarizes a directory's sessions from the head and
 //!   tail of each record, SDK runs included; no production code calls it.
 //! - [`record_settings`] reads back what a record says of its session's
@@ -25,6 +27,7 @@
 //! These read local files. A remote host's record needs reading through its
 //! transport, which has no file access yet.
 
+mod continuation;
 mod listing;
 mod projection;
 mod registry;
@@ -123,9 +126,11 @@ fn path_hash(cwd: &str) -> String {
 /// The directory holding the session records of working directory `cwd`.
 ///
 /// `cwd` must be spelled as the CLI spelled it, which is the `cwd` its
-/// `system/init` reports: a canonicalised path (`\?\D:\...`), another
-/// drive-letter case or a trailing separator encodes to another directory,
-/// and that directory simply has no sessions.
+/// `system/init` reports: a canonicalised path (`\?\D:\...`) or a trailing
+/// separator encodes to another directory, and that directory simply has no
+/// sessions. Another letter case encodes to a name that differs only in case,
+/// which on Windows is the same directory, except for a name long enough to
+/// be cut and hashed, whose hash differs.
 pub fn project_dir(claude_home: &Path, cwd: &str) -> PathBuf {
     claude_home.join("projects").join(encoded_cwd(cwd))
 }

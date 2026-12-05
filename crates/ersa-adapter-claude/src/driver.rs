@@ -690,7 +690,8 @@ impl Adapter for ClaudeAdapter {
     }
 
     /// The records filed under `cwd`'s directory on this machine, each with
-    /// the working directory it names (PROTO-CLAUDE-CODE-STREAM-R92).
+    /// the working directory it names (PROTO-CLAUDE-CODE-STREAM-R92) and its
+    /// earlier records, which are not listed themselves (R93 to R95).
     async fn list_records(
         &self,
         _transport: Arc<dyn Transport>,
@@ -698,14 +699,7 @@ impl Adapter for ClaudeAdapter {
     ) -> Result<Vec<ListedRecord>, AdapterError> {
         let home = self.claude_home()?;
         let cwd = cwd.to_string();
-        let listed = blocking(move || record::list_records(&home, &cwd)).await?;
-        Ok(listed
-            .into_iter()
-            .map(|(backend_session_id, cwd)| ListedRecord {
-                backend_session_id,
-                cwd,
-            })
-            .collect())
+        Ok(blocking(move || record::list_records(&home, &cwd)).await?)
     }
 
     /// The record's title, first time, settings and last activity, from its

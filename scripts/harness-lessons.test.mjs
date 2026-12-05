@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { compare, main, mergedPullRequests, report, tally } from "./harness-lessons.mjs";
+import { compare, main, mergedPullRequests, report, sections, tally } from "./harness-lessons.mjs";
 
 const dirs = [];
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -73,6 +73,36 @@ test("a pull request with no merge review by this account is reported as not cou
   assert.match(report([], ME), /Blocking findings by reviewer: none\./);
 });
 
+test("a body's calls and what its session should have been told are its Calls and Told at the start items; other sections, prose and a none are left out", () => {
+  const text = [
+    "## Summary",
+    "- not a call",
+    "## Assumptions",
+    "- A1 holds: the checker's verdict, not a call.",
+    "## Calls",
+    "",
+    "Made while building:",
+    "- The empty state says nothing (Claude Desktop). (may overrule)",
+    "  - A nested line is an item too (judgment).",
+    "* A star item counts (PRD-ERSA).",
+    "**Told at the start**",
+    "- `docs/agents/live-checks.md` should say the stand-in can't sign in.",
+    "- none",
+    "## Inbox entries",
+    "- [ ] 2026-12-04 FLOW-X: not a call.",
+  ].join("\r\n");
+  assert.deepEqual(sections(text), {
+    calls: ["The empty state says nothing (Claude Desktop). (may overrule)", "A nested line is an item too (judgment).", "A star item counts (PRD-ERSA)."],
+    told: ["`docs/agents/live-checks.md` should say the stand-in can't sign in."],
+  });
+  assert.deepEqual(sections(undefined), { calls: [], told: [] });
+  assert.equal(sections(`## Calls\n- ${"x".repeat(400)}`).calls[0].length, 300, "a long item is cut");
+  const listed = report([{ ...compare({ number: 3, title: "C", reviews: [] }, ME), ...sections(text) }], ME);
+  assert.match(listed, /3 call\(s\) and 1 line\(s\) on what a session should have been told at the start/);
+  assert.match(listed, /#3 C: not counted \(no merge review\)\.\n {2}- call: The empty state says nothing \(Claude Desktop\)\. \(may overrule\)\n/,"a pull request with no review still lists its calls");
+  assert.match(listed, /- told at the start: `docs\/agents\/live-checks\.md` should say/);
+});
+
 test("main finds the last pass, reads each pull request once and keeps the answer, and takes --since", () => {
   const cacheDir = join(scratch(), "cache");
   const calls = [];
@@ -82,10 +112,12 @@ test("main finds the last pass, reads each pull request once and keeps the answe
     if (cmd === "git" && args[0] === "log") return { ok: true, out: "abc Merge pull request #9 from o/x\nbcd Merge pull request #10 from o/harness", err: "" };
     if (cmd === "gh" && args[1] === "user") return { ok: true, out: ME, err: "" };
     if (cmd === "gh" && args.includes("10")) return { ok: true, out: JSON.stringify({ number: 10, title: "Harness: lessons from the #3 to #8 merge reviews", body: body(), reviews: [mine(state("f".repeat(40), [finding()]))] }), err: "" };
-    if (cmd === "gh") return { ok: true, out: JSON.stringify({ number: 9, title: "Nine", body: body(), reviews: [mine(state("a".repeat(40), [finding()]))] }), err: "" };
+    if (cmd === "gh") return { ok: true, out: JSON.stringify({ number: 9, title: "Nine", body: "## Calls\n- Kept the old label (judgment).", reviews: [mine(state("a".repeat(40), [finding()]))] }), err: "" };
     return { ok: false, out: "", err: "unexpected" };
   };
   const first = main([], { run, cacheDir });
+  assert.ok(calls.some((c) => c[0] === "gh" && c.includes("number,title,body,reviews")), "the body is read with the reviews");
+  assert.match(first.stdout, /- call: Kept the old label \(judgment\)\./);
   assert.equal(first.code, 0, first.stderr);
   assert.ok(calls.some((c) => c[0] === "git" && c.includes(`${"2".repeat(40)}..origin/main`)), "the merges since the last pass");
   assert.match(first.stdout, /^1 pull request\(s\) merged since the last pass/, "the pass's own pull request is left out by its title");
@@ -122,6 +154,8 @@ test("a cached file that does not parse is read again from GitHub; a gh answer t
   assert.deepEqual(readdirSync(cacheDir), ["9.json"], "no half-written file is left; a stale .tmp is replaced");
   writeFileSync(join(cacheDir, "9.json"), "null");
   assert.equal(main(["--since", "abc"], { run, cacheDir }).code, 0, "a cached value that is not an object is read again");
+  writeFileSync(join(cacheDir, "9.json"), JSON.stringify({ number: 9, title: "Old", reviews: [] }));
+  assert.match(main(["--since", "abc"], { run, cacheDir }).stdout, /#9 Nine/, "a file kept before the body was read is read again");
   rmSync(join(cacheDir, "9.json"));
   answer = { ok: true, out: "", err: "" };
   assert.match(main(["--since", "abc"], { run, cacheDir }).stderr, /gh pr view 9 answered no JSON/);

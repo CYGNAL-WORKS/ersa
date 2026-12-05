@@ -357,22 +357,3 @@
   border-color: var(--color-ink);
   border-right-color: transparent;
 }
-
-/* With reduced motion on, the arc and a working glyph hold still at full tone, a chevron appears without its breath,
-   and fills change at once. */
-@media (prefers-reduced-motion: reduce) {
-  .session,
-  .session-mark,
-  .session-more.icon-button,
-  .session-chevron-button,
-  .session-chevron-button > * {
-    transition: none;
-  }
-
-  .session-arc,
-  .session-glyph[data-breath],
-  .session-chevron[data-breath],
-  .session-chevron-button[data-breath] > * {
-    animation: none;
-  }
-}

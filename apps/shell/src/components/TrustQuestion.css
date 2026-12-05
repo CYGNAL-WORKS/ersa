@@ -26,12 +26,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .trust-question {
-    animation: none;
-  }
-}
-
 .trust-question-title {
   margin: 0;
   font-family: var(--type-heading-family);
@@ -101,11 +95,5 @@
   from {
     opacity: 0;
     transform: translateY(var(--space-xs));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .trust-question[data-place="composer"] {
-    animation: none;
   }
 }

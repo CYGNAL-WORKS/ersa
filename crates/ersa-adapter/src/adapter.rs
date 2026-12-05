@@ -173,8 +173,10 @@ pub trait Adapter: Send + Sync {
     /// included, each with the working folder the record itself names: a
     /// backend may file two folders' records together (Claude Code's
     /// directory names are lossy), so Core counts only those naming `cwd`
-    /// (FLOW-RESUME-SESSION-R25). A record that cannot be read, or names no
-    /// folder, is left out;
+    /// (FLOW-RESUME-SESSION-R25). A record whose conversation the backend
+    /// carried on in another it lists is left out, and that one names it
+    /// ([`ListedRecord::earlier_records`]). A record that cannot be read, or
+    /// names no folder, is left out;
     /// a folder that cannot be read is an error. A backend without records
     /// lists none, which is the default.
     async fn list_records(
@@ -500,6 +502,12 @@ pub struct ListedRecord {
     /// The working folder the record itself names, spelled as the backend
     /// spelled it. A record that names none is not listed.
     pub cwd: String,
+    /// The backend's ids of the record's earlier records: those whose
+    /// conversation the backend carried on in this one (ADR 0042), sorted.
+    /// The listing leaves every earlier record out, so this is all a caller
+    /// learns of them. Empty for a record that carries nothing on, and
+    /// always for a backend whose records never carry one another on.
+    pub earlier_records: Vec<String>,
 }
 
 /// A session as its record presents it.

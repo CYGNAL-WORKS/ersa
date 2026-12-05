@@ -408,19 +408,3 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* With reduced motion on, cards open and close at once, nothing fades, and the ring holds still at full tone. */
-@media (prefers-reduced-motion: reduce) {
-  .tool-card,
-  .tool-row,
-  .tool-chevron,
-  .tool-open,
-  .thinking-toggle {
-    transition: none;
-  }
-
-  .tool-mark-face,
-  .tool-mark[data-state="running"] .icon {
-    animation: none;
-  }
-}

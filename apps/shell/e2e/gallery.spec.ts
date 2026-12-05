@@ -363,11 +363,14 @@ test("a flipped chip list or attach menu unfolds away from what opened it, and a
   expect(above.runs).toBeGreaterThan(0);
   expect(above.start).toBeGreaterThan(above.end);
 
+  // With reduced motion on, the theme's one rule gives the slide no time: from its first frame it is in place.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/gallery.html?component=Composer&theme=light");
-  expect((await entrance(page.locator(".composer-attach:not(:disabled)").first(), "start")).runs).toBe(0);
+  const menu = await entrance(page.locator(".composer-attach:not(:disabled)").first(), "start");
+  expect(menu.start).toBe(menu.end);
   await page.goto("/gallery.html?component=Chip&theme=light");
-  expect((await entrance(page.locator(FLIPPABLE_CHIP).last(), "end")).runs).toBe(0);
+  const list = await entrance(page.locator(FLIPPABLE_CHIP).last(), "end");
+  expect(list.start).toBe(list.end);
 });
 
 // A heading's actions from the keyboard (LAY-SHELL, A heading's actions): they show once focus enters the heading,
@@ -624,9 +627,18 @@ test("the rail's foot holds still with reduced motion on", async ({ page }) => {
       fade: getComputedStyle(el).animationName,
     }));
   };
+  const stillness = async () => {
+    const trying = page.locator("figure").filter({ has: page.locator("figcaption", { hasText: /^Reconnecting$/ }) });
+    return trying.locator(".rail-foot").evaluate((el) => {
+      const of = (style: CSSStyleDeclaration) => `${style.animationDuration} ${style.animationIterationCount}`;
+      return { ring: of(getComputedStyle(el.querySelector(".rail-foot-trying")!, "::before")), fade: of(getComputedStyle(el)) };
+    });
+  };
   expect(await animations()).toEqual({ ring: "rail-foot-turn", fade: "rail-foot-in" });
+  // With reduced motion on, the theme's one rule ends each at once: no time, one run (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await animations()).toEqual({ ring: "none", fade: "none" });
+  expect(await animations()).toEqual({ ring: "rail-foot-turn", fade: "rail-foot-in" });
+  expect(await stillness()).toEqual({ ring: "0s 1", fade: "0s 1" });
 });
 
 // A slide's transform would make the tile the shelf's containing block and take the shelf off its anchor, so a tile
@@ -677,9 +689,13 @@ test("a working glyph breathes, a new chevron breathes once, and both hold still
     chevron: "session-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
     mark: "session-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
   });
+  // With reduced motion on, the theme's one rule ends each at once: no time and one run, so nothing loops (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const still = await animations();
-  expect([still.glyph.split(" ")[0], still.chevron.split(" ")[0], still.mark.split(" ")[0]]).toEqual(["none", "none", "none"]);
+  expect(await animations()).toEqual({
+    glyph: "session-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    chevron: "session-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    mark: "session-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
+  });
 });
 
 // A project heading (docs/design/RAIL.md): the note after a withdrawal of trust starts where the project's name does,
@@ -923,4 +939,72 @@ test("under a session the status line stands beneath the sign-in note, so the no
   });
   expect(rows.lineBelowNote).toBeGreaterThanOrEqual(0);
   expect(rows.boxBelowLine).toBeGreaterThanOrEqual(0);
+});
+
+// DESIGN.md, Motion: reduced motion is one rule in the theme. With it on, every transition and animation in every
+// scene of the gallery has ended a frame after the scene is drawn: none still runs, and none loops.
+// verifies: ARCH-CORE-R27
+test("with reduced motion on, no scene in the gallery has a motion still running", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Each section on its own page, as its screenshot is taken.
+  for (const component of components) {
+    // The shelf lies beside a rail-wide tile, as in its screenshot.
+    await page.setViewportSize(component === "Shelf" ? { width: 1600, height: 900 } : { width: 1280, height: 900 });
+    await page.goto(`/gallery.html?component=${component}`);
+    await page.locator(`[data-component="${component}"]`).first().waitFor();
+    const running = await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      // An exit kept at its end by its fill is still listed, but has finished.
+      return document
+        .getAnimations()
+        .filter((going) => going.playState !== "finished")
+        .map((going) => {
+          const target = (going.effect as KeyframeEffect | null)?.target;
+          const name = "animationName" in going ? going.animationName : "transitionProperty" in going ? going.transitionProperty : going.id;
+          return `${String(name)} on ${target?.className ?? "?"}`;
+        });
+    });
+    expect(running, `${component} has no motion running`).toEqual([]);
+  }
+});
+
+// DESIGN.md, Motion: each named motion comes from the theme's motion module, on its tokens.
+test("the Motion section shows each named motion on its tokens", async ({ page }) => {
+  await page.goto("/gallery.html?component=Motion&theme=light");
+  await page.locator(".motion-breathe-once").waitFor();
+  const read = await page.evaluate(() => {
+    const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const of = (selector: string) => {
+      const style = getComputedStyle(document.querySelector(selector)!);
+      return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount, style.animationDirection].join(" ");
+    };
+    const seconds = (name: string) => `${parseFloat(token(name)) / 1000}s`;
+    return {
+      expected: {
+        fade: `motion-fade ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 normal`,
+        fadeOut: `motion-fade ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 reverse`,
+        arrive: `motion-arrive ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 normal`,
+        arriveOut: `motion-arrive ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 reverse`,
+        turn: `motion-turn ${seconds("--motion-loop-ring")} ${token("--motion-linear")} infinite normal`,
+        breath: `motion-breath ${seconds("--motion-breath")} ${token("--motion-ease-in-out")} infinite normal`,
+        once: `motion-breath ${seconds("--motion-breathe-once")} ${token("--motion-ease-in-out")} 1 normal`,
+      },
+      actual: {
+        fade: of(".gallery-motion-card.motion-fade"),
+        fadeOut: of(".gallery-motion-card.motion-fade-out"),
+        arrive: of(".gallery-motion-card.motion-arrive"),
+        arriveOut: of(".gallery-motion-card.motion-arrive-out"),
+        turn: of(".motion-turn"),
+        breath: of(".motion-breath"),
+        once: of(".motion-breathe-once"),
+      },
+      hides: getComputedStyle(document.querySelector(".motion-hides")!).transition,
+      settle: token("--motion-settle"),
+    };
+  });
+  expect(read.actual).toEqual(read.expected);
+  expect(read.hides).toContain(`opacity ${parseFloat(read.settle) / 1000}s`);
+  expect(read.hides).toContain("allow-discrete");
 });

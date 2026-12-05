@@ -134,10 +134,3 @@
 .question-words:read-only {
   color: var(--color-ink-faint);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .question-option,
-  .question-words {
-    transition: none;
-  }
-}

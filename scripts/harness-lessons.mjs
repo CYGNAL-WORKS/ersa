@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // The harness pass's first step (docs/agents/harness-lessons.md): for each
-// pull request merged since the last pass, what Docket's
-// merge review found, and which reviewer found it.
+// pull request merged since the last pass, what Docket's merge review found
+// and which reviewer found it, and the calls its session made and what it
+// should have been told at the start, from its body's Calls and Told at the
+// start sections (CLAUDE.md, Decide the details).
 //
 //   node scripts/harness-lessons.mjs [--since <commit>]
 //
@@ -21,7 +23,8 @@
 //
 // GitHub is read once per pull request and the answer kept under
 // .scratch/harness-lessons/<n>.json, so a second run, or one after the API
-// quota is spent, costs nothing; a merged pull request's reviews do not change.
+// quota is spent, costs nothing. A merged pull request's reviews do not change;
+// its body can be edited, so a pass that wants the latest runs on an empty cache.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -57,6 +60,27 @@ export function mergedPullRequests(log) {
     .map((l) => /Merge pull request #(\d+)/.exec(l)?.[1])
     .filter(Boolean)
     .map(Number);
+}
+
+// A pull request body's calls and what its session should have been told at
+// the start: the "- " items of its Calls and Told at the start sections, each
+// running from its heading (`## Calls`, or `**Calls**` alone on a line) to the
+// next heading. A "none" item says nothing and is left out.
+const SECTIONS = { calls: "calls", told: "told at the start" };
+export function sections(body) {
+  const out = { calls: [], told: [] };
+  let into = null;
+  for (const line of String(body ?? "").split(/\r?\n/)) {
+    const heading = /^\s*(?:#{1,6}\s+(.+?)\s*#*\s*$|\*\*([^*]+)\*\*:?\s*$)/.exec(line);
+    if (heading) {
+      const title = (heading[1] ?? heading[2]).replace(/\*\*/g, "").trim().toLowerCase();
+      into = Object.keys(SECTIONS).find((k) => SECTIONS[k] === title) ?? null;
+      continue;
+    }
+    const item = into && /^\s*[-*]\s+(.*\S)/.exec(line)?.[1];
+    if (item && !/^none\.?$/i.test(item)) out[into].push(item.length > 300 ? `${item.slice(0, 299)}…` : item);
+  }
+  return out;
 }
 
 // One pull request's blocking findings at merge, each with the reviewers that
@@ -112,13 +136,14 @@ export function report(results, author) {
   lines.push(`${results.length} pull request(s) merged since the last pass; ${compared.length} counted, from merge reviews posted by ${author}; ${findings.length} blocking finding(s) at merge.`);
   const counts = tally(results);
   lines.push(`Blocking findings by reviewer: ${counts.length ? counts.map(([name, all, alone]) => `${name} ${all} (${alone} alone)`).join(", ") : "none"}. A reviewer in .claude/review.json that is not listed found none; one with 0 alone found nothing another reviewer missed.`);
+  const calls = results.reduce((n, r) => n + (r.calls?.length ?? 0), 0);
+  const told = results.reduce((n, r) => n + (r.told?.length ?? 0), 0);
+  lines.push(`${calls} call(s) and ${told} line(s) on what a session should have been told at the start, listed under their pull requests.`);
   for (const r of results) {
-    if (!r.compared) {
-      lines.push(`\n#${r.number} ${r.title}: not counted (${r.why}).`);
-      continue;
-    }
-    lines.push(`\n#${r.number} ${r.title}: ${r.rounds} review(s), ${r.blocked} blocked.`);
-    for (const f of r.findings) lines.push(`  - ${f.severity}, ${f.location} (${f.head}), found by ${f.reviewers.join(", ") || "unnamed"}: ${f.defect}`);
+    lines.push(r.compared ? `\n#${r.number} ${r.title}: ${r.rounds} review(s), ${r.blocked} blocked.` : `\n#${r.number} ${r.title}: not counted (${r.why}).`);
+    for (const f of r.findings ?? []) lines.push(`  - ${f.severity}, ${f.location} (${f.head}), found by ${f.reviewers.join(", ") || "unnamed"}: ${f.defect}`);
+    for (const c of r.calls ?? []) lines.push(`  - call: ${c}`);
+    for (const t of r.told ?? []) lines.push(`  - told at the start: ${t}`);
   }
   return lines.join("\n");
 }
@@ -131,10 +156,11 @@ function fetchPullRequest(n, { run: r, cacheDir }) {
   if (existsSync(file)) {
     try {
       const cached = JSON.parse(readFileSync(file, "utf8"));
-      if (cached && typeof cached === "object" && !Array.isArray(cached)) return cached;
+      // A file from before the body was read lacks it, and is read again.
+      if (cached && typeof cached === "object" && !Array.isArray(cached) && "body" in cached) return cached;
     } catch {}
   }
-  const x = r("gh", ["pr", "view", String(n), "--json", "number,title,reviews"]);
+  const x = r("gh", ["pr", "view", String(n), "--json", "number,title,body,reviews"]);
   // The whole error on one line: a timeout is appended after gh's own lines.
   if (!x.ok) throw new Error(`gh pr view ${n} failed: ${x.err.replace(/\s*\n\s*/g, " ").slice(0, 300)}`);
   let pr;
@@ -175,7 +201,7 @@ function lessons(argv, r, cacheDir) {
   const results = mergedPullRequests(log.out)
     .map((n) => fetchPullRequest(n, { run: r, cacheDir }))
     .filter((pr) => !PASS_SUBJECT.test(pr.title ?? ""))
-    .map((pr) => compare(pr, me.out));
+    .map((pr) => ({ ...compare(pr, me.out), ...sections(pr.body) }));
   return { code: 0, stdout: `${report(results, me.out)}\n` };
 }
 

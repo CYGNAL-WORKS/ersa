@@ -12,7 +12,7 @@
 //                                     file is not a test file
 //
 // Both outputs are generated. Edit briefs and ADRs, not the outputs.
-// Rules implemented here are those of ADR 0013 and docs/briefs/README.md.
+// Rules implemented here are those of ADR 0013 and docs/agents/briefs.md.
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -141,7 +141,7 @@ for (const file of walk(BRIEFS_DIR)) {
   let parent = "";
   let fence = "";
   const labels = new Set();
-  // "Built so far" is one paragraph on one line by rule (docs/briefs/README.md);
+  // "Built so far" is one paragraph on one line by rule (docs/agents/briefs.md);
   // two lines is what a union merge of two planning commits that each rewrote
   // it leaves, adjacent, each telling a different story of what is built.
   let builtLines = 0;

@@ -5,6 +5,9 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 ## Product
 
 - **Ersa**: the application. Capitalized as a proper noun in prose, lowercase `ersa` as an identifier.
+- **Person**: the human at Ersa's window. A session can message the person as it messages another session, whether or not the person has a session of their own open. Briefs written before the term say the user for the same human.
+- **Co-work**: how Ersa means a person to work: at their own machine, with an agent or without one, while co-workers work beside them and report back in Ersa (ADR 0051).
+- **Co-worker**: a session that works beside the person in its own workspace, using the project's real tools through their own MCP servers, and reports back to the person with what it found, an image or clip to look at, or a question. Any session can be one.
 - **Backend**: a vendor agent product that Ersa drives, such as Claude Code or GitHub Copilot, or a local-inference harness. The user installs it, and signs in to it through its own sign-in, which Ersa can start for them (ADR 0040). *Not: the AI.*
 - **Sign-in**: a backend's own way of tying it to the person's account with its vendor, on the vendor's page in the person's browser. Ersa can start one and learns how it ended; what is exchanged stays between the person, the vendor and the backend, and Ersa never sees, stores or relays it (ADR 0040). The protocols' ids `log_in` and `authentication_failed` are older than the term and mean it.
 - **Signed out**: said of a backend that is installed on a host and reports that it has neither a sign-in there nor anything given it in place of one, such as a key. The person signs in before it can run a session. It is the backend's own report each time Ersa asks, never something Ersa keeps.
@@ -63,11 +66,12 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Data folder**: the folder where one build of Ersa keeps what is its own for one person on one host, among it Core's database, the app log, the diagnostic log and, unless the user chose another place, the isolated workspaces it makes. It is never in a project's folder (ADR 0043). A development build's is Ersa's application data folder itself, the place the platform gives an application for its data (`%LOCALAPPDATA%\Ersa` on Windows); the daily build's is the `daily` folder inside that (ADR 0035).
 - **App log**: Core's log of its own operational records (process started, exited, failed to start, Core restarted). Not part of any session record; Core reads it back at startup for each session's first and last facts.
 - **Diagnostic log**: what Core writes for a person to read when something goes wrong: warnings and errors with their reasons, kept in a file in Ersa's data folder. Not the app log: Core never reads it back.
-- **Harness tools server**: the MCP tools Core exposes to every session's backend: cross-session messaging, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
+- **Harness tools server**: the MCP tools Core exposes to every session's backend: starting sessions, and messages to the person and between sessions where the backend's own tools don't reach, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
+- **Orchestrator**: an agent session that hands work to other sessions: it lists, messages and starts them.
 
 ## Interface
 
-- **Rail**: the left column listing sessions as tiles in groups, by project unless the user arranges them otherwise. *Not: sidebar.*
+- **Rail**: the left column listing sessions as tiles in groups, by project unless the user arranges them otherwise. Messages to the person wait there until the person reads them. *Not: sidebar.*
 - **Tile**: a session's entry in the rail: backend icon, title, state, context ring, and cost as reported by the backend.
 - **Project heading**: a project's row in the rail, above the tiles of its sessions. It collapses and expands them.
 - **Group**: a run of tiles in the rail under one heading. The user chooses how the rail groups: by project, section or date, or not at all; pinned sessions lead in their own group whichever is chosen.
@@ -96,6 +100,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Working mark**: the animated mark at the foot of a turn, beside the elapsed time and tokens, shown while the agent works on that turn.
 - **Theme**: light or dark. Follows the system unless the user chooses one. Every palette has both.
 - **Palette**: a named, complete set of color tokens for both themes, such as Midnight, the default. The user chooses one; components name color roles, never a palette's values.
+- **Motion module**: the one place in the theme where the Interface's motion is defined: every keyframe animation and named motion, and the three primitives that animate from script, presence (what React removes leaves where it was), size ease (a region eases to the size its contents decide) and reorder (elements slide to their new places). Components ask it for a motion by kind (ADR 0049).
 - **String catalog**: the one place every string the Interface shows is kept, keyed by area and purpose, with named values and plural forms; components refer to keys. US English is its source locale. *Not: string table, resource file.*
 - **Show me**: a guided-help mode in which the agent, with the user's visible consent, drives the interface to demonstrate something. It can never operate permission controls.
 
@@ -107,6 +112,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Inbox**: the committed file where implementing sessions record findings that need a planning pass.
 - **Merge review**: the review Docket posts on a pull request's head once CI passes, and the only review a change gets. A clean merge review lets the pull request merge (ADR 0030).
 - **Docket**: the review service on the owner's machine that runs the merge review on each pull request whose CI passed, gates the merge, and answers an implementing session's question about its pull request's state (ADR 0030).
+- **Call**: a decision a session made that nothing written settled, listed under its pull request's Calls.
 - **Assumption check**: what an implementing session runs on its plan before writing code: a fresh read-only agent tries to disprove each assumption the plan rests on.
 - **Merge queue**: GitHub's queue that merges a pull request onto `main` and runs CI on that merge before `main` moves.
 - **Manifest**: the generated index of briefs, their status, requirement coverage, and problems.

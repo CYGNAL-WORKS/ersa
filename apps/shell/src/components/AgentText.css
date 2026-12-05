@@ -176,9 +176,3 @@
 .code-block-code code {
   font: inherit;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .agent-link {
-    transition: none;
-  }
-}

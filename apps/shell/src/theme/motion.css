@@ -1,0 +1,138 @@
+/* The motion module's stylesheet (docs/design/DESIGN.md, Motion; ADR 0049): every named motion, and the one rule for
+   reduced motion. A component names the motion it wants with one of these classes; the only motion it writes itself
+   is a change of its own paint. Every value is a token from tokens.gen.css. */
+
+/* ---- Enter: fade, alpha only; and arrive, a fade while it moves from the side it comes from. ---- */
+
+/* How long an enter or its exit takes: motion-settle for a page, a dialog, a note or the status line. A component sets
+   it to var(--motion-quick) for a menu, a chip's list, an attachment or a mark. */
+.motion-fade,
+.motion-fade-out,
+.motion-arrive,
+.motion-arrive-out,
+.motion-hides {
+  --motion-length: var(--motion-settle);
+}
+
+.motion-fade {
+  animation: motion-fade var(--motion-length) var(--motion-ease-out);
+}
+
+/* The side arrive comes from, and how far: space-xs, or space-md for the shelf, which sets --motion-arrive-distance.
+   Below is the default, rising into place; start is the left, as the interface is laid out left to right. */
+.motion-arrive,
+.motion-arrive-out {
+  --motion-arrive-distance: var(--space-xs);
+  --motion-arrive-x: 0;
+  --motion-arrive-y: var(--motion-arrive-distance);
+  animation: motion-arrive var(--motion-length) var(--motion-ease-out);
+}
+
+.motion-arrive[data-arrive-from="above"],
+.motion-arrive-out[data-arrive-from="above"] {
+  --motion-arrive-y: calc(-1 * var(--motion-arrive-distance));
+}
+
+.motion-arrive[data-arrive-from="start"],
+.motion-arrive-out[data-arrive-from="start"] {
+  --motion-arrive-x: calc(-1 * var(--motion-arrive-distance));
+  --motion-arrive-y: 0;
+}
+
+.motion-arrive[data-arrive-from="end"],
+.motion-arrive-out[data-arrive-from="end"] {
+  --motion-arrive-x: var(--motion-arrive-distance);
+  --motion-arrive-y: 0;
+}
+
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-arrive {
+  from {
+    opacity: 0;
+    translate: var(--motion-arrive-x) var(--motion-arrive-y);
+  }
+}
+
+/* ---- Exit: its enter played back, held at its end until whatever removes it does. ---- */
+
+.motion-fade-out {
+  animation: motion-fade var(--motion-length) var(--motion-ease-out) reverse forwards;
+}
+
+.motion-arrive-out {
+  animation: motion-arrive var(--motion-length) var(--motion-ease-out) reverse forwards;
+}
+
+/* What stays in the page while hidden, such as a rail note or a heading's count, leaves by fading with its display
+   held until the fade ends, and comes back by fading in. It is hidden by `data-hidden`, not `hidden`, whose
+   change of display Chromium doesn't transition. */
+.motion-hides {
+  transition:
+    opacity var(--motion-length) var(--motion-ease-out),
+    display var(--motion-length) allow-discrete;
+}
+
+.motion-hides[data-hidden] {
+  display: none;
+  opacity: 0;
+}
+
+@starting-style {
+  .motion-hides:not([data-hidden]) {
+    opacity: 0;
+  }
+}
+
+/* ---- Loop: work under way, applied only while the work runs. ---- */
+
+/* The turning ring: one turn per motion-loop-ring at constant speed. */
+.motion-turn {
+  animation: motion-turn var(--motion-loop-ring) var(--motion-linear) infinite;
+}
+
+@keyframes motion-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* A working glyph's breath: its tone swells and softens to opacity-breath and back, for as long as the work lasts. */
+.motion-breath {
+  animation: motion-breath var(--motion-breath) var(--motion-ease-in-out) infinite;
+}
+
+/* ---- Cue: a chevron that comes to need the user breathes once, where it is. ---- */
+
+.motion-breathe-once {
+  animation: motion-breath var(--motion-breathe-once) var(--motion-ease-in-out);
+}
+
+@keyframes motion-breath {
+  50% {
+    opacity: var(--opacity-breath);
+  }
+}
+
+/* ---- Reduced motion is one rule (ARCH-CORE-R27). ---- */
+
+/* With reduced motion on, every transition and animation takes no time and runs once: each ends as it starts, its end
+   still arrives (an exit's element goes, an `animationend` still fires), and nothing loops. The motion is kept rather
+   than removed, so whatever waits on its end goes on. `initial` is no time for each of these. A component never writes its
+   own reduced-motion rule for motion, only for how it looks when still. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: initial !important;
+    animation-delay: initial !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: initial !important;
+    transition-delay: initial !important;
+  }
+}
