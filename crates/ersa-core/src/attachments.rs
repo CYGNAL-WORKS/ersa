@@ -1151,7 +1151,7 @@ mod tests {
         });
         // A generous limit on the copy's own answer, never a pause sized to
         // pass: an open that waits on a writer never answers at all.
-        let result = answered.recv_timeout(Duration::from_secs(10));
+        let result = answered.recv_timeout(std::time::Duration::from_secs(10));
         if result.is_err() {
             // Release the stuck open so the thread ends with the test.
             let _ = fs::OpenOptions::new().write(true).open(&source);
