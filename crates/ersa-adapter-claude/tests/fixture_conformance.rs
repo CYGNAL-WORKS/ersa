@@ -526,7 +526,9 @@ fn host_messages_serialise_to_the_recorded_stdin_lines() {
             // yet: the ticket that builds the harness tools server adds one.
             // Until then the recorded line must keep the shape the
             // recordings settled (fixtures 2.1.330/09 to 11).
-            (Some("control_response"), _) if line.pointer("/response/response/mcp_response").is_some() => {
+            (Some("control_response"), _)
+                if line.pointer("/response/response/mcp_response").is_some() =>
+            {
                 assert_eq!(
                     line,
                     json!({
