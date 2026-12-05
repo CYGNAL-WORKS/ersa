@@ -296,6 +296,10 @@ async fn a_pass_that_could_not_follow_a_workspace_judges_none_of_its_sessions() 
     let now = time::OffsetDateTime::now_utc();
     let month_ago = now - 30 * DAY;
     recorded(&records, &backend_id, month_ago, month_ago);
+    // Core reads it: last active a month ago, so a pass that judged it
+    // would archive it.
+    let read_at = row(&mut s, &session).await["last_activity_at"].clone();
+    assert_eq!(read_at, json!(rfc3339(month_ago)));
     recorded(&records, "rec-next", month_ago, now);
     let folder = workspace["path"].as_str().unwrap().to_string();
     let filing = fake::FiledRecord {
