@@ -1,0 +1,31 @@
+{"type":"session-owner","ersa_elided":true}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-05T04:32:46.842Z","sessionId":"c97cb49c-c500-41c8-815a-86810426848d"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-05T04:32:46.893Z","sessionId":"c97cb49c-c500-41c8-815a-86810426848d"}
+{"parentUuid":null,"isSidechain":false,"promptId":"91ef00cf-b237-41b4-a861-16c14a4c260a","type":"user","message":{"role":"user","content":[{"type":"text","text":"Reply with the single word: ready."}]},"uuid":"c6ab7e2e-7be6-4b68-94f9-329eff057928","timestamp":"2026-12-05T04:32:47.022Z","permissionMode":"default","promptSource":"sdk","turnOrigin":"sdk","turnPromptId":"91ef00cf-b237-41b4-a861-16c14a4c260a","turnPosition":{"promptIndex":0,"turnIndex":1},"userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-fTf3Ix","sessionId":"c97cb49c-c500-41c8-815a-86810426848d","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"cde48f5e-9f9d-472f-8369-69479242f125","parentUuid":"c6ab7e2e-7be6-4b68-94f9-329eff057928","isSidechain":false,"attachment":{"type":"environment"},"ersa_elided":true}
+{"type":"attachment","uuid":"7f899b7b-ae88-40d5-a7d2-44068b9c7f07","parentUuid":"cde48f5e-9f9d-472f-8369-69479242f125","isSidechain":false,"attachment":{"type":"model"},"ersa_elided":true}
+{"type":"attachment","uuid":"d4fba937-5d71-403c-ba7c-97fa5674d6c3","parentUuid":"7f899b7b-ae88-40d5-a7d2-44068b9c7f07","isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"2837e49d-e65a-44e0-8c0e-1600ce4f6c49","parentUuid":"d4fba937-5d71-403c-ba7c-97fa5674d6c3","isSidechain":false,"attachment":{"type":"agent_listing_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"7c0b6b23-17fb-491b-bb5c-8a15ae273a54","parentUuid":"2837e49d-e65a-44e0-8c0e-1600ce4f6c49","isSidechain":false,"attachment":{"type":"skill_listing"},"ersa_elided":true}
+{"type":"attachment","uuid":"fc32c8f8-308c-4d2a-8296-e627d99bd015","parentUuid":"7c0b6b23-17fb-491b-bb5c-8a15ae273a54","isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word: ready.","leafUuid":"fc32c8f8-308c-4d2a-8296-e627d99bd015","sessionId":"c97cb49c-c500-41c8-815a-86810426848d"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"file-history-snapshot","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"attachment","uuid":"eeda111c-dc1f-46f3-a477-2bef10d8086c","parentUuid":"fc32c8f8-308c-4d2a-8296-e627d99bd015","isSidechain":false,"attachment":{"type":"session_context"},"ersa_elided":true}
+{"type":"attachment","uuid":"e92c1b30-703e-4ad6-b27d-5cdaa28d7575","parentUuid":"eeda111c-dc1f-46f3-a477-2bef10d8086c","isSidechain":false,"attachment":{"type":"date"},"ersa_elided":true}
+{"type":"attachment","uuid":"76e57ca5-247d-447f-be68-4cd516b86abc","parentUuid":"e92c1b30-703e-4ad6-b27d-5cdaa28d7575","isSidechain":false,"attachment":{"type":"credential_org"},"ersa_elided":true}
+{"type":"attachment","uuid":"57699dec-0207-4fa3-a882-43c910f166e5","parentUuid":"76e57ca5-247d-447f-be68-4cd516b86abc","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"api-request-shape","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request","ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word: ready.","leafUuid":"57699dec-0207-4fa3-a882-43c910f166e5","sessionId":"c97cb49c-c500-41c8-815a-86810426848d"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"parentUuid":"57699dec-0207-4fa3-a882-43c910f166e5","isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChhxGAtr9uDxbCzE1Dn6E","type":"message","role":"assistant","content":[{"type":"text","text":"ready"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":45390,"cache_read_input_tokens":0,"output_tokens":4,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":45390,"ephemeral_5m_input_tokens":0},"inference_geo":"global","iterations":[{"input_tokens":2,"output_tokens":4,"cache_read_input_tokens":0,"cache_creation_input_tokens":45390,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":45390},"type":"message"}],"speed":"standard","fallback_credit":null},"input_transformations":[],"diagnostics":null,"context_management":null},"apiBlockIndex":0,"requestId":"req_011ChhxGAigYfXWpqKhzcgyT","requestRef":"534affb6-31f4-4505-ad46-bb5382d74927","requestedModel":"claude-haiku-5-5","promptCacheRequested":"1h","type":"assistant","uuid":"b23762e6-519c-4179-a999-fbc33c1a7ef3","timestamp":"2026-12-05T04:32:48.211Z","advisorModel":"claude-opus-5-5","effort":"medium","perTurnEffort":"medium","madeBy":"model","userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-fTf3Ix","sessionId":"c97cb49c-c500-41c8-815a-86810426848d","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"63636fa1-4fbb-4570-a659-a6bac96f9a78","parentUuid":"b23762e6-519c-4179-a999-fbc33c1a7ef3","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word: ready.","leafUuid":"63636fa1-4fbb-4570-a659-a6bac96f9a78","sessionId":"c97cb49c-c500-41c8-815a-86810426848d"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"cost-state","ersa_elided":true}

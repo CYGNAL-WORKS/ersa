@@ -74,10 +74,25 @@ function touchesClaudeData(input) {
   );
 }
 
+// An MCP tool's name: `mcp__<server>__<tool>`.
+const MCP_TOOL = /^mcp__(.*?)__/;
+// The CLI's own tools that read an MCP server's resources, by the server's name.
+const MCP_RESOURCE_TOOLS = new Set(["ListMcpResourcesTool", "ReadMcpResourceTool"]);
+
 // The recorder's answer to a tool call it is asked about: `null` to allow,
 // else the reason it refuses (and stops the run). `pair` holds the names and
-// session ids a SendMessage may address; a run of one session has none.
+// session ids a SendMessage may address; a run of one session has none. Its
+// `mcpServers` names the in-process MCP servers the run declared (--mcp).
 export function guardTool(toolName, input, pair) {
+  // The CLI also loads the recording person's own MCP servers, connectors to
+  // their accounts among them: a call to one would use the account in a way
+  // the recording was not allowed to, so only the run's own servers pass.
+  // The CLI's own resource tools reach a server by the `server` they name, or
+  // every server when they name none.
+  const server = String(toolName).startsWith("mcp__") ? MCP_TOOL.exec(toolName)?.[1] : MCP_RESOURCE_TOOLS.has(toolName) ? input?.server : undefined;
+  if (String(toolName).startsWith("mcp__") || MCP_RESOURCE_TOOLS.has(toolName)) {
+    if (!server || !(pair.mcpServers ?? []).includes(server)) return `an MCP tool of a server that is not one the recording declared (${toolName}${server ? ` on ${server}` : ""}) was refused`;
+  }
   if (toolName === SEND_TOOL) {
     const to = bareTarget(input?.to);
     const allowed = [...pair.names, ...pair.ids];

@@ -42,6 +42,16 @@
 // user (`claude-code/2.1.302/help.txt`). `--env KEY=VALUE` sets a variable in
 // the CLI's environment, which the meta file's `env_set` then names.
 //
+// With --mcp, `initialize` declares one in-process MCP server, `ersa`, in
+// `sdkMcpServers`, as Ersa declares its harness tools server
+// (PROTO-HARNESS-TOOLS), and the recorder answers each `mcp_message` the CLI
+// sends for it from a table of canned tools (scripts/mcp-canned.mjs): `echo`,
+// `picture` (an image), `fail` (an error) and `slow`, which answers after the
+// delays --mcp-delay gives in milliseconds, one per call in order and the
+// last for every call after. An MCP `notifications/cancelled` for a call still
+// waiting drops its answer. A `mcp_message` for any other server gets an
+// error. The guard refuses every MCP tool but the declared server's.
+//
 // With --pair, two sessions run at once, A and B, each in its own scratch
 // repository and each started under an id the recorder chooses. Before any
 // message each is named, as Ersa names a session, with `rename_session`:
@@ -134,6 +144,7 @@ import { deflateSync } from "node:zlib";
 import { CHECKOUT, PLACEHOLDER_REPO, checkWritten, nextFixtureNumber, redact, scrubUserName } from "./redact.mjs";
 import { ENV_REMOVED, ENV_SET, ERSA_ARGS, commandFor, encodeCwd } from "./claude-invocation.mjs";
 import { SEND_TOOL, guardTool, guardedSettings, readGuardLog, redactPeers } from "./scratch-pair.mjs";
+import { MCP_SERVER, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const CLAUDE = process.env.ERSA_CLAUDE || "claude";
@@ -260,6 +271,10 @@ const bare = flag("--bare");
 const signedOut = flag("--signed-out");
 const brief = flag("--brief");
 const pairRun = flag("--pair");
+const mcp = flag("--mcp");
+const mcpDelayGiven = option("--mcp-delay");
+// The slow tool's delays, one per call in order, the last for every call after.
+const mcpDelays = mcpDelayGiven === undefined ? [] : mcpDelayGiven.split(",").map(Number);
 const settings = option("--settings");
 const model = option("--model");
 const modes = { a: option("--mode-a"), b: option("--mode-b") };
@@ -287,9 +302,10 @@ if (
   !name || !/^[a-z0-9-]+$/.test(name) ||
   (messages.length === 0) !== trust ||
   (chooseId && resume && !fork) || (fork && !resume) || (cutOriginal !== undefined && !fork) || (originalCwd !== undefined && !fork) ||
-  (pairRun && (singleOnly || messages.some((m) => !/^[ab]:/.test(m)))) || ((modes.a || modes.b) && !pairRun)
+  (pairRun && (singleOnly || messages.some((m) => !/^[ab]:/.test(m)))) || ((modes.a || modes.b) && !pairRun) ||
+  (mcpDelayGiven !== undefined && (!mcp || mcpDelays.some((ms) => !Number.isInteger(ms) || ms < 0)))
 ) {
-  console.error('usage: node scripts/record-claude-session.mjs <name> [--model <m>] [--brief] [--out <dir>] [--cwd <dir>] [--resume <id> [--fork-session [--cut-original <lines>] [--original-cwd <dir>]]] [--session-id] "<message>" [...]');
+  console.error('usage: node scripts/record-claude-session.mjs <name> [--model <m>] [--brief] [--mcp [--mcp-delay <ms>[,<ms>...]]] [--out <dir>] [--cwd <dir>] [--resume <id> [--fork-session [--cut-original <lines>] [--original-cwd <dir>]]] [--session-id] "<message>" [...]');
   console.error('       node scripts/record-claude-session.mjs <name> --pair [--mode-a <mode>] [--mode-b <mode>] [--model <m>] [--brief] [--out <dir>] "a:<message>" "b:<message>" [...]');
   console.error("       node scripts/record-claude-session.mjs <name> --trust");
   process.exit(1);
@@ -368,7 +384,13 @@ const isScratch = (cwd) => basename(cwd).startsWith("ersa-rec-") && resolve(dirn
 const hex = () => randomBytes(3).toString("hex");
 const pairNames = pairRun ? { a: `scratch-a-${hex()}`, b: `scratch-b-${hex()}` } : {};
 const chosenIds = Object.fromEntries(labels.map((label) => [label ?? "", chooseId || pairRun ? randomUUID() : null]));
-const pair = { names: Object.values(pairNames), ids: pairRun ? Object.values(chosenIds) : [] };
+// The guard reads the in-process servers the run declared beside the pair: an
+// MCP tool of any other server is refused.
+const pair = { names: Object.values(pairNames), ids: pairRun ? Object.values(chosenIds) : [], mcpServers: mcp ? [MCP_SERVER] : [] };
+// How long a turn may take: five minutes, and the slow tool's longest delay.
+const TURN_MS = 300_000 + Math.max(0, ...mcpDelays);
+let mcpCalls = 0;
+const nextDelay = () => mcpDelays[Math.min(mcpCalls++, mcpDelays.length - 1)] ?? 0;
 
 // Removals first, then Ersa's own entrypoint.
 const env = { ...process.env };
@@ -447,6 +469,8 @@ function startSession(label, { cwd, args }) {
     sendUses: new Set(),
     turns: [],
     chosenId: null,
+    // The in-process server's answers still to come, by the CLI's request id.
+    mcpPending: new Map(),
   };
   child.on("exit", () => (s.childExited = true));
   s.exited = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
@@ -478,7 +502,7 @@ function startSession(label, { cwd, args }) {
   // Waits until every turn owed so far has its `result`; false on the deadline.
   s.drain = async () => {
     while (s.resultsSeen < s.messagesSent) {
-      const res = await waitFor((m) => m.type === "result" && s.resultsSeen >= s.messagesSent, 300_000, s);
+      const res = await waitFor((m) => m.type === "result" && s.resultsSeen >= s.messagesSent, TURN_MS, s);
       if (!res) return false;
     }
     return true;
@@ -517,6 +541,7 @@ function startSession(label, { cwd, args }) {
         });
         if (reason) stop(`a permission prompt: ${reason}`);
       }
+      if (msg.type === "control_request" && msg.request?.subtype === "mcp_message") answerMcpMessage(s, msg);
       if (s.waiting?.want(msg)) s.waiting.resolve(msg);
     }
   });
@@ -542,6 +567,38 @@ function watchMessages(s, msg) {
       if (!readGuardLog(guardLog).some((e) => e.tool_use_id === b.tool_use_id)) stop("the CLI ran a SendMessage the guard hook did not check");
     }
   }
+}
+
+// The in-process server's side of an `mcp_message` the CLI sent: the canned
+// answer, under the request's own id, as `response.mcp_response`. A server
+// the run did not declare gets an error and no answer of the canned server's.
+function answerMcpMessage(s, msg) {
+  const { request_id: requestId, request } = msg;
+  if (!mcp || request.server_name !== MCP_SERVER) {
+    s.send({ type: "control_response", response: { subtype: "error", request_id: requestId, error: `no in-process MCP server named ${request.server_name}` } });
+    return;
+  }
+  // The CLI withdraws a call it no longer waits for (an interrupt, say) with
+  // an MCP `notifications/cancelled` naming the call's JSON-RPC id (fixture
+  // 2.1.330/11-mcp-slow-call): its answer, if still to come, never goes.
+  const { message } = request;
+  if (message?.method === "notifications/cancelled") {
+    for (const pending of [...s.mcpPending.values()]) if (pending.rpcId === message.params?.requestId) pending.cancel();
+  }
+  let timer = null;
+  let dropped = false;
+  const cancel = () => {
+    dropped = true;
+    clearTimeout(timer);
+    s.mcpPending.delete(requestId);
+  };
+  s.mcpPending.set(requestId, { cancel, rpcId: message?.id });
+  const context = { picture: PICTURE, delayFor: nextDelay, wait: (ms) => new Promise((resolve) => (timer = setTimeout(resolve, ms))) };
+  Promise.resolve(answerMcp(request.message, context)).then((answer) => {
+    s.mcpPending.delete(requestId);
+    if (dropped || refused) return;
+    s.send({ type: "control_response", response: { subtype: "success", request_id: requestId, response: { mcp_response: answer } } });
+  });
 }
 
 // A refusal of the hook's stops the run; the log is read as the run goes.
@@ -595,6 +652,7 @@ for (const s of sessions) {
   const answer = waitFor((m) => m.type === "control_response" && m.response?.request_id === "ersa-init-1", 60_000, s);
   const initialize = { subtype: "initialize", hooks: {} };
   if (trust) initialize.workspaceTrust = { accepted: true, directory: s.cwd };
+  if (mcp) initialize.sdkMcpServers = [MCP_SERVER];
   s.send({ type: "control_request", request_id: "ersa-init-1", request: initialize });
   s.initialized = !!(await answer);
   initialized &&= s.initialized;
@@ -639,7 +697,7 @@ if (initialized) {
     if (text.startsWith("until:")) {
       const needle = text.slice("until:".length);
       const seen = s.stdoutLines.slice(s.sinceMessage).some((l) => l.line.includes(needle));
-      const res = seen || (await waitFor((m) => JSON.stringify(m).includes(needle), 300_000, s));
+      const res = seen || (await waitFor((m) => JSON.stringify(m).includes(needle), TURN_MS, s));
       s.turns.push({ turn, until: needle, seen: !!res });
       if (!res) break;
       continue;
@@ -661,7 +719,9 @@ if (initialized) {
 }
 
 // Close each CLI, then wait for its exit, so nothing is still writing the
-// record when it is read; kill the whole tree of one that does not go.
+// record when it is read; kill the whole tree of one that does not go. An
+// answer still to come goes nowhere now.
+for (const s of sessions) for (const { cancel } of [...s.mcpPending.values()]) cancel();
 for (const s of sessions) s.child.stdin.end();
 for (const s of sessions) {
   let exit = await Promise.race([s.exited, new Promise((r) => setTimeout(() => r(null), refused ? 10_000 : 30_000))]);
@@ -759,6 +819,7 @@ const metaOf = (s) => {
       cwd_was_scratch_git_repo: givenCwd === undefined,
       session_id: init?.session_id ?? null,
       ...(pairRun && { pair: { this_session: s.label, names: pairNames } }),
+      ...(mcp && { mcp: { servers: [MCP_SERVER], tools: MCP_TOOLS.map((t) => t.name), delays_ms: mcpDelays } }),
       guard: { hook: "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)", send_targets_allowed: pair.names, calls_checked: readGuardLog(guardLog).filter((e) => e.tool_use_id && s.stdoutLines.some((l) => l.line.includes(e.tool_use_id))).length },
       ...(originalBefore && {
         fork_original: { session_id: resume, cut_to_lines: cutOriginal === undefined ? null : Number(cutOriginal), before: originalBefore, after: recordState(originalPath) },
