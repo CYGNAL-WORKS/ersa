@@ -22,12 +22,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .quit-question {
-    animation: none;
-  }
-}
-
 /* Focused only while Ersa stops, to keep the keyboard here; its accent edge already marks it. */
 .quit-question:focus {
   outline: none;

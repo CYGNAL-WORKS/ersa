@@ -43,7 +43,7 @@ What animates when regions appear, resize, or collapse, by name of the motion to
 
 ## Requirements
 
-- **LAY-EXAMPLE-R01**: ...
+Allocated only after the first dogfood milestone.
 
 ## Out of scope
 

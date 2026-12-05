@@ -139,12 +139,6 @@
   color: var(--color-ink-muted);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .attachment-image img {
-    transition: none;
-  }
-}
-
 /* A new turn: the gap before every user message but the first grows to space-xxxl, so turns read as groups (DESIGN.md, Layout). */
 .transcript-user ~ .transcript-user {
   margin-top: calc(var(--space-xxxl) - var(--space-md));

@@ -53,8 +53,3 @@
   color: var(--color-ink-faint);
   cursor: default;
 }
-@media (prefers-reduced-motion: reduce) {
-  .icon-button {
-    transition: none;
-  }
-}

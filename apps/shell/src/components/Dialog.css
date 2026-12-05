@@ -127,10 +127,3 @@
 .dialog-confirm:not(:disabled, :focus-visible, [data-force="focus"]) {
   color: var(--color-danger);
 }
-
-/* With reduced motion on, the question appears at once; its ring holds still as every button's does. */
-@media (prefers-reduced-motion: reduce) {
-  .dialog {
-    animation: none;
-  }
-}

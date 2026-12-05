@@ -421,23 +421,6 @@
   height: calc(var(--size-control) - var(--line-hairline) - var(--line-hairline));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rail-projects,
-  .rail-pinned,
-  .rail-heading,
-  .rail-heading-chevron,
-  .rail-group-tiles,
-  .rail-project-note,
-  .rail-heading-status,
-  .rail-heading-trust,
-  .rail-heading-count,
-  .rail-heading-tip,
-  .rail-heading-field,
-  .rail-heading-actions {
-    transition: none;
-  }
-}
-
 /* The notes beneath a tile or row: the room they take eases (HeightEase), clipped while it does, and a note fades
    in as it opens (docs/design/RAIL.md, notes). */
 .rail-refusals {
@@ -451,11 +434,5 @@
 @keyframes rail-refusal-in {
   from {
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail-refusals > * {
-    animation: none;
   }
 }
