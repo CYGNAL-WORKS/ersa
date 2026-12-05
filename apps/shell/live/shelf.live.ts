@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
 import { settled } from "../e2e/settled";
+import { heldPartWay, holdNextExit, letGo } from "./held";
 
 // The shelf in the running window (#176): a real Claude Code session asks for permission, another session is made
 // active, and the first one's chevron opens its shelf beside its tile over the transcript, in both themes.
@@ -64,7 +65,15 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
   await ersa.shot("shelf-dark");
   await page.emulateMedia({ colorScheme: "light" });
 
-  // Choosing the chevron again closes it; opening it and then making its session active closes it too (R26).
+  // Choosing the chevron again closes it; opening it and then making its session active closes it too (R26). Its exit
+  // is held half-way for a screenshot, then let go.
+  await holdNextExit(page, ".shelf");
+  await chevron.click();
+  await heldPartWay(page);
+  await ersa.shot("shelf-leaving");
+  await letGo(page);
+  await chevron.click();
+  await expect(shelf).toBeVisible();
   await chevron.click();
   // It slides back and fades before it goes, out of reach meanwhile: the motion module's presence plays its arrive
   // back as a Web Animation.

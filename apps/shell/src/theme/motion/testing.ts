@@ -20,7 +20,8 @@ const started: FakeRun[] = [];
 /** Gives every element an `animate` that records each run; a run ends only when a test ends it. */
 export function fakeAnimations(): FakeRun[] {
   const runs: FakeRun[] = [];
-  HTMLElement.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+  // On every element, as a browser has it: an icon's SVG animates too.
+  Element.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
     let resolve = () => {};
     let reject = () => {};
     const finished = new Promise<void>((yes, no) => {
@@ -71,7 +72,7 @@ export function fakeAnimations(): FakeRun[] {
  * nothing running, and listening to no test's reduced-motion setting, when the next test starts.
  */
 export function dropAnimations(): void {
-  delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  delete (Element.prototype as { animate?: unknown }).animate;
   for (const run of started.splice(0)) if (run.state === "running" || run.state === "paused") run.animation.cancel();
 }
 

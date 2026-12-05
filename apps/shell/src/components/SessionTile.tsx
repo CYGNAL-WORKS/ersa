@@ -10,13 +10,12 @@ import {
   useCallback,
   useLayoutEffect,
   useRef,
-  useState,
 } from "react";
 import { t } from "../catalog";
 import type { BackendInfo, Session } from "../protocol/core-api.gen";
 
 import { type TileView, tileOf } from "../session/tile";
-import { type Exit, reducedMotion, usePresence } from "../theme/motion";
+import { type Exit, breatheOnce, usePresence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { SessionRoot, type TileActions, useTileMenu } from "./TileMenu";
@@ -87,24 +86,20 @@ export function SessionTile({
     initialMenu,
     initialDraft,
   });
-  // A session that comes to need the user: its chevron breathes once where it is (DESIGN.md, Motion: status never
-  // moves a tile). Only a change into needing the user does; a tile first drawn needing the user shows it at once.
-  const [breath, setBreath] = useState(false);
-  const [lastMark, setLastMark] = useState(view.mark);
-  const [wasActive, setWasActive] = useState(active);
-  // Made active or left mid-breath, the chevron is drawn by another element, which would start the breath over: it ends.
-  if (active !== wasActive) {
-    setWasActive(active);
-    setBreath(false);
-  }
-  if (view.mark !== lastMark) {
-    setLastMark(view.mark);
-    // With reduced motion on it never breathes, so nothing is left waiting to breathe should motion come back on.
-    setBreath(needsYou && !reducedMotion());
-  }
-  // Once breathed, it holds still: the breath is the module's cue, played once on the element where it is, and nothing
-  // waits on its end. Marked until the mark or the tile's activeness changes, the only changes that draw the chevron
-  // afresh.
+  // A session that comes to need the user: its chevron breathes once where it is, through the motion module's cue
+  // (DESIGN.md, Motion: status never moves a tile). Only a change into needing the user does; a tile first drawn
+  // needing the user shows it at once. The cue is the module's to play, so the rail re-sorting the tile, or the chevron
+  // drawn afresh when the tile is made active, never plays it again.
+  const chevronButton = useRef<HTMLButtonElement>(null);
+  const markSlot = useRef<HTMLSpanElement>(null);
+  const lastMark = useRef(view.mark);
+  useLayoutEffect(() => {
+    const changed = lastMark.current !== view.mark;
+    lastMark.current = view.mark;
+    if (!changed || !needsYou) return;
+    const chevron = chevronButton.current?.firstElementChild ?? markSlot.current?.querySelector(".session-chevron");
+    if (chevron) breatheOnce(chevron);
+  });
   // The chevron is the shelf's handle on every tile but the active one, whose requests the transcript answers
   // (FLOW-APPROVE-PERMISSION-R26); there it stays a mark that names the want.
   const handle = needsYou && !active;
@@ -132,7 +127,9 @@ export function SessionTile({
             {view.title}
           </span>
         )}
-        <span className="session-mark">{!handle && <Mark view={view} breath={breath} />}</span>
+        <span ref={markSlot} className="session-mark">
+          {!handle && <Mark view={view} />}
+        </span>
         {/* Always there: empty, and saying so, until the backend reports (LAY-SHELL, Tiles). */}
         <span className="session-ring">
           <ContextRing used={view.ring} size="ring-sm" />
@@ -151,10 +148,10 @@ export function SessionTile({
       {moreAndMenu}
       {handle && (
         <button
+          ref={chevronButton}
           type="button"
           className="session-chevron-button"
           data-tone={tone}
-          data-breath={breath ? "once" : undefined}
           aria-label={t("rail.shelf.nameLabel", { title: view.title })}
           aria-haspopup="dialog"
           aria-expanded={shelf !== undefined}
@@ -299,7 +296,7 @@ export function TileItem({
 }
 
 /** The state's mark, named where line two doesn't already name it. */
-export function Mark({ view, breath }: { view: TileView; breath?: boolean }) {
+export function Mark({ view }: { view: TileView }) {
   switch (view.mark) {
     case "starting":
       return (
@@ -313,7 +310,7 @@ export function Mark({ view, breath }: { view: TileView; breath?: boolean }) {
     case "needsYou":
       // The active tile's: a mark, not a control, since the transcript answers its requests.
       return (
-        <span className="session-chevron" data-tone={view.tone} data-breath={breath ? "once" : undefined} role="img" aria-label={view.markLabel}>
+        <span className="session-chevron" data-tone={view.tone} role="img" aria-label={view.markLabel}>
           <Icon icon={ChevronRight} size="icon-sm" />
         </span>
       );

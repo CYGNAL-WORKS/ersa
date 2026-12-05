@@ -124,16 +124,13 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const words = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => words.current as HTMLTextAreaElement);
   const busy = sending?.state === "sending";
-  // A removed attachment leaves the message at once; its chip fades out through the motion module's presence
-  // (docs/design/COMPOSER.md, Attachments).
-  const live = attachments;
   // Images that fit alone but not with those before them, derived so a removal clears them (R10).
-  const over = overInline(live);
+  const over = overInline(attachments);
   // An attachment Ersa can't send holds the message until it is removed (FLOW-SEND-MESSAGE-R10).
-  const held = over.size > 0 || live.some((a) => a.problem !== undefined);
+  const held = over.size > 0 || attachments.some((a) => a.problem !== undefined);
   // While the agent works, Enter still sends: the message waits in the backend (FLOW-SEND-MESSAGE-R18). Only a
   // message still on its way holds the next one back (R02).
-  const canSend = !unavailable && !busy && !held && !heldByScreen && (text.trim() !== "" || live.length > 0);
+  const canSend = !unavailable && !busy && !held && !heldByScreen && (text.trim() !== "" || attachments.length > 0);
 
   const refused = sending?.state === "failed" ? sending : undefined;
   // The refused attachment is marked with why when the send is answered (session/draft.ts): while it is still here,
@@ -151,9 +148,11 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
     const removes = list.current?.querySelectorAll<HTMLButtonElement>(".composer-attachment:not([inert]) .composer-attachment-remove");
     (removes?.[at] ?? words.current)?.focus({ preventScroll: true });
   }, [attachments]);
+  // A removed attachment leaves the message at once; its chip fades out through the motion module's presence
+  // (docs/design/COMPOSER.md, Attachments).
   const remove = (gone: Attached) => {
     // Focus goes to the remove of the attachment that takes its place among those staying.
-    focusAfter.current = live.indexOf(gone);
+    focusAfter.current = attachments.indexOf(gone);
     setAttachments((now) => now.filter((a) => a !== gone));
   };
 
@@ -258,8 +257,8 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const send = async () => {
     if (!canSend) return;
     setDialogFailed(false);
-    const sent = { text, attachments: live };
-    const accepted = await onSend(text, live);
+    const sent = { text, attachments };
+    const accepted = await onSend(text, attachments);
     if (!draft && accepted === true) own.set((d) => answered(d, sent, true));
   };
 

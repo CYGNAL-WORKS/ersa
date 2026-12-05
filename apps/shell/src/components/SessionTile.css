@@ -238,12 +238,8 @@
   animation: motion-breath var(--motion-breath) var(--motion-ease-in-out) infinite;
 }
 
-/* A session that comes to need the user: its chevron's tone swells and fades once, and the tile stays where it is. The
-   button's own fills hold still; only the chevron in it breathes. */
-.session-chevron[data-breath="once"],
-.session-chevron-button[data-breath="once"] > * {
-  animation: motion-breath var(--motion-breathe-once) var(--motion-ease-in-out);
-}
+/* A session that comes to need the user: its chevron breathes once through the motion module's cue (SessionTile.tsx),
+   and the tile stays where it is. The button's own fills hold still; only the chevron in it breathes. */
 
 /* A tile that holds a shelf or an open menu slides by its offset, not a transform, so it stays on its anchor. */
 .session-item[data-slide-top],

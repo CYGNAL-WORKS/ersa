@@ -662,41 +662,23 @@ test("a shelf stays beside its tile while the tile slides", async ({ page }) => 
   expect(gaps.during.gap).toBeCloseTo(gaps.before.gap, 0);
 });
 
-// DESIGN.md, Motion: a working session's glyph breathes its tone on a motion-breath loop; a chevron that comes to need
-// the user breathes once over motion-breathe-once; both with motion-ease-in-out. With reduced motion on, neither moves.
-test("a working glyph breathes, a new chevron breathes once, and both hold still with reduced motion on", async ({ page }) => {
-  const animations = async () => {
+// DESIGN.md, Motion: a working session's glyph breathes its tone on a motion-breath loop with motion-ease-in-out. With
+// reduced motion on, it holds still. A chevron that comes to need the user breathes once through the motion module's
+// cue, played from script (RailTree.motion.dom.test.ts).
+test("a working glyph breathes, and holds still with reduced motion on", async ({ page }) => {
+  const animation = async () => {
     await page.goto("/gallery.html?component=RailTree&theme=light");
     return page.evaluate(() => {
-      const glyph = document.querySelector('.session-glyph[data-breath="loop"]')!;
-      // The rail marks a chevron to breathe only as its session comes to need the user, so it is marked here.
-      const button = document.querySelector(".session-chevron-button")!;
-      button.setAttribute("data-breath", "once");
-      // The active tile's chevron is a mark, not a button; the gallery's tiles have none, so one is added.
-      const mark = document.createElement("span");
-      mark.className = "session-chevron";
-      mark.dataset.breath = "once";
-      button.parentElement!.append(mark);
-      const of = (el: Element) => {
-        const style = getComputedStyle(el);
-        return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount].join(" ");
-      };
-      return { glyph: of(glyph), chevron: of(button.firstElementChild!), mark: of(mark) };
+      const style = getComputedStyle(document.querySelector('.session-glyph[data-breath="loop"]')!);
+      return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount].join(" ");
     });
   };
-  expect(await animations()).toEqual({
-    glyph: "motion-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite",
-    chevron: "motion-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    mark: "motion-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
-  });
-  // With reduced motion on, the theme's one rule ends each at once: no time and one run, so nothing loops (ARCH-CORE-R27).
+  expect(await animation()).toBe("motion-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite");
+  // With reduced motion on, the theme's one rule ends it at once: no time and one run, so it doesn't loop (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await animations()).toEqual({
-    glyph: "motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    chevron: "motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    mark: "motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
-  });
+  expect(await animation()).toBe("motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1");
 });
+
 
 // A project heading (docs/design/RAIL.md): the note after a withdrawal of trust starts where the project's name does,
 // and an expanded, trusted heading keeps no empty place toward its trailing edge that would cut its name shorter.

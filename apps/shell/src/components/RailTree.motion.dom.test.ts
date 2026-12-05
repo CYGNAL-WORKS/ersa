@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { motionSetting } from "../theme/motion/testing";
+import { type FakeRun, dropAnimations, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import type { Project, Session } from "../protocol/core-api.gen";
 import { RailTree } from "./RailTree";
 
@@ -57,58 +57,63 @@ describe("a working session's glyph", () => {
 });
 
 describe("a session that comes to need the user", () => {
-  // Motion on: with reduced motion, or where the window can't say, the chevron never breathes.
-  beforeEach(() => motionSetting(false));
-  afterEach(() => vi.unstubAllGlobals());
+  // Motion on, with the cue's tokens, and Web Animations stood in: with reduced motion, or where the window can't say,
+  // the chevron never breathes.
+  let runs: FakeRun[] = [];
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-breathe-once", "2400ms");
+    document.documentElement.style.setProperty("--motion-ease-in-out", "ease-in-out");
+    document.documentElement.style.setProperty("--opacity-breath", "0.4");
+    motionSetting(false);
+    runs = fakeAnimations();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
   const chevron = (container: HTMLElement) => container.querySelector<HTMLElement>(".session-chevron-button > *, .session-chevron");
+  const cues = () => runs.map((r) => [r.el, r.keyframes, r.options]);
+  const breath = [{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }];
+  const once = { duration: 2400, easing: "ease-in-out" };
 
-  it("breathes its chevron once, where the tile is", () => {
+  it("breathes its chevron once, where the tile is, and never again as the rail re-sorts", () => {
     const { container, rerender } = render(rail([session("b", "Write", "2026-11-06T08:00:00Z"), session("a", "Fix", "2026-11-06T09:00:00Z", working)]));
     const order = () => [...container.querySelectorAll<HTMLElement>("[data-session-id]")].map((el) => el.dataset.sessionId);
     const before = order();
     rerender(rail([session("b", "Write", "2026-11-06T08:00:00Z"), session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
-    expect(container.querySelector(".session-chevron-button")?.getAttribute("data-breath")).toBe("once");
+    expect(cues()).toEqual([[chevron(container), breath, once]]);
     expect(order()).toEqual(before);
-    // One breath: the same element keeps its mark through the tile's later renders, so the cue never starts over, and
-    // nothing waits on its end.
-    const breathing = chevron(container)?.closest("[data-breath]");
-    rerender(rail([session("b", "Write", "2026-11-06T08:00:00Z"), session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
-    expect(container.querySelector("[data-breath='once']")).toBe(breathing);
+    // Another session's turn ends and the rail re-sorts by last activity: the tile moves, its chevron doesn't breathe.
+    rerender(rail([session("b", "Write", "2026-11-06T08:00:00Z", working), session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
+    rerender(rail([session("b", "Write", "2026-11-06T10:00:00Z"), session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
+    expect(runs).toHaveLength(1);
   });
 
   it("breathes the active tile's chevron mark too", () => {
     const { container, rerender } = render(rail([session("a", "Fix", "2026-11-06T09:00:00Z", working)], "a"));
     rerender(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)], "a"));
-    expect(container.querySelector(".session-chevron")?.getAttribute("data-breath")).toBe("once");
+    expect(cues()).toEqual([[chevron(container), breath, once]]);
   });
 
-  it("ends the breath when the tile is made active partway through, so the chevron drawn there doesn't start it over", () => {
+  it("doesn't breathe again when the tile is made active partway through, so the chevron drawn there holds still", () => {
     const { container, rerender } = render(rail([session("a", "Fix", "2026-11-06T09:00:00Z", working)]));
     rerender(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
-    expect(container.querySelector(".session-chevron-button")?.getAttribute("data-breath")).toBe("once");
     rerender(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)], "a"));
     expect(container.querySelector(".session-chevron")).not.toBeNull();
-    expect(container.querySelector("[data-breath]")).toBeNull();
+    expect(runs).toHaveLength(1);
   });
 
-  it("leaves nothing waiting to breathe with reduced motion on", () => {
-    window.matchMedia = ((query: string) => ({ matches: query.includes("reduce") })) as never;
-    try {
-      const { container, rerender } = render(rail([session("a", "Fix", "2026-11-06T09:00:00Z", working)]));
-      rerender(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
-      expect(container.querySelector(".session-chevron-button")).not.toBeNull();
-      expect(container.querySelector("[data-breath]")).toBeNull();
-    } finally {
-      delete (window as { matchMedia?: unknown }).matchMedia;
-    }
-  });
-
-  it("shows a chevron at once when the tile is first drawn needing the user", () => {
-    const { container } = render(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
-    expect(container.querySelector(".session-chevron-button")).not.toBeNull();
-    expect(container.querySelector("[data-breath]")).toBeNull();
+  it("doesn't breathe a tile first drawn needing the user, nor with reduced motion on", () => {
+    render(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
+    cleanup();
+    motionSetting(true);
+    const { rerender } = render(rail([session("a", "Fix", "2026-11-06T09:00:00Z", working)]));
+    rerender(rail([session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
+    expect(runs).toEqual([]);
   });
 });
+
 
 describe("a new session's tile", () => {
   const slid: { slide: string | undefined; keyframes: Keyframe[]; options: KeyframeAnimationOptions }[] = [];

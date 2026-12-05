@@ -134,7 +134,9 @@ describe("the shelf moving to the next request", () => {
       expect(eases).toHaveLength(1);
       expect(eases[0]?.cancelled).toBe(false);
     } finally {
-      HTMLElement.prototype.animate = animate;
+      // jsdom has no animate of its own: the stand-in is taken away, not set to nothing, so none is left in the way.
+      if (animate) HTMLElement.prototype.animate = animate;
+      else delete (HTMLElement.prototype as { animate?: unknown }).animate;
       HTMLElement.prototype.getBoundingClientRect = box;
       window.getComputedStyle = style;
     }
