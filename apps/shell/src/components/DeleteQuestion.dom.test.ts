@@ -32,9 +32,37 @@ function show(phase: Exclude<DeletePhase, { kind: "deleted" }>) {
   );
   return screen.getByRole("dialog");
 }
+// A conversation the backend never carried on: it goes whole.
 const asking = (workspace: Workspace, changes?: Partial<WorkspaceChanges>, changed = false) =>
-  show({ kind: "asking", goes: whatGoes(workspace, changes && { ...clean, ...changes }), changed });
+  show({ kind: "asking", goes: whatGoes(workspace, changes && { ...clean, ...changes }), changed, earlier: false });
 const button = (name: string) => screen.getByRole("button", { name });
+
+describe("what the delete question says of the conversation", () => {
+  const conversation = (earlier?: boolean) =>
+    show({ kind: "asking", goes: whatGoes(root, undefined), changed: false, ...(earlier === undefined ? {} : { earlier }) }).textContent;
+
+  it("says the conversation is deleted for good when it has no earlier records", () => {
+    expect(conversation(false)).toContain("The conversation is permanently deleted.");
+  });
+
+  it("says only the latest part goes when the backend carried the conversation on from earlier records", () => {
+    const said = conversation(true);
+    expect(said).toContain("The latest part of the conversation is permanently deleted. Its earlier parts aren't deleted.");
+    expect(said).not.toContain("The conversation is permanently deleted");
+  });
+
+  it("promises nothing of earlier parts while Ersa doesn't know whether there are any", () => {
+    const said = conversation();
+    expect(said).toContain("The conversation is permanently deleted, but not any earlier parts of it.");
+    expect(said).not.toContain("The conversation is permanently deleted.");
+  });
+
+  it("keeps what it said while deleting, and says nothing of the whole going while it reads", () => {
+    expect(show({ kind: "deleting", goes: whatGoes(root, undefined), earlier: true }).textContent).toContain("Its earlier parts aren't deleted.");
+    cleanup();
+    expect(show({ kind: "reading" }).textContent).toContain("but not any earlier parts of it.");
+  });
+});
 
 describe("the delete question's words", () => {
   // verifies: FLOW-ARCHIVE-DELETE-SESSION-R04
