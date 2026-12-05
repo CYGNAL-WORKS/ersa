@@ -187,8 +187,8 @@ describe("one thing leaving", () => {
       rerender(createElement(Owner, { note: undefined, exit }));
       unmount();
     }
-    const offsets = ["translateY(-4px)", "translateY(4px)", "translateX(-12px)", "translateX(4px)"];
-    expect(runs.map((r) => r.keyframes)).toEqual(offsets.map((transform) => [{ opacity: 0, transform }, { opacity: 1, transform: "none" }]));
+    const offsets = ["0 -4px", "0 4px", "-12px 0", "4px 0"];
+    expect(runs.map((r) => r.keyframes)).toEqual(offsets.map((translate) => [{ opacity: 0, translate }, { opacity: 1, translate: "0 0" }]));
     expect(runs.map((r) => [r.options.duration, r.options.direction])).toEqual(Array(4).fill([260, "reverse"]));
   });
 });
