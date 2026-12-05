@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { endTree, expect, test } from "./harness";
-import { CHEAPEST_MODEL, claudeConfigDir } from "./real-claude";
+import { CHEAPEST_MODEL, claudeConfigDir, encodeCwd } from "./real-claude";
 
 /**
  * Runs a command through the shell, as a person types it, and gives up after `ms`. On giving up it ends the whole
@@ -49,7 +49,7 @@ test("a session the CLI ran in a project's folder is on the Resume list, and cho
   }
   const run = await runCli(`claude -p --model ${CHEAPEST_MODEL} "Reply with only the word resumed."`, folder, env, 120_000);
   expect(run.status, run.stderr).toBe(0);
-  const records = path.join(claudeConfigDir(process.env), "projects", folder.replace(/[^A-Za-z0-9]/g, "-"));
+  const records = path.join(claudeConfigDir(process.env), "projects", encodeCwd(folder));
   const [record] = readdirSync(records).filter((f) => f.endsWith(".jsonl"));
   const recordPath = path.join(records, record!);
   writeFileSync(recordPath, readFileSync(recordPath, "utf8").replaceAll('"entrypoint":"sdk-cli"', '"entrypoint":"cli"'));

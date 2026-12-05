@@ -6,9 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-// @ts-expect-error: a plain script without type declarations.
-import { encodeCwd } from "../../../scripts/claude-invocation.mjs";
-import { CHEAPEST_MODEL, OWNER_WORD, claudeConfigDir, notCheapest, realClaudeEnv, refusal, removeRecords } from "./real-claude";
+import { CHEAPEST_MODEL, OWNER_WORD, claudeConfigDir, encodeCwd, notCheapest, realClaudeEnv, refusal, removeRecords } from "./real-claude";
 
 describe("the owner's word", () => {
   it("is the variable set to 1, and nothing else", () => {
@@ -32,10 +30,6 @@ describe("Core's environment for a real-backend check", () => {
 
   it("runs the machine's own claude, never an ERSA_CLAUDE inherited from the caller", () => {
     expect(realClaudeEnv({ ERSA_CLAUDE: "stale.exe" })).not.toHaveProperty("ERSA_CLAUDE");
-  });
-
-  it("runs the program the check names as the real one, when it names one", () => {
-    expect(realClaudeEnv({ ERSA_CLAUDE: "stale.exe" }, "stand-in.exe").ERSA_CLAUDE).toBe("stand-in.exe");
   });
 
   it("leaves the caller's environment as it was", () => {

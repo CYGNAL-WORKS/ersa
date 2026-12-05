@@ -14,7 +14,8 @@
 //!   sessions, which pass no `--resume`, are not touched.
 //! - With `ERSA_STAND_IN_ANSWER` set, it answers the host's `initialize`
 //!   request with one model, the CLI's own `default` entry, so detection
-//!   lists it and the session starts and takes messages; it answers
+//!   lists it and the session starts and takes messages; that entry
+//!   resolves to the model `ANTHROPIC_MODEL` names, when it names one; it answers
 //!   `get_settings` with `low` as the effort a session given none runs
 //!   with, so detection marks it the default effort; it then accepts
 //!   each change of model, permission mode or effort as the CLI does.
@@ -113,11 +114,7 @@ fn main() {
 /// Whether a `user` line from the host says exactly `text`, given as a
 /// string or as one text block.
 fn said(message: &serde_json::Value, text: &str) -> bool {
-    let content = &message["message"]["content"];
-    content.as_str() == Some(text)
-        || content
-            .as_array()
-            .is_some_and(|blocks| blocks.iter().any(|b| b["text"].as_str() == Some(text)))
+    text_of(message) == Some(text)
 }
 
 /// The text of a `user` line from the host, given as a string or as its
@@ -127,6 +124,16 @@ fn text_of(message: &serde_json::Value) -> Option<&str> {
     content
         .as_str()
         .or_else(|| content.as_array()?.iter().find_map(|b| b["text"].as_str()))
+}
+
+/// The model its `default` entry resolves to: the one `ANTHROPIC_MODEL`
+/// names when it is set, so a check sees which model Core started the CLI
+/// with, else a name of its own.
+fn default_model() -> String {
+    std::env::var("ANTHROPIC_MODEL")
+        .ok()
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| "stand-in-model".into())
 }
 
 /// Asks the host's permission to write `name` in the working folder, as the
@@ -343,7 +350,7 @@ fn answer_initialize() {
                         "models": [{
                             "value": "default",
                             "displayName": "Default (recommended)",
-                            "resolvedModel": "stand-in-model",
+                            "resolvedModel": default_model(),
                             "supportedEffortLevels": ["low", "high"],
                         }],
                     },

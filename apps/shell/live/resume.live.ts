@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { claudeConfigDir, encodeCwd } from "./real-claude";
 
 // Resume in the running window with real Claude Code (#321; FLOW-RESUME-SESSION-R01, R02, R08): a session stopped by
 // quitting Ersa, and written to after Ersa is opened again, continues in the same record.
@@ -49,7 +49,7 @@ test("a session stopped by quitting Ersa continues in the same record when writt
   await ersa.shot("resumed");
 
   // One record holds both turns: the CLI's own session file for the folder.
-  const records = path.join(homedir(), ".claude", "projects", folder.replace(/[^A-Za-z0-9]/g, "-"));
+  const records = path.join(claudeConfigDir(process.env), "projects", encodeCwd(folder));
   const files = readdirSync(records).filter((f) => f.endsWith(".jsonl"));
   const both = files.filter((f) => {
     const text = readFileSync(path.join(records, f), "utf8");

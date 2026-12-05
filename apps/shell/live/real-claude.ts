@@ -11,7 +11,7 @@ import path from "node:path";
 import { encodeCwd as encodeCwdUntyped } from "../../../scripts/claude-invocation.mjs";
 
 /** The CLI's folder name for a working directory under its `projects/`: the recorders' copy, so the two never differ. */
-const encodeCwd = encodeCwdUntyped as (cwd: string) => string;
+export const encodeCwd = encodeCwdUntyped as (cwd: string) => string;
 
 /**
  * The variable the owner sets, to `1`, for a run in which live checks may run his real Claude Code. Only he sets it,
@@ -30,14 +30,12 @@ export function refusal(env: NodeJS.ProcessEnv): string | undefined {
 
 /**
  * Core's environment for a real-backend check: the caller's, with the cheapest model named for every session that
- * names none (the CLI reads `ANTHROPIC_MODEL` when it is given no `--model`), and the CLI to run. That is the
- * `claude` the machine finds, since Core prefers `ERSA_CLAUDE` and one inherited from the caller is not the real CLI;
- * or `program` when a check names one, as the harness's own check names the stand-in.
+ * names none (the CLI reads `ANTHROPIC_MODEL` when it is given no `--model`), and no `ERSA_CLAUDE`, so Core runs the
+ * `claude` the machine finds: Core prefers `ERSA_CLAUDE`, and one inherited from the caller is not the real CLI.
  */
-export function realClaudeEnv(env: NodeJS.ProcessEnv, program?: string): NodeJS.ProcessEnv {
+export function realClaudeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { ...env, ANTHROPIC_MODEL: CHEAPEST_MODEL };
-  if (program === undefined) delete out.ERSA_CLAUDE;
-  else out.ERSA_CLAUDE = program;
+  delete out.ERSA_CLAUDE;
   return out;
 }
 

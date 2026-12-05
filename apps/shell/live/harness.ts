@@ -22,7 +22,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { type Browser, type Locator, type Page, test as base, chromium, expect } from "@playwright/test";
 import { binaries } from "./paths";
-import { claudeConfigDir, notCheapest, realClaudeEnv, refusal, removeRecords } from "./real-claude";
+import { OWNER_WORD, claudeConfigDir, notCheapest, realClaudeEnv, refusal, removeRecords } from "./real-claude";
 
 /** Which backend CLI Core starts for a session. */
 export type Backend =
@@ -33,6 +33,16 @@ export type Backend =
    * model, its records removed afterward (real-claude.ts). Otherwise the check is skipped.
    */
   | "claude";
+
+/**
+ * The stand-in in the real Claude Code's place, for the harness's own checks of how it treats the real backend
+ * (`real-claude.live.ts`): Core runs the stand-in as the real CLI, `configDir` stands for the person's Claude folder,
+ * and `ownerWord` for the owner's word. Nothing real runs, so the check may give or withhold the word itself.
+ */
+export interface StandInAsReal {
+  configDir: string;
+  ownerWord: boolean;
+}
 
 /** What a system dialog answers: a path, several paths, or `null` for Cancel. */
 export type DialogAnswer = string | string[] | null;
@@ -239,23 +249,27 @@ process.once("exit", () => {
   }
 });
 
-export const test = base.extend<{ backend: Backend; realClaude: string | undefined; installedLater: boolean; signedOut: boolean; ersa: Ersa }>({
+export const test = base.extend<{
+  backend: Backend;
+  standInAsReal: StandInAsReal | undefined;
+  installedLater: boolean;
+  signedOut: boolean;
+  ersa: Ersa;
+}>({
   backend: ["stand-in", { option: true }],
-  /**
-   * With `claude`: the program Core runs as the real Claude Code, by default the `claude` this machine finds. Only the
-   * harness's own check names one, the stand-in, so a refusal that broke would still start nothing real.
-   */
-  realClaude: [undefined, { option: true }],
+  /** With `claude`: the stand-in in the real Claude Code's place (StandInAsReal). */
+  standInAsReal: [undefined, { option: true }],
   /** With the stand-in: Core finds no backend until the test calls `installBackend()`. */
   installedLater: [false, { option: true }],
   /** With the stand-in: it reports that it is signed out, as a signed-out Claude Code does (FLOW-SIGN-IN). */
   signedOut: [false, { option: true }],
 
   ersa: [
-    async ({ backend, realClaude, installedLater, signedOut }, use, testInfo) => {
+    async ({ backend, standInAsReal, installedLater, signedOut }, use, testInfo) => {
       // The real Claude Code spends the owner's usage, so it runs only on his word: without it the check is skipped,
       // before anything is written or started.
-      const refused = backend === "claude" ? refusal(process.env) : undefined;
+      const word = standInAsReal ? { [OWNER_WORD]: standInAsReal.ownerWord ? "1" : "" } : process.env;
+      const refused = backend === "claude" ? refusal(word) : undefined;
       testInfo.skip(refused !== undefined, refused);
       const bin = binaries();
       // Which backend this test ran, beside its screenshots: scripts/live-shots.mjs publishes screenshots only from a
@@ -301,7 +315,7 @@ export const test = base.extend<{ backend: Backend; realClaude: string | undefin
         launches += 1;
         const nth = launches;
         const log = (name: string) => testInfo.outputPath(nth === 1 ? `${name}.log` : `${name}-${nth}.log`);
-        const coreEnv: NodeJS.ProcessEnv = backend === "stand-in" ? { ...process.env } : realClaudeEnv(process.env, realClaude);
+        const coreEnv: NodeJS.ProcessEnv = backend === "stand-in" ? { ...process.env } : realClaudeEnv(process.env);
         if (backend === "stand-in") {
           coreEnv.ERSA_CLAUDE = installedLater ? later : bin.standIn;
           coreEnv.ERSA_STAND_IN_ANSWER = "1";
@@ -314,6 +328,9 @@ export const test = base.extend<{ backend: Backend; realClaude: string | undefin
           // Session records go to the test's own folder, never the owner's: the stand-in writes one with a session's
           // first message, as the CLI does, and Core reads them from there.
           coreEnv.CLAUDE_CONFIG_DIR = path.join(dir, "claude");
+        } else if (standInAsReal) {
+          // Everything of the real backend's environment, the stand-in and its folder in the CLI's and the person's place.
+          Object.assign(coreEnv, { ERSA_CLAUDE: bin.standIn, ERSA_STAND_IN_ANSWER: "1", CLAUDE_CONFIG_DIR: standInAsReal.configDir });
         }
         running.push(start(bin.core, ["serve", "--endpoint", label, "--data-dir", path.join(dir, "data")], coreEnv, log("core")));
         await waitFor(() => corePipe(label) !== undefined, "Core to serve its endpoint", running, deadline);
@@ -424,9 +441,20 @@ export const test = base.extend<{ backend: Backend; realClaude: string | undefin
       } finally {
         // Which models the real Claude Code ran on, asked of Core while it still serves.
         const offModel = backend === "claude" && corePipe(label) !== undefined ? notCheapest(await sessionModels(label)) : [];
-        await quit();
-        // The records its sessions left in the person's Claude folder, before the folders that name them are gone.
-        const records = backend === "claude" ? removeRecords(dir, claudeConfigDir(process.env), quitted.map((p) => p.pid)) : [];
+        let quitFailed: unknown;
+        try {
+          await quit();
+        } catch (e) {
+          quitFailed = e;
+        }
+        // The records its sessions left in the person's Claude folder, before the folders that name them are gone; even
+        // when the quit failed, since the CLIs it ended have written theirs.
+        const config = standInAsReal?.configDir ?? claudeConfigDir(process.env);
+        const records = backend === "claude" ? removeRecords(dir, config, quitted.map((p) => p.pid)) : [];
+        if (quitFailed !== undefined) {
+          if (records.length === 0) throw quitFailed;
+          throw new Error(`${String(quitFailed)}; and the live check left behind ${records.join(", ")}`);
+        }
         rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
         const unended = running.filter((child) => !ended(child)).map((child) => child.pid);
         const left = [
