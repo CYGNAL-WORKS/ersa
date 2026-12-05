@@ -11,7 +11,7 @@ use ersa_adapter::RecordEvent;
 use ersa_core::persistence::SessionRow;
 use ersa_protocol::events::{BackendPassthrough, Event};
 use serde_json::{Value, json};
-use support::backend_only::{Backend, ersa_session, path, workspaces};
+use support::backend_only::{Backend, ersa_session, listed_times, path, workspaces};
 use support::fake::{self, FolderListing};
 use support::{Client, TestCore, project, start_with_adapters, tempdir};
 
@@ -213,7 +213,8 @@ async fn a_running_session_moves_only_once_it_has_stopped() {
 /// Of several records carrying one session's conversation on, it moves to
 /// the one last active latest, whatever their ids. A record that can't be
 /// read, or holds no conversation entry, counts as earlier than one that
-/// can; of two tied, the lowest id is taken.
+/// can; of two tied, the lowest id is taken. Times are compared as times:
+/// one with a fraction is later than the same second without.
 // verifies: FLOW-RESUME-SESSION-R43
 #[tokio::test(flavor = "multi_thread")]
 async fn of_records_carrying_one_on_the_one_last_active_latest_is_taken() {
@@ -223,16 +224,23 @@ async fn of_records_carrying_one_on_the_one_last_active_latest_is_taken() {
     let at = "2026-11-01T09:00:00.000Z";
     let (earlier_day, later_day) = ("2026-11-02T09:00:00.000Z", "2026-11-03T09:00:00.000Z");
     let mut sessions = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         sessions.push(stopped_at(&core, &mut client, &backend, &root, at).await);
     }
     // 0: the later is the higher id. 1: the lower id can't be read. 2: the
-    // lower id holds no conversation entry. 3: the two tied.
+    // lower id holds no conversation entry. 3: the two tied. 4: the later is
+    // the higher id, and sorts first as text.
     let pairs = [
         ("rec-0a", earlier_day, "rec-0b", later_day),
         ("rec-1a", later_day, "rec-1b", earlier_day),
         ("rec-2a", later_day, "rec-2b", earlier_day),
         ("rec-3a", earlier_day, "rec-3b", earlier_day),
+        (
+            "rec-4a",
+            "2026-11-02T09:00:01Z",
+            "rec-4b",
+            "2026-11-02T09:00:01.500Z",
+        ),
     ];
     for ((_, from), (lower, lower_at, higher, higher_at)) in sessions.iter().zip(pairs) {
         record_at(&backend, lower, "one", lower_at, &folder);
@@ -255,11 +263,73 @@ async fn of_records_carrying_one_on_the_one_last_active_latest_is_taken() {
 
     client.result("session.list", json!({})).await;
 
-    let moved_to = ["rec-0b", "rec-1b", "rec-2b", "rec-3a"];
+    let moved_to = ["rec-0b", "rec-1b", "rec-2b", "rec-3a", "rec-4b"];
     for (n, (id, _)) in sessions.iter().enumerate() {
         let now = row_of(&core, id).await.backend_session_id.unwrap();
         assert_eq!(now, moved_to[n], "case {n}");
     }
+}
+
+/// A record gone between the listing and the read of when it was last
+/// active is no target: the session moves to one still there, and with
+/// none left it does not move.
+// verifies: FLOW-RESUME-SESSION-R43
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_gone_since_the_listing_is_no_target() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let at = "2026-11-01T09:00:00.000Z";
+    let (one_left, one_left_on) = stopped_at(&core, &mut client, &backend, &root, at).await;
+    let (none_left, none_left_on) = stopped_at(&core, &mut client, &backend, &root, at).await;
+    // The gone one is the later, so only its going makes the other the one.
+    record_at(
+        &backend,
+        "rec-a",
+        "gone",
+        "2026-11-03T09:00:00.000Z",
+        &folder,
+    );
+    record_at(
+        &backend,
+        "rec-b",
+        "left",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    record_at(
+        &backend,
+        "rec-c",
+        "gone",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-a", &[&one_left_on]);
+    backend.carry_on("rec-b", &[&one_left_on]);
+    backend.carry_on("rec-c", &[&none_left_on]);
+    let listed = backend.listings_of(&folder).len();
+
+    // The folder is read, then held; the two records go meanwhile.
+    let gate = backend.hold(&folder);
+    let listing = client.request("session.list", json!({})).await;
+    listed_times(&backend, &folder, listed + 1).await;
+    for gone in ["rec-a", "rec-c"] {
+        backend.records.lock().unwrap().remove(gone);
+    }
+    drop(gate);
+    client.response(listing).await;
+
+    let now = |id: &str| {
+        let core = core.core();
+        let id = id.to_string();
+        async move {
+            let rows = core.store.sessions().await.unwrap();
+            let row = rows.into_iter().find(|row| row.id == id).unwrap();
+            row.backend_session_id.unwrap()
+        }
+    };
+    assert_eq!(now(&one_left).await, "rec-b");
+    assert_eq!(now(&none_left).await, none_left_on);
 }
 
 /// Of the sessions Core holds in one conversation, only the one whose

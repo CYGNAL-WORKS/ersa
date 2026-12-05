@@ -15,6 +15,8 @@ use std::sync::Arc;
 
 use ersa_adapter::Transport;
 use ersa_protocol::core_api::WorkspaceState;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use super::backend_only::{Folder, list_folders, summarize};
 use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
@@ -26,8 +28,9 @@ use crate::persistence::SessionRow;
 enum Activity {
     /// The backend no longer has it.
     Gone,
-    /// Its last activity, `None` when it holds no usable time.
-    At(Option<String>),
+    /// Its last activity, `None` when it holds no usable time. Parsed, so
+    /// that times with fractions of different lengths order as times.
+    At(Option<OffsetDateTime>),
     /// It could not be read in time.
     Unread,
 }
@@ -178,7 +181,7 @@ impl SessionManager {
     /// the listing is no target, and with none left there is none. One alone
     /// is read too, so that a record gone since the listing is never moved to.
     async fn latest_of(&self, folder: &Folder, targets: &[&str]) -> Option<String> {
-        let mut latest: Option<(Option<String>, String)> = None;
+        let mut latest: Option<(Option<OffsetDateTime>, String)> = None;
         for (target, read) in targets.iter().zip(self.activities(folder, targets).await) {
             let at = match read {
                 Activity::At(at) => at,
@@ -232,7 +235,7 @@ impl SessionManager {
             .filter_map(|row| row.backend_session_id.as_deref())
             .collect();
         let activities = self.activities(folder, &records).await;
-        let mut winner: Option<(Option<String>, &'a str)> = None;
+        let mut winner: Option<(Option<OffsetDateTime>, &'a str)> = None;
         // `rows` is in the order Core stored them, so a later contender
         // wins only with a later time.
         for (row, read) in contenders.iter().zip(activities) {
@@ -272,9 +275,12 @@ impl SessionManager {
                 continue;
             };
             activities[index] = match read {
-                Ok(Some(summary)) => {
-                    Activity::At(summary.last_activity_at.filter(|at| is_rfc3339(at)))
-                }
+                Ok(Some(summary)) => Activity::At(
+                    summary
+                        .last_activity_at
+                        .filter(|at| is_rfc3339(at))
+                        .and_then(|at| OffsetDateTime::parse(&at, &Rfc3339).ok()),
+                ),
                 Ok(None) => Activity::Gone,
                 Err(e) => {
                     tracing::warn!(record = %records[index], error = %e, "could not read when a record was last active");
