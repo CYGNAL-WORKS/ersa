@@ -1886,8 +1886,13 @@ fn listing_a_directory_names_each_records_own_working_directory() {
     let empty = "3e7df0a1-4c91-4d6c-8a85-8c4f3f6dae44";
     fs::write(dir.join(format!("{empty}.jsonl")), queued + "\n").unwrap();
 
+    let listed: Vec<(String, String)> = list_records(home.path(), CWD)
+        .unwrap()
+        .into_iter()
+        .map(|record| (record.backend_session_id, record.cwd))
+        .collect();
     assert_eq!(
-        list_records(home.path(), CWD).unwrap(),
+        listed,
         vec![
             (SESSION_A.to_string(), CWD.to_string()),
             (SESSION_B.to_string(), other.to_string()),
@@ -1924,7 +1929,7 @@ fn listing_a_directory_leaves_out_the_runs_the_clis_own_list_hides() {
     let listed: Vec<String> = list_records(home.path(), CWD)
         .unwrap()
         .into_iter()
-        .map(|(id, _)| id)
+        .map(|record| record.backend_session_id)
         .collect();
     assert_eq!(listed, [SESSION_A, SESSION_B]);
 }

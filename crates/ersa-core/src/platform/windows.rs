@@ -151,14 +151,6 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     Ok(ordinary)
 }
 
-/// The key two spellings of one path share. Windows file systems ignore
-/// case, so `D:\Repo` and `d:\repo` are one folder; separators are unified
-/// too, since git writes `D:/repo`.
-pub fn path_key(path: &str) -> String {
-    let unified = path.replace('/', "\\");
-    unified.trim_end_matches('\\').to_lowercase()
-}
-
 /// Accepts connections on one named pipe.
 ///
 /// A named pipe server is a set of pipe instances, one per client. Each

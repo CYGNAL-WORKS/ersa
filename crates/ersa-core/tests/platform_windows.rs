@@ -15,7 +15,7 @@ use std::time::Duration;
 use ersa_adapter::ProcessSpec;
 use ersa_core::transport::{LocalTreeTransport, run};
 
-use ersa_core::platform::{canonicalize, default_endpoint, labelled_endpoint, path_key};
+use ersa_core::platform::{canonicalize, default_endpoint, labelled_endpoint};
 
 /// The current user's SID, as Windows itself reports it.
 fn current_sid() -> String {
@@ -92,12 +92,6 @@ fn canonical_paths_are_not_verbatim() {
     // Letter case is the file system's, not the caller's.
     let shouted = Path::new(&text.to_uppercase()).to_path_buf();
     assert_eq!(canonicalize(&shouted).expect("upper case"), canonical);
-}
-
-#[test]
-fn path_keys_ignore_case_and_separators() {
-    assert_eq!(path_key(r"D:\Repo\"), path_key("d:/repo"));
-    assert_ne!(path_key(r"D:\repo"), path_key(r"D:\repo2"));
 }
 
 /// Windows matches environment names without regard to case, so a removal
