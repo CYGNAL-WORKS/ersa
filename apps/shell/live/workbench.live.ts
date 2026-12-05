@@ -67,5 +67,7 @@ test("the workbench opens, resizes, and opens again at that width after a restar
   await page.keyboard.press("Enter");
   await expect(workbench(page)).toHaveCount(0);
   await expect(rail(page).getByRole("button", { name: "Arrange sessions" })).toBeFocused();
+  // Out of reach at once, it runs back to nothing over motion-settle, then the size ease lets it go.
+  await expect(page.locator(".workbench")).toHaveCount(0);
   await ersa.shot("closed");
 });
