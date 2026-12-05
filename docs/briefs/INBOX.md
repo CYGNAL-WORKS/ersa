@@ -16,4 +16,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 
 
-- [ ] 2026-12-05 none: docs/design/RAIL.md (The delete question) describes no reading state, though the question has one ("Checking what would be lost…") while it reads `workspace.changes`, and #837 gives the root workspace's question one too: it now reads `session.list` when it opens, to say what stays of the conversation, and the conversation's sentence reads as not known until the list answers. Built so: Cancel holds focus while it reads, as it does when asking.
