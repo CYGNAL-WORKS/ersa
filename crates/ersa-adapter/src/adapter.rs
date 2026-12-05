@@ -779,6 +779,36 @@ pub trait AdapterSink: Send + Sync {
     /// the transport lost track of it. Called exactly once per session, after
     /// the last `record`.
     fn process_exited(&self, exit: io::Result<ProcessExit>);
+
+    /// The harness tools server for this session (PROTO-HARNESS-TOOLS), when
+    /// Core serves it one: the adapter declares it to the backend and
+    /// hands it the backend's MCP messages for it. The sink is the
+    /// session's, so the server it gives answers as that session. The
+    /// default is none, for a process that is no session (the model
+    /// probe, a sign-in), which declares no server.
+    fn harness_tools(&self) -> Option<Arc<dyn HarnessTools>> {
+        None
+    }
+}
+
+/// Ersa's harness tools server as one session's backend reaches it
+/// (PROTO-HARNESS-TOOLS). It speaks MCP: the adapter carries each JSON-RPC
+/// message the backend sends the server to [`HarnessTools::message`] and
+/// carries the answer back, however the backend's protocol wraps them.
+#[async_trait]
+pub trait HarnessTools: Send + Sync {
+    /// Answers one MCP JSON-RPC message: the JSON-RPC answer to a request,
+    /// or `None` for a notification. A call may take as long as its tool
+    /// does (minutes, for a start), so the adapter awaits it away from its
+    /// read loop.
+    ///
+    /// When the backend cancels a request, the adapter drops that call's
+    /// future, wherever it is, and sends no answer: the cancellation itself
+    /// never reaches the server. So a tool that must undo work when it is
+    /// stopped part way does so when its future is dropped, as a session's
+    /// start is when a stop drops it. The adapter drops every call still
+    /// running when the backend's process ends, too.
+    async fn message(&self, message: Value) -> Option<Value>;
 }
 
 /// Turns one live session's raw lines into Ersa events

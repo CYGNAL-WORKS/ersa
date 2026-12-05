@@ -112,6 +112,9 @@ pub struct Stats {
     pub stops: AtomicUsize,
     /// The configuration of every session started, in order.
     pub configs: Mutex<Vec<SessionConfig>>,
+    /// The harness tools server Core's sink offered each session started,
+    /// in the same order.
+    pub harness_tools: Mutex<Vec<Served>>,
     /// Renames sent to a running backend.
     pub live_renames: AtomicUsize,
     /// Renames written to a record.
@@ -175,6 +178,20 @@ impl Stats {
             );
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
+    }
+}
+
+/// The harness tools server a start was offered, if any.
+#[derive(Clone)]
+pub struct Served(pub Option<Arc<dyn ersa_adapter::HarnessTools>>);
+
+impl std::fmt::Debug for Served {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Served({})",
+            if self.0.is_some() { "a server" } else { "none" }
+        )
     }
 }
 
@@ -810,6 +827,11 @@ impl Adapter for FakeAdapter {
     ) -> Result<Box<dyn AdapterSession>, AdapterError> {
         self.stats.starts.fetch_add(1, Ordering::SeqCst);
         self.stats.configs.lock().unwrap().push(config.clone());
+        self.stats
+            .harness_tools
+            .lock()
+            .unwrap()
+            .push(Served(sink.harness_tools()));
         self.run_command("start", transport.as_ref()).await?;
         sink.record(
             Direction::Host,

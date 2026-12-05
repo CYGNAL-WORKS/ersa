@@ -46,8 +46,8 @@ use std::time::Duration;
 
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, CallOffOnDrop,
-    Direction, OpenElsewhere, PermissionDecision, ProcessExit, QuestionReply, RawLine,
-    RecordDeletion, RecordEvent, RecordSummary, SessionConfig, TitleRules, Transport,
+    Direction, HarnessTools, OpenElsewhere, PermissionDecision, ProcessExit, QuestionReply,
+    RawLine, RecordDeletion, RecordEvent, RecordSummary, SessionConfig, TitleRules, Transport,
 };
 use ersa_protocol::core_api::rpc::Notification;
 use ersa_protocol::core_api::{
@@ -61,6 +61,7 @@ use tokio::task::AbortHandle;
 
 use crate::admission::{Admission, Attached, Command, Refusal, Report, RowChange, UnderWay};
 use crate::app_log::{AppLog, Facts, LifecycleFact};
+use crate::harness_tools;
 use crate::lock;
 use crate::persistence::{self, SessionRow, Store, now_rfc3339};
 use crate::projection::View;
@@ -3009,6 +3010,11 @@ struct CoreSink {
     exit_seen: watch::Sender<bool>,
     /// Becomes true when the fact that ends the session is queued.
     ended: watch::Sender<bool>,
+    /// The harness tools server this run's backend reaches, answering as
+    /// this session (PROTO-HARNESS-TOOLS-R01). Every run gets one: a new
+    /// session's, a resumed one's and a fork's all start through
+    /// [`SessionManager::launch`], which makes this sink.
+    harness_tools: Arc<harness_tools::Server>,
 }
 
 tokio::task_local! {
@@ -3071,6 +3077,7 @@ impl CoreSink {
             stop_requested: AtomicBool::new(false),
             exit_seen: watch::Sender::new(false),
             ended: watch::Sender::new(false),
+            harness_tools: Arc::new(harness_tools::Server::new(session_id)),
         }
     }
 
@@ -3207,6 +3214,11 @@ impl AdapterSink for CoreSink {
         // the log.
         let shown: String = line.chars().take(2000).collect();
         tracing::debug!(session = %self.session_id, stderr = %shown, "backend stderr");
+    }
+
+    fn harness_tools(&self) -> Option<Arc<dyn HarnessTools>> {
+        let server: Arc<dyn HarnessTools> = self.harness_tools.clone();
+        Some(server)
     }
 
     fn process_exited(&self, exit: io::Result<ProcessExit>) {
