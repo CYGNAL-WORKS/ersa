@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { motionSetting } from "../theme/motion/testing";
 import type { Project, Session } from "../protocol/core-api.gen";
 import { RailTree } from "./RailTree";
 
@@ -56,6 +57,9 @@ describe("a working session's glyph", () => {
 });
 
 describe("a session that comes to need the user", () => {
+  // Motion on: with reduced motion, or where the window can't say, the chevron never breathes.
+  beforeEach(() => motionSetting(false));
+  afterEach(() => vi.unstubAllGlobals());
   const chevron = (container: HTMLElement) => container.querySelector<HTMLElement>(".session-chevron-button > *, .session-chevron");
 
   it("breathes its chevron once, where the tile is", () => {

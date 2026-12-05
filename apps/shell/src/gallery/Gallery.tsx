@@ -52,7 +52,9 @@ import type { Draft } from "../session/questionForm";
 import { type ShelfShown, type ShelfShows, shelfTone, shownAfter, shownRequest } from "../session/shelf";
 import { tileOf } from "../session/tile";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
+import { holdPartWay } from "../theme/motion";
 import "./Gallery.css";
+import { motionPrimitives } from "./MotionPrimitives";
 
 const hello: CoreHelloResult = {
   core_version: "0.1.0",
@@ -905,14 +907,8 @@ function SessionStage({ noted: initial, held, refusedChange }: { noted: boolean;
     if (!held || noted || !stage) return;
     // Reading a style starts the note's fade, which the stylesheet gives it; the room's ease is already running.
     getComputedStyle(stage.querySelector(".composer-note") ?? stage).opacity;
-    for (const going of stage.getAnimations({ subtree: true })) {
-      const length = Number(going.effect?.getComputedTiming().duration) || 0;
-      going.pause();
-      going.currentTime = length / 4;
-      // Kept as inline styles and the animation ended, so nothing is left for a screenshot to play to its end.
-      going.commitStyles();
-      going.cancel();
-    }
+    // Kept as inline styles and the animations ended, so nothing is left for a screenshot to play to its end.
+    holdPartWay(stage, 1 / 4);
   }, [held, noted, stage]);
   useEffect(() => {
     if (!stage) return;
@@ -2258,6 +2254,8 @@ const entries: Entry[] = [
     name: "Motion",
     states: motions,
   },
+  // DESIGN.md, Motion: the motion module's primitives, each held part-way.
+  { name: "MotionPrimitives", states: motionPrimitives },
 ];
 
 /** Each section's name, in the gallery's order, as its `data-component` attribute carries it. */

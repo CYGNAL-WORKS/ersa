@@ -7,7 +7,7 @@ import { type ShelfShows, shownRequest } from "../session/shelf";
 import type { TileView } from "../session/tile";
 import { Button } from "./Button";
 import { ContextRing } from "./ContextRing";
-import { HeightEase, reducedMotion } from "../theme/motion";
+import { SizeEase, reducedMotion } from "../theme/motion";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { PermissionAnswers } from "./PermissionAnswers";
 import { QuestionForm } from "./QuestionForm";
@@ -244,7 +244,7 @@ function nextSaid(shows: ShelfShows): string {
  * motion on.
  */
 function useMovingOn(root: { current: HTMLElement | null }, key: string, moved: boolean) {
-  const ease = useRef(new HeightEase()).current;
+  const ease = useRef(new SizeEase()).current;
   const lastKey = useRef(key);
   const focused = useRef(false);
   useEffect(() => {

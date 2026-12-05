@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { motionSetting } from "./theme/motion/testing";
 import { App } from "./App";
 import { mergePatch } from "./session/arrangement";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
@@ -1733,6 +1734,8 @@ describe("pinning a session from its tile", () => {
   });
 
   it("slides each moved tile and heading from where it was over motion-settle with motion-ease-in-out", async () => {
+    // Motion on: with reduced motion, or where the window can't say, nothing slides.
+    motionSetting(false);
     await open();
     // jsdom lays nothing out: each slid element sits at its order on the page, and the motion tokens are set here.
     document.documentElement.style.setProperty("--motion-settle", "240ms");
@@ -1761,6 +1764,7 @@ describe("pinning a session from its tile", () => {
       expect(tile?.keyframes).toEqual([{ transform: `translateY(${(before.indexOf("session:s2") - after.indexOf("session:s2")) * 10}px)` }, { transform: "none" }]);
       expect(tile?.options).toEqual({ duration: 240, easing: "ease-in-out" });
     } finally {
+      vi.unstubAllGlobals();
       rect.mockRestore();
       delete (HTMLElement.prototype as { animate?: unknown }).animate;
       document.documentElement.removeAttribute("style");

@@ -8,7 +8,7 @@ import { type ArrangeProblem, DEFAULT_ARRANGEMENT, type GroupBy, type Show, type
 import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { HeightEase, type Place, arrive, placesOf, rearrange } from "../theme/motion";
+import { SizeEase, type Place, arrive, placesOf, rearrange } from "../theme/motion";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
 import { type Backends, type ForcedTile, type OpenShelf, SessionTile, TileItem } from "./SessionTile";
@@ -569,7 +569,7 @@ export function Refusals({
  */
 function EasedNotes({ shown, children }: { shown: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const ease = useRef(new HeightEase()).current;
+  const ease = useRef(new SizeEase()).current;
   const lastShown = useRef(shown);
   useLayoutEffect(() => {
     if (!box.current) return;

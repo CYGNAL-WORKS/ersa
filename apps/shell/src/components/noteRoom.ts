@@ -2,7 +2,7 @@
 // (docs/design/COMPOSER.md, The sign-in note). One hook for both, so the two never drift apart.
 
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { HeightEase, fades } from "../theme/motion";
+import { SizeEase, reducedMotion } from "../theme/motion";
 
 /**
  * The note's room: while there is a note, the room takes the height of what it holds; without one it takes none,
@@ -24,14 +24,14 @@ export function useNoteRoom(note: ReactNode | undefined, words: RefObject<HTMLEl
   const focusWords = useRef(false);
   if (wasNoted !== noted) {
     setWasNoted(noted);
-    setLeaving(!noted && fades());
+    setLeaving(!noted && !reducedMotion());
     focusWords.current = !noted && row.current?.contains(document.activeElement) === true;
   }
   const shown = noted ? note : leaving ? lastNote.current : undefined;
 
   const room = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const ease = useRef(new HeightEase()).current;
+  const ease = useRef(new SizeEase()).current;
   // Whether the room held the note when it last eased: the change that takes the note away eases too.
   const easedNoted = useRef(noted);
   const easeRoom = useRef(() => {});
