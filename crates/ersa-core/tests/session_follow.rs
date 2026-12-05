@@ -602,6 +602,7 @@ async fn delete_deletes_the_current_record_alone() {
 /// some, and absent while Core does not know: for a folder not listed yet,
 /// after a listing that failed, and for a session whose record the listing
 /// holds only as another's earlier record.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
 #[tokio::test(flavor = "multi_thread")]
 async fn session_list_says_whether_earlier_records_stay() {
     let backend = Backend::default();
@@ -671,6 +672,7 @@ async fn session_list_says_whether_earlier_records_stay() {
 /// there while the other holds the current record: the listing holds its
 /// record only as the other's earlier record, so whether it has earlier
 /// records of its own is not known, and the other's are.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_on_an_earlier_record_another_holds_is_not_known() {
     let backend = Backend::default();

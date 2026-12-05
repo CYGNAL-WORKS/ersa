@@ -41,22 +41,26 @@ describe("what the delete question says of the conversation", () => {
   const conversation = (earlier?: boolean) =>
     show({ kind: "asking", goes: whatGoes(root, undefined), changed: false, ...(earlier === undefined ? {} : { earlier }) }).textContent;
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
   it("says the conversation is deleted for good when it has no earlier records", () => {
     expect(conversation(false)).toContain("The conversation is permanently deleted.");
   });
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
   it("says only the latest part goes when the backend carried the conversation on from earlier records", () => {
     const said = conversation(true);
     expect(said).toContain("The latest part of the conversation is permanently deleted. Its earlier parts aren't deleted.");
     expect(said).not.toContain("The conversation is permanently deleted");
   });
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
   it("promises nothing of earlier parts while Ersa doesn't know whether there are any", () => {
     const said = conversation();
     expect(said).toContain("This session's part of the conversation is permanently deleted. Any other parts aren't deleted.");
     expect(said).not.toContain("The conversation is permanently deleted");
   });
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
   it("keeps what it said while deleting, and says nothing of the whole going while it reads", () => {
     expect(show({ kind: "deleting", goes: whatGoes(root, undefined), earlier: true }).textContent).toContain("Its earlier parts aren't deleted.");
     cleanup();

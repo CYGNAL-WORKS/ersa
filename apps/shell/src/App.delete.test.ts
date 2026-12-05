@@ -139,6 +139,7 @@ describe("Delete on a tile", () => {
     expect(document.activeElement).toBe(tile("Fix the build"));
   });
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
   it("says what stays of the conversation as Core lists the session when the question opens", async () => {
     // The window first listed it with no earlier records; Core's list when the question opens says it has some.
     let lists = 0;

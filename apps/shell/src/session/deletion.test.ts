@@ -153,6 +153,7 @@ describe("the delete question against Core", () => {
     expect(calls.filter((c) => c.method !== "session.list")).toEqual([{ method: "session.delete", params: { id: "s1" } }]);
   });
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
   it("says whether the conversation has earlier records the delete leaves, as Core's list says, root and isolated", async () => {
     const listing = (earlier?: boolean) => () => [{ id: "s0" }, { id: "s1", ...(earlier === undefined ? {} : { has_earlier_records: earlier }) }];
     // Isolated, with earlier records: asked, and deleting, with them.
