@@ -271,7 +271,7 @@
 }
 
 /* The chevron of a session that needs the user and is not the active one: the shelf's handle, a control of its own
-   laid over the tile's trailing square (FLOW-APPROVE-PERMISSION-R22). Tile and chevron share the item's one cell. */
+   laid over the tile's trailing square (FLOW-APPROVE-PERMISSION-R44). Tile and chevron share the item's one cell. */
 .session-item > .session {
   grid-area: 1 / 1;
 }

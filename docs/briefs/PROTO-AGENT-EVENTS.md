@@ -166,7 +166,7 @@ The implementing crate projects every fixture in `docs/briefs/protocol/fixtures/
 - Whether subagent trees get their own `session_id` or stay nested under `parent_tool_use_id`.
 - How history shows a permission decision read from the session record, which keeps no permission prompt or request id, and which turn boundaries history shows without the turn ends the record omits. Claude Code records the decision on the tool result with `decision`, `source` (such as `config` or `user_temporary`), `reasonType`, and `grantScope`; `permission.decided` needs a request id, so no event carries it yet.
 - How the transcript shows a question once. Claude Code's question tool also projects, live and from the record, to `tool.requested` and `tool.result` (R18 rules out only `permission.requested`), and the record keeps no `question.asked`, so history has only the tool events; the interface work that shows a question in the transcript settles whether those tool events show beside the question card, live and in history.
-- Whether a Claude Code record entry with a `peer` origin maps to `user.message` origin `peer_session`, and how its `peer` is filled.
+- Whether a Claude Code record entry with a `peer` origin maps to `user.message` origin `peer_session`, and how its `peer` is filled. #823 records a message from another session; the ticket that projects it answers this here, and until then such an entry projects as the projection rules say, with origin `system`.
 
 ## Changes
 

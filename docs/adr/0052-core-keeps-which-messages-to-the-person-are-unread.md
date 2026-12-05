@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-04
 - Related briefs: FLOW-CO-WORK, PROTO-CORE-API, ARCH-CORE
+- Amends: ADR 0042 (what Core stores per session)
 
 ## Context
 
@@ -16,10 +17,10 @@ A session's message to the person waits in the rail until the person reads it (P
 
 ## Decision
 
-Option 1. A session's unread messages to the person are part of the person's arrangement of it, kept by Core as `unseen` is: the list in ADR 0042 gains "which of its messages to the person are unread". A planning session's call under `CLAUDE.md` (Decide the details), which the owner may overrule.
+Option 1. A session's unread messages to the person are part of the person's arrangement of it, kept by Core as `unseen` is: the arrangement ADR 0042 lists (pinned, section, archived, unseen) gains "which of its messages to the person are unread". This record amends that list and supersedes nothing else in ADR 0042. Whether the person has read something is the person's, not the backend's, as `unseen` is (REVIEW.md, What the backend owns, exempts the person's arrangement). A planning session's call under `CLAUDE.md` (Decide the details), which the owner may overrule.
 
 ## Consequences
 
-- Core adds a message to the unread ones only from the live stream, and forgets them when the session is deleted (PROTO-CORE-API-R187 to R189).
-- The store keeps ids, never a message's words or images, so nothing the backend owns is copied (ADR 0033).
+- Core adds a message to the unread ones only from the live stream, and forgets them when the session is deleted or removed (PROTO-CORE-API-R187 to R189).
+- The store keeps ids, never a message's words or images, so nothing the backend owns is copied (ADR 0042: the history is the backend's).
 - Revisit if a backend records read marks itself: then the backend's would win.
