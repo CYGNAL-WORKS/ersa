@@ -12,6 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use ersa_adapter::Transport;
 use ersa_protocol::core_api::WorkspaceState;
@@ -21,16 +22,13 @@ use time::format_description::well_known::Rfc3339;
 use super::backend_only::{Folder, list_folders, summarize};
 use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
-use crate::lock;
 use crate::persistence::SessionRow;
 
-/// Each folder's turn, by backend and path: held by one run from before it
-/// reads the rows until its moves are done, so two runs never choose for
-/// one conversation at once, and one that waited reads what the other
-/// moved. A run takes its folders' turns in one order, so two runs never
-/// wait on each other.
-pub(super) type Turns =
-    Arc<std::sync::Mutex<HashMap<(String, String), Arc<tokio::sync::Mutex<()>>>>>;
+/// How long a run waits for a workspace's turn while another run has it
+/// ([`Command::Follow`]): the other's listing (5 s), its reads of when
+/// records were last active (5 s) and its moves, with room to spare. A run
+/// that gives up leaves the workspace's sessions where they are this time.
+const TURN_WAIT: Duration = Duration::from_secs(15);
 
 /// What reading when a record was last active found.
 #[derive(Clone)]
@@ -127,17 +125,26 @@ impl SessionManager {
             return;
         }
 
-        // Each folder's turn, in order of its key: a run following one of
-        // them now finishes first, and what it moved is read below.
-        let key = |folder: &Folder| {
-            let backend = folder.adapter.backend().to_string();
-            (backend, folder.workspace.path.clone())
-        };
-        folders.sort_by_key(key);
-        let mut turns = Vec::with_capacity(folders.len());
-        for folder in &folders {
-            let turn = Arc::clone(lock(&self.following_turns).entry(key(folder)).or_default());
-            turns.push(turn.lock_owned().await);
+        // Each workspace's turn, from admission (FLOW-RESUME-SESSION-R41,
+        // FLOW-CLEAN-UP-R34): a run following one of them now finishes
+        // first, and what it moved is read below. Taken in order of the
+        // workspace's id, so two runs never wait on each other; held until
+        // this returns. A workspace whose turn did not come in time is left.
+        let mut workspaces: Vec<String> = folders.iter().map(|f| f.workspace.id.clone()).collect();
+        workspaces.sort();
+        workspaces.dedup();
+        let mut turns = Vec::with_capacity(workspaces.len());
+        for workspace in workspaces {
+            match self.admission.follow(&workspace, TURN_WAIT).await {
+                Ok(turn) => turns.push(turn),
+                Err(refusal) => {
+                    tracing::warn!(%workspace, ?refusal, "the workspace's sessions did not follow their conversation this time");
+                    folders.retain(|folder| folder.workspace.id != workspace);
+                }
+            }
+        }
+        if folders.is_empty() {
+            return;
         }
         let rows = match self.store.sessions().await {
             Ok(rows) => rows,

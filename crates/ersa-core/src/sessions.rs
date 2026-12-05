@@ -292,10 +292,6 @@ pub struct SessionManager {
     /// Resume list incomplete or turns a bring-in away.
     following_in_flight: backend_only::InFlight,
     following_summaries: backend_only::InFlight,
-    /// Each folder's turn to have its sessions follow their conversation
-    /// (`follow`), by backend and path: a second `session.list` or sweep
-    /// waits for the first to finish with the folder, then reads it afresh.
-    following_turns: follow::Turns,
 }
 
 /// Whether the session is starting, a turn is running in it (one waiting
@@ -1123,7 +1119,6 @@ impl SessionManager {
             backend_only_summaries: Arc::default(),
             following_in_flight: Arc::default(),
             following_summaries: Arc::default(),
-            following_turns: Arc::default(),
         }
     }
 

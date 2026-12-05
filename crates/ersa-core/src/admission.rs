@@ -236,6 +236,10 @@ pub struct State {
     /// Each one's session, once the folder's listing held the record and
     /// the session was admitted ([`Command::StoreBroughtIn`]).
     bringing_in: BTreeMap<RecordOf, Option<Id>>,
+    /// The workspaces whose sessions are following their conversation
+    /// ([`Command::Follow`]): one run at a time reads a workspace's folder
+    /// and moves its sessions, and nothing else reads this.
+    following: std::collections::BTreeSet<Id>,
     /// Whether Core is shutting down: from then nothing starts.
     closing: bool,
     /// Commands waiting for a report, in the order they arrived.
@@ -381,6 +385,11 @@ impl State {
     /// Every sign-in under way, and where it is.
     pub fn sign_ins(&self) -> impl Iterator<Item = (&SignInOf, &SignInPhase)> {
         self.sign_ins.iter()
+    }
+
+    /// The workspaces whose sessions are following their conversation.
+    pub fn following(&self) -> impl Iterator<Item = &Id> {
+        self.following.iter()
     }
 
     /// The records a `session.bring_in` is under way for, each with its
@@ -758,6 +767,16 @@ pub enum Command {
     Worktrees {
         project: Id,
     },
+    /// A workspace's turn to have its sessions follow their conversation
+    /// (FLOW-RESUME-SESSION-R41, FLOW-CLEAN-UP-R34), from before its rows
+    /// are read until its moves are done: held while another `session.list`
+    /// or sweep has the turn, so two never choose for one conversation at
+    /// once, and the second reads what the first moved. Never refused: it
+    /// reads nothing but other turns, and the moves it makes are decided
+    /// each on its own ([`Command::Move`]).
+    Follow {
+        workspace: Id,
+    },
     /// A `backend.sign_in`: admitted when none is under way for that
     /// backend on that host; refused while one is starting or started, so
     /// the request joins it (PROTO-CORE-API-R156), and while Core is
@@ -799,6 +818,8 @@ pub enum Operation {
     Run(Id),
     /// A change to the worktrees of the project's repository.
     Worktrees(Id),
+    /// A workspace's turn to have its sessions follow their conversation.
+    Follow(Id),
     /// A backend's sign-in, from its admission until Core has let go of
     /// everything it started for it.
     SignIn(SignInOf),
@@ -1741,6 +1762,14 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
                 Outcome::Admitted(Operation::Worktrees(project.clone()))
             }
         },
+        Command::Follow { workspace } => {
+            if state.following.contains(workspace) {
+                Outcome::Held
+            } else {
+                state.following.insert(workspace.clone());
+                Outcome::Admitted(Operation::Follow(workspace.clone()))
+            }
+        }
         Command::SignIn(of) => {
             if state.closing {
                 Outcome::Refused(Refusal::Closing)
@@ -2229,6 +2258,13 @@ fn note(state: &mut State, report: Report) -> Outcome {
                 }
                 Some(_) | None => Outcome::Stale,
             },
+            Operation::Follow(workspace) => {
+                if state.following.remove(&workspace) {
+                    Outcome::Noted
+                } else {
+                    Outcome::Stale
+                }
+            }
         },
         // A start that succeeds forgets why an earlier one failed; one that
         // was stopped reports nothing, and the reason stays.
@@ -2794,6 +2830,24 @@ impl Admission {
     ) -> Result<UnderWay, Refusal> {
         let command = Command::Worktrees {
             project: project.to_string(),
+        };
+        let (outcome, waiter) = self.apply(Input::Command(command));
+        let outcome = self.answer_within(limit, outcome, waiter).await;
+        self.answered(outcome)
+    }
+
+    /// Asks for `workspace`'s turn to have its sessions follow their
+    /// conversation ([`Command::Follow`]), waiting at most `limit` while
+    /// another run has it: then it gives up ([`Report::GaveUp`]) and is
+    /// refused so. Keep the [`UnderWay`] until the workspace's moves are
+    /// done.
+    pub async fn follow(
+        self: &Arc<Self>,
+        workspace: &str,
+        limit: Duration,
+    ) -> Result<UnderWay, Refusal> {
+        let command = Command::Follow {
+            workspace: workspace.to_string(),
         };
         let (outcome, waiter) = self.apply(Input::Command(command));
         let outcome = self.answer_within(limit, outcome, waiter).await;

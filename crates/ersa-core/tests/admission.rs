@@ -3354,6 +3354,82 @@ fn a_move_ends_only_by_its_own_end() {
     );
 }
 
+/// A workspace's turn to have its sessions follow their conversation.
+fn follow(workspace: &str) -> Command {
+    Command::Follow {
+        workspace: workspace.into(),
+    }
+}
+
+/// One run at a time follows a workspace's sessions: a second waits for the
+/// first's end and then has its turn; another workspace's is not held; and
+/// a second that waits too long gives up, refused so, leaving the first's
+/// turn as it was.
+// verifies: FLOW-RESUME-SESSION-R41
+// verifies: FLOW-CLEAN-UP-R34
+#[test]
+fn one_run_at_a_time_follows_a_workspaces_sessions() {
+    let mut state = world();
+    assert_eq!(
+        command(&mut state, follow(W)),
+        admitted(Operation::Follow(W.into()))
+    );
+    assert_eq!(command(&mut state, follow(W)), Outcome::Held);
+    assert_eq!(
+        command(&mut state, follow(ROOT)),
+        admitted(Operation::Follow(ROOT.into()))
+    );
+
+    let mut gave_up = state.clone();
+    let step_out = step(&mut gave_up, Input::Report(Report::GaveUp { place: 0 }));
+    assert_eq!(
+        step_out.released,
+        vec![(0, Outcome::Refused(Refusal::GaveUp))]
+    );
+    assert!(gave_up.held().is_empty());
+    assert!(gave_up.following().any(|w| w == W));
+
+    let stepped = ended(&mut state, Operation::Follow(W.into()));
+    assert_eq!(stepped.outcome, Outcome::Noted);
+    assert_eq!(
+        stepped.released,
+        vec![(0, admitted(Operation::Follow(W.into())))]
+    );
+    ended(&mut state, Operation::Follow(W.into()));
+    ended(&mut state, Operation::Follow(ROOT.into()));
+    assert_eq!(state.following().count(), 0);
+    assert_eq!(
+        ended(&mut state, Operation::Follow(W.into())).outcome,
+        Outcome::Stale
+    );
+}
+
+/// Two runs' turns on one workspace, their ends, and giving up.
+fn following_inputs() -> Vec<Input> {
+    vec![
+        Input::Command(follow(W)),
+        Input::Command(follow(ROOT)),
+        Input::Report(Report::Ended(Operation::Follow(W.into()))),
+        Input::Report(Report::Ended(Operation::Follow(ROOT.into()))),
+        Input::Report(Report::GaveUp { place: 0 }),
+        Input::Report(Report::GaveUp { place: 1 }),
+    ]
+}
+
+/// Every input of the following world in every state it reaches, with two
+/// commands held.
+// verifies: FLOW-RESUME-SESSION-R41
+#[test]
+fn every_input_in_every_reachable_state_of_following_keeps_what_admission_promises() {
+    let states = explore_with(world_inputs("following"), 2, false);
+    assert!(states.iter().any(|s| s.following().count() == 2));
+    assert!(
+        states
+            .iter()
+            .any(|s| s.held().iter().any(|h| matches!(h, Command::Follow { .. })))
+    );
+}
+
 /// What a move's rows read, with the move: one session in the isolated
 /// workspace, stored on [`R`], with its start and run, a stop's exclusive
 /// operation, its delete and removal, a message and a fork, a delete marked
@@ -3538,6 +3614,9 @@ fn worlds() -> Vec<(&'static str, Vec<Input>)> {
         // A session's move to a newer record, against everything under way
         // on the session and a second session taking that record.
         ("moved", moved_inputs()),
+        // Runs taking a workspace's turn to follow its sessions: nothing
+        // else reads a turn, and a turn reads nothing else.
+        ("following", following_inputs()),
     ]
 }
 
@@ -3685,6 +3764,7 @@ fn every_input_of_the_whole_world(sessions: &[&str]) -> Vec<Input> {
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(
         continuing(),
     ))));
+    inputs.extend(following_inputs());
     inputs.push(Input::Command(create_session(W, "s3")));
     inputs.push(Input::Command(Command::Move {
         session: "s3".into(),
@@ -4071,6 +4151,9 @@ fn ends_of_what_is_under_way(state: &State) -> Vec<Report> {
     }
     for (record, _) in state.bringing_in() {
         reports.push(Report::Ended(Operation::BringIn(record.clone())));
+    }
+    for workspace in state.following() {
+        reports.push(Report::Ended(Operation::Follow(workspace.clone())));
     }
     for (id, phase) in state.sections() {
         match phase {
@@ -4983,6 +5066,7 @@ fn every_input_is_in_a_world() {
                 Command::Launch { .. } => "Launch",
                 Command::AwaitRunEnd { .. } => "AwaitRunEnd",
                 Command::Worktrees { .. } => "Worktrees",
+                Command::Follow { .. } => "Follow",
                 Command::SignIn(_) => "SignIn",
                 Command::CancelSignIn(_) => "CancelSignIn",
             },
@@ -5019,7 +5103,7 @@ fn every_input_is_in_a_world() {
     };
     let whole = every_input_of_the_whole_world(&["s1"]);
     let kinds: HashSet<&str> = whole.iter().map(kind).collect();
-    assert_eq!(kinds.len(), 27 + 27, "{kinds:#?}");
+    assert_eq!(kinds.len(), 28 + 27, "{kinds:#?}");
     // Every operation's end, and every kind of write.
     let ends: HashSet<_> = whole
         .iter()
@@ -5028,7 +5112,7 @@ fn every_input_is_in_a_world() {
             Input::Command(_) | Input::Report(_) => None,
         })
         .collect();
-    assert_eq!(ends.len(), 20, "the end of every kind of operation");
+    assert_eq!(ends.len(), 21, "the end of every kind of operation");
     for change in writes("s1") {
         let (session, change) = ("s1".to_string(), change);
         let written = Input::Report(Report::RowWritten { session, change });
@@ -5448,6 +5532,7 @@ fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
         ("put away", 1, false),
         ("brought in", 1, false),
         ("moved", 1, true),
+        ("following", 2, false),
     ];
     let without: HashSet<&str> = worlds()
         .iter()
