@@ -170,22 +170,21 @@ impl SessionManager {
         }
     }
 
-    /// Of `targets`, records that each carry one conversation on, the most
-    /// recently active, a record with no activity counting as earliest and
-    /// ties going to the lowest id; `None` when one of them could not be
-    /// read, since which is latest is then not known, and a target gone
-    /// since the listing is no target. One alone is taken unread.
+    /// Of `targets`, records that each carry one conversation on, the one
+    /// last active latest (FLOW-RESUME-SESSION-R43): a record whose last
+    /// activity can't be read, as when it holds no conversation entry or its
+    /// read fails or runs out of time, counts as earlier than every record
+    /// whose can, and ties go to the lowest backend id. A record gone since
+    /// the listing is no target, and with none left there is none. One alone
+    /// is read too, so that a record gone since the listing is never moved to.
     async fn latest_of(&self, folder: &Folder, targets: &[&str]) -> Option<String> {
-        if let [only] = targets {
-            return Some(only.to_string());
-        }
         let mut latest: Option<(Option<String>, String)> = None;
         for (target, read) in targets.iter().zip(self.activities(folder, targets).await) {
             let at = match read {
                 Activity::At(at) => at,
+                Activity::Unread => None,
                 // Gone since the listing.
                 Activity::Gone => continue,
-                Activity::Unread => return None,
             };
             let candidate = (at, target.to_string());
             let later = match &latest {

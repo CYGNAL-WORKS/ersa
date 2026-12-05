@@ -190,7 +190,7 @@ async fn a_turn_taken_outside_ersa_counts_as_activity() {
 /// newer record is judged by that record: the pass moves it there first,
 /// as `session.list` would, and finds it active.
 // verifies: FLOW-CLEAN-UP-R10
-// verifies: FLOW-RESUME-SESSION-R41
+// verifies: FLOW-CLEAN-UP-R34
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_whose_conversation_went_on_elsewhere_is_judged_by_the_newer_record() {
     let records = Records::default();

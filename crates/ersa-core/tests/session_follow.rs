@@ -211,57 +211,55 @@ async fn a_running_session_moves_only_once_it_has_stopped() {
 }
 
 /// Of several records carrying one session's conversation on, it moves to
-/// the most recently active, whatever their ids; when one of them can't be
-/// read, which is latest is not known, and it does not move.
-// verifies: FLOW-RESUME-SESSION-R41
+/// the one last active latest, whatever their ids. A record that can't be
+/// read, or holds no conversation entry, counts as earlier than one that
+/// can; of two tied, the lowest id is taken.
+// verifies: FLOW-RESUME-SESSION-R43
 #[tokio::test(flavor = "multi_thread")]
-async fn of_records_carrying_one_on_the_most_recently_active_is_taken() {
+async fn of_records_carrying_one_on_the_one_last_active_latest_is_taken() {
     let backend = Backend::default();
     let (core, mut client, root) = setup(&backend).await;
     let folder = path(&root);
     let at = "2026-11-01T09:00:00.000Z";
-    let (taken, taken_from) = stopped_at(&core, &mut client, &backend, &root, at).await;
-    let (unknown, unknown_from) = stopped_at(&core, &mut client, &backend, &root, at).await;
-    // The later of two is the higher id here, and the earlier the lower.
-    record_at(
-        &backend,
-        "rec-a",
-        "earlier",
-        "2026-11-02T09:00:00.000Z",
-        &folder,
-    );
-    record_at(
-        &backend,
-        "rec-b",
-        "later",
-        "2026-11-03T09:00:00.000Z",
-        &folder,
-    );
-    backend.carry_on("rec-a", &[&taken_from]);
-    backend.carry_on("rec-b", &[&taken_from]);
-    record_at(
-        &backend,
-        "rec-c",
-        "one",
-        "2026-11-02T09:00:00.000Z",
-        &folder,
-    );
-    record_at(
-        &backend,
-        "rec-d",
-        "two",
-        "2026-11-03T09:00:00.000Z",
-        &folder,
-    );
-    backend.carry_on("rec-c", &[&unknown_from]);
-    backend.carry_on("rec-d", &[&unknown_from]);
-    backend.unreadable.lock().unwrap().insert("rec-c".into());
+    let (earlier_day, later_day) = ("2026-11-02T09:00:00.000Z", "2026-11-03T09:00:00.000Z");
+    let mut sessions = Vec::new();
+    for _ in 0..4 {
+        sessions.push(stopped_at(&core, &mut client, &backend, &root, at).await);
+    }
+    // 0: the later is the higher id. 1: the lower id can't be read. 2: the
+    // lower id holds no conversation entry. 3: the two tied.
+    let pairs = [
+        ("rec-0a", earlier_day, "rec-0b", later_day),
+        ("rec-1a", later_day, "rec-1b", earlier_day),
+        ("rec-2a", later_day, "rec-2b", earlier_day),
+        ("rec-3a", earlier_day, "rec-3b", earlier_day),
+    ];
+    for ((_, from), (lower, lower_at, higher, higher_at)) in sessions.iter().zip(pairs) {
+        record_at(&backend, lower, "one", lower_at, &folder);
+        record_at(&backend, higher, "two", higher_at, &folder);
+        backend.carry_on(lower, &[from]);
+        backend.carry_on(higher, &[from]);
+    }
+    backend.unreadable.lock().unwrap().insert("rec-1a".into());
+    let entry_free = RecordEvent {
+        message_id: None,
+        ts: Some(later_day.into()),
+        backend_version: Some("1.0".into()),
+        event: Event::BackendPassthrough(BackendPassthrough {
+            backend: fake::BACKEND.into(),
+            kind: "file-history-snapshot".into(),
+            payload: json!({}),
+        }),
+    };
+    backend.record_of("rec-2a", vec![entry_free], &folder, &folder);
 
-    assert_eq!(on_after_list(&core, &mut client, &taken).await, "rec-b");
-    assert_eq!(
-        on_after_list(&core, &mut client, &unknown).await,
-        unknown_from
-    );
+    client.result("session.list", json!({})).await;
+
+    let moved_to = ["rec-0b", "rec-1b", "rec-2b", "rec-3a"];
+    for (n, (id, _)) in sessions.iter().enumerate() {
+        let now = row_of(&core, id).await.backend_session_id.unwrap();
+        assert_eq!(now, moved_to[n], "case {n}");
+    }
 }
 
 /// Of the sessions Core holds in one conversation, only the one whose
