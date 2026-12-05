@@ -188,7 +188,7 @@ describe("a subagent's calls", () => {
     const child = within(part).getByRole("button", { name: "Glob *, Done", hidden: true });
     expect(child.closest(".tool-calls")).toBeTruthy();
     // Above the output.
-    const order = [...part.querySelectorAll(":scope > .tool-open-body > :is(.tool-calls, .tool-output)")].map((e) => e.className.split(" ")[0]);
+    const order = [...part.querySelectorAll(":scope > .tool-open-inner > .tool-open-body > :is(.tool-calls, .tool-output)")].map((e) => e.className.split(" ")[0]);
     expect(order).toEqual(["tool-calls", "tool-output"]);
   });
 

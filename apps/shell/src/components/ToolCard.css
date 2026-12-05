@@ -148,11 +148,12 @@
 }
 
 /* What opens beneath a row grows open and shrinks closed, fading as it goes, as the rail's groups do: the motion
-   module's size ease moves its height between its content's and none (DESIGN.md, Motion: Resize), and it clips what
-   it holds meanwhile. */
+   module's size ease moves its height between its content's and none (DESIGN.md, Motion: Resize). Its one grid row
+   fills that height, so what it holds is clipped as it eases, and its long lines never widen the card. */
 .tool-open {
+  display: grid;
+  grid-template-rows: 1fr;
   height: 0;
-  overflow: hidden;
   opacity: 0;
   transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
@@ -160,6 +161,11 @@
 .tool-open[data-open] {
   height: auto;
   opacity: 1;
+}
+
+.tool-open-inner {
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* The open card: the input, a subagent's calls, then the output, space-sm apart, padded space-sm by space-md, under

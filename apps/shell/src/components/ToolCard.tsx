@@ -76,7 +76,7 @@ function OpenPart({ id, open, children }: { id: string; open: boolean; children:
   const ref = useSizeEase<HTMLDivElement>(open);
   return (
     <div ref={ref} id={id} className="tool-open" data-open={open || undefined} inert={!open || undefined}>
-      {children}
+      <div className="tool-open-inner">{children}</div>
     </div>
   );
 }
