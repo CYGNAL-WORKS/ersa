@@ -1408,7 +1408,7 @@ async fn read_loop(
     // (the handshake) at once, and no prompt is pending any more.
     lock(&shared.awaiting).clear();
     lock(&shared.permissions).clear();
-    // The server's calls can answer no one now (PROTO-CLAUDE-CODE-STREAM-R99).
+    // The server's calls can answer no one now: drop them where they are.
     shared.calls.drop_all();
     shared.sink.process_exited(exit);
     let _ = exited.send(true);

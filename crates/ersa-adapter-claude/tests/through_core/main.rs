@@ -20,6 +20,7 @@ mod choices;
 mod claude;
 mod detection;
 mod generated_title;
+mod harness_tools;
 mod naming;
 mod replay;
 mod resume;
