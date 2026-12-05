@@ -75,15 +75,3 @@
 .sign-in-note .button {
   flex: none;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .sign-in-note,
-  .sign-in-line[data-arriving],
-  .sign-in-line[data-leaving] {
-    animation: none;
-  }
-
-  .sign-in-note {
-    transition: none;
-  }
-}

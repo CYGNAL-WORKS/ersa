@@ -68,11 +68,3 @@
   outline: none;
   border-color: var(--color-ink);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .page,
-  .page-tab {
-    animation: none;
-    transition: none;
-  }
-}

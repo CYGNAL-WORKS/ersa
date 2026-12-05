@@ -355,22 +355,3 @@
 .composer-send-icon[data-shown] {
   opacity: 1;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-status-line {
-    animation: none;
-  }
-
-  .composer-box,
-  .composer-send {
-    transition: none;
-  }
-
-  .attachment.composer-attachment {
-    animation: none;
-  }
-
-  .composer-send-icon {
-    transition: none;
-  }
-}

@@ -119,13 +119,6 @@
   visibility: visible;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .developer-filter,
-  .developer-count {
-    transition: none;
-  }
-}
-
 /* Open diagnostic log (docs/design/WORKBENCH.md, The developer pane): a quiet button, its label in ui-small and
    ink-muted, size-control high, radius-md, padded space-sm, with no edge (a transparent hairline, so keyboard focus can
    draw one without moving anything). */
@@ -175,10 +168,4 @@
 .developer-open-log[aria-disabled="true"] {
   color: var(--color-ink-faint);
   cursor: default;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .developer-open-log {
-    transition: none;
-  }
 }

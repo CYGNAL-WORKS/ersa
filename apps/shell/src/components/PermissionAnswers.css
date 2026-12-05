@@ -63,10 +63,3 @@
   flex-direction: column;
   gap: var(--space-xs);
 }
-
-/* With reduced motion on, the ring holds still. */
-@media (prefers-reduced-motion: reduce) {
-  .answers-ring {
-    animation: none;
-  }
-}

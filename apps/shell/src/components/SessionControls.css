@@ -63,9 +63,3 @@
 .worktree[data-disabled] .worktree-box {
   color: var(--color-ink-faint);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .worktree-box {
-    transition: none;
-  }
-}

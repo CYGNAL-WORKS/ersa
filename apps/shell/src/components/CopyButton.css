@@ -23,9 +23,3 @@
 .copy-button[data-copied] .copy-button-icons > .icon:last-child {
   opacity: 1;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .copy-button-icons > .icon {
-    transition: none;
-  }
-}
