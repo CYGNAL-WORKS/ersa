@@ -27,7 +27,7 @@ A call is the owner's when it:
 
 Every other call is the session's, technical ones included, however large: decide it as Claude Desktop does, and where it is silent, as serves the people `PRD-ERSA` names best. Record it once, under the pull request's **Calls**: one line each, saying what it rested on (Claude Desktop, `PRD-ERSA` or judgment), marked `(may overrule)` where he might; a planning session also writes it in the brief's Changes line. End the body with **Told at the start**: up to three lines on what you should have been told before you began, each naming the document that should change, or none. A skill that says to ask the user means this test, unless the owner invoked it himself.
 
-Bring him an owner's call in plain English first: what goes wrong, for whom, why it matters, what to decide, and what you recommend. Technical detail follows it. Carry on with what does not wait on his answer.
+Bring him an owner's call in plain English first: what goes wrong, for whom, why it matters, what to decide, and what you recommend. Technical detail follows it. Carry on with what does not wait on his answer, and take no step that does until he answers.
 
 ## Design
 

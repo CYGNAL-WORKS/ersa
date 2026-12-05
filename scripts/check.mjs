@@ -5,7 +5,9 @@
 //   node scripts/check.mjs          run every check, then summarise
 //   node scripts/check.mjs --quick  skip the test runs (fmt, clippy, generated files, manifest only)
 //
-// Exit 0 when everything passes.
+// Exit 0 when everything passes. Each check stops after LIMIT_MINUTES, so a
+// run in the background always ends and wakes the session that started it,
+// even when a test hangs; CI's own job, every check included, fits in 30.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
@@ -14,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const QUICK = process.argv.includes("--quick");
+const LIMIT_MINUTES = 30;
 
 const scriptTests = existsSync(join(ROOT, "scripts"))
   ? readdirSync(join(ROOT, "scripts")).filter((f) => f.endsWith(".test.mjs")).map((f) => join("scripts", f))
@@ -50,10 +53,23 @@ const checks = [
 const results = [];
 for (const check of checks) {
   process.stdout.write(`\n== ${check.name}: ${check.cmd} ${check.args.join(" ")}\n`);
-  const run = spawnSync(check.cmd, check.args, { cwd: check.cwd ?? ROOT, stdio: "inherit", shell: process.platform === "win32" });
-  results.push({ name: check.name, status: run.status === 0 ? "pass" : "FAIL" });
+  const run = spawnSync(check.cmd, check.args, {
+    cwd: check.cwd ?? ROOT,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+    timeout: LIMIT_MINUTES * 60_000,
+  });
+  // On Windows the timeout ends the shell the check runs in; what the check
+  // started may still be running, and the summary says so.
+  const timedOut = run.error?.code === "ETIMEDOUT";
+  results.push({ name: check.name, status: run.status === 0 ? "pass" : timedOut ? "HUNG" : "FAIL" });
 }
 
 process.stdout.write("\n== summary\n");
 for (const r of results) process.stdout.write(`${r.status.padEnd(6)} ${r.name}\n`);
-process.exit(results.some((r) => r.status === "FAIL") ? 1 : 0);
+if (results.some((r) => r.status === "HUNG")) {
+  process.stdout.write(
+    `HUNG: stopped after ${LIMIT_MINUTES} minutes. The tests' "still running" lines name a hung test; end what it left running before you run it again.\n`,
+  );
+}
+process.exit(results.every((r) => r.status === "pass") ? 0 : 1);

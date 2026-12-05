@@ -1,0 +1,59 @@
+// Tests for open-ids.mjs: what a diff adds, which numbers collide, and the CI step that runs it.
+// Run: node --test scripts/open-ids.test.mjs
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { added, collisions } from "./open-ids.mjs";
+
+const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
+
+const DIFF = [
+  "diff --git a/docs/briefs/ARCH-CORE.md b/docs/briefs/ARCH-CORE.md",
+  "--- a/docs/briefs/ARCH-CORE.md",
+  "+++ b/docs/briefs/ARCH-CORE.md",
+  "@@ -1,3 +1,5 @@",
+  "-- **ARCH-CORE-R05**: the old wording.",
+  "+- **ARCH-CORE-R05**: the new wording.",
+  "-- **ARCH-CORE-R06**: a rule.",
+  "+- ~~**ARCH-CORE-R06**~~: retired.",
+  "+- **ARCH-CORE-R24**: a new rule, as ARCH-CORE-R25 will say.",
+  "+  - ~~**ARCH-CORE-R26**~~: drafted and dropped on the branch.",
+  "+Prose naming **ARCH-CORE-R27** defines nothing.",
+  "diff --git a/docs/adr/0052-a-decision.md b/docs/adr/0052-a-decision.md",
+  "new file mode 100644",
+  "--- /dev/null",
+  "+++ b/docs/adr/0052-a-decision.md",
+  "+# 0052: A decision",
+  "diff --git a/docs/adr/0051-an-old-one.md b/docs/adr/0051-an-old-one.md",
+  "--- a/docs/adr/0051-an-old-one.md",
+  "+++ b/docs/adr/0051-an-old-one.md",
+  "+- Status: superseded by 0052",
+].join("\n");
+
+test("a diff adds the requirements it defines anew and the ADR files it creates", () => {
+  const { ids, adrs } = added(DIFF);
+  // A reworded or retired requirement takes no number; a new one, struck or not, does.
+  assert.deepEqual([...ids].sort(), ["ARCH-CORE-R24", "ARCH-CORE-R26"]);
+  // An ADR edited in place takes no number; a new file does.
+  assert.deepEqual([...adrs], ["0052"]);
+});
+
+test("a number an earlier open pull request also adds collides; one it does not, does not", () => {
+  const mine = added(DIFF);
+  const earlier = [
+    { number: 812, ids: new Set(["ARCH-CORE-R24"]), adrs: new Set() },
+    { number: 813, ids: new Set(["ARCH-CORE-R30"]), adrs: new Set(["0052"]) },
+  ];
+  assert.deepEqual(collisions(mine, earlier), ["ARCH-CORE-R24 is also added by #812, opened first", "ADR 0052 is also added by #813, opened first"]);
+  assert.deepEqual(collisions(mine, [{ number: 814, ids: new Set(["ARCH-CORE-R05"]), adrs: new Set(["0051"]) }]), []);
+});
+
+test("CI runs the check on every pull request, naming its number", () => {
+  const ci = readFileSync(join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
+  const step = ci.split(/\r?\n/).find((l) => /run: node scripts\/open-ids\.mjs/.test(l));
+  assert.ok(step, "a step runs open-ids.mjs");
+  assert.match(step, /--pr "\$PR"/);
+});
