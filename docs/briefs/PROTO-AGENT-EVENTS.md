@@ -56,7 +56,7 @@ Names are `family.verb`. Fields listed are required unless marked optional.
 ### Tool
 
 - `tool.requested`: `tool_use_id`, `name`, `display_name` (optional), `input` (object), `parent_tool_use_id` (optional, for subagent trees), `target` (optional: the one thing the call acts on, as the user would name it: a path, a command, a search, an address, a subagent's task), `target_kind` (present with `target`: `path`, `command`, `search`, `address` or `task`, so the Interface knows a path without guessing from its spelling), `edits` (optional: for a call that changes files, one `{ path, old_text (optional), new_text, every_occurrence (optional) }` per change in the order the call makes them, where `old_text` is the text replaced and is absent when the call writes the whole file, and `every_occurrence` is true when the change replaces that text everywhere it occurs in the file, not once). The adapter fills `target`, `target_kind` and `edits` from its backend's own tools, so the Interface never reads a backend's tool input to draw a card.
-- `tool.result`: `tool_use_id`, `content` (string or structured), `is_error`, `duration_ms` (optional), `images` (optional: each image the result carries, in its order, `{ media_type, data }` with base64 `data`, as an attachment's image is; the adapter takes them out of `content`).
+- `tool.result`: `tool_use_id`, `content` (string or structured), `is_error`, `duration_ms` (optional), `images` (optional: each image the result carries, in its order, `{ media_type, data }` with base64 `data`, as an attachment's image is; the adapter takes them out of `content`, which is then the result's other content, an empty string when it held only images).
 - `tool.progress`: `tool_use_id`, `detail` (optional string). Projected from backend progress and task-summary lines.
 
 ### Permission
@@ -148,7 +148,7 @@ The implementing crate projects every fixture in `docs/briefs/protocol/fixtures/
 - **PROTO-AGENT-EVENTS-R25**: A resumed session's `session.state` shall go from `starting` to `idle` when its backend process answers Core's first request.
 - **PROTO-AGENT-EVENTS-R26**: A `tool.requested` that carries `target` shall carry `target_kind`, one of `path`, `command`, `search`, `address` or `task`, saying which the target is; one without `target` shall carry none.
 - **PROTO-AGENT-EVENTS-R27**: From when a start again of a session, by `session.resume` or by a send, keeps the session's view or projects a new one, until that start fails or the run it began ends, the session shall have that view, which no subscriber's coming or going closes or replaces, so that every event of the run is in it and the session's tile follows the run; a start that fails with no subscriber shall let the view go.
-- **PROTO-AGENT-EVENTS-R28**: A `tool.result` whose result carries images shall carry each of them in `images`, in the result's order, as `{ media_type, data }` with base64 `data`, and shall leave them out of `content`.
+- **PROTO-AGENT-EVENTS-R28**: A `tool.result` whose result carries images shall carry each of them in `images`, in the result's order, as `{ media_type, data }` with base64 `data`, and shall leave them out of `content`, which shall be an empty string when the result held only images.
 
 ## Out of scope
 

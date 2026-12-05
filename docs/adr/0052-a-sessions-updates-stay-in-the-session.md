@@ -12,7 +12,7 @@ ADR 0051 grew the orchestration slice with messages to the person: a session cou
 ## Options considered
 
 1. **Ersa's own tool for messaging the person, waiting in the rail and the shelf.** Works on every login, but adds a channel beside the session, and for a login whose CLI has its own tool, beside the backend's.
-2. **The CLI's own tool, turned on with `--brief`, where a login has it.** Undocumented and off on the owner's login.
+2. **The CLI's own tool, turned on with `--brief`, where a login has it.** Off on the owner's login.
 3. **No separate channel.** A session's updates and questions are posted in that session; the rail's attention and unseen marks say when a session wants the person.
 
 ## Decision
@@ -26,5 +26,5 @@ Option 3 (owner's decision, 2026-12-05). His words, on reading what the CLI's fl
 ## Consequences
 
 - ADR 0051's other decisions stand: co-work, its refusals, and images and video coming back through the tools, now shown in the transcript only.
-- PRD-ERSA-R19 is retired, and R20 no longer speaks of messages to the person; ARCH-CORE's Orchestration milestone drops the message to the person from what it builds and from its done-when.
+- PRD-ERSA-R19 is retired, and R20 is retired for R21, which shows a tool's image or video in the transcript only; ARCH-CORE's Orchestration milestone drops the message to the person from what it builds and from its done-when.
 - Revisit if people working with co-workers find the rail's marks are not enough to know a session wants them.
