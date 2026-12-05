@@ -1,0 +1,78 @@
+/* The gallery's scenes of the motion module's primitives (MotionPrimitives.tsx): plain specimens, so each motion,
+   held part-way, reads against them. */
+
+/* The gallery's specimen is the scene's frame. */
+.motion-scene {
+  display: grid;
+  min-height: var(--size-control-lg);
+  color: var(--color-ink);
+  font-family: var(--type-ui-family);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+}
+
+/* A note's place, kept as it leaves, so the scene doesn't change height around it. */
+.motion-scene-slot {
+  min-height: var(--size-control);
+}
+
+.motion-scene-note {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface-raised);
+  border: var(--line-hairline) solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+/* The old words and the new stand in one place. */
+.motion-scene-crossfade {
+  display: grid;
+}
+
+.motion-scene-words {
+  grid-area: 1 / 1;
+}
+
+/* A region whose contents decide its size; held while it eases, so nothing in it paints beyond it. */
+.motion-scene-region {
+  overflow: hidden;
+  padding: 0 var(--space-sm);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-sm);
+}
+
+.motion-scene-region[data-axis="width"] {
+  justify-self: start;
+  width: max-content;
+}
+
+.motion-scene-line {
+  margin: 0;
+  padding: var(--space-xs) 0;
+  white-space: nowrap;
+}
+
+/* Tiles that change places; what the change takes away fades out where it sat, laid over the rest. */
+.motion-scene-tiles {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.motion-scene-tiles > [data-leaving] {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.motion-scene-tile {
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-surface-raised);
+  border: var(--line-hairline) solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
