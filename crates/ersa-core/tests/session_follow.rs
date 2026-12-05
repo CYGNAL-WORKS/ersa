@@ -403,8 +403,9 @@ async fn of_held_sessions_in_one_conversation_the_one_used_last_moves() {
 }
 
 /// Two listings at once, from two windows or a window and the sweep: the
-/// second leaves the folder to the first, which moves the one session used
-/// last, and the other stays.
+/// second waits for the first to finish with the folder and then reads it
+/// afresh, so only the session used last moves, the other stays, and the
+/// second answers with the move made.
 // verifies: FLOW-RESUME-SESSION-R41
 #[tokio::test(flavor = "multi_thread")]
 async fn of_two_listings_at_once_one_chooses_and_only_the_session_used_last_moves() {
@@ -438,7 +439,7 @@ async fn of_two_listings_at_once_one_chooses_and_only_the_session_used_last_move
     backend.carry_on("rec-next", &[&first_on, &used_last_on]);
 
     // The first listing reads the folder, then waits on its first read of
-    // when a record was last active.
+    // when a record was last active; the second begins meanwhile.
     let gate = backend.summary_gate.lock().await;
     let read = backend.stats.summaries.load(Ordering::SeqCst);
     let listing = client.request("session.list", json!({})).await;
@@ -447,19 +448,13 @@ async fn of_two_listings_at_once_one_chooses_and_only_the_session_used_last_move
         assert!(std::time::Instant::now() < deadline, "never read");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    // The second, meanwhile, moves nothing.
-    other.result("session.list", json!({})).await;
-    assert_eq!(
-        row_of(&core, &first).await.backend_session_id.unwrap(),
-        first_on
-    );
-    assert_eq!(
-        row_of(&core, &used_last).await.backend_session_id.unwrap(),
-        used_last_on
-    );
+    let second = other.request("session.list", json!({})).await;
+    // Long enough for a second listing that did not wait to read and choose.
+    tokio::time::sleep(Duration::from_millis(500)).await;
 
     drop(gate);
     client.response(listing).await;
+    let answer = other.response(second).await;
     assert_eq!(
         row_of(&core, &first).await.backend_session_id.unwrap(),
         first_on
@@ -468,6 +463,12 @@ async fn of_two_listings_at_once_one_chooses_and_only_the_session_used_last_move
         row_of(&core, &used_last).await.backend_session_id.unwrap(),
         "rec-next"
     );
+    let listed = answer["result"].as_array().unwrap();
+    let moved = listed
+        .iter()
+        .find(|s| s["id"] == used_last.as_str())
+        .unwrap();
+    assert_eq!(moved["backend_session_id"], "rec-next", "{answer:#}");
 }
 
 /// No session moves onto a record Core holds a session for.

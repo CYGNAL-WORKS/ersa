@@ -224,6 +224,60 @@ async fn a_session_whose_conversation_went_on_elsewhere_is_judged_by_the_newer_r
     assert!(!row.archived, "judged by the earlier record");
 }
 
+/// A pass that begins while a window's list is following the same folder
+/// waits for it, and judges the session by the record it moved to, not the
+/// one it left.
+// verifies: FLOW-CLEAN-UP-R34
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_beside_a_listing_judges_the_record_the_listing_moved_to() {
+    let records = Records::default();
+    let fake = FakeAdapter::with_records(Arc::clone(&records));
+    let (filed, earlier) = (Arc::clone(&fake.filed), Arc::clone(&fake.earlier));
+    let (gate, stats) = (Arc::clone(&fake.summary_gate), Arc::clone(&fake.stats));
+    let (mut s, clock) = swept_with(fake, |_| {}).await;
+    let (workspace, session, backend_id) = left_alone(&mut s).await;
+    let now = time::OffsetDateTime::now_utc();
+    let month_ago = now - 30 * DAY;
+    recorded(&records, &backend_id, month_ago, month_ago);
+    recorded(&records, "rec-next", month_ago, now);
+    let folder = workspace["path"].as_str().unwrap().to_string();
+    let filing = fake::FiledRecord {
+        under: folder.clone(),
+        cwd: folder,
+    };
+    filed.lock().unwrap().insert("rec-next".into(), filing);
+    earlier
+        .lock()
+        .unwrap()
+        .insert("rec-next".into(), vec![backend_id]);
+    archive_after(&mut s, json!(7)).await;
+
+    // A window's list reads the folder and waits on its first read.
+    let held = gate.lock().await;
+    let read = stats.summaries.load(Ordering::SeqCst);
+    let mut window = s.core.client().await;
+    let listing = window.request("session.list", json!({})).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while stats.summaries.load(Ordering::SeqCst) == read {
+        assert!(std::time::Instant::now() < deadline, "never read");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // A pass begins meanwhile; long enough for one that did not wait to
+    // judge.
+    let passes_before = clock.ended();
+    clock.sweep_again();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drop(held);
+    window.response(listing).await;
+    passes(&clock, passes_before + 1).await;
+
+    // Read in process: `session.list` would move it itself.
+    let rows = s.core.core().store.sessions().await.unwrap();
+    let row = rows.iter().find(|row| row.id == session).unwrap();
+    assert_eq!(row.backend_session_id.as_deref(), Some("rec-next"));
+    assert!(!row.archived, "judged by the record it left");
+}
+
 /// The archive judges the session again once it holds the session's turn:
 /// one pinned since the sweep listed it is refused and left.
 // verifies: FLOW-CLEAN-UP-R10

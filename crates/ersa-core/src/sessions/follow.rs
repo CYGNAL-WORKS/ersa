@@ -18,10 +18,19 @@ use ersa_protocol::core_api::WorkspaceState;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::backend_only::{Folder, Mark, list_folders, summarize};
+use super::backend_only::{Folder, list_folders, summarize};
 use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
+use crate::lock;
 use crate::persistence::SessionRow;
+
+/// Each folder's turn, by backend and path: held by one run from before it
+/// reads the rows until its moves are done, so two runs never choose for
+/// one conversation at once, and one that waited reads what the other
+/// moved. A run takes its folders' turns in one order, so two runs never
+/// wait on each other.
+pub(super) type Turns =
+    Arc<std::sync::Mutex<HashMap<(String, String), Arc<tokio::sync::Mutex<()>>>>>;
 
 /// What reading when a record was last active found.
 #[derive(Clone)]
@@ -87,11 +96,8 @@ impl SessionManager {
                 && row.deleting.is_none()
         };
 
-        // One folder for each backend and workspace that holds one, held
-        // until its moves are done: one another run is following is left to
-        // that run, so two runs never choose for one conversation at once.
+        // One folder for each backend and workspace that holds one.
         let mut folders: Vec<Folder> = Vec::new();
-        let mut marks: Vec<Mark> = Vec::new();
         let mut seen = HashSet::new();
         for row in rows.iter().filter(|row| movable(row)) {
             if !seen.insert((row.backend.clone(), row.workspace_id.clone())) {
@@ -110,12 +116,6 @@ impl SessionManager {
                     continue;
                 }
             };
-            let key = (row.backend.clone(), workspace.path.clone());
-            let Some(mark) = Mark::take(&self.following_folders, key) else {
-                tracing::debug!(workspace = %workspace.id, "the folder's sessions are already following their conversation");
-                continue;
-            };
-            marks.push(mark);
             folders.push(Folder {
                 adapter,
                 transport,
@@ -126,6 +126,29 @@ impl SessionManager {
         if folders.is_empty() {
             return;
         }
+
+        // Each folder's turn, in order of its key: a run following one of
+        // them now finishes first, and what it moved is read below.
+        let key = |folder: &Folder| {
+            let backend = folder.adapter.backend().to_string();
+            (backend, folder.workspace.path.clone())
+        };
+        folders.sort_by_key(key);
+        let mut turns = Vec::with_capacity(folders.len());
+        for folder in &folders {
+            let turn = Arc::clone(lock(&self.following_turns).entry(key(folder)).or_default());
+            turns.push(turn.lock_owned().await);
+        }
+        let rows = match self.store.sessions().await {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read the sessions to follow their conversations");
+                return;
+            }
+        };
+        // A listing that outlived its bound in an earlier run is not begun
+        // again while it runs: a file system that stopped answering holds
+        // one thread per folder.
         let listings = list_folders(&folders, &self.following_in_flight).await;
 
         // Every record a session's row holds: no session moves onto one.

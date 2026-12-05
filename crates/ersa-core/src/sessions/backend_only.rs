@@ -39,14 +39,14 @@ pub(super) type Listed = HashMap<String, Vec<String>>;
 
 /// A key held in an [`InFlight`] set until dropped, so a read that ends,
 /// fails or panics always lets its key go.
-pub(super) struct Mark {
+struct Mark {
     set: InFlight,
     key: (String, String),
 }
 
 impl Mark {
     /// Holds `key` in `set`; `None` when it is held already.
-    pub(super) fn take(set: &InFlight, key: (String, String)) -> Option<Mark> {
+    fn take(set: &InFlight, key: (String, String)) -> Option<Mark> {
         lock(set).insert(key.clone()).then(|| Mark {
             set: Arc::clone(set),
             key,
