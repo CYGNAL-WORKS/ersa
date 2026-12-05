@@ -17,8 +17,8 @@ export type Exit = { duration: "--motion-quick" | "--motion-settle" } & ({ motio
 
 /**
  * The keyframes of the enter an exit plays back on `el`, as the module's stylesheet has them: *fade* from transparent;
- * *arrive* from transparent and offset toward the side it comes from, by `translate`, as `motion-arrive` moves, so an
- * exit never gives its element a transform that would make it a containing block. The exit runs them in reverse.
+ * *arrive* from transparent and offset toward the side it comes from, by `translate`, as the stylesheet's
+ * `motion-arrive` moves, so an exit plays back exactly what its enter played. The exit runs them in reverse.
  */
 function enterFrames(el: HTMLElement, exit: Exit): Keyframe[] {
   if (exit.motion === "fade") return [{ opacity: 0 }, { opacity: 1 }];
