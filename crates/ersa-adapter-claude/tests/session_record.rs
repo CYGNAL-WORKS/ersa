@@ -181,6 +181,14 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
             if elided.contains(&uuid) {
                 continue;
             }
+            if RECORD_FORKS.contains(&(stream.name.as_str(), uuid.as_str())) {
+                assert!(
+                    !from_record.contains_key(&uuid),
+                    "{}: {uuid}: the record now reads this result; drop it from RECORD_FORKS",
+                    stream.name
+                );
+                continue;
+            }
             let recorded = from_record
                 .get(&uuid)
                 .unwrap_or_else(|| panic!("{}: {uuid} is not in the record", stream.name));
@@ -1217,6 +1225,23 @@ fn a_session_with_no_record_has_no_history_and_a_bad_id_is_refused() {
 /// Whether a stream line is a subagent's own message. Its entries are a
 /// sidechain, kept outside the conversation's record (R78), so the record has
 /// no match for it.
+/// Tool results the CLI wrote on a branch of its record, named one by one so a
+/// new one still fails. On 2.1.330 two tool calls in one message write both
+/// calls first and hang each result on its own call, so the chain back from
+/// the latest entry (PROTO-CLAUDE-CODE-STREAM-R78) passes through only the
+/// second result (`claude-code/2.1.330/messaging-notes-2026-12-04.txt`).
+/// Whether the adapter should follow such a branch is open (inbox, #823).
+const RECORD_FORKS: [(&str, &str); 2] = [
+    (
+        "2.1.330/06-pair-messaging-a",
+        "6058e6f1-1532-4bc1-a25a-efb6e13a3188",
+    ),
+    (
+        "2.1.330/07-pair-message-mid-turn-b",
+        "c335dae2-8059-4b6b-9eaf-eaeb65840332",
+    ),
+];
+
 fn from_a_subagent(line: &Value) -> bool {
     line["parent_tool_use_id"].is_string()
 }
@@ -1285,9 +1310,17 @@ fn live_message_ids_are_the_record_uuids_of_the_same_messages() {
             "{}: no message ids on the stream",
             stream.name
         );
+        let forked = |id: &String| RECORD_FORKS.contains(&(stream.name.as_str(), id.as_str()));
+        for id in live.iter().filter(|id| forked(id)) {
+            assert!(
+                !recorded.contains(id),
+                "{}: {id}: the record now reads this result; drop it from RECORD_FORKS",
+                stream.name
+            );
+        }
         let unmatched: Vec<&String> = live
             .iter()
-            .filter(|id| !recorded.contains(*id) && !elided.contains(*id))
+            .filter(|id| !recorded.contains(*id) && !elided.contains(*id) && !forked(id))
             .collect();
         assert!(unmatched.is_empty(), "{}: {unmatched:?}", stream.name);
         matched += 1;

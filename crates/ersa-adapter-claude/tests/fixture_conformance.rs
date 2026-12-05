@@ -664,7 +664,16 @@ fn the_initialize_response_and_permission_prompt_read_as_typed_payloads() {
                 request: CliRequest::CanUseTool(prompt),
                 ..
             }) => {
-                assert!(prompt.blocked_path.is_some(), "{at}");
+                // A command that writes a file names it and offers its
+                // folder; one that writes nothing names none (fixture
+                // 2.1.330/07-pair-message-mid-turn-a).
+                if prompt
+                    .permission_suggestions
+                    .iter()
+                    .any(|s| matches!(s, PermissionUpdate::AddDirectories { .. }))
+                {
+                    assert!(prompt.blocked_path.is_some(), "{at}");
+                }
                 assert!(matches!(
                     prompt.permission_suggestions.first(),
                     Some(PermissionUpdate::AddRules { .. })
