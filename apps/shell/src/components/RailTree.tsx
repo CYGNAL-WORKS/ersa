@@ -731,7 +731,9 @@ function GroupToggle({
         {host !== undefined && <span className="rail-heading-host">{host}</span>}
         {/* Toward the trailing edge: "Not trusted" after its shield while expanded; collapsed, the shield alone,
             then how many sessions it holds. The words and the count fade as the heading turns (RailTree.css). */}
-        <span className="rail-heading-status">
+        {/* Each of these stays in the page and hides by the motion module's motion-hides. Expanded and trusted, the
+            whole place goes; otherwise whichever of the words and the count the heading doesn't show. */}
+        <span className="rail-heading-status motion-hides" data-hidden={(!folded && !notTrusted) || undefined}>
           {notTrusted && (
             <span
               className="rail-heading-shield"
@@ -744,8 +746,12 @@ function GroupToggle({
             </span>
           )}
           <span className="rail-heading-swap">
-            {notTrusted && <span className="rail-heading-trust">{t("trust.notTrustedStatus")}</span>}
-            <span className="rail-heading-count">
+            {notTrusted && (
+              <span className="rail-heading-trust motion-hides" data-hidden={folded || undefined}>
+                {t("trust.notTrustedStatus")}
+              </span>
+            )}
+            <span className="rail-heading-count motion-hides" data-hidden={(!folded && notTrusted) || undefined}>
               {/* Led by a mark in the tone of what they want, when any of them needs the user. */}
               {summary.tone && <span className="glyph" data-tone={summary.tone} role="img" aria-label={t("rail.tile.needsYouWant")} />}
               {t("rail.heading.sessionCountStatus", { count: summary.count })}
