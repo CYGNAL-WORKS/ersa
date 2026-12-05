@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "./harness";
+import { encodeCwd } from "./real-claude";
 
 // An install from before Ersa listed only its own sessions (#707; FLOW-RESUME-SESSION-R31): its store holds sessions an
 // earlier Core stored from the backend's records. Three conversations had in the CLI are made sessions from the Resume
@@ -12,7 +13,7 @@ import { expect, test } from "./harness";
 
 /** A record of a conversation had in the CLI at the keyboard, filed for `cwd` under `home` as the CLI files it. */
 function writeTerminalRecord(home: string, cwd: string, sessionId: string, prompt: string): string {
-  const dir = path.join(home, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  const dir = path.join(home, "projects", encodeCwd(cwd));
   mkdirSync(dir, { recursive: true });
   const entry = (type: string, uuid: string, timestamp: string, message: object) =>
     JSON.stringify({ type, uuid, sessionId, cwd, entrypoint: "cli", timestamp, message });

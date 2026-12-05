@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import { endTree, expect, test } from "./harness";
+import { CHEAPEST_MODEL, claudeConfigDir, encodeCwd } from "./real-claude";
 
 /**
  * Runs a command through the shell, as a person types it, and gives up after `ms`. On giving up it ends the whole
@@ -40,15 +40,16 @@ test("a session the CLI ran in a project's folder is on the Resume list, and cho
   const rail = page.getByRole("navigation", { name: "Rail" });
   await expect(rail.getByText("resume-check", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
-  // The CLI's own run, in print mode: one reply, no tools. Its record is given the entrypoint a run typed at the
+  // The CLI's own run, in print mode: one reply, no tools, on the cheapest model as every real-backend run (#836); the
+  // harness removes its record with the check's others. Its record is given the entrypoint a run typed at the
   // CLI's prompt records, since the backend's own list hides print-mode runs.
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_") || name === "CLAUDE_AGENT_SDK_VERSION") delete env[name];
   }
-  const run = await runCli('claude -p "Reply with only the word resumed."', folder, env, 120_000);
+  const run = await runCli(`claude -p --model ${CHEAPEST_MODEL} "Reply with only the word resumed."`, folder, env, 120_000);
   expect(run.status, run.stderr).toBe(0);
-  const records = path.join(homedir(), ".claude", "projects", folder.replace(/[^A-Za-z0-9]/g, "-"));
+  const records = path.join(claudeConfigDir(process.env), "projects", encodeCwd(folder));
   const [record] = readdirSync(records).filter((f) => f.endsWith(".jsonl"));
   const recordPath = path.join(records, record!);
   writeFileSync(recordPath, readFileSync(recordPath, "utf8").replaceAll('"entrypoint":"sdk-cli"', '"entrypoint":"cli"'));
