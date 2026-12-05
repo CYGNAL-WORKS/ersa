@@ -34,11 +34,15 @@ jobs:
   # ADR 0015. Judges only what a pull request adds or changes in the
   # lockfiles, reading them at the base branch, so it has nothing to do on a
   # push or in the merge queue, where the pull request already passed it.
-  # Every job that builds or installs needs it.
+  # Every job that builds or installs needs it. It also checks, first, that a
+  # pull request takes no requirement ID or ADR number an earlier open one takes.
   age:
     name: Release age
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -48,6 +52,15 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
+
+      - name: Numbers an open pull request takes
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.base_ref }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node scripts/open-ids.mjs --base "origin/$BASE_REF" --pr "$PR"
 
       - name: Release age
         if: github.event_name == 'pull_request'
