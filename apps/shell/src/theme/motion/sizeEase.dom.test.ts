@@ -83,6 +83,16 @@ describe("an ease toward a size", () => {
     expect(el.dataset.easing).toBeUndefined();
   });
 
+  it("marks a shrinking region too when asked, for one that closes as what it held leaves", () => {
+    motionSetting(false);
+    fakeAnimations();
+    const { el } = region();
+    const ease = new SizeEase();
+    ease.change(el, true, { to: 58 });
+    ease.change(el, true, { to: 0, clipGrowth: true, clipShrink: true });
+    expect(el.dataset.easing).toBe("");
+  });
+
   it("takes the new size at once with reduced motion", () => {
     motionSetting(true);
     const runs = fakeAnimations();

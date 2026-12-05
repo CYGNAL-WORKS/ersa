@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { t } from "../catalog";
 import type { NoteState, SignInWords } from "../session/signIn";
-import { reducedMotion } from "../theme/motion";
+import { type Exit, Presence } from "../theme/motion";
 import { Button, ButtonLabels } from "./Button";
 import { ContextRing } from "./ContextRing";
 import "./SignInNote.css";
+
+/** The words going fade out over motion-quick as the ones coming fade in (COMPOSER.md, The sign-in note). */
+const CROSSFADE: Exit = { motion: "fade", duration: "--motion-quick" };
 
 /** What a failure says, by the backend's label, then the reason Core or the backend gave (FLOW-SIGN-IN-R03, R05, R12 to R14). */
 function failureWords(label: string, said: SignInWords): string {
@@ -59,10 +62,12 @@ export function SignInNote({
       ? t("composer.signIn.waitingProgress", { label })
       : t(place === "session" ? "composer.signIn.sessionNote" : "composer.signIn.signedOutNote", { label });
 
-  // The words crossfade over motion-quick: the ones going fade out in the same cell as the ones coming fade in, so
-  // the row keeps its place (docs/design/COMPOSER.md).
-  const [shown, setShown] = useState({ now: words, was: undefined as string | undefined, turn: 0 });
-  if (shown.now !== words) setShown({ now: words, was: !reducedMotion() ? shown.now : undefined, turn: shown.turn + 1 });
+  // The words crossfade over motion-quick: the ones going leave through the motion module's presence in the same cell
+  // as the ones coming fade in, so the row keeps its place (docs/design/COMPOSER.md). The first words come with the
+  // note, so only words that replace others fade in.
+  const [first] = useState(words);
+  const [changed, setChanged] = useState(false);
+  if (!changed && words !== first) setChanged(true);
 
   // Starting… while Core answers a Sign in; Sign in held while it answers a Cancel.
   const busy = state.kind === "starting";
@@ -74,20 +79,11 @@ export function SignInNote({
         {waiting ? <ContextRing turning /> : <span className="glyph" data-tone={tone} aria-hidden="true" />}
       </span>
       <p className="sign-in-words">
-        {shown.was !== undefined && (
-          <span
-            key={`was-${shown.turn}`}
-            className="sign-in-line"
-            data-leaving
-            aria-hidden
-            onAnimationEnd={() => setShown((s) => (s.turn === shown.turn ? { ...s, was: undefined } : s))}
-          >
-            {shown.was}
+        <Presence exit={CROSSFADE}>
+          <span key={words} className="sign-in-line" data-arriving={changed || undefined}>
+            {words}
           </span>
-        )}
-        <span key={`now-${shown.turn}`} className="sign-in-line" data-arriving={shown.turn > 0 || undefined}>
-          {words}
-        </span>
+        </Presence>
       </p>
       {/* Mounted with the note, so words arriving in them are announced: the wait as a status, a failure as an alert. */}
       <span className="heard-only" role="status">

@@ -10,15 +10,18 @@ export interface FakeRun {
   options: KeyframeAnimationOptions;
   state: "running" | "paused" | "finished" | "canceled";
   playbackRate: number;
-  committed: boolean;
   currentTime: number;
   animation: Animation;
 }
 
+// Every run the stand-in started, across tests, so one a test leaves going can be ended after it.
+const started: FakeRun[] = [];
+
 /** Gives every element an `animate` that records each run; a run ends only when a test ends it. */
 export function fakeAnimations(): FakeRun[] {
   const runs: FakeRun[] = [];
-  HTMLElement.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+  // On every element, as a browser has it: an icon's SVG animates too.
+  Element.prototype.animate = function (this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
     let resolve = () => {};
     let reject = () => {};
     const finished = new Promise<void>((yes, no) => {
@@ -30,7 +33,7 @@ export function fakeAnimations(): FakeRun[] {
     const over = () => run.state === "finished" || run.state === "canceled";
     const animation = {
       finished,
-      effect: { getComputedTiming: () => ({ duration: options.duration }) },
+      effect: { getComputedTiming: () => ({ duration: options.duration }), getKeyframes: () => keyframes, target: this },
       finish: () => {
         if (over()) return;
         run.state = "finished";
@@ -49,9 +52,6 @@ export function fakeAnimations(): FakeRun[] {
       pause: () => {
         run.state = "paused";
       },
-      commitStyles: () => {
-        run.committed = true;
-      },
       set currentTime(time: number) {
         run.currentTime = time;
       },
@@ -59,16 +59,21 @@ export function fakeAnimations(): FakeRun[] {
         return run.currentTime;
       },
     } as unknown as Animation;
-    const run: FakeRun = { el: this, keyframes, options, state: "running", playbackRate: 1, committed: false, currentTime: 0, animation };
+    const run: FakeRun = { el: this, keyframes, options, state: "running", playbackRate: 1, currentTime: 0, animation };
     runs.push(run);
+    started.push(run);
     return animation;
   } as never;
   return runs;
 }
 
-/** Takes the stand-in `animate` away again. */
+/**
+ * Takes the stand-in `animate` away again, and ends each run a test left going, so the motion module is left with
+ * nothing running, and listening to no test's reduced-motion setting, when the next test starts.
+ */
 export function dropAnimations(): void {
-  delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  delete (Element.prototype as { animate?: unknown }).animate;
+  for (const run of started.splice(0)) if (run.state === "running" || run.state === "paused") run.animation.cancel();
 }
 
 /** A reduced-motion setting, on or off, that a test can turn as the user would part-way through. */

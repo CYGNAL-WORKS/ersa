@@ -4,7 +4,8 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import type { BackendInfo, Choice, Project } from "../protocol/core-api.gen";
 
 import { NewSessionScreen } from "./NewSessionScreen";
@@ -355,38 +356,68 @@ describe("the trust question when the sign-in note goes", () => {
   });
 });
 
-// The sign-in note leaves the way it came (docs/design/COMPOSER.md, The sign-in note; DESIGN.md, Motion), as it does
-// under a session: when a backend can run it stays, out of reach, while it fades out, and goes once it has; with
-// reduced motion it goes at once. The status line keeps its place beneath it until it has gone.
+// The sign-in note leaves the way it came (docs/design/COMPOSER.md, The sign-in note; DESIGN.md, Motion: Exit), as it
+// does under a session, through the motion module's presence: when a backend can run it stays, out of reach, while it
+// plays its arrive back over motion-settle, and goes once that ends; signed out again part-way, it turns around; with
+// reduced motion, even turned on part-way, it goes at once. The status line keeps its place beneath it until it has gone.
 describe("the sign-in note as it goes", () => {
   const signedOut = { local: [{ ...claude, status: "signed_out" as const }] };
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    document.documentElement.style.setProperty("--space-xs", "4px");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
   const leave = (reduce: boolean) => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduce && query.includes("reduce") }) as MediaQueryList);
+    const setting = motionSetting(reduce);
+    const runs = fakeAnimations();
     const { rerender } = render(createElement(NewSessionScreen, props([alpha], { backends: signedOut })));
     const section = screen.getByRole("region", { name: "New session" });
     expect(section.querySelector(".composer-note:not([data-leaving]) .sign-in-note")).not.toBeNull();
     rerender(createElement(NewSessionScreen, props([alpha])));
-    return section;
+    const exits = () => runs.filter((r) => r.el.classList.contains("composer-note"));
+    return { section, setting, exits, rerender };
   };
 
-  it("fades out, out of reach, then goes", () => {
-    const section = leave(false);
+  it("stays, out of reach, playing its arrive back over motion-settle, then goes", async () => {
+    const { section, exits } = leave(false);
     const row = section.querySelector<HTMLElement>(".composer-note");
     expect(row?.hasAttribute("data-leaving")).toBe(true);
     expect(row?.hasAttribute("inert")).toBe(true);
     expect(row?.querySelector(".sign-in-note")).not.toBeNull();
+    expect(exits().map((r) => [r.keyframes, r.options])).toEqual([
+      [[{ opacity: 0, translate: "0 4px" }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "ease-out", direction: "reverse", fill: "forwards" }],
+    ]);
     // It no longer says the box is unavailable, and holds nothing open meanwhile.
     expect(section.hasAttribute("data-noted")).toBe(false);
-    // jsdom has no AnimationEvent, so React listens for the prefixed end event.
-    act(() => {
-      for (const type of ["animationend", "webkitAnimationEnd"]) row!.dispatchEvent(new Event(type, { bubbles: true }));
+    await act(async () => {
+      exits()[0]!.animation.finish();
+      await ended();
     });
     expect(section.querySelector(".composer-note")).toBeNull();
   });
 
-  it("goes at once with reduced motion", () => {
-    const section = leave(true);
+  it("turns around, in reach again, when the backend is signed out again part-way", () => {
+    const { section, exits, rerender } = leave(false);
+    rerender(createElement(NewSessionScreen, props([alpha], { backends: signedOut })));
+    expect(exits()[0]!.playbackRate).toBe(-1);
+    const row = section.querySelector<HTMLElement>(".composer-note");
+    expect(row?.hasAttribute("inert")).toBe(false);
+    expect(row?.hasAttribute("data-leaving")).toBe(false);
+  });
+
+  it("goes at once with reduced motion, and when reduced motion is turned on part-way", async () => {
+    expect(leave(true).section.querySelector(".composer-note")).toBeNull();
+    cleanup();
+    const { section, setting } = leave(false);
+    await act(async () => {
+      setting.turn(true);
+      await ended();
+    });
     expect(section.querySelector(".composer-note")).toBeNull();
   });
 });

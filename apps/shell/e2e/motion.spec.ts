@@ -14,7 +14,7 @@ async function scenes(page: Page) {
   return section.evaluate((root) => {
     const scene = (label: string) => [...root.querySelectorAll("figure")].find((f) => f.querySelector("figcaption")?.textContent?.startsWith(label))!.querySelector<HTMLElement>(".motion-scene")!;
     const look = (el: HTMLElement | null | undefined) =>
-      el ? { opacity: Number(getComputedStyle(el).opacity), transform: el.style.transform, inert: el.hasAttribute("inert"), hidden: el.getAttribute("aria-hidden") } : null;
+      el ? { opacity: Number(getComputedStyle(el).opacity), transform: el.style.transform, translate: el.style.translate, inert: el.hasAttribute("inert"), hidden: el.getAttribute("aria-hidden") } : null;
     const region = (label: string, axis: "height" | "width") => {
       const el = scene(label).querySelector<HTMLElement>(".motion-scene-region")!;
       const inline = el.style[axis];
@@ -49,7 +49,7 @@ test("each primitive's scene holds its motion part-way, with what is leaving sti
   expect(partWay(seen.fade?.opacity)).toBe(true);
   expect(seen.arrive).toMatchObject({ inert: true, hidden: "true" });
   expect(partWay(seen.arrive?.opacity)).toBe(true);
-  expect(seen.arrive?.transform).toMatch(/^translateY\(\d/);
+  expect(seen.arrive?.translate).toMatch(/^0px \d/);
   // Size ease: each region is held between the size it had and the size it has.
   expect(seen.grows.inline).toMatch(/px$/);
   expect(seen.grows.drawn).toBeLessThan(seen.grows.natural);
@@ -61,7 +61,8 @@ test("each primitive's scene holds its motion part-way, with what is leaving sti
   // The last keeps its place: fourth before and after.
   const [parser, flaky, sketch, retire] = seen.tiles;
   expect(retire?.transform).toBe("");
-  for (const moved of [parser, flaky]) expect(moved?.transform).toMatch(/^translateY\(-?\d/);
+  // Held as the computed value: a vertical move, as a matrix.
+  for (const moved of [parser, flaky]) expect(moved?.transform).toMatch(/^matrix\(1, 0, 0, 1, 0, -?[1-9]/);
   expect(sketch?.transform).toBe("");
   expect(partWay(sketch?.opacity)).toBe(true);
   expect(seen.ghosts.map((g) => [g.title, g.inert, g.hidden])).toEqual([["Port the runner", true, "true"]]);

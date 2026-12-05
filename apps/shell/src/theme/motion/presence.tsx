@@ -16,16 +16,17 @@ export type Side = "above" | "below" | "start" | "end";
 export type Exit = { duration: "--motion-quick" | "--motion-settle" } & ({ motion: "fade" } | { motion: "arrive"; from: Side; by?: "--space-md" });
 
 /**
- * The keyframes of the enter an exit plays back on `el`, as the module's stylesheet names them: *fade* from
- * transparent; *arrive* from transparent and offset toward the side it comes from. The exit runs them in reverse.
+ * The keyframes of the enter an exit plays back on `el`, as the module's stylesheet has them: *fade* from transparent;
+ * *arrive* from transparent and offset toward the side it comes from, by `translate`, as the stylesheet's
+ * `motion-arrive` moves, so an exit plays back exactly what its enter played. The exit runs them in reverse.
  */
 function enterFrames(el: HTMLElement, exit: Exit): Keyframe[] {
   if (exit.motion === "fade") return [{ opacity: 0 }, { opacity: 1 }];
   const by = tokenLength(el, exit.by ?? "--space-xs") || 0;
-  const offset = { above: `translateY(${-by}px)`, below: `translateY(${by}px)`, start: `translateX(${-by}px)`, end: `translateX(${by}px)` }[exit.from];
+  const offset = { above: `0 ${-by}px`, below: `0 ${by}px`, start: `${-by}px 0`, end: `${by}px 0` }[exit.from];
   return [
-    { opacity: 0, transform: offset },
-    { opacity: 1, transform: "none" },
+    { opacity: 0, translate: offset },
+    { opacity: 1, translate: "0 0" },
   ];
 }
 

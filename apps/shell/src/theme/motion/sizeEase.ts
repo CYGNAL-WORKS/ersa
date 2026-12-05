@@ -12,6 +12,8 @@ export interface SizeChange {
   from?: number;
   /** Marks the region `data-easing` while it grows, so its stylesheet can clip what it holds and nothing paints beyond it. */
   clipGrowth?: boolean;
+  /** Marks it while it shrinks too: for a region that closes as what it held leaves, still drawn, as the note's room does. */
+  clipShrink?: boolean;
   /** An element kept at the larger of the two sizes while the region eases, so what it holds doesn't reflow. */
   steady?: HTMLElement;
   /** Called once an ease to nothing ends, however it ends: its owner then lets the region go. Held at nothing until then. */
@@ -63,7 +65,7 @@ export class SizeEase {
       return;
     }
     if (steady) steady.style[this.minimum] = `${Math.max(from, to)}px`;
-    if (options.clipGrowth && to > from) el.dataset.easing = "";
+    if ((options.clipGrowth && to > from) || (options.clipShrink && to < from)) el.dataset.easing = "";
     const timing = timingOf(el, "--motion-settle", "--motion-ease-out");
     // Closing to nothing, it stays at nothing once ended, until its owner lets it go; otherwise the stylesheet's size
     // takes over again, so nothing stays in `getAnimations()`.

@@ -82,10 +82,13 @@ export function play(el: HTMLElement, keyframes: Keyframe[], timing: KeyframeAni
     if (running.size === 0) unwatch?.();
     if (!held.has(animation)) end?.();
   };
-  running.add(animation);
-  watch();
-  // Resolved on finishing and rejected on canceling: either way it is over. A test's stand-in may have neither.
-  animation.finished?.then(done, done);
+  // Resolved on finishing and rejected on canceling: either way it is over. A test's stand-in without it never ends,
+  // so it is not counted as running.
+  if (animation.finished) {
+    running.add(animation);
+    watch();
+    animation.finished.then(done, done);
+  }
   return {
     animation,
     supersede: () => {
@@ -97,18 +100,40 @@ export function play(el: HTMLElement, keyframes: Keyframe[], timing: KeyframeAni
   };
 }
 
+/** What an animation plays on: its keyframe effect, read by what it offers. */
+const effectOf = (animation: Animation) => animation.effect as Partial<KeyframeEffect> | null;
+
+/** The properties an animation moves: a CSS transition's one, or each its keyframes name. */
+function moved(animation: Animation): string[] {
+  if ("transitionProperty" in animation) return [String(animation.transitionProperty)];
+  const frames = effectOf(animation)?.getKeyframes?.() ?? [];
+  const skip = new Set(["offset", "computedOffset", "easing", "composite"]);
+  return [...new Set(frames.flatMap((frame) => Object.keys(frame)))].filter((name) => !skip.has(name));
+}
+
 /**
- * For the gallery: holds every animation under `root` at `share` of its duration for a screenshot. Each is paused
- * there, what it shows kept as inline styles, then canceled, so nothing is left to play on to its end; a run of the
- * module's held this way skips its end, so an element leaving stays drawn where it was held.
+ * For the gallery: holds every animation under `root` at `share` of its duration for a screenshot, whether CSS or the
+ * module started it. Each is paused there, the value it gives each property it moves kept as an inline style, then
+ * canceled, so nothing is left to play on to its end; a run of the module's held this way skips its end, so an element
+ * leaving stays drawn where it was held. The value is read from the computed style, since `commitStyles` keeps a CSS
+ * transition's end rather than where it was held.
  */
 export function holdPartWay(root: Element, share: number): void {
-  for (const animation of root.getAnimations({ subtree: true })) {
+  const going = root.getAnimations({ subtree: true });
+  for (const animation of going) {
     const length = Number(animation.effect?.getComputedTiming().duration) || 0;
     held.add(animation);
     animation.pause();
     animation.currentTime = length * share;
-    animation.commitStyles();
-    animation.cancel();
   }
+  // Read once all are held, then kept, then ended.
+  const kept = going.map((animation) => {
+    const target = effectOf(animation)?.target ?? null;
+    const style = target instanceof HTMLElement ? getComputedStyle(target) : undefined;
+    return { target, values: style ? moved(animation).map((name) => [name, style.getPropertyValue(name)] as const) : [] };
+  });
+  kept.forEach(({ target, values }) => {
+    for (const [name, value] of values) (target as HTMLElement).style.setProperty(name, value);
+  });
+  for (const animation of going) animation.cancel();
 }
