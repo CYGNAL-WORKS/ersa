@@ -25,7 +25,11 @@
 //!   outside Ersa. Sent the message `limits`, it reports the plan's usage windows as the
 //!   CLI's `rate_limit_event` does, with made-up shares: a 5-hour limit at
 //!   84 percent resetting in 1 hr 15 min, and a weekly limit at 62 percent
-//!   resetting in three days.
+//!   resetting in three days. Sent `write <name>`, it asks the host's
+//!   permission to use its Write tool on `<name>` in its working folder,
+//!   offering one rule to allow it from then on, as the CLI asks
+//!   (`can_use_tool`); allowed, it writes the word `probe` to the path the
+//!   answer gives, so a check sees the answer reached it.
 //!   With `ERSA_STAND_IN_SIGNED_OUT` naming a file too, while that file is
 //!   there its `initialize` answer carries the account a signed-out CLI
 //!   reports, so Core lists it as signed out (PROTO-CLAUDE-CODE-STREAM-R83);
@@ -114,6 +118,47 @@ fn said(message: &serde_json::Value, text: &str) -> bool {
             .is_some_and(|blocks| blocks.iter().any(|b| b["text"].as_str() == Some(text)))
 }
 
+/// The text of a `user` line from the host, given as a string or as its
+/// first text block.
+fn text_of(message: &serde_json::Value) -> Option<&str> {
+    let content = &message["message"]["content"];
+    content.as_str().or_else(|| {
+        content
+            .as_array()?
+            .iter()
+            .find_map(|b| b["text"].as_str())
+    })
+}
+
+/// Asks the host's permission to write `name` in the working folder, as the
+/// CLI's `can_use_tool` request does (2.1.302 fixture
+/// `11-stream-permission-prompt-tool-stdio`), with one rule offered.
+fn ask_to_write(request_id: &str, name: &str) {
+    let folder = std::env::current_dir().unwrap_or_default();
+    let path = folder.join(name);
+    let request = serde_json::json!({
+        "type": "control_request",
+        "request_id": request_id,
+        "request": {
+            "subtype": "can_use_tool",
+            "tool_name": "Write",
+            "display_name": "Write",
+            "input": { "file_path": path.to_string_lossy(), "content": "probe" },
+            "description": format!("Write {name}"),
+            "permission_suggestions": [{
+                "type": "addRules",
+                "rules": [{ "toolName": "Write" }],
+                "behavior": "allow",
+                "destination": "session",
+            }],
+            "tool_use_id": format!("toolu_{request_id}"),
+        },
+    });
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{request}");
+    let _ = out.flush();
+}
+
 /// Writes the session's record, one user entry, under
 /// `$CLAUDE_CONFIG_DIR/projects/stand-in/<--session-id>.jsonl`, once: the
 /// CLI files a record with its first message. Without either, nothing.
@@ -189,6 +234,8 @@ fn report_limits() {
 /// model, permission mode or effort with success, the mode echoed as the
 /// CLI answers it; anything else is read and ignored.
 fn answer_initialize() {
+    // How many permission requests it has made, for each its own id.
+    let mut asked = 0;
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { return };
@@ -199,6 +246,20 @@ fn answer_initialize() {
             write_record();
             if said(&message, "limits") {
                 report_limits();
+            }
+            if let Some(name) = text_of(&message).and_then(|t| t.strip_prefix("write ").map(String::from)) {
+                asked += 1;
+                ask_to_write(&format!("stand-in-write-{asked}"), &name);
+            }
+            continue;
+        }
+        // The host's answer to a permission request: allowed, the file is written where the answer says.
+        if message["type"] == "control_response" {
+            let answer = &message["response"]["response"];
+            if answer["behavior"] == "allow" {
+                if let Some(path) = answer["updatedInput"]["file_path"].as_str() {
+                    let _ = std::fs::write(path, "probe");
+                }
             }
             continue;
         }

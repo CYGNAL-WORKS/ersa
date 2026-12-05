@@ -22,12 +22,16 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { type Browser, type Locator, type Page, test as base, chromium, expect } from "@playwright/test";
 import { binaries } from "./paths";
+import { claudeConfigDir, notCheapest, realClaudeEnv, refusal, removeRecords } from "./real-claude";
 
 /** Which backend CLI Core starts for a session. */
 export type Backend =
   /** The stand-in Core's own tests use: it answers the handshake and takes messages, without a model. */
   | "stand-in"
-  /** The real Claude Code on this machine, with the owner's own login. */
+  /**
+   * The real Claude Code on this machine, with the owner's own login: only in a run the owner allowed, on the cheapest
+   * model, its records removed afterward (real-claude.ts). Otherwise the check is skipped.
+   */
   | "claude";
 
 /** What a system dialog answers: a path, several paths, or `null` for Cancel. */
@@ -235,15 +239,24 @@ process.once("exit", () => {
   }
 });
 
-export const test = base.extend<{ backend: Backend; installedLater: boolean; signedOut: boolean; ersa: Ersa }>({
+export const test = base.extend<{ backend: Backend; realClaude: string | undefined; installedLater: boolean; signedOut: boolean; ersa: Ersa }>({
   backend: ["stand-in", { option: true }],
+  /**
+   * With `claude`: the program Core runs as the real Claude Code, by default the `claude` this machine finds. Only the
+   * harness's own check names one, the stand-in, so a refusal that broke would still start nothing real.
+   */
+  realClaude: [undefined, { option: true }],
   /** With the stand-in: Core finds no backend until the test calls `installBackend()`. */
   installedLater: [false, { option: true }],
   /** With the stand-in: it reports that it is signed out, as a signed-out Claude Code does (FLOW-SIGN-IN). */
   signedOut: [false, { option: true }],
 
   ersa: [
-    async ({ backend, installedLater, signedOut }, use, testInfo) => {
+    async ({ backend, realClaude, installedLater, signedOut }, use, testInfo) => {
+      // The real Claude Code spends the owner's usage, so it runs only on his word: without it the check is skipped,
+      // before anything is written or started.
+      const refused = backend === "claude" ? refusal(process.env) : undefined;
+      testInfo.skip(refused !== undefined, refused);
       const bin = binaries();
       // Which backend this test ran, beside its screenshots: scripts/live-shots.mjs publishes screenshots only from a
       // test whose record says `stand-in` (the file name is its BACKEND_RECORD). Written first, so no screenshot is
@@ -257,6 +270,8 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
       const running: ChildProcess[] = [];
       // Processes of the Shell's and Core's trees that still held files or pipes once a quit had waited for them.
       const strays: Listed[] = [];
+      // Every process of the Shell's and Core's trees a quit listed: the real CLIs among them leave registry files.
+      const quitted: Listed[] = [];
       let browser: Browser | undefined;
       const unanswered: string[] = [];
       let launches = 0;
@@ -286,7 +301,7 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         launches += 1;
         const nth = launches;
         const log = (name: string) => testInfo.outputPath(nth === 1 ? `${name}.log` : `${name}-${nth}.log`);
-        const coreEnv: NodeJS.ProcessEnv = { ...process.env };
+        const coreEnv: NodeJS.ProcessEnv = backend === "stand-in" ? { ...process.env } : realClaudeEnv(process.env, realClaude);
         if (backend === "stand-in") {
           coreEnv.ERSA_CLAUDE = installedLater ? later : bin.standIn;
           coreEnv.ERSA_STAND_IN_ANSWER = "1";
@@ -299,9 +314,6 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
           // Session records go to the test's own folder, never the owner's: the stand-in writes one with a session's
           // first message, as the CLI does, and Core reads them from there.
           coreEnv.CLAUDE_CONFIG_DIR = path.join(dir, "claude");
-        } else {
-          // Core prefers ERSA_CLAUDE to the `claude` on PATH; one inherited from the caller is not the real CLI.
-          delete coreEnv.ERSA_CLAUDE;
         }
         running.push(start(bin.core, ["serve", "--endpoint", label, "--data-dir", path.join(dir, "data")], coreEnv, log("core")));
         await waitFor(() => corePipe(label) !== undefined, "Core to serve its endpoint", running, deadline);
@@ -338,6 +350,7 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         let unlisted: unknown;
         try {
           trees = await processTrees(running.filter((child) => !ended(child)).map((child) => child.pid as number));
+          quitted.push(...trees);
         } catch (e) {
           unlisted = e;
         }
@@ -409,16 +422,24 @@ export const test = base.extend<{ backend: Backend; installedLater: boolean; sig
         };
         await use(ersa);
       } finally {
+        // Which models the real Claude Code ran on, asked of Core while it still serves.
+        const offModel = backend === "claude" && corePipe(label) !== undefined ? notCheapest(await sessionModels(label)) : [];
         await quit();
+        // The records its sessions left in the person's Claude folder, before the folders that name them are gone.
+        const records = backend === "claude" ? removeRecords(dir, claudeConfigDir(process.env), quitted.map((p) => p.pid)) : [];
         rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
         const unended = running.filter((child) => !ended(child)).map((child) => child.pid);
         const left = [
           ...unended.map((pid) => `process ${pid}`),
           ...strays.filter((stray) => !unended.includes(stray.pid)).map(named),
           ...(existsSync(dir) ? [dir] : []),
+          ...records,
         ];
         if (left.length > 0) throw new Error(`the live check left behind ${left.join(", ")}`);
         folders.delete(dir);
+        if (offModel.length > 0) {
+          throw new Error(`the check ran the real Claude Code on ${offModel.join(", ")}; a real-backend check runs every session on haiku`);
+        }
       }
       if (unanswered.length > 0) throw new Error(`the Interface opened a dialog the test did not answer: ${unanswered.join("; ")}`);
     },
@@ -666,6 +687,24 @@ export async function otherWindow(label: string, method: string, params: unknown
     // Any version Core speaks will do for one request, so a check outlives a version bump.
     send(1, "core.hello", { client: "live-check", client_version: "0", api_versions: Array.from({ length: 32 }, (_, i) => i + 1) });
   });
+}
+
+/**
+ * The model each of the test's sessions asked for and ran on, as Core lists them; none when Core doesn't answer within
+ * 10 s, so a Core that hangs can't hold up the cleanup.
+ */
+async function sessionModels(label: string): Promise<{ model?: string | null; model_request?: string | null }[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("no answer")), 10_000);
+  });
+  try {
+    return (await Promise.race([otherWindow(label, "session.list", null), late])) as { model?: string; model_request?: string }[];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The pipe Core serves `label` on, if it does: `ersa-core-<user SID>-<label>` (PROTO-CORE-API, Transport and framing). */

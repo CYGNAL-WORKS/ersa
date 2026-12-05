@@ -4,12 +4,13 @@ import { expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 import { heldPartWay, holdNextExit, letGo } from "./held";
 
-// The shelf in the running window (#176): a real Claude Code session asks for permission, another session is made
-// active, and the first one's chevron opens its shelf beside its tile over the transcript, in both themes.
-test.use({ backend: "claude" });
+// The shelf in the running window (#176): a session asks for permission, another session is made active, and the first
+// one's chevron opens its shelf beside its tile over the transcript, in both themes. On the stand-in, which asks to
+// write the file a `write <name>` message names, as Claude Code's Write tool asks in its default permission mode, and
+// writes it once allowed (#836).
 
 test("the chevron opens the shelf with the oldest permission request, leaving the active session as it was", async ({ ersa }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const { page } = ersa;
   const folder = path.join(ersa.dir, "shelf-check");
   mkdirSync(folder);
@@ -23,12 +24,12 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
   await page.getByRole("button", { name: "Trust", exact: true }).click();
   await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
 
-  // The first session asks to write a file, which Claude Code's default permission mode asks about.
+  // The first session asks to write a file.
   await rail.getByRole("button", { name: /^New session in / }).click();
-  await page.getByRole("textbox", { name: "Message" }).fill("Use the Write tool to create shelf-check.txt containing the word probe. Do nothing else.");
+  await page.getByRole("textbox", { name: "Message" }).fill("write shelf-check.txt");
   await page.keyboard.press("Enter");
   // While it is the active session, its chevron is a mark: its transcript answers it.
-  await expect(rail.getByText("Needs permission")).toBeVisible({ timeout: 180_000 });
+  await expect(rail.getByText("Needs permission")).toBeVisible({ timeout: 60_000 });
   await expect(rail.getByRole("button", { name: /^Request from / })).toHaveCount(0);
 
   // A second session becomes the active one.
@@ -93,7 +94,7 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
 });
 
 test("an answer from the shelf reaches the session, which goes on, and the shelf closes once nothing is pending", async ({ ersa }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const { page } = ersa;
   const folder = path.join(ersa.dir, "shelf-answer");
   mkdirSync(folder);
@@ -108,9 +109,9 @@ test("an answer from the shelf reaches the session, which goes on, and the shelf
   await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
 
   await rail.getByRole("button", { name: /^New session in / }).click();
-  await page.getByRole("textbox", { name: "Message" }).fill("Use the Write tool to create answered.txt containing the word probe. Do nothing else.");
+  await page.getByRole("textbox", { name: "Message" }).fill("write answered.txt");
   await page.keyboard.press("Enter");
-  await expect(rail.getByText("Needs permission")).toBeVisible({ timeout: 180_000 });
+  await expect(rail.getByText("Needs permission")).toBeVisible({ timeout: 60_000 });
 
   await rail.getByRole("button", { name: /^New session in / }).click();
   await page.getByRole("textbox", { name: "Message" }).fill("Reply with the single word ready.");
@@ -120,12 +121,14 @@ test("an answer from the shelf reaches the session, which goes on, and the shelf
   await chevron.click();
   const shelf = page.getByRole("dialog", { name: /^Request from / });
   await expect(shelf.getByText("Permission request")).toBeVisible({ timeout: 30_000 });
-  // Claude Code offers a suggestion for a write; the shelf offers it beside Deny and Allow (R12).
+  // The stand-in offers one rule with its request, as Claude Code does for a write; the shelf offers it beside Deny and
+  // Allow (R12).
   await expect(shelf.getByRole("button")).not.toHaveCount(2);
   await ersa.shot("shelf-answers");
 
   await shelf.getByRole("button", { name: "Allow", exact: true }).click();
-  // The session goes on, its request answered: the shelf closes, and the file is written (R13).
+  // The session goes on, its request answered: the shelf closes, and the stand-in writes the file the answer names
+  // (R13).
   await expect(chevron).toHaveCount(0, { timeout: 60_000 });
   await expect(page.locator(".shelf")).toHaveCount(0);
   await expect.poll(() => existsSync(path.join(folder, "answered.txt")), { timeout: 120_000 }).toBe(true);
