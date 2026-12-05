@@ -151,10 +151,21 @@ use fake_system::shell_execute_ex;
 /// fail here.
 #[cfg(all(not(windows), not(test)))]
 fn spawn(program: &str, arg: &OsStr) -> io::Result<()> {
-    std::process::Command::new(program)
-        .arg(arg)
-        .spawn()
-        .map(drop)
+    start_reaped(OsStr::new(program), arg).map(drop)
+}
+
+/// Starts `program` with `arg` as its one argument and returns its process
+/// id. `open` and `xdg-open` hand the target over and exit, but on Unix an
+/// exited child stays a defunct process until its parent waits for it, so
+/// it is waited for on a thread of its own ([`crate::launch::reap`]): the
+/// caller never waits on the opener program.
+#[cfg(not(windows))]
+#[cfg_attr(all(test, not(target_os = "linux")), allow(dead_code))]
+fn start_reaped(program: &OsStr, arg: &OsStr) -> io::Result<u32> {
+    let child = std::process::Command::new(program).arg(arg).spawn()?;
+    let pid = child.id();
+    crate::launch::reap(child);
+    Ok(pid)
 }
 
 #[cfg(all(not(windows), test))]
@@ -354,6 +365,30 @@ mod tests {
             let target = OsStr::new(address);
             assert!(system_open(target).wait().is_ok(), "{address}");
             assert!(was_opened(target), "{address}");
+        }
+    }
+
+    /// On Linux, the program that opens a link exits once it has handed the
+    /// address over, and leaves no defunct process behind: the Shell waits
+    /// for it. `true` stands in for `xdg-open`: it takes the argument and
+    /// exits at once. An exited child nobody waits for keeps its entry under
+    /// `/proc`, in state `Z`, until its parent exits.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_opener_program_is_waited_for_once_it_exits() {
+        use std::time::{Duration, Instant};
+        let pid = start_reaped(OsStr::new("true"), OsStr::new("https://example.com/"))
+            .expect("the stand-in opener starts");
+        let stat = format!("/proc/{pid}/stat");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let Ok(now) = std::fs::read_to_string(&stat) else {
+                return;
+            };
+            if Instant::now() > deadline {
+                panic!("the opener program was never waited for: {now}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 

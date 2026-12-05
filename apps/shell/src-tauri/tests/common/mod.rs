@@ -58,8 +58,14 @@ pub fn unique_label(prefix: &str) -> String {
 /// directory and log in `dir`.
 pub fn private_location(dir: &Path) -> CoreLocation {
     end_with_this_run();
-    let label = unique_label("shell-test");
-    let endpoint = ersa_core::platform::labelled_endpoint(&label).expect("an endpoint");
+    location_labelled(dir, &unique_label("shell-test"))
+}
+
+/// [`private_location`] on the endpoint labelled `label`, without joining
+/// the run's job: for a test whose Core must be free to leave a job, and
+/// for a helper process that names the location its test chose.
+pub fn location_labelled(dir: &Path, label: &str) -> CoreLocation {
+    let endpoint = ersa_core::platform::labelled_endpoint(label).expect("an endpoint");
     CoreLocation {
         program: core_program(),
         endpoint,
@@ -83,35 +89,45 @@ pub fn private_location(dir: &Path) -> CoreLocation {
 /// job) and cannot outlive the run. Unix has no such job; there, each test
 /// stops its own Core when it ends.
 #[cfg(windows)]
-#[allow(unsafe_code)]
 pub fn end_with_this_run() {
     use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        join_a_job(0);
+    });
+}
+
+/// Makes a job that ends every process in it when its last handle closes,
+/// with `more_limits` as well, puts this process in it, and returns the
+/// job's handle. The handle is left open on purpose: this process ending
+/// closes it, and that is what ends the job's processes.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn join_a_job(more_limits: u32) -> windows_sys::Win32::Foundation::HANDLE {
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
         SetInformationJobObject,
     };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        // SAFETY: plain calls with valid arguments; the job handle is left
-        // open on purpose, since closing it is what ends the job's processes.
-        unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            assert!(!job.is_null(), "create a job object");
-            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let set = SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                (&raw const limits).cast(),
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            );
-            assert!(set != 0, "set the job's limits");
-            let joined = AssignProcessToJobObject(job, GetCurrentProcess());
-            assert!(joined != 0, "join the job");
-        }
-    });
+    // SAFETY: plain calls with valid arguments; `limits` outlives the call
+    // that reads it.
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        assert!(!job.is_null(), "create a job object");
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | more_limits;
+        let set = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            (&raw const limits).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        assert!(set != 0, "set the job's limits");
+        let joined = AssignProcessToJobObject(job, GetCurrentProcess());
+        assert!(joined != 0, "join the job");
+        job
+    }
 }
 
 #[cfg(unix)]
