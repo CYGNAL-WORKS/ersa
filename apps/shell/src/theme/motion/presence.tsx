@@ -15,14 +15,17 @@ export type Side = "above" | "below" | "start" | "end";
  */
 export type Exit = { duration: "--motion-quick" | "--motion-settle" } & ({ motion: "fade" } | { motion: "arrive"; from: Side; by?: "--space-md" });
 
-/** The keyframes an exit plays on `el`: its enter's, the other way round. */
-function exitFrames(el: HTMLElement, exit: Exit): Keyframe[] {
-  if (exit.motion === "fade") return [{ opacity: 1 }, { opacity: 0 }];
+/**
+ * The keyframes of the enter an exit plays back on `el`, as the module's stylesheet names them: *fade* from
+ * transparent; *arrive* from transparent and offset toward the side it comes from. The exit runs them in reverse.
+ */
+function enterFrames(el: HTMLElement, exit: Exit): Keyframe[] {
+  if (exit.motion === "fade") return [{ opacity: 0 }, { opacity: 1 }];
   const by = tokenLength(el, exit.by ?? "--space-xs") || 0;
   const offset = { above: `translateY(${-by}px)`, below: `translateY(${by}px)`, start: `translateX(${-by}px)`, end: `translateX(${by}px)` }[exit.from];
   return [
-    { opacity: 1, transform: "none" },
     { opacity: 0, transform: offset },
+    { opacity: 1, transform: "none" },
   ];
 }
 
@@ -87,8 +90,10 @@ export function usePresence<T>(value: T | undefined, exit: Exit): Presence<T> {
       }
       const timing = timingOf(el, latestExit.current.duration, "--motion-ease-out");
       let started: Run | undefined;
-      // Held at its end once over, so it never shows again for the moment before React takes it away.
-      started = play(el, exitFrames(el, latestExit.current), timing && { ...timing, fill: "forwards" }, () => {
+      // Its enter played back, as the module's CSS exits are; held at its end once over, so it never shows again for
+      // the moment before React takes it away.
+      const back: KeyframeAnimationOptions | undefined = timing && { ...timing, direction: "reverse", fill: "forwards" };
+      started = play(el, enterFrames(el, latestExit.current), back, () => {
         if (run.current === started) run.current = undefined;
         if (goes.current) {
           before.current = undefined;

@@ -54,7 +54,7 @@ describe("one thing leaving", () => {
     expect(note()?.hasAttribute("inert")).toBe(true);
     expect(note()?.getAttribute("aria-hidden")).toBe("true");
     expect(owner().dataset.leaving).toBe("true");
-    expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([[was, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" }]]);
+    expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([[was, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out", direction: "reverse", fill: "forwards" }]]);
   });
 
   it("goes once its exit finishes, and its owner reads that it has gone", async () => {
@@ -162,8 +162,8 @@ describe("one thing leaving", () => {
       unmount();
     }
     const offsets = ["translateY(-4px)", "translateY(4px)", "translateX(-12px)", "translateX(4px)"];
-    expect(runs.map((r) => r.keyframes)).toEqual(offsets.map((transform) => [{ opacity: 1, transform: "none" }, { opacity: 0, transform }]));
-    expect(runs.map((r) => r.options.duration)).toEqual([260, 260, 260, 260]);
+    expect(runs.map((r) => r.keyframes)).toEqual(offsets.map((transform) => [{ opacity: 0, transform }, { opacity: 1, transform: "none" }]));
+    expect(runs.map((r) => [r.options.duration, r.options.direction])).toEqual(Array(4).fill([260, "reverse"]));
   });
 });
 
