@@ -21,7 +21,9 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REQ = /^[+-]\s*-\s*(?:~~)?\s*\*\*((?:PRD|FLOW|LAY|CMP|PROTO|ARCH)-[A-Z0-9]+(?:-[A-Z0-9]+)*-R\d{2,})\*\*/;
+// The brief prefixes are manifest.mjs's PREFIXES; a test holds the two lists equal.
+export const PREFIXES = "PRD|FLOW|LAY|CMP|PROTO|ARCH";
+const REQ = new RegExp(String.raw`^[+-]\s*-\s*(?:~~)?\s*\*\*((?:${PREFIXES})-[A-Z0-9]+(?:-[A-Z0-9]+)*-R\d{2,})\*\*`);
 
 /** The requirement IDs and ADR numbers a unified diff adds. */
 export function added(diff) {
@@ -43,6 +45,17 @@ export function added(diff) {
     if (req) (line[0] === "+" ? plus : minus).add(req[1]);
   }
   return { ids: new Set([...plus].filter((id) => !minus.has(id))), adrs };
+}
+
+/**
+ * The other open pull requests opened before this branch's, which keep a
+ * number both add. This branch's is the one `pr` names, else the one whose
+ * branch is `branch`; with neither, this branch counts as opened `now`.
+ */
+export function openedBefore(open, { pr, branch, now }) {
+  const own = pr ? open.find((p) => p.number === pr) : open.find((p) => p.headRefName === branch);
+  const opened = own ? own.createdAt : now;
+  return open.filter((p) => p !== own && p.createdAt < opened);
 }
 
 /** Each number `mine` adds that a pull request in `earlier` also adds, as a sentence. */
@@ -75,18 +88,16 @@ function main() {
   const base = option("--base") ?? "origin/main";
   const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const open = JSON.parse(run("gh", ["pr", "list", "--state", "open", "--limit", "200", "--json", "number,createdAt,headRefName"]));
-  const own = option("--pr") ? open.find((p) => p.number === Number(option("--pr"))) : open.find((p) => p.headRefName === branch);
-  const opened = own ? own.createdAt : new Date().toISOString();
   const mine = added(run("git", ["diff", `${base}...HEAD`]));
   if (!mine.ids.size && !mine.adrs.size) process.exit(0);
   const earlier = [];
-  for (const p of open.filter((p) => p !== own && p.createdAt < opened)) {
+  const pr = Number(option("--pr")) || undefined;
+  for (const p of openedBefore(open, { pr, branch, now: new Date().toISOString() })) {
     // GitHub refuses the diff of a very large pull request (a screenshot
     // baseline update); one is named and passed over rather than failing
     // every other pull request's CI while it is open.
     const diff = run("gh", ["pr", "diff", String(p.number)], true);
-    if (diff === null) process.stdout.write(`#${p.number}'s diff could not be read; its numbers are not checked.
-`);
+    if (diff === null) process.stdout.write(`#${p.number}'s diff could not be read; its numbers are not checked.\n`);
     else earlier.push({ number: p.number, ...added(diff) });
   }
   const found = collisions(mine, earlier);

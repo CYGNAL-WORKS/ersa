@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { added, collisions } from "./open-ids.mjs";
+import { PREFIXES, added, collisions, openedBefore } from "./open-ids.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -49,6 +49,23 @@ test("a number an earlier open pull request also adds collides; one it does not,
   ];
   assert.deepEqual(collisions(mine, earlier), ["ARCH-CORE-R24 is also added by #812, opened first", "ADR 0052 is also added by #813, opened first"]);
   assert.deepEqual(collisions(mine, [{ number: 814, ids: new Set(["ARCH-CORE-R05"]), adrs: new Set(["0051"]) }]), []);
+});
+
+test("the pull request opened first keeps a number: only those opened before this branch's are checked", () => {
+  const open = [
+    { number: 810, createdAt: "2026-12-01T00:00:00Z", headRefName: "a" },
+    { number: 820, createdAt: "2026-12-02T00:00:00Z", headRefName: "mine" },
+    { number: 830, createdAt: "2026-12-03T00:00:00Z", headRefName: "c" },
+  ];
+  const numbers = (list) => list.map((p) => p.number);
+  assert.deepEqual(numbers(openedBefore(open, { pr: 820, now: "2026-12-09T00:00:00Z" })), [810]);
+  assert.deepEqual(numbers(openedBefore(open, { branch: "mine", now: "2026-12-09T00:00:00Z" })), [810], "found by its branch");
+  assert.deepEqual(numbers(openedBefore(open, { branch: "unpushed", now: "2026-12-09T00:00:00Z" })), [810, 820, 830], "a branch with no pull request yet comes last");
+});
+
+test("the brief prefixes are the manifest's", () => {
+  const manifest = readFileSync(join(ROOT, "scripts", "manifest.mjs"), "utf8");
+  assert.equal(/const PREFIXES = "([^"]+)"/.exec(manifest)?.[1], PREFIXES);
 });
 
 test("CI runs the check on every pull request, naming its number", () => {

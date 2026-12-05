@@ -5,13 +5,14 @@
 //   node scripts/check.mjs          run every check, then summarise
 //   node scripts/check.mjs --quick  skip the test runs (fmt, clippy, generated files, manifest only)
 //
-// Exit 0 when everything passes. Each check stops after LIMIT_MINUTES, so a
-// run in the background always ends and wakes the session that started it,
-// even when a test hangs; CI's own job, every check included, fits in 30.
+// Exit 0 when everything passes. Each check is ended after LIMIT_MINUTES with
+// everything it started, so a run in the background always ends and wakes the
+// session that started it, even when a test hangs, and leaves nothing
+// running. CI's own job, every check included, fits in 30.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -50,26 +51,73 @@ const checks = [
   { name: "manifest", cmd: "node", args: ["scripts/manifest.mjs", "--check"] },
 ];
 
-const results = [];
-for (const check of checks) {
-  process.stdout.write(`\n== ${check.name}: ${check.cmd} ${check.args.join(" ")}\n`);
-  const run = spawnSync(check.cmd, check.args, {
-    cwd: check.cwd ?? ROOT,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-    timeout: LIMIT_MINUTES * 60_000,
-  });
-  // On Windows the timeout ends the shell the check runs in; what the check
-  // started may still be running, and the summary says so.
-  const timedOut = run.error?.code === "ETIMEDOUT";
-  results.push({ name: check.name, status: run.status === 0 ? "pass" : timedOut ? "HUNG" : "FAIL" });
+// Ends a process and everything under it: a hung test binary, and the Core or
+// git it started, would outlive their parent otherwise. On Windows taskkill
+// walks the tree; elsewhere the check leads its own process group.
+function endTree(pid) {
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // Already gone.
+  }
 }
 
-process.stdout.write("\n== summary\n");
-for (const r of results) process.stdout.write(`${r.status.padEnd(6)} ${r.name}\n`);
-if (results.some((r) => r.status === "HUNG")) {
-  process.stdout.write(
-    `HUNG: stopped after ${LIMIT_MINUTES} minutes. The tests' "still running" lines name a hung test; end what it left running before you run it again.\n`,
-  );
+/**
+ * Runs one check with its output on this terminal. Resolves to "pass",
+ * "FAIL", or "HUNG" when it ran past `limit` milliseconds and was ended with
+ * everything it started. `onStart` is given a function that ends it now.
+ */
+export function runBounded(cmd, args, { cwd, limit, onStart = () => {} }) {
+  return new Promise((done) => {
+    const child = spawn(cmd, args, { cwd, stdio: "inherit", shell: process.platform === "win32", detached: process.platform !== "win32" });
+    let hung = false;
+    const timer = setTimeout(() => {
+      hung = true;
+      endTree(child.pid);
+    }, limit);
+    onStart(() => endTree(child.pid));
+    child.on("error", () => {
+      clearTimeout(timer);
+      done("FAIL");
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      done(hung ? "HUNG" : code === 0 ? "pass" : "FAIL");
+    });
+  });
 }
-process.exit(results.every((r) => r.status === "pass") ? 0 : 1);
+
+async function main() {
+  // Outside Windows a check leads its own process group, so Ctrl+C reaches it
+  // only through this.
+  let stop = () => {};
+  process.on("SIGINT", () => {
+    stop();
+    process.exit(130);
+  });
+  const results = [];
+  for (const check of checks) {
+    process.stdout.write(`\n== ${check.name}: ${check.cmd} ${check.args.join(" ")}\n`);
+    const status = await runBounded(check.cmd, check.args, {
+      cwd: check.cwd ?? ROOT,
+      limit: LIMIT_MINUTES * 60_000,
+      onStart: (end) => (stop = end),
+    });
+    results.push({ name: check.name, status });
+  }
+
+  process.stdout.write("\n== summary\n");
+  for (const r of results) process.stdout.write(`${r.status.padEnd(6)} ${r.name}\n`);
+  if (results.some((r) => r.status === "HUNG")) {
+    process.stdout.write(
+      `HUNG: ended after ${LIMIT_MINUTES} minutes with everything it started. The tests' "still running" lines name a hung test.\n`,
+    );
+  }
+  process.exit(results.every((r) => r.status === "pass") ? 0 : 1);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
