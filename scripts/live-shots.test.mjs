@@ -60,7 +60,7 @@ test("screenshots lists PNGs only, nested, with forward slashes", () => {
   assert.deepEqual(screenshots(join(dir, "missing")), []);
 });
 
-test("publishShots pushes the screenshots alone to live-shots/<branch> and links them by commit", () => {
+test("publishShots pushes the screenshots alone to refs/live-shots/<branch>, adds no branch, and links them by commit", () => {
   const { bare, work } = checkout();
   mkdirSync(join(work, RESULTS, "smoke"), { recursive: true });
   writeFileSync(join(work, RESULTS, "smoke", "01-new-session.png"), "png");
@@ -69,7 +69,8 @@ test("publishShots pushes the screenshots alone to live-shots/<branch> and links
 
   const markdown = publishShots({ root: work });
 
-  const pushed = git(bare, "rev-parse", "refs/heads/live-shots/feature");
+  const pushed = git(bare, "rev-parse", "refs/live-shots/feature");
+  assert.equal(git(bare, "for-each-ref", "refs/heads"), "", "no branch on the remote");
   assert.equal(markdown, `![smoke/01-new-session.png](https://raw.githubusercontent.com/owner/name/${pushed}/smoke/01-new-session.png)`);
   assert.equal(git(bare, "ls-tree", "-r", "--name-only", pushed), "smoke/01-new-session.png");
   assert.equal(git(bare, "rev-list", "--count", pushed), "1", "none of the pull request's own history");
@@ -80,9 +81,40 @@ test("publishShots pushes the screenshots alone to live-shots/<branch> and links
   // Publishing again builds on the first commit, so links to it keep resolving.
   writeFileSync(join(work, RESULTS, "smoke", "01-new-session.png"), "png again");
   publishShots({ root: work });
-  const second = git(bare, "rev-parse", "refs/heads/live-shots/feature");
+  const second = git(bare, "rev-parse", "refs/live-shots/feature");
   assert.notEqual(second, pushed);
   assert.equal(git(bare, "rev-parse", `${second}^`), pushed);
+});
+
+// Another publish to the same ref lands between this one reading the tip and pushing: a pre-push hook in the
+// checkout moves the remote's ref once, as that other publish would.
+test("publishShots keeps both of two publishes that land at once", () => {
+  const { bare, work } = checkout();
+  mkdirSync(join(work, RESULTS, "smoke"), { recursive: true });
+  writeFileSync(join(work, RESULTS, "smoke", "01-new-session.png"), "png");
+  writeFileSync(join(work, RESULTS, "smoke", BACKEND_RECORD), "stand-in\n");
+  const tree = git(bare, "hash-object", "-t", "tree", "-w", "--stdin");
+  const other = git(bare, "commit-tree", tree, "-m", "Another session's screenshots");
+  // Paths as the hook's sh reads them, with forward slashes.
+  const once = join(work, "..", "moved").replaceAll("\\", "/");
+  const remote = bare.replaceAll("\\", "/");
+  writeFileSync(
+    join(work, ".git", "hooks", "pre-push"),
+    [
+      "#!/bin/sh",
+      `[ -e "${once}" ] && exit 0`,
+      `: > "${once}"`,
+      `git --git-dir="${remote}" update-ref refs/live-shots/feature ${other}`,
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+
+  const markdown = publishShots({ root: work });
+
+  const tip = git(bare, "rev-parse", "refs/live-shots/feature");
+  assert.equal(git(bare, "rev-parse", `${tip}^`), other, "the other publish's commit is kept, under this one");
+  assert.ok(markdown.includes(`/${tip}/smoke/01-new-session.png`), "the links name the commit that landed");
 });
 
 test("publishShots refuses when there is nothing to publish", () => {
@@ -104,7 +136,7 @@ function mixedResults(record) {
 
 // Nothing reached the remote: no branch, and no objects at all.
 function assertNothingPushed(bare, work) {
-  assert.equal(git(bare, "for-each-ref", "refs/heads/live-shots"), "");
+  assert.equal(git(bare, "for-each-ref"), "");
   assert.equal(git(bare, "count-objects", "-v").match(/^count: (\d+)/m)?.[1], "0");
   assert.equal(git(bare, "count-objects", "-v").match(/^in-pack: (\d+)/m)?.[1], "0");
   // Nor was the screenshot written to the checkout's own object store.
