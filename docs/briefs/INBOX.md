@@ -6,7 +6,7 @@ What a planning pass must settle before a branch merges. Do not edit briefs from
 
 Two things a test asserts are never a line: a string's exact words, where a brief says what the string must say and the words follow `CONTENT.md`; and a brief's Built so far or anything else your ticket's **Planning on this branch** names, which a planning pass writes without a line (`implement-ticket` step 4). A token you add to `tokens.pending.yaml` and a term the glossary lacks are lines, though no test asserts them.
 
-**What isn't.** Everything else goes in the pull request and holds nothing: a choice a brief leaves to you, under **Assumptions**; and as a follow-up, a doubt about a brief you built as it reads, a problem with the ticket, or a harness or process proposal.
+**What isn't.** Everything else goes in the pull request and holds nothing: a choice a brief leaves to you, under **Calls**; a harness or process proposal, under **Told at the start**; and as a follow-up, a doubt about a brief you built as it reads, or a problem with the ticket.
 
 Format: `- [ ] YYYY-MM-DD BRIEF-ID (or none): what was found and what was done meanwhile.` Every list item in this file is an open entry in that format, under Open; the manifest check fails on any other, since the merge gate would not hold for it.
 
