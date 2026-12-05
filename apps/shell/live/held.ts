@@ -50,21 +50,25 @@ export async function letGo(page: Page) {
 }
 
 /**
- * Holds the next size ease (DESIGN.md, Motion: Resize) on an element matching `selector` half-way, in the first frame
- * after size ease starts it: a Web Animation the module started, not a CSS one. The held element is `window.held`.
+ * Holds the next size ease (DESIGN.md, Motion: Resize) on an element matching `selector` at `share` of its duration,
+ * in the first frame after size ease starts it: a Web Animation the module started, not a CSS one. The held element is
+ * `window.held`.
  */
-export async function holdNextEase(page: Page, selector: string) {
-  await page.evaluate((selector) => {
+export async function holdNextEase(page: Page, selector: string, share = 1 / 2) {
+  await page.evaluate(([selector, share]) => {
     const w = window as unknown as { held?: Element };
     w.held = undefined;
     const until = performance.now() + 10_000;
     const look = () => {
       for (const el of document.querySelectorAll(selector)) {
-        const going = el.getAnimations().filter((a) => !("animationName" in a) && !("transitionProperty" in a));
-        if (going.length === 0) continue;
-        for (const a of going) {
+        // Reading a style starts the transitions the stylesheet gives it, so they are there to hold.
+        getComputedStyle(el).opacity;
+        const all = el.getAnimations();
+        if (!all.some((a) => !("animationName" in a) && !("transitionProperty" in a))) continue;
+        // The region's own fade, a CSS transition, is held with it, so the shot shows what it holds part-way too.
+        for (const a of all) {
           a.pause();
-          a.currentTime = Number(a.effect?.getComputedTiming().duration) / 2;
+          a.currentTime = Number(a.effect?.getComputedTiming().duration) * share;
         }
         w.held = el;
         return;
@@ -72,7 +76,7 @@ export async function holdNextEase(page: Page, selector: string) {
       if (performance.now() < until) requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
-  }, selector);
+  }, [selector, share] as const);
 }
 
 /** Waits until an ease is held, and gives the held element's size on `axis` there. */

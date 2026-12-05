@@ -5,9 +5,12 @@ import { expect, test } from "./harness";
 import { heldSize, holdNextEase, letEaseGo } from "./held";
 
 // What resizes in the running window (#817; DESIGN.md, Motion: Resize): a project's tiles and the workbench ease their
-// size through the motion module's size ease. Each ease is held half-way as it starts, so its screenshot shows it
+// size through the motion module's size ease. Each ease is held a tenth of the way as it starts, so its screenshot shows it
 // part-way with nothing jumping, then let go, leaving nothing of it on the element. With reduced motion each size is
 // taken at once. The tool card's open part is checked in tools.live.ts, which needs the real Claude Code for a tool.
+
+// motion-ease-out does most of its moving early: a tenth of the way in time is well short of the end.
+const EARLY = 1 / 10;
 
 test("a project's tiles and the workbench ease open and closed, and change at once with reduced motion", async ({ ersa }) => {
   test.setTimeout(180_000);
@@ -30,7 +33,7 @@ test("a project's tiles and the workbench ease open and closed, and change at on
   const toggle = rail.locator("li.rail-project .rail-heading-toggle");
 
   // Collapsing: held half-way, the tiles' frame is part-way between their height and none.
-  await holdNextEase(page, "li.rail-project .rail-group-tiles");
+  await holdNextEase(page, "li.rail-project .rail-group-tiles", EARLY);
   await toggle.click();
   const collapsing = await heldSize(page, "height");
   expect(collapsing).toBeGreaterThan(0);
@@ -41,7 +44,7 @@ test("a project's tiles and the workbench ease open and closed, and change at on
   await expect.poll(async () => (await tiles.boundingBox())?.height ?? 0).toBe(0);
 
   // Expanding: held half-way, then grown to the tiles' height.
-  await holdNextEase(page, "li.rail-project .rail-group-tiles");
+  await holdNextEase(page, "li.rail-project .rail-group-tiles", EARLY);
   await toggle.click();
   const expanding = await heldSize(page, "height");
   expect(expanding).toBeGreaterThan(0);
@@ -51,7 +54,7 @@ test("a project's tiles and the workbench ease open and closed, and change at on
   await expect.poll(async () => (await tiles.boundingBox())?.height).toBe(full);
 
   // The workbench opening: held half-way, it is part-way to its width.
-  await holdNextEase(page, ".workbench");
+  await holdNextEase(page, ".workbench", EARLY);
   await rail.getByRole("button", { name: "Arrange sessions" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Developer pane" }).click();
   const opening = await heldSize(page, "width");
