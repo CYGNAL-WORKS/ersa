@@ -65,6 +65,29 @@ test("refuses npx and an online package install, and says what to run instead", 
   }
 });
 
+test("refuses a command that sets or names the owner's variable for his real Claude Code, in any shell", () => {
+  for (const c of [
+    "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 pnpm exec playwright test live/shelf.live.ts",
+    "export ERSA_OWNER_ALLOWS_REAL_CLAUDE=1",
+    '$env:ERSA_OWNER_ALLOWS_REAL_CLAUDE = "1"; pnpm exec playwright test',
+    "setx ERSA_OWNER_ALLOWS_REAL_CLAUDE 1",
+    "cd apps/shell && env ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 node live/run.mjs",
+    'bash -c "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 node x.mjs"',
+    "powershell -Command \"$env:ERSA_OWNER_ALLOWS_REAL_CLAUDE='1'; node x.mjs\"",
+  ]) {
+    assert.match(refusal(c) ?? "", /names ERSA_OWNER_ALLOWS_REAL_CLAUDE, which only the owner sets.*To search for the name, quote it\./, c);
+  }
+  // A search that quotes the name, and a commit message or heredoc that names it, are data.
+  for (const c of [
+    'grep -rn "ERSA_OWNER_ALLOWS_REAL_CLAUDE" apps/shell/live',
+    'git commit -m "The page names ERSA_OWNER_ALLOWS_REAL_CLAUDE"',
+    "git commit -F - <<'EOF'\nSkip unless ERSA_OWNER_ALLOWS_REAL_CLAUDE=1\nEOF",
+    "echo ERSA_OWNER_ALLOWS_REAL_CLAUDE_NOT",
+  ]) {
+    assert.equal(refusal(c), null, c);
+  }
+});
+
 test("allows ordinary commands, an offline install, and text that only names a refused command", () => {
   for (const c of [
     "pnpm start",

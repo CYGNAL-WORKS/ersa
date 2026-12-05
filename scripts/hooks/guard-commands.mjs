@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Claude Code PreToolUse hook on Bash and PowerShell: refuses a command that
 // opens through the Windows shell, runs a package it may download (`npx`), or
-// installs packages online (CLAUDE.md, Stack). Every command a session runs,
+// installs packages online, or names the variable that lets a live check run
+// the owner's real Claude Code, which only he sets (CLAUDE.md, Stack). Every command a session runs,
 // runs on the owner's machine; a launcher given a bad argument puts a dialog
 // on his screen.
 //
@@ -9,7 +10,7 @@
 // start or after `;`, `&`, `|`, a newline or a bracket, and the command inside
 // a nested `cmd /c`, `powershell -Command` or `bash -c`. Quoted text and
 // heredoc or here-string bodies are data, not commands, so a commit message
-// that names `npx` passes.
+// that names `npx` passes, and a search quotes the variable's name.
 //
 // Exit 0 allows the tool call. Exit 2 blocks it and feeds stderr back to the agent.
 // This is a guardrail against habit, not a security boundary: a script the
@@ -26,6 +27,12 @@ const NPX =
   "can download and run a package. Run a tool the repository installs with `pnpm exec <tool>` in apps/shell, or from node_modules by its path, as scripts/check.mjs does.";
 const INSTALL =
   "installs packages online. Install the interface's packages with `node scripts/install-packages.mjs` from the repository root, which installs offline; installing online is the owner's call.";
+
+const OWNER_ONLY = "ERSA_OWNER_ALLOWS_REAL_CLAUDE";
+const OWNER_ONLY_NAMED = new RegExp(String.raw`\b${OWNER_ONLY}\b`);
+const REAL_CLAUDE =
+  `names ${OWNER_ONLY}, which only the owner sets, for one run of a check on his real Claude Code (CLAUDE.md, Stack). ` +
+  "To search for the name, quote it.";
 
 // What each command name means; `start` is cmd's launcher, and in PowerShell an alias of Start-Process.
 const LAUNCHERS = new Set(["start", "start-process", "saps", "explorer", "invoke-item", "ii"]);
@@ -87,6 +94,7 @@ function name(word) {
 /** Why the command may not run, or null when it may. */
 export function refusal(command) {
   for (const text of commandTexts(String(command))) {
+    if (OWNER_ONLY_NAMED.test(code(text))) return `Blocked: the command ${REAL_CLAUDE}`;
     for (const segment of code(text).split(/&&|\|\||[;&|\n(){}]/)) {
       // Leading `VAR=value` assignments are not the command.
       const words = segment.trim().split(/\s+/).filter(Boolean);
