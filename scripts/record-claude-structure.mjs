@@ -57,14 +57,13 @@
 // it checks the text for every record's session id and title, and writes
 // nothing if one is there.
 
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ERSA_ARGS, cliVersion, commandFor, encodeCwd, recordingRun, removeAtExit, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
+import { ERSA_ARGS, cliVersion, encodeCwd, recordingRun, removeAtExit, runCommand, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
 import { nextFixtureNumber, writeRecording } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -391,10 +390,8 @@ const runEnv = (configDir) => scratchEnv({ remove: [/^(CLAUDE|ANTHROPIC)/i, "AI_
 // held only in a variable this script removes does not count. Starts no
 // session and spends no model turn.
 function signedIn(env) {
-  const [exe, exeArgs] = commandFor(CLAUDE);
-  const run = spawnSync(exe, [...exeArgs, "auth", "status"], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 });
   try {
-    return JSON.parse(run.stdout).loggedIn === true;
+    return JSON.parse(runCommand(CLAUDE, ["auth", "status"], env).stdout).loggedIn === true;
   } catch {
     return false;
   }

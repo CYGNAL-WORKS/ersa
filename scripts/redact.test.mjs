@@ -30,6 +30,7 @@ import {
   repoRules,
   scrubUserName,
   secretsIn,
+  writeRecording,
 } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -323,4 +324,94 @@ test("guard: no recording or golden carries a real email, home path, path on the
     for (const m of text.matchAll(USED_RE)) if (Number(m[1]) !== PLACEHOLDER_USAGE) at(m, "a usage window's share (used) as recorded");
   }
   assert.deepEqual(found, []);
+});
+
+// --- Writing a recording (writeRecording), which every recorder writes through.
+
+test("writing: a stream line that is not JSON is written as a JSON string, and every stream ends with a newline", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ersa-write-test-"));
+  try {
+    const result = writeRecording({ streams: [{ path: join(dir, "s.jsonl"), lines: ['{"type":"system"}', "Opening browser to sign in…"] }] });
+    assert.equal(result.refused, null);
+    assert.equal(readFileSync(join(dir, "s.jsonl"), "utf8"), '{"type":"system"}\n"Opening browser to sign in…"\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writing: a get_context_usage answer keeps only its figures", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ersa-write-test-"));
+  try {
+    const line = JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: "ersa-get_context_usage-1", response: { totalTokens: 9, agents: ["mine"], memoryFiles: ["C:/x"] } } });
+    writeRecording({ streams: [{ path: join(dir, "s.jsonl"), lines: [line] }] });
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "s.jsonl"), "utf8")).response.response, { totalTokens: 9, agents: "ersa_elided", memoryFiles: "ersa_elided" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writing: a record keeps the entries the adapter reads and cuts every other to its kind and chain links", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ersa-write-test-"));
+  try {
+    const user = JSON.stringify({ type: "user", uuid: "u1", message: { content: "hi" } });
+    const system = JSON.stringify({ type: "system", subtype: "informational", uuid: "s1", parentUuid: "u1", content: "the CLI's system prompt" });
+    writeRecording({ records: [{ path: join(dir, "record", "r.jsonl"), text: [user, system, "not json"].join("\n") }] });
+    assert.deepEqual(readFileSync(join(dir, "record", "r.jsonl"), "utf8").split("\n").map((l) => JSON.parse(l)), [
+      { type: "user", uuid: "u1", message: { content: "hi" } },
+      { type: "system", subtype: "informational", uuid: "s1", parentUuid: "u1", ersa_elided: true },
+      { type: "unparsable", ersa_elided: true },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writing: every name of a session outside the pair is replaced, in the stream and the meta file alike", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ersa-write-test-"));
+  try {
+    const call = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_1", name: "ListAgents", input: {} }] } });
+    const result = JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "Peer sessions (1):\n  Turnip ledger plan [51cf21]  ·  interactive  ·  idle" }] } });
+    const written = writeRecording(
+      { streams: [{ path: join(dir, "s.jsonl"), lines: [call, result] }], others: [{ path: join(dir, "m.json"), text: "the agent saw Turnip ledger plan" }] },
+      { pair: { names: ["scratch-b-1"], ids: [] } },
+    );
+    assert.equal(written.peers.blanked_rows, 1);
+    for (const name of ["s.jsonl", "m.json"]) {
+      const text = readFileSync(join(dir, name), "utf8");
+      assert.ok(!text.includes("Turnip ledger plan"), name);
+      assert.match(text, /other-session-1/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writing: this checkout, this Node, the account's own words and the machine's user name are replaced", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ersa-write-test-"));
+  try {
+    const node = process.execPath.replace(/\\/g, "/");
+    const account = JSON.stringify({ type: "control_response", response: { response: { account: { email: "quillon.doe@mail.example", organization: "Quillon Works" } } } });
+    writeRecording(
+      { streams: [{ path: join(dir, "s.jsonl"), lines: [account] }], others: [{ path: join(dir, "m.json"), text: `"${node}" "${CHECKOUT}/scripts/x.mjs" for quillon.doe of Quillon Works, by Zebulon` }] },
+      { user: "zebulon" },
+    );
+    assert.equal(readFileSync(join(dir, "m.json"), "utf8"), `"node" "${PLACEHOLDER_REPO}/scripts/x.mjs" for redacted of redacted, by user`);
+    assert.match(readFileSync(join(dir, "s.jsonl"), "utf8"), new RegExp(`"email":"${PLACEHOLDER_EMAIL}","organization":"${PLACEHOLDER_ORG}"`));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writing: a file carrying something shaped like a token writes none of the files, and names the file, line and kind", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ersa-write-test-"));
+  try {
+    const token = "sk-ant-oat01-" + "Zq3vXk9TmB2wLp7RcY4nHs8dJf6GaE1u";
+    const result = writeRecording({ streams: [{ path: join(dir, "s.jsonl"), lines: ['{"type":"system"}', JSON.stringify({ type: "debug", note: token })] }], others: [{ path: join(dir, "m.json"), text: "{}" }] });
+    assert.deepEqual(result.written, []);
+    assert.deepEqual(result.findings, ["s.jsonl:2: an Anthropic key or token", "s.jsonl:2: a random-looking string"]);
+    assert.ok(!JSON.stringify(result).includes(token));
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

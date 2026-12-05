@@ -60,11 +60,15 @@ export function encodeCwd(path) {
 // this Node; the real CLI runs as itself.
 export const commandFor = (claude) => (/\.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []]);
 
-// The version `claude --version` answers, or undefined when it does not run.
-export function cliVersion(claude, env = process.env) {
+// A one-shot command of the CLI that starts no session (`--version`,
+// `auth status`), run to its end within a minute.
+export function runCommand(claude, args, env = process.env) {
   const [exe, exeArgs] = commandFor(claude);
-  return spawnSync(exe, [...exeArgs, "--version"], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 }).stdout?.trim().split(/\s+/)[0];
+  return spawnSync(exe, [...exeArgs, ...args], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 });
 }
+
+// The version `claude --version` answers, or undefined when it does not run.
+export const cliVersion = (claude, env = process.env) => runCommand(claude, ["--version"], env).stdout?.trim().split(/\s+/)[0];
 
 // `promise`'s value, or null after `ms`. The timer goes either way, so a wait
 // that ended never keeps the recorder's process alive.
