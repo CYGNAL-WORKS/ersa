@@ -1,13 +1,13 @@
 // The motion module's three primitives in the gallery (docs/design/DESIGN.md, Motion): presence, size ease and
-// reorder, each set off as its scene is drawn and held a quarter of the way, so a screenshot shows it part-way and a
+// reorder, each set off as its scene is drawn and held three quarters of the way, so a screenshot shows it part-way and a
 // check can read it. With reduced motion each starts nothing, and its scene shows where it ends.
 
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { type Exit, type Place, Presence, SizeEase, holdPartWay, placesOf, rearrange, usePresence } from "../theme/motion";
+import { type Exit, type Place, SizeEase, holdPartWay, placesOf, rearrange, usePresence } from "../theme/motion";
 import "./MotionPrimitives.css";
 
-/** How far through its motion each scene is held. */
-const HELD = 1 / 4;
+/** How far through its motion each scene is held: far enough that an exit, its enter played back, reads as leaving. */
+const HELD = 3 / 4;
 
 /**
  * A scene drawn once as it was, then at once as it becomes, which sets off its motion; then held part-way. `before`
@@ -52,27 +52,6 @@ function Note({ text, exit }: { text: string | undefined; exit: Exit }) {
         </p>
       )}
     </div>
-  );
-}
-
-/** Words that change once the scene changes: the old ones fade out as the new ones are drawn in the same place. */
-function Crossfade() {
-  const exit: Exit = { motion: "fade", duration: "--motion-quick" };
-  return (
-    <Scene
-      draw={(changed) => {
-        const words = changed ? "Waiting for the browser…" : "Sign in to Claude Code";
-        return (
-          <div className="motion-scene-crossfade">
-            <Presence exit={exit}>
-              <span key={words} className="motion-scene-words">
-                {words}
-              </span>
-            </Presence>
-          </div>
-        );
-      }}
-    />
   );
 }
 
@@ -126,10 +105,9 @@ function Reordering() {
 
 /** The gallery's scenes of the three primitives. */
 export const motionPrimitives: [string, ReactNode][] = [
-  ["Presence: a note fading out, held a quarter of the way", <Leaving exit={{ motion: "fade", duration: "--motion-settle" }} />],
-  ["Presence: a note arriving back the way it came, held a quarter of the way", <Leaving exit={{ motion: "arrive", from: "below", duration: "--motion-settle" }} />],
-  ["Presence: words crossfading, held a quarter of the way", <Crossfade />],
-  ["Size ease: a region growing, held a quarter of the way", <Resizing axis="height" />],
-  ["Size ease: a region narrowing, held a quarter of the way", <Resizing axis="width" />],
-  ["Reorder: tiles sliding to new places, one fading out where it sat and one fading in, held a quarter of the way", <Reordering />],
+  ["Presence: a note fading out, held three quarters of the way", <Leaving exit={{ motion: "fade", duration: "--motion-settle" }} />],
+  ["Presence: a note arriving back the way it came, held three quarters of the way", <Leaving exit={{ motion: "arrive", from: "below", duration: "--motion-settle" }} />],
+  ["Size ease: a region growing, held three quarters of the way", <Resizing axis="height" />],
+  ["Size ease: a region narrowing, held three quarters of the way", <Resizing axis="width" />],
+  ["Reorder: tiles sliding to new places, one fading out where it sat and one fading in, held three quarters of the way", <Reordering />],
 ];

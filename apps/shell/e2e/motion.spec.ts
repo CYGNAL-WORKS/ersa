@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { settled } from "./settled";
 
 // DESIGN.md, Motion: the motion module's three primitives, presence, size ease and reorder, in the gallery's
-// MotionPrimitives scenes. Each scene sets its motion off as it is drawn and holds it a quarter of the way, so the
+// MotionPrimitives scenes. Each scene sets its motion off as it is drawn and holds it three quarters of the way, so the
 // browser's own Web Animations are read part-way here; with reduced motion each starts nothing and its scene shows
 // where it ends.
 
@@ -30,7 +30,6 @@ async function scenes(page: Page) {
       running: root.getAnimations({ subtree: true }).length,
       fade: look(scene("Presence: a note fading").querySelector(".motion-scene-note")),
       arrive: look(scene("Presence: a note arriving").querySelector(".motion-scene-note")),
-      words: [...scene("Presence: words").querySelectorAll<HTMLElement>(".motion-scene-words")].map((el) => ({ text: el.textContent, ...look(el) })),
       grows: region("Size ease: a region growing", "height"),
       narrows: region("Size ease: a region narrowing", "width"),
       tiles: [...tiles.querySelectorAll<HTMLElement>(":scope > li:not([data-leaving])")].map((el) => ({ title: el.textContent, transform: el.style.transform, opacity: Number(getComputedStyle(el).opacity) })),
@@ -51,12 +50,6 @@ test("each primitive's scene holds its motion part-way, with what is leaving sti
   expect(seen.arrive).toMatchObject({ inert: true, hidden: "true" });
   expect(partWay(seen.arrive?.opacity)).toBe(true);
   expect(seen.arrive?.transform).toMatch(/^translateY\(\d/);
-  // The crossfade: the old words leave in place while the new ones are drawn.
-  expect(seen.words.map((w) => [w.text, w.inert])).toEqual([
-    ["Sign in to Claude Code", true],
-    ["Waiting for the browser…", false],
-  ]);
-  expect(partWay(seen.words[0]?.opacity)).toBe(true);
   // Size ease: each region is held between the size it had and the size it has.
   expect(seen.grows.inline).toMatch(/px$/);
   expect(seen.grows.drawn).toBeLessThan(seen.grows.natural);
@@ -65,8 +58,10 @@ test("each primitive's scene holds its motion part-way, with what is leaving sti
   // Reorder: the tiles are in their new order, each moved one still sliding there, the one the change brings fading in
   // at its place, and the one taken away fading out where it sat.
   expect(seen.tiles.map((t) => t.title)).toEqual(["Try the new parser", "Fix the flaky reconnect test", "Sketch the release notes", "Retire the old notes"]);
+  // The last keeps its place: fourth before and after.
   const [parser, flaky, sketch, retire] = seen.tiles;
-  for (const moved of [parser, flaky, retire]) expect(moved?.transform).toMatch(/^translateY\(-?\d/);
+  expect(retire?.transform).toBe("");
+  for (const moved of [parser, flaky]) expect(moved?.transform).toMatch(/^translateY\(-?\d/);
   expect(sketch?.transform).toBe("");
   expect(partWay(sketch?.opacity)).toBe(true);
   expect(seen.ghosts.map((g) => [g.title, g.inert, g.hidden])).toEqual([["Port the runner", true, "true"]]);
@@ -79,7 +74,6 @@ test("with reduced motion each primitive starts nothing, and each scene shows wh
   expect(seen.running).toBe(0);
   expect(seen.fade).toBeNull();
   expect(seen.arrive).toBeNull();
-  expect(seen.words.map((w) => [w.text, w.opacity, w.inert])).toEqual([["Waiting for the browser…", 1, false]]);
   expect(seen.grows.inline).toBe("");
   expect(seen.grows.drawn).toBeCloseTo(seen.grows.natural, 1);
   expect(seen.narrows.inline).toBe("");

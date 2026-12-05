@@ -24,15 +24,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* The old words and the new stand in one place. */
-.motion-scene-crossfade {
-  display: grid;
-}
-
-.motion-scene-words {
-  grid-area: 1 / 1;
-}
-
 /* A region whose contents decide its size; held while it eases, so nothing in it paints beyond it. */
 .motion-scene-region {
   overflow: hidden;
