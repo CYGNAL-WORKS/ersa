@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -76,7 +76,8 @@ function run(t, args, { input = "", play = "", keepRunning = false, env: extra =
 }
 
 const scratchLeft = (t) => readdirSync(t.temp).filter((n) => n.startsWith("ersa-rec-sign-in-"));
-const written = (t) => (existsSync(t.out) ? readdirSync(t.out).sort() : []);
+// Every file written, a kept record as `record/<name>`.
+const written = (t) => (existsSync(t.out) ? readdirSync(t.out, { recursive: true }).map((p) => String(p).replace(/\\/g, "/")).filter((p) => statSync(join(t.out, p)).isFile()).sort() : []);
 const read = (t, name) => readFileSync(join(t.out, name), "utf8");
 const metaOf = (t, name) => JSON.parse(read(t, name));
 
@@ -135,9 +136,12 @@ test("a finished sign-in by the control route is recorded with every process, re
     // one more message, answered on the session it was given.
     const resumed = metaOf(t, "02-sign-in-finished-resumed.meta.json");
     const id = running.args[running.args.indexOf("--session-id") + 1];
-    assert.deepEqual(resumed.args.slice(-2), ["--resume", id]);
+    // Each session's command line ends with the recorders' guard (claude-invocation.mjs).
+    for (const args of [running.args, resumed.args]) assert.match(JSON.parse(args.at(-1)).hooks.PreToolUse[0].hooks[0].command, /scratch-guard-hook\.mjs"$/);
+    const own = (args) => args.slice(0, args.indexOf("--settings"));
+    assert.deepEqual(own(resumed.args).slice(-2), ["--resume", id]);
     assert.ok(!resumed.args.includes("--session-id"));
-    assert.deepEqual(resumed.args.slice(0, -2), running.args.slice(0, -2), "Ersa's command line, as the running session's");
+    assert.deepEqual(own(resumed.args).slice(0, -2), own(running.args).slice(0, -2), "Ersa's command line, as the running session's");
     assert.ok(resumed.sent[0].t > running.sent.at(-1).t);
     assert.equal(resumed.answered_initialize, true);
     assert.equal(resumed.resumed_session_id_matches, true);
@@ -431,6 +435,31 @@ test("a session record the CLI leaves in the scratch folder is noted for the pro
     for (const name of ["00-sign-in-stopped", "01-sign-in-stopped-running", "02-sign-in-stopped-probe"]) {
       assert.equal(metaOf(t, `${name}.meta.json`).left_session_record, true, name);
     }
+  } finally {
+    t.done();
+  }
+});
+
+test("the running session's record is kept beside its recording as it stood before the resume, elided and redacted", async () => {
+  const t = setup();
+  try {
+    const { code, stdout } = await run(t, ["--ending", "finished"], { input: "\nn\n", play: "writes-record" }).exited;
+    assert.equal(code, 0, stdout);
+    const running = metaOf(t, "01-sign-in-finished-running.meta.json");
+    assert.equal(running.session_record, "record/01-sign-in-finished-running.jsonl");
+    // Only the running session's record is kept.
+    assert.deepEqual(readdirSync(join(t.out, "record")), ["01-sign-in-finished-running.jsonl"]);
+    for (const name of ["00-sign-in-finished", "02-sign-in-finished-resumed", "03-sign-in-finished-probe"]) assert.equal(metaOf(t, `${name}.meta.json`).session_record, undefined, name);
+    const entries = read(t, "record/01-sign-in-finished-running.jsonl").trim().split("\n").map((l) => JSON.parse(l));
+    // Its two messages, each with its answer, and nothing the resume added.
+    assert.deepEqual(entries.map((e) => e.type), ["user", "system", "assistant", "user", "system", "assistant"]);
+    assert.ok(entries.every((e) => !e.resumedHere));
+    // The entries the adapter reads stay as written; any other is cut to its kind.
+    assert.deepEqual(entries[0].message.content, [{ type: "text", text: "Reply with the single word: ok" }]);
+    assert.deepEqual(entries[1], { type: "system", subtype: "informational", ersa_elided: true });
+    // The account's words are replaced where the answer names them.
+    assert.deepEqual(entries[5].message.content, [{ type: "text", text: "ok, redacted" }]);
+    assertClean(t);
   } finally {
     t.done();
   }

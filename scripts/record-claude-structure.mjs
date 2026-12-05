@@ -57,15 +57,15 @@
 // it checks the text for every record's session id and title, and writes
 // nothing if one is there.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ENV_REMOVED, ENV_SET, ERSA_ARGS, commandFor, encodeCwd } from "./claude-invocation.mjs";
-import { checkWritten, nextFixtureNumber } from "./redact.mjs";
+import { ERSA_ARGS, cliVersion, commandFor, encodeCwd, recordingRun, removeAtExit, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
+import { nextFixtureNumber, writeRecording } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const FIXTURES = join(ROOT, "docs", "briefs", "protocol", "fixtures", "claude-code");
@@ -378,37 +378,26 @@ const READING = {
 // --- The command line -------------------------------------------------------
 
 const CLAUDE = process.env.ERSA_CLAUDE || "claude";
-const [EXE, EXE_ARGS] = commandFor(CLAUDE);
 
-// The environment the scratch CLI runs with: the inherited one without
-// anything of the CLI or the account that started this script, then Ersa's
-// own changes, then the configuration folder, last, so nothing removes it:
-// the scratch one, or for a signed-in run the runner's own (CLAUDE_CONFIG_DIR
-// as it is set, else none, so the CLI uses ~/.claude).
-function scratchEnv(configDir) {
-  const env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (/^(CLAUDE|ANTHROPIC)/i.test(key) || ENV_REMOVED.includes(key) || key === "AI_AGENT" || key === "BAGGAGE") continue;
-    env[key] = value;
-  }
-  return { ...env, ...ENV_SET, ...(configDir !== undefined && { CLAUDE_CONFIG_DIR: configDir }) };
-}
+// The environment the scratch CLI runs with (claude-invocation.mjs): the
+// inherited one without anything of the CLI or the account that started this
+// script, then Ersa's own changes, then the configuration folder, last, so
+// nothing removes it: the scratch one, or for a signed-in run the runner's
+// own (CLAUDE_CONFIG_DIR as it is set, else none, so the CLI uses ~/.claude).
+const runEnv = (configDir) => scratchEnv({ remove: [/^(CLAUDE|ANTHROPIC)/i, "AI_AGENT", "BAGGAGE"], set: configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir } });
 
 // Whether the CLI is signed in, asked as `claude auth status` answers it
 // (JSON with `loggedIn`), in the environment the run's CLIs get, so a login
 // held only in a variable this script removes does not count. Starts no
 // session and spends no model turn.
 function signedIn(env) {
-  const run = spawnSync(EXE, [...EXE_ARGS, "auth", "status"], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 });
+  const [exe, exeArgs] = commandFor(CLAUDE);
+  const run = spawnSync(exe, [...exeArgs, "auth", "status"], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 });
   try {
     return JSON.parse(run.stdout).loggedIn === true;
   } catch {
     return false;
   }
-}
-
-function versionOf(env) {
-  return spawnSync(EXE, [...EXE_ARGS, "--version"], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 }).stdout?.trim().split(/\s+/)[0];
 }
 
 // Every record file directly in a record folder, as structureOf takes them.
@@ -421,7 +410,7 @@ function readRecords(dir) {
 
 // Writes the fixture, or nothing if a record's id, its title or the user's
 // name is in the text: the patterns above should make that impossible, and
-// this makes sure.
+// this makes sure. Then the shared redaction and checks (redact.mjs).
 function writeFixture(outDir, name, fixture, records) {
   const text = JSON.stringify(fixture, null, 2) + "\n";
   const leaks = [];
@@ -438,104 +427,41 @@ function writeFixture(outDir, name, fixture, records) {
   }
   mkdirSync(outDir, { recursive: true });
   const file = join(outDir, `${nextFixtureNumber(outDir, ".json")}-${name}.json`);
-  writeFileSync(file, text);
-  checkWritten([file]);
+  const { refused, findings } = writeRecording({ others: [{ path: file, text }] });
+  if (refused) {
+    console.error(`not written: ${refused}${findings.length ? `:\n  ${findings.join("\n  ")}` : ""}`);
+    process.exit(1);
+  }
   return file;
 }
 
-// What a run leaves to stop and remove however it ends: the stops of the CLIs
-// still running, and the scratch folders. One `exit` handler does both, in
-// that order, since a folder a CLI still writes into cannot be removed, and
-// a removal that fails says so and stops nothing else. (Node runs `exit`
-// handlers in the order they were added, and one that throws ends the rest.)
-// Exported for the tests, which hand them a stop and a folder of their own.
-export const running = new Set();
-export const scratchFolders = [];
-export function cleanUp() {
-  for (const stop of running) stop();
-  running.clear();
-  for (const dir of scratchFolders.splice(0)) {
-    try {
-      // A killed process lets go of its files a moment after it dies.
-      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-    } catch (error) {
-      console.error(`could not remove the scratch folder ${dir} (${error.code ?? error.message}); remove it by hand`);
-    }
-  }
-}
-process.on("exit", cleanUp);
-
-// One CLI process as Ersa runs one: `initialize`, then each message in turn,
-// waiting for its `result`, then stdin closed. A CLI still running
-// `exitWaitMs` after that is stopped with everything it started. Answers the
-// session ids its `system/init` lines named, in order.
-export async function runCli({ cwd, env, args, messages, claude = CLAUDE, exitWaitMs = 30_000 }) {
-  const [exe, exeArgs] = commandFor(claude);
-  // On POSIX the CLI leads its own process group, so a kill of the group
-  // reaches whatever it started too (tool shells, MCP servers); on Windows
-  // taskkill /T walks the tree instead.
-  const detached = process.platform !== "win32";
-  const child = spawn(exe, [...exeArgs, ...ERSA_ARGS, ...args], { cwd, env, detached, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-  const stopTree = () => {
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    if (process.platform === "win32") {
-      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
-      return;
-    }
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch {
-      // Already gone.
-    }
-  };
-  running.add(stopTree);
-  child.stdin.on("error", () => {});
+// One CLI process as Ersa runs one, in `run` (claude-invocation.mjs, which
+// guards it and stops it): `initialize`, then each message in turn, waiting
+// for its `result`, then stdin closed. A CLI still running `exitWaitMs`
+// after that is stopped with everything it started. Answers the session ids
+// its `system/init` lines named, in order, and its results.
+export async function runCli(run, { cwd, env, args, messages, exitWaitMs = 30_000 }) {
+  const cli = run.start([...ERSA_ARGS, ...args], { cwd, env });
   const ids = [];
   const results = [];
-  let waiting = null;
-  let buffer = "";
-  child.stderr.resume();
-  child.stdout.on("data", (chunk) => {
-    buffer += chunk.toString();
-    let i;
-    while ((i = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, i);
-      buffer = buffer.slice(i + 1);
-      let message;
-      try {
-        message = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (message.type === "system" && message.subtype === "init" && !ids.includes(message.session_id)) ids.push(message.session_id);
-      if (message.type === "result") results.push({ subtype: message.subtype, is_error: message.is_error ?? null, text: typeof message.result === "string" ? message.result : null });
-      if (waiting?.want(message)) waiting.resolve(message);
-    }
+  cli.on((message) => {
+    if (message.type === "system" && message.subtype === "init" && !ids.includes(message.session_id)) ids.push(message.session_id);
+    if (message.type === "result") results.push({ subtype: message.subtype, is_error: message.is_error ?? null, text: typeof message.result === "string" ? message.result : null });
   });
-  const exited = new Promise((r) => child.on("exit", r));
-  const waitFor = (want, ms) =>
-    new Promise((resolveWait) => {
-      const timer = setTimeout(() => ((waiting = null), resolveWait(null)), ms);
-      waiting = { want, resolve: (m) => (clearTimeout(timer), (waiting = null), resolveWait(m)) };
-    });
-  const send = (obj) => child.stdin.write(JSON.stringify(obj) + "\n");
-  const initialized = waitFor((m) => m.type === "control_response" && m.response?.request_id === "ersa-init-1", 60_000);
-  send({ type: "control_request", request_id: "ersa-init-1", request: { subtype: "initialize", hooks: {} } });
+  const initialized = cli.next((m) => m.type === "control_response" && m.response?.request_id === "ersa-init-1", 60_000);
+  cli.send({ type: "control_request", request_id: "ersa-init-1", request: { subtype: "initialize", hooks: {} } });
   let ok = !!(await initialized);
   for (const text of ok ? messages : []) {
-    const result = waitFor((m) => m.type === "result", 180_000);
-    send({ type: "user", message: { role: "user", content: [{ type: "text", text }] } });
+    const result = cli.next((m) => m.type === "result", 180_000);
+    cli.send({ type: "user", message: { role: "user", content: [{ type: "text", text }] } });
     if (!(await result)) {
       ok = false;
       break;
     }
   }
-  child.stdin.end();
-  if ((await Promise.race([exited, new Promise((r) => setTimeout(() => r("late"), exitWaitMs))])) === "late") {
-    stopTree();
-    await exited;
-  }
-  running.delete(stopTree);
+  await cli.end(exitWaitMs);
+  // A run the guard stopped writes nothing.
+  if (run.refused) throw new Error(`stopped: ${run.refused}`);
   if (!ok) throw new Error(`the CLI did not answer (${args.join(" ") || "a new session"})`);
   return { ids, results };
 }
@@ -551,41 +477,33 @@ const PLANTED = join(FIXTURES, "2.1.316", "record", "27-compact-between-turns.js
 async function scratch(name, outDir, { live = false } = {}) {
   // A signed-in run keeps the runner's own configuration folder; only the
   // CLI's record folder for the new scratch repository is ever removed.
-  const configDir = live ? process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude") : mkdtempSync(join(tmpdir(), "ersa-rec-config-"));
-  if (!live) scratchFolders.push(configDir);
-  const env = scratchEnv(live ? process.env.CLAUDE_CONFIG_DIR : configDir);
+  const configDir = live ? process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude") : scratchFolder("ersa-rec-config-");
+  const env = runEnv(live ? process.env.CLAUDE_CONFIG_DIR : configDir);
   if (live && !signedIn(env)) {
     // Never a sign-in: that is the runner's to make.
     console.error("not recorded: the CLI is signed out");
     process.exit(1);
   }
-  const version = versionOf(env);
+  const version = cliVersion(CLAUDE, env);
   if (!version) throw new Error(`could not run ${CLAUDE} --version`);
 
-  const repo = mkdtempSync(join(tmpdir(), "ersa-rec-"));
   // However the run ends, the scratch folders go, after any CLI is stopped.
-  scratchFolders.push(repo);
+  const repo = scratchRepo();
   const projectDir = join(configDir, "projects", encodeCwd(repo));
   if (live) {
     // The repository is new, so the CLI holds no records for it yet; if it
     // does, they are not this run's, and the run stops before it could
     // remove them.
     if (existsSync(projectDir)) throw new Error("the CLI already holds a record folder for the new scratch repository; nothing was run");
-    scratchFolders.push(projectDir);
+    removeAtExit(projectDir);
   }
-  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", windowsHide: true });
-  git("init", "--quiet");
-  git("config", "user.name", "Ersa recorder");
-  git("config", "user.email", "recorder@example.com");
-  writeFileSync(join(repo, "README.md"), "Scratch repository for an Ersa recording.\n");
-  git("add", "README.md");
-  git("commit", "--quiet", "-m", "Scratch");
 
   // The cheapest model the CLI offers, for a run that spends the runner's
   // turns (PROTO-CLAUDE-CODE-STREAM, Invocation: --model when the session
   // names one).
   const model = live ? ["--model", "haiku"] : [];
-  const cli = (args, ...messages) => runCli({ cwd: repo, env, args: [...args, ...model], messages });
+  const run = recordingRun({ claude: CLAUDE });
+  const cli = (args, ...messages) => runCli(run, { cwd: repo, env, args: [...args, ...model], messages });
   // New sessions and copies start under an id Ersa chooses, as Ersa starts them
   // (PROTO-CLAUDE-CODE-STREAM, Invocation).
   const start = async (...messages) => {
@@ -604,6 +522,7 @@ async function scratch(name, outDir, { live = false } = {}) {
     return existsSync(file) && readFileSync(file, "utf8").includes('"compact_boundary"');
   };
   const made = await (live ? signedInCases : signedOutCases)({ cli, start, copy, say, compacted, projectDir, version });
+  if (run.finish()) throw new Error(`stopped: ${run.refused}`);
 
   const records = readRecords(projectDir).map((r) => ({ ...r, made_as: made.madeAs.get(r.id) ?? "not made by a case: written by the CLI on its own" }));
   const fixture = {
@@ -709,7 +628,7 @@ function project(name, folder, outDir) {
     console.error("no record files in the CLI's folder for that folder");
     process.exit(1);
   }
-  const version = versionOf(process.env);
+  const version = cliVersion(CLAUDE);
   if (!version) {
     console.error(`could not run ${CLAUDE} --version`);
     process.exit(1);
@@ -725,10 +644,6 @@ function project(name, folder, outDir) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // Ctrl+C and a closed terminal end the run through `exit`, whose handlers
-  // stop the CLI and remove the scratch folders: on POSIX the CLI leads its
-  // own process group, so the terminal's signal never reaches it.
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(signal, () => process.exit(130));
   const argv = process.argv.slice(2);
   const option = (flag) => {
     const i = argv.indexOf(flag);

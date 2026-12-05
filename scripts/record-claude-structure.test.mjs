@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { encodeCwd } from "./claude-invocation.mjs";
-import { cleanUp, runCli, running, scratchFolders, structureOf } from "./record-claude-structure.mjs";
+import { encodeCwd, recordingRun } from "./claude-invocation.mjs";
+import { runCli, structureOf } from "./record-claude-structure.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const RECORDER = join(HERE, "record-claude-structure.mjs");
@@ -366,7 +366,7 @@ test("stops a CLI that does not end, and what it started", async () => {
         "setInterval(() => {}, 1000);",
       ].join("\n") + "\n",
     );
-    await runCli({ cwd: root, env: process.env, args: [], messages: [], claude: fake, exitWaitMs: 500 });
+    await runCli(recordingRun({ claude: fake }), { cwd: root, env: process.env, args: [], messages: [], exitWaitMs: 500 });
     pid = Number(readFileSync(pidFile, "utf8"));
     // The kill is asynchronous on some systems: wait for it, up to a limit.
     for (let waited = 0; alive(pid) && waited < 10_000; waited += 100) await new Promise((r) => setTimeout(r, 100));
@@ -469,25 +469,6 @@ test(
     }
   },
 );
-
-test("stops every running CLI before it removes the scratch folders, once", () => {
-  const dirs = [mkdtempSync(join(tmpdir(), "ersa-structure-test-")), mkdtempSync(join(tmpdir(), "ersa-structure-test-"))];
-  try {
-    // A stop sees whether the folders are still there when it runs.
-    const seen = [];
-    running.add(() => seen.push(dirs.map((d) => existsSync(d))));
-    running.add(() => seen.push(dirs.map((d) => existsSync(d))));
-    scratchFolders.push(...dirs);
-    cleanUp();
-    assert.deepEqual(seen, [[true, true], [true, true]]);
-    assert.deepEqual(dirs.map((d) => existsSync(d)), [false, false]);
-    // The handler the process runs at exit finds nothing left to do.
-    cleanUp();
-    assert.equal(seen.length, 2);
-  } finally {
-    for (const d of dirs) rmSync(d, { recursive: true, force: true });
-  }
-});
 
 // Three records of one folder for the derived-from and shared-value tests.
 // D3 names D1 and D2 in two derived-from entries, one before its first
@@ -618,6 +599,7 @@ function writeSignedInFake(root) {
       "  const m = JSON.parse(line);",
       '  if (m.type === "control_request") { console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } })); console.log(JSON.stringify({ type: "system", subtype: "init", session_id: id })); return; }',
       "  const text = m.message.content[0].text;",
+      '  if (process.env.FAKE_ASK) { console.log(JSON.stringify({ type: "control_request", request_id: "perm-1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "echo hi" }, tool_use_id: "toolu_1" } })); return; }',
       '  write({ type: "user", uuid: randomUUID(), isSidechain: false, message: { role: "user", content: text } });',
       '  if (text === "/compact" && !process.env.FAKE_NO_COMPACT) write({ type: "system", subtype: "compact_boundary", uuid: randomUUID() });',
       '  else write({ type: "assistant", uuid: randomUUID(), isSidechain: false, message: { role: "assistant", content: [{ type: "text", text: "one" }] } });',
@@ -672,7 +654,9 @@ test("makes the signed-in cases in the runner's configuration and removes only t
     const sessions = r.calls.filter((c) => c.args.includes("--input-format"));
     // Cases 1, 2, 3 (start, fork, resume) and 4: six sessions.
     assert.equal(sessions.length, 6);
-    assert.ok(sessions.every((c) => c.args.at(-2) === "--model" && c.args.at(-1) === "haiku"));
+    assert.ok(sessions.every((c) => c.args[c.args.indexOf("--model") + 1] === "haiku"));
+    // Every session runs under the recorders' guard (claude-invocation.mjs).
+    assert.ok(sessions.every((c) => /scratch-guard-hook\.mjs/.test(JSON.parse(c.args[c.args.indexOf("--settings") + 1]).hooks.PreToolUse[0].hooks[0].command)));
     assert.equal(sessions.filter((c) => c.args.includes("--fork-session")).length, 2);
     const fixture = JSON.parse(readFileSync(join(r.out, "00-signed-in-run.json"), "utf8"));
     assert.match(fixture.recorded_at, /^\d{4}-\d{2}-\d{2}$/);
@@ -716,6 +700,21 @@ test("removes the scratch repository's record folder and the repository when a c
     assert.deepEqual(r.leftInTemp, []);
     assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
     assert.equal(r.otherRecord, originalText);
+  } finally {
+    rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test("a permission prompt in a signed-in run is denied and stops it, which writes nothing and leaves nothing", () => {
+  const r = runSignedIn({ FAKE_SIGNED_IN: "1", FAKE_ASK: "1" });
+  try {
+    assert.notEqual(r.run.status, 0);
+    assert.match(r.run.stderr, /stopped: a permission prompt: a permission prompt for Bash, in a recording that runs no tool, was refused/);
+    // Stopped at the first session's first message: nothing was tried after it.
+    assert.equal(r.calls.filter((c) => c.args.includes("--input-format")).length, 1);
+    assert.ok(!existsSync(r.out));
+    assert.deepEqual(r.leftInTemp, []);
+    assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
   } finally {
     rmSync(r.root, { recursive: true, force: true });
   }
