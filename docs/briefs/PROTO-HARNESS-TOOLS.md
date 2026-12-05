@@ -19,7 +19,7 @@ The backend of a session calls; Core serves. For Claude Code the server is decla
 
 ## Messages
 
-The server speaks MCP: it answers `initialize`, lists its tools for `tools/list`, and runs them for `tools/call`. Each tool's description says what it does in words an agent acts on; `start_session`'s says that the title becomes the new session's name, by which the backend's own tool for messaging sessions reaches it, and that a message sent that way carries the sender's address for the reply. A tool's answer is MCP tool-result content: text for the agent, plus `structuredContent` where a tool says so. A refusal is a result with `isError` true whose text says why in plain words, for the agent to read and pass on.
+The server speaks MCP: it answers `initialize`, lists its tools for `tools/list`, and runs them for `tools/call`. Each tool's description says what it does in words an agent acts on; `start_session`'s says that the title becomes the new session's name, by which the backend's own tool for messaging sessions reaches it, that a message sent that way carries the sender's address for the reply, and that a session started in a permission mode other than the caller's may have messages between the two held for the person's approval (FLOW-CO-WORK, Open questions). A tool's answer is MCP tool-result content: text for the agent, plus `structuredContent` where a tool says so. A refusal is a result with `isError` true whose text says why in plain words, for the agent to read and pass on.
 
 ### message_person
 
