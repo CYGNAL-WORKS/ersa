@@ -107,6 +107,9 @@ pub struct FailingGit {
     /// When set, every `git worktree add` stops here, before git runs,
     /// until the test lets it go.
     adds: Option<Arc<Gate>>,
+    /// Once set, every resolve of a base to a commit (the last git call of
+    /// a `workspace.create` before it is admitted) stops here.
+    base_resolves: std::sync::Mutex<Option<Arc<Gate>>>,
     /// When each removal git was asked for began.
     removals: std::sync::Mutex<Vec<std::time::Instant>>,
     inner: LocalTreeTransport,
@@ -135,6 +138,7 @@ impl FailingGit {
             stop: None,
             stopped: std::sync::Mutex::new(std::collections::HashSet::new()),
             adds: None,
+            base_resolves: std::sync::Mutex::new(None),
             removals: std::sync::Mutex::new(Vec::new()),
             inner: LocalTreeTransport::for_commands(),
         }
@@ -163,6 +167,14 @@ impl FailingGit {
         self.stop = Some(gate);
         self
     }
+
+    /// From now on, every resolve of a base to a commit stops at `gate`,
+    /// before git runs: a `workspace.create` held before it is admitted or
+    /// asks for the project's turn, outside every limit on its git calls,
+    /// whose time begins once git runs.
+    pub fn stop_base_resolves(&self, gate: Arc<Gate>) {
+        *self.base_resolves.lock().unwrap() = Some(gate);
+    }
 }
 
 #[ersa_adapter::async_trait]
@@ -173,6 +185,11 @@ impl ersa_adapter::Transport for FailingGit {
     ) -> std::io::Result<Box<dyn ersa_adapter::Process>> {
         let adds = spec.args.windows(2).any(|pair| pair == ["worktree", "add"]);
         if let (Some(gate), true) = (&self.adds, spec.program == "git" && adds) {
+            gate.stop().await;
+        }
+        let resolves = spec.args.iter().any(|arg| arg == "rev-parse");
+        let base_resolves = self.base_resolves.lock().unwrap().clone();
+        if let (Some(gate), true) = (base_resolves, spec.program == "git" && resolves) {
             gate.stop().await;
         }
         let removes = spec

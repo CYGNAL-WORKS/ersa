@@ -1312,7 +1312,7 @@ async fn a_removal_holds_the_workspace_while_a_try_it_gave_up_on_is_stuck() {
     let core = support::start_with(support::tempdir(), {
         let gate = Arc::clone(&gate);
         move |config| {
-            config.folder_gate = Some(gate);
+            config.holds.set(ersa_core::Point::Folder, gate);
             // Each try at the folder has this long: enough for the last
             // one's real removal of it on a busy machine, and short enough
             // to wait out for the try stuck at the gate (#723).
@@ -1456,7 +1456,7 @@ async fn folder_tries_wait_a_quarter_second_doubling_to_2_seconds_and_end_with_t
     let folders = std::sync::Arc::clone(&gate);
     let core = support::start_with(support::tempdir(), |config| {
         config.command_transport = Some(transport);
-        config.folder_gate = Some(folders);
+        config.holds.set(ersa_core::Point::Folder, folders);
         config.folder_try_window = window;
     })
     .await;
@@ -1467,7 +1467,7 @@ async fn folder_tries_wait_a_quarter_second_doubling_to_2_seconds_and_end_with_t
     let params =
         json!({ "host_id": "local", "path": repo.display().to_string(), "trusted": false });
     let add = client.request("project.add", params).await;
-    gate.reached().await;
+    support::reached(&gate).await;
     gate.go();
     let project = client.response(add).await["result"].clone();
     let workspace = client
@@ -1622,7 +1622,7 @@ async fn a_removal_whose_second_turn_runs_out_leaves_the_workspace_error() {
         move |config| {
             let git = FailingGit::new(Removal::DropsRecordThenFails, None).stopping_adds(adds);
             Arc::new(git).install(config);
-            config.folder_gate = Some(folders);
+            config.holds.set(ersa_core::Point::Folder, folders);
             config.worktree_turn_wait = Duration::from_millis(300);
         }
     })

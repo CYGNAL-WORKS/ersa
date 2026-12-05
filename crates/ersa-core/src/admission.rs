@@ -625,13 +625,17 @@ pub enum Command {
     },
     /// The session a bring-in of `record` makes in `workspace`, once the
     /// folder's listing held the record: decided again in R171's order,
-    /// since the workspace may have changed while it was listed, and
+    /// since the workspace may have changed while it was listed; refused
+    /// with the session that holds or is arriving for one of `earlier`, the
+    /// record's earlier records as the listing reported them, since that
+    /// conversation is a session's already (PROTO-CORE-API-R186); and
     /// refused unless that bring-in is under way and has no session yet.
     /// Admitted as a new session's [`Operation::CreateSession`].
     StoreBroughtIn {
         workspace: Id,
         session: Id,
         record: RecordOf,
+        earlier: Vec<RecordOf>,
     },
     /// `session.delete`: holds the session's workspace until it ends.
     DeleteSession {
@@ -1406,6 +1410,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             workspace,
             session,
             record,
+            earlier,
         } => {
             if let Some(refusal) = bring_in_refusal(state, workspace, record) {
                 return refusal;
@@ -1415,6 +1420,17 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             }
             if let Some(arriving) = state.arriving_for(record) {
                 let session = arriving.clone();
+                return Outcome::Refused(Refusal::RecordHeld { session });
+            }
+            // The conversation is a session's already: one stored, dormant
+            // and deleting ones included, or one admitted and not yet stored,
+            // holds one of its earlier records. The first in the order the
+            // listing gave them is named.
+            let holder = earlier
+                .iter()
+                .find_map(|e| state.holder_of(e).or_else(|| state.arriving_for(e)));
+            if let Some(session) = holder {
+                let session = session.clone();
                 return Outcome::Refused(Refusal::RecordHeld { session });
             }
             match state.bringing_in.get(record) {

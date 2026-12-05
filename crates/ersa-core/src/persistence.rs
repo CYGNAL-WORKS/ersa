@@ -145,7 +145,7 @@ impl Store {
         tokio::task::spawn_blocking(move || {
             // A panic while holding the lock poisons it; the connection itself
             // is still usable, since SQLite rolls back unfinished transactions.
-            let mut conn = conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut conn = crate::lock(&conn);
             f(&mut conn)
         })
         .await

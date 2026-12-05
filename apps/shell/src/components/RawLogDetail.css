@@ -82,9 +82,3 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .raw-log-detail {
-    transition: none;
-  }
-}

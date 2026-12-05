@@ -19,7 +19,7 @@ use crate::admission::{self, Command, Refusal, Replaced, Report, end_held};
 use crate::persistence::{self, LOCAL_HOST_ID};
 use crate::platform;
 use crate::settings;
-use crate::state::{Core, Inspection};
+use crate::state::{Core, Inspection, Point};
 use crate::workspace::Worktrees as _;
 use crate::workspace::{self, VcsError};
 
@@ -370,7 +370,7 @@ fn start_inspection<T: Send + Sync + 'static>(
                 ),
             )
         })?;
-    let gate = core.config.folder_gate.clone();
+    let holds = core.config.holds.clone();
     let runtime = tokio::runtime::Handle::current();
     std::thread::Builder::new()
         .name("folder inspection".into())
@@ -380,10 +380,9 @@ fn start_inspection<T: Send + Sync + 'static>(
             // is free.
             let _finished = finished;
             let _place = place;
+            let _in_runtime = runtime.enter();
             // In tests, the folder that does not answer.
-            if let Some(gate) = gate {
-                runtime.block_on(gate.stop());
-            }
+            holds.stop_blocking(Point::Folder);
             // `send_replace`, since every request may have stopped waiting:
             // nothing to do then.
             done.send_replace(Some(inspection()));

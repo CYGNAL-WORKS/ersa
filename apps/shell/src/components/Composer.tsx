@@ -7,11 +7,14 @@ import { type Draft, type DraftHandle, answered, localDraft } from "../session/d
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
 import { AttachmentChip } from "./AttachmentChip";
-import { fades } from "../theme/motion";
+import { type Exit, Presence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon, IconButton } from "./Icon";
 import { useNoteRoom } from "./noteRoom";
 import "./Composer.css";
+
+/** A removed attachment fades out as it faded in, over motion-quick (COMPOSER.md, Attachments). */
+const REMOVED: Exit = { motion: "fade", duration: "--motion-quick" };
 
 /**
  * Why the box is unavailable (docs/design/COMPOSER.md, The status line): Ersa can't reach the sessions and is trying
@@ -121,17 +124,13 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const words = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => words.current as HTMLTextAreaElement);
   const busy = sending?.state === "sending";
-  // Attachments being removed fade out before they go (docs/design/COMPOSER.md, Attachments); they are no longer
-  // part of the message.
-  const [leaving, setLeaving] = useState<ReadonlySet<Attached>>(new Set());
-  const live = attachments.filter((a) => !leaving.has(a));
   // Images that fit alone but not with those before them, derived so a removal clears them (R10).
-  const over = overInline(live);
+  const over = overInline(attachments);
   // An attachment Ersa can't send holds the message until it is removed (FLOW-SEND-MESSAGE-R10).
-  const held = over.size > 0 || live.some((a) => a.problem !== undefined);
+  const held = over.size > 0 || attachments.some((a) => a.problem !== undefined);
   // While the agent works, Enter still sends: the message waits in the backend (FLOW-SEND-MESSAGE-R18). Only a
   // message still on its way holds the next one back (R02).
-  const canSend = !unavailable && !busy && !held && !heldByScreen && (text.trim() !== "" || live.length > 0);
+  const canSend = !unavailable && !busy && !held && !heldByScreen && (text.trim() !== "" || attachments.length > 0);
 
   const refused = sending?.state === "failed" ? sending : undefined;
   // The refused attachment is marked with why when the send is answered (session/draft.ts): while it is still here,
@@ -145,33 +144,16 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
     const at = focusAfter.current;
     if (at === undefined) return;
     focusAfter.current = undefined;
-    const removes = list.current?.querySelectorAll<HTMLButtonElement>(".composer-attachment:not([data-leaving]) .composer-attachment-remove");
+    // A chip still fading out is out of reach (inert), so it is passed by.
+    const removes = list.current?.querySelectorAll<HTMLButtonElement>(".composer-attachment:not([inert]) .composer-attachment-remove");
     (removes?.[at] ?? words.current)?.focus({ preventScroll: true });
-  }, [attachments, leaving]);
-  const drop = (gone: Attached) => {
-    setAttachments((now) => now.filter((a) => a !== gone));
-    setLeaving((now) => {
-      const next = new Set(now);
-      next.delete(gone);
-      return next;
-    });
-  };
-  // One still fading out when the composer goes was removed: it is not kept for the user's return.
-  const fading = useRef(leaving);
-  fading.current = leaving;
-  useEffect(
-    () => () => {
-      const gone = fading.current;
-      if (gone.size > 0) store.set((d) => ({ ...d, attachments: d.attachments.filter((a) => !gone.has(a)) }));
-    },
-    [store],
-  );
+  }, [attachments]);
+  // A removed attachment leaves the message at once; its chip fades out through the motion module's presence
+  // (docs/design/COMPOSER.md, Attachments).
   const remove = (gone: Attached) => {
     // Focus goes to the remove of the attachment that takes its place among those staying.
-    focusAfter.current = live.indexOf(gone);
-    // With reduced motion, or where nothing animates, it goes at once; else it fades out, then goes.
-    if (!fades()) return drop(gone);
-    setLeaving((now) => new Set(now).add(gone));
+    focusAfter.current = attachments.indexOf(gone);
+    setAttachments((now) => now.filter((a) => a !== gone));
   };
 
   // The system's dialog failed to open (FLOW-SEND-MESSAGE-R23): said in the status line in place of what was said
@@ -275,8 +257,8 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const send = async () => {
     if (!canSend) return;
     setDialogFailed(false);
-    const sent = { text, attachments: live };
-    const accepted = await onSend(text, live);
+    const sent = { text, attachments };
+    const accepted = await onSend(text, attachments);
     if (!draft && accepted === true) own.set((d) => answered(d, sent, true));
   };
 
@@ -320,20 +302,19 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
           void send();
         }}
       >
-        {attachments.length > 0 && (
-          <ul ref={list} className="composer-attachments" aria-label={t("composer.attachment.listLabel")}>
+        {/* Kept on the page, empty and not drawn, once the last chip has gone, so the last one still fades out. */}
+        <ul ref={list} className="composer-attachments" aria-label={t("composer.attachment.listLabel")}>
+          <Presence exit={REMOVED}>
             {attachments.map((a) => (
               <Attachment
                 key={a.path}
                 attachment={over.has(a) ? { ...a, problem: t("composer.attachment.togetherTooLargeError") } : a}
                 copied={willCopy(a, workspace)}
-                leaving={leaving.has(a)}
                 onRemove={() => remove(a)}
-                onLeft={() => drop(a)}
               />
             ))}
-          </ul>
-        )}
+          </Presence>
+        </ul>
         <AttachMenu
           onChoose={onAttach && ((what) => void attach(what))}
           disabled={unavailable !== undefined}
@@ -390,28 +371,9 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
  * workspace when sending copies it (FLOW-SEND-MESSAGE-R17), and remove (R09). One Ersa can't send shows the
  * danger glyph and why in place of its icon and detail (R10).
  */
-function Attachment({
-  attachment: a,
-  copied,
-  leaving,
-  onRemove,
-  onLeft,
-}: {
-  attachment: Attached;
-  copied: boolean;
-  leaving: boolean;
-  onRemove: () => void;
-  onLeft: () => void;
-}) {
+function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Attached; copied: boolean; onRemove: () => void; ref?: Ref<HTMLLIElement> }) {
   return (
-    <AttachmentChip
-      kind={a.kind}
-      name={a.name}
-      problem={a.problem !== undefined}
-      className="composer-attachment"
-      leaving={leaving}
-      onAnimationEnd={leaving ? onLeft : undefined}
-    >
+    <AttachmentChip ref={ref} kind={a.kind} name={a.name} problem={a.problem !== undefined} className="composer-attachment">
       {a.problem !== undefined ? (
         <span className="composer-attachment-problem" role="alert">
           {a.problem}

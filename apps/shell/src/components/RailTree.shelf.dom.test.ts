@@ -4,7 +4,8 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useEffect, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
 import type { Session } from "../protocol/core-api.gen";
 import { shelfAfter } from "../session/shelf";
@@ -106,12 +107,26 @@ beforeEach(() => {
   tone = "caution";
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dropAnimations();
+  vi.unstubAllGlobals();
+  document.documentElement.removeAttribute("style");
+});
+
+/** Motion on, with the tokens a slide reads, and Web Animations that never end, so a closed shelf stays sliding back. */
+function withMotion() {
+  document.documentElement.style.setProperty("--motion-settle", "260ms");
+  document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+  document.documentElement.style.setProperty("--space-md", "12px");
+  motionSetting(false);
+  return fakeAnimations();
+}
 
 describe("the shelf sliding back", () => {
   it("keeps its tile's tone, which its edge takes, while it slides back", () => {
     // With motion, the closed shelf stays on the page while it slides back.
-    window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+    withMotion();
     tone = "accent";
     const open = openShelf();
     const tile = open.closest(".session-item") as HTMLElement;
@@ -120,6 +135,49 @@ describe("the shelf sliding back", () => {
     expect(open.isConnected).toBe(true);
     expect(tile.hasAttribute("data-shelf")).toBe(false);
     expect(tile.dataset.tone).toBe("accent");
+  });
+});
+
+// DESIGN.md, Motion: Exit; RAIL.md, The shelf. The closed shelf leaves through the motion module's presence: it plays
+// its arrive back toward its tile by space-md over motion-settle, then goes; opened again part-way it turns around;
+// reduced motion, even turned on part-way, takes it at once.
+describe("the shelf leaving", () => {
+  it("slides back toward its tile by space-md over motion-settle, then goes", async () => {
+    const runs = withMotion();
+    const open = openShelf();
+    fireEvent.keyDown(open, { key: "Escape" });
+    const back = runs.filter((r) => r.el === open);
+    expect(back.map((r) => [r.keyframes, r.options])).toEqual([
+      [[{ opacity: 0, translate: "-12px 0" }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "ease-out", direction: "reverse", fill: "forwards" }],
+    ]);
+    await act(async () => {
+      back[0]!.animation.finish();
+      await ended();
+    });
+    expect(open.isConnected).toBe(false);
+    expect(document.querySelector(".shelf-layer")).toBeNull();
+  });
+
+  it("turns around, in reach, when opened again part-way", () => {
+    const runs = withMotion();
+    const open = openShelf();
+    fireEvent.keyDown(open, { key: "Escape" });
+    fireEvent.click(chevron());
+    expect(shelf()).toBe(open);
+    expect(open.hasAttribute("inert")).toBe(false);
+    expect(runs.find((r) => r.el === open)?.playbackRate).toBe(-1);
+  });
+
+  it("goes at once when reduced motion is turned on part-way", async () => {
+    withMotion();
+    const setting = motionSetting(false);
+    const open = openShelf();
+    fireEvent.keyDown(open, { key: "Escape" });
+    await act(async () => {
+      setting.turn(true);
+      await ended();
+    });
+    expect(open.isConnected).toBe(false);
   });
 });
 
@@ -204,12 +262,12 @@ describe("the shelf and keyboard focus", () => {
 
   // verifies: FLOW-APPROVE-PERMISSION-R06
   it("puts focus on the chevron while the shelf slides back, out of reach", () => {
-    window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+    withMotion();
     const open = openShelf();
     fireEvent.keyDown(open, { key: "Escape" });
     // Still on the page as it slides back, but no longer the open shelf.
     expect(open.isConnected).toBe(true);
-    expect(open.parentElement?.hasAttribute("inert")).toBe(true);
+    expect(open.hasAttribute("inert")).toBe(true);
     expect(document.activeElement).toBe(chevron());
   });
 

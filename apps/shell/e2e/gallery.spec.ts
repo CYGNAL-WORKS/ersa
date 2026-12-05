@@ -363,11 +363,14 @@ test("a flipped chip list or attach menu unfolds away from what opened it, and a
   expect(above.runs).toBeGreaterThan(0);
   expect(above.start).toBeGreaterThan(above.end);
 
+  // With reduced motion on, the theme's one rule gives the slide no time: from its first frame it is in place.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/gallery.html?component=Composer&theme=light");
-  expect((await entrance(page.locator(".composer-attach:not(:disabled)").first(), "start")).runs).toBe(0);
+  const menu = await entrance(page.locator(".composer-attach:not(:disabled)").first(), "start");
+  expect(menu.start).toBe(menu.end);
   await page.goto("/gallery.html?component=Chip&theme=light");
-  expect((await entrance(page.locator(FLIPPABLE_CHIP).last(), "end")).runs).toBe(0);
+  const list = await entrance(page.locator(FLIPPABLE_CHIP).last(), "end");
+  expect(list.start).toBe(list.end);
 });
 
 // A heading's actions from the keyboard (LAY-SHELL, A heading's actions): they show once focus enters the heading,
@@ -624,9 +627,18 @@ test("the rail's foot holds still with reduced motion on", async ({ page }) => {
       fade: getComputedStyle(el).animationName,
     }));
   };
-  expect(await animations()).toEqual({ ring: "rail-foot-turn", fade: "rail-foot-in" });
+  const stillness = async () => {
+    const trying = page.locator("figure").filter({ has: page.locator("figcaption", { hasText: /^Reconnecting$/ }) });
+    return trying.locator(".rail-foot").evaluate((el) => {
+      const of = (style: CSSStyleDeclaration) => `${style.animationDuration} ${style.animationIterationCount}`;
+      return { ring: of(getComputedStyle(el.querySelector(".rail-foot-trying")!, "::before")), fade: of(getComputedStyle(el)) };
+    });
+  };
+  expect(await animations()).toEqual({ ring: "motion-turn", fade: "motion-fade" });
+  // With reduced motion on, the theme's one rule ends each at once: no time, one run (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await animations()).toEqual({ ring: "none", fade: "none" });
+  expect(await animations()).toEqual({ ring: "motion-turn", fade: "motion-fade" });
+  expect(await stillness()).toEqual({ ring: "0s 1", fade: "0s 1" });
 });
 
 // A slide's transform would make the tile the shelf's containing block and take the shelf off its anchor, so a tile
@@ -650,37 +662,23 @@ test("a shelf stays beside its tile while the tile slides", async ({ page }) => 
   expect(gaps.during.gap).toBeCloseTo(gaps.before.gap, 0);
 });
 
-// DESIGN.md, Motion: a working session's glyph breathes its tone on a motion-breath loop; a chevron that comes to need
-// the user breathes once over motion-breathe-once; both with motion-ease-in-out. With reduced motion on, neither moves.
-test("a working glyph breathes, a new chevron breathes once, and both hold still with reduced motion on", async ({ page }) => {
-  const animations = async () => {
+// DESIGN.md, Motion: a working session's glyph breathes its tone on a motion-breath loop with motion-ease-in-out. With
+// reduced motion on, it holds still. A chevron that comes to need the user breathes once through the motion module's
+// cue, played from script (RailTree.motion.dom.test.ts).
+test("a working glyph breathes, and holds still with reduced motion on", async ({ page }) => {
+  const animation = async () => {
     await page.goto("/gallery.html?component=RailTree&theme=light");
     return page.evaluate(() => {
-      const glyph = document.querySelector('.session-glyph[data-breath="loop"]')!;
-      // The rail marks a chevron to breathe only as its session comes to need the user, so it is marked here.
-      const button = document.querySelector(".session-chevron-button")!;
-      button.setAttribute("data-breath", "once");
-      // The active tile's chevron is a mark, not a button; the gallery's tiles have none, so one is added.
-      const mark = document.createElement("span");
-      mark.className = "session-chevron";
-      mark.dataset.breath = "once";
-      button.parentElement!.append(mark);
-      const of = (el: Element) => {
-        const style = getComputedStyle(el);
-        return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount].join(" ");
-      };
-      return { glyph: of(glyph), chevron: of(button.firstElementChild!), mark: of(mark) };
+      const style = getComputedStyle(document.querySelector('.session-glyph[data-breath="loop"]')!);
+      return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount].join(" ");
     });
   };
-  expect(await animations()).toEqual({
-    glyph: "session-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite",
-    chevron: "session-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    mark: "session-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
-  });
+  expect(await animation()).toBe("motion-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite");
+  // With reduced motion on, the theme's one rule ends it at once: no time and one run, so it doesn't loop (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const still = await animations();
-  expect([still.glyph.split(" ")[0], still.chevron.split(" ")[0], still.mark.split(" ")[0]]).toEqual(["none", "none", "none"]);
+  expect(await animation()).toBe("motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1");
 });
+
 
 // A project heading (docs/design/RAIL.md): the note after a withdrawal of trust starts where the project's name does,
 // and an expanded, trusted heading keeps no empty place toward its trailing edge that would cut its name shorter.
@@ -923,4 +921,124 @@ test("under a session the status line stands beneath the sign-in note, so the no
   });
   expect(rows.lineBelowNote).toBeGreaterThanOrEqual(0);
   expect(rows.boxBelowLine).toBeGreaterThanOrEqual(0);
+});
+
+// DESIGN.md, Motion: reduced motion is one rule in the theme. With it on, every transition and animation in every
+// scene of the gallery has ended a frame after the scene is drawn: none still runs, and none loops.
+// verifies: ARCH-CORE-R27
+test("with reduced motion on, no scene in the gallery has a motion still running", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Each section on its own page, as its screenshot is taken.
+  for (const component of components) {
+    // The shelf lies beside a rail-wide tile, as in its screenshot.
+    await page.setViewportSize(component === "Shelf" ? { width: 1600, height: 900 } : { width: 1280, height: 900 });
+    await page.goto(`/gallery.html?component=${component}`);
+    await page.locator(`[data-component="${component}"]`).first().waitFor();
+    const running = await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      // An exit kept at its end by its fill is still listed, but has finished.
+      return document
+        .getAnimations()
+        .filter((going) => going.playState !== "finished")
+        .map((going) => {
+          const target = (going.effect as KeyframeEffect | null)?.target;
+          const name = "animationName" in going ? going.animationName : "transitionProperty" in going ? going.transitionProperty : going.id;
+          return `${String(name)} on ${target?.className ?? "?"}`;
+        });
+    });
+    expect(running, `${component} has no motion running`).toEqual([]);
+  }
+});
+
+// DESIGN.md, Motion: each named motion comes from the theme's motion module, on its tokens.
+test("the Motion section shows each named motion on its tokens", async ({ page }) => {
+  await page.goto("/gallery.html?component=Motion&theme=light");
+  await page.locator(".motion-breathe-once").waitFor();
+  const read = await page.evaluate(() => {
+    const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const of = (selector: string) => {
+      const style = getComputedStyle(document.querySelector(selector)!);
+      return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount, style.animationDirection].join(" ");
+    };
+    const seconds = (name: string) => `${parseFloat(token(name)) / 1000}s`;
+    return {
+      expected: {
+        fade: `motion-fade ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 normal`,
+        fadeOut: `motion-fade ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 reverse`,
+        arrive: `motion-arrive ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 normal`,
+        arriveOut: `motion-arrive ${seconds("--motion-settle")} ${token("--motion-ease-out")} 1 reverse`,
+        turn: `motion-turn ${seconds("--motion-loop-ring")} ${token("--motion-linear")} infinite normal`,
+        breath: `motion-breath ${seconds("--motion-breath")} ${token("--motion-ease-in-out")} infinite normal`,
+        once: `motion-breath ${seconds("--motion-breathe-once")} ${token("--motion-ease-in-out")} 1 normal`,
+      },
+      actual: {
+        fade: of(".gallery-motion-card.motion-fade"),
+        fadeOut: of(".gallery-motion-card.motion-fade-out"),
+        arrive: of(".gallery-motion-card.motion-arrive"),
+        arriveOut: of(".gallery-motion-card.motion-arrive-out"),
+        turn: of(".motion-turn"),
+        breath: of(".motion-breath"),
+        once: of(".motion-breathe-once"),
+      },
+      hides: getComputedStyle(document.querySelector(".motion-hides")!).transition,
+      settle: token("--motion-settle"),
+    };
+  });
+  expect(read.actual).toEqual(read.expected);
+  expect(read.hides).toContain(`opacity ${parseFloat(read.settle) / 1000}s`);
+  expect(read.hides).toContain("allow-discrete");
+});
+
+// DESIGN.md, Motion: each enter is the module's arrive, from the side and as far as its design page says. Its first
+// frame is read by playing it again from its start.
+const arrivalOf = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    const name = style.animationName;
+    (el as HTMLElement).style.animation = "none";
+    void (el as HTMLElement).offsetWidth;
+    (el as HTMLElement).style.animation = "";
+    const [arrive] = el.getAnimations();
+    arrive!.pause();
+    arrive!.currentTime = 0;
+    const from = getComputedStyle(el).translate;
+    const space = (token: string) => {
+      const probe = document.createElement("div");
+      probe.style.width = `var(${token})`;
+      document.body.append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+    };
+    return { name, from, xs: space("--space-xs"), md: space("--space-md") };
+  });
+
+test("the shelf and the trust questions arrive from their own side, by the module's arrive", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/gallery.html?component=Shelf&theme=light");
+  const shelf = await arrivalOf(page, ".shelf");
+  // RAIL.md, The shelf: it slides out space-md from under the tile's trailing edge.
+  expect(shelf.name).toBe("motion-arrive");
+  expect(shelf.from).toBe(`${-shelf.md}px`);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/gallery.html?component=NewSessionScreen&theme=light");
+  // COMPOSER.md: the trust question above the box opens upward, from below; the rail's unfolds from the control above it.
+  const rising = await arrivalOf(page, '.trust-question[data-place="composer"]');
+  expect(rising).toMatchObject({ name: "motion-arrive", from: `0px ${rising.xs}px` });
+  await page.goto("/gallery.html?component=RailTree&theme=light");
+  const unfolding = await arrivalOf(page, '.trust-question:not([data-place="composer"])');
+  expect(unfolding).toMatchObject({ name: "motion-arrive", from: `0px ${-unfolding.xs}px` });
+});
+
+// DESIGN.md, Motion (Change): a chevron turns over motion-quick, the tool card's as every other.
+test("a tool card's chevron turns over motion-quick", async ({ page }) => {
+  await page.goto("/gallery.html?component=ToolCard&theme=light");
+  const read = await page.locator(".tool-chevron").first().evaluate((el) => ({
+    transition: getComputedStyle(el).transition,
+    quick: getComputedStyle(document.documentElement).getPropertyValue("--motion-quick").trim(),
+  }));
+  expect(read.transition).toBe(`transform ${parseFloat(read.quick) / 1000}s cubic-bezier(0.2, 0.8, 0.2, 1)`);
 });

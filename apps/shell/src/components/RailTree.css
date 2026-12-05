@@ -346,7 +346,6 @@
   margin-top: calc(-1 * var(--space-xs));
 }
 
-
 /* A section's name, renamed in place (RAIL.md, A group heading): a field size-control-sm high, so the heading keeps
    its height, in ui-small at the heading weight on surface, with a line edge that turns accent while focused. It
    starts where the toggle's chevron does. */
@@ -421,41 +420,13 @@
   height: calc(var(--size-control) - var(--line-hairline) - var(--line-hairline));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rail-projects,
-  .rail-pinned,
-  .rail-heading,
-  .rail-heading-chevron,
-  .rail-group-tiles,
-  .rail-project-note,
-  .rail-heading-status,
-  .rail-heading-trust,
-  .rail-heading-count,
-  .rail-heading-tip,
-  .rail-heading-field,
-  .rail-heading-actions {
-    transition: none;
-  }
-}
-
-/* The notes beneath a tile or row: the room they take eases (HeightEase), clipped while it does, and a note fades
+/* The notes beneath a tile or row: the room they take eases (SizeEase), clipped while it does, and a note fades
    in as it opens (docs/design/RAIL.md, notes). */
 .rail-refusals {
   overflow: clip;
 }
 
 .rail-refusals > * {
-  animation: rail-refusal-in var(--motion-settle) var(--motion-ease-out);
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
-@keyframes rail-refusal-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail-refusals > * {
-    animation: none;
-  }
-}

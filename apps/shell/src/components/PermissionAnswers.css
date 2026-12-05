@@ -27,13 +27,7 @@
   vertical-align: middle;
   margin-inline-end: var(--space-xs);
   color: var(--color-ink-muted);
-  animation: answers-turn var(--motion-loop-ring) var(--motion-linear) infinite;
-}
-
-@keyframes answers-turn {
-  to {
-    transform: rotate(1turn);
-  }
+  animation: motion-turn var(--motion-loop-ring) var(--motion-linear) infinite;
 }
 
 /* The rail's notes: reconnecting, and a refused answer with Core's reason beneath its words. */
@@ -62,11 +56,4 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-}
-
-/* With reduced motion on, the ring holds still. */
-@media (prefers-reduced-motion: reduce) {
-  .answers-ring {
-    animation: none;
-  }
 }

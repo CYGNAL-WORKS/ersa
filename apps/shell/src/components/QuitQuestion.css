@@ -12,20 +12,7 @@
   border: var(--line-hairline) solid var(--color-accent);
   border-radius: var(--radius-md);
   /* It rises from the rail's foot, just below. */
-  animation: quit-question-in var(--motion-quick) var(--motion-ease-out);
-}
-
-@keyframes quit-question-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-xs));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quit-question {
-    animation: none;
-  }
+  animation: motion-arrive var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Focused only while Ersa stops, to keep the keyboard here; its accent edge already marks it. */

@@ -5,7 +5,8 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { Menu, type MenuClose, type MenuEntry } from "./Menu";
 
 const chosen: string[] = [];
@@ -268,5 +269,59 @@ describe("a menu opened at the pointer", () => {
     } finally {
       globalThis.ResizeObserver = real;
     }
+  });
+});
+
+// DESIGN.md, Motion: Exit. The menu leaves through the motion module's presence: it stays where it was, out of reach,
+// fading out over motion-quick, then goes; opened again part-way it turns around; reduced motion ends it at once.
+describe("the menu as it closes", () => {
+  const menu = (open: boolean) => createElement(Menu, { label: "Actions", entries, open, place: { anchor: "--a" }, focus: "menu", onClose: () => {} });
+  const list = () => document.querySelector<HTMLElement>(".menu");
+  const done = (run: { animation: Animation }) =>
+    act(async () => {
+      run.animation.finish();
+      await ended();
+    });
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+  });
+  afterEach(() => {
+    document.documentElement.removeAttribute("style");
+    dropAnimations();
+    vi.unstubAllGlobals();
+  });
+
+  it("stays, out of reach, while it fades out over motion-quick, then goes", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = render(menu(true));
+    rerender(menu(false));
+    expect(list()?.hasAttribute("inert")).toBe(true);
+    expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([[list(), [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out", direction: "reverse", fill: "forwards" }]]);
+    await done(runs[0]!);
+    expect(list()).toBeNull();
+  });
+
+  it("opened again part-way, turns around and takes input", () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = render(menu(true));
+    rerender(menu(false));
+    rerender(menu(true));
+    expect(runs[0]!.playbackRate).toBe(-1);
+    expect(list()?.hasAttribute("inert")).toBe(false);
+  });
+
+  it("goes at once when reduced motion is turned on part-way", async () => {
+    const setting = motionSetting(false);
+    fakeAnimations();
+    const { rerender } = render(menu(true));
+    rerender(menu(false));
+    await act(async () => {
+      setting.turn(true);
+      await ended();
+    });
+    expect(list()).toBeNull();
   });
 });

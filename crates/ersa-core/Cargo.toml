@@ -7,6 +7,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
+[features]
+# Lets a test hold Core's own work at a named point (`Holds::set`). Only
+# Core's own tests turn it on, so no other build can set a hold.
+test-support = []
+
 [dependencies]
 base64.workspace = true
 ersa-adapter = { path = "../ersa-adapter" }
@@ -41,6 +46,9 @@ windows-sys = { workspace = true, features = [
 libc = "0.2"
 
 [dev-dependencies]
+# Turns on `test-support` for this crate's own tests (see ersa-protocol's
+# Cargo.toml for how a crate depending on itself does that).
+ersa-core = { path = ".", features = ["test-support"] }
 # The fake transport, for driving adapters against a scripted process.
 ersa-adapter = { path = "../ersa-adapter", features = ["test-support"] }
 # The socket-level tests validate every response against the Core API schema.

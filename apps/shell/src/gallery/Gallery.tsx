@@ -4,7 +4,7 @@
 // A component built for the window gets an entry here in the same change.
 
 import { ChevronDown, ChevronRight, Plus, ShieldAlert, X } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../catalog";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -52,7 +52,9 @@ import type { Draft } from "../session/questionForm";
 import { type ShelfShown, type ShelfShows, shelfTone, shownAfter, shownRequest } from "../session/shelf";
 import { tileOf } from "../session/tile";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
+import { holdPartWay } from "../theme/motion";
 import "./Gallery.css";
+import { motionPrimitives } from "./MotionPrimitives";
 
 const hello: CoreHelloResult = {
   core_version: "0.1.0",
@@ -905,14 +907,8 @@ function SessionStage({ noted: initial, held, refusedChange }: { noted: boolean;
     if (!held || noted || !stage) return;
     // Reading a style starts the note's fade, which the stylesheet gives it; the room's ease is already running.
     getComputedStyle(stage.querySelector(".composer-note") ?? stage).opacity;
-    for (const going of stage.getAnimations({ subtree: true })) {
-      const length = Number(going.effect?.getComputedTiming().duration) || 0;
-      going.pause();
-      going.currentTime = length / 4;
-      // Kept as inline styles and the animation ended, so nothing is left for a screenshot to play to its end.
-      going.commitStyles();
-      going.cancel();
-    }
+    // Kept as inline styles and the animations ended, so nothing is left for a screenshot to play to its end.
+    holdPartWay(stage, 1 / 4);
   }, [held, noted, stage]);
   useEffect(() => {
     if (!stage) return;
@@ -1231,6 +1227,61 @@ interface Entry {
   /** Shown on the rail's own material. */
   rail?: boolean;
 }
+
+/**
+ * A named motion from the theme's motion module (docs/design/DESIGN.md, Motion), on a card. With `held`, its motion
+ * is held that share of the way as inline styles, so a screenshot shows it part-way; with `hide`, the card is hidden
+ * as it is drawn, so `motion-hides` plays its way out, and that is what is held.
+ */
+function MotionCard({ motion, held, hide, from, children }: { motion: string; held?: number; hide?: boolean; from?: string; children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null);
+  // Held once: a second run, as StrictMode makes in development, would start its motion again from the held place.
+  const heldAlready = useRef(false);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el || heldAlready.current) return;
+    heldAlready.current = true;
+    // On the first frame drawn, when the page surely runs its transitions: before it, the card's way out may not start.
+    requestAnimationFrame(() => {
+      if (hide) {
+        // Shown first, its way in ended, then hidden: its way out is what plays.
+        for (const going of el.getAnimations()) going.finish();
+        el.dataset.hidden = "";
+      }
+      if (held === undefined) return;
+      // Reading a style starts what the stylesheet gives it; then the module holds it there, so nothing is left for a
+      // screenshot to play to its end.
+      getComputedStyle(el).opacity;
+      holdPartWay(el, held);
+    });
+  }, [held, hide]);
+  // Each card sits in a slot of its own height, so the section is as tall whether or not a card shows at a given moment:
+  // the screenshot test sizes the window to the page as first drawn, before the hold, and a card hidden then would
+  // leave the window short and the section's last row past it.
+  return (
+    <div className="gallery-motion-slot">
+      <div ref={card} className={`gallery-motion-card ${motion}`} data-arrive-from={from}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Each named motion, as the Motion section shows it. */
+const motions: [string, ReactNode][] = [
+  ["Fade in, a quarter of the way", <MotionCard motion="motion-fade" held={0.25}>A page</MotionCard>],
+  ["Fade out, three quarters of the way", <MotionCard motion="motion-fade-out" held={0.75}>A page</MotionCard>],
+  ["Arrive from below, a quarter of the way", <MotionCard motion="motion-arrive" held={0.25}>A note</MotionCard>],
+  ["Arrive from above, a quarter of the way", <MotionCard motion="motion-arrive" from="above" held={0.25}>A menu</MotionCard>],
+  ["Arrive from the start, a quarter of the way", <MotionCard motion="motion-arrive" from="start" held={0.25}>A note</MotionCard>],
+  ["Arrive from the end, a quarter of the way", <MotionCard motion="motion-arrive" from="end" held={0.25}>A note</MotionCard>],
+  ["Leave toward below, three quarters of the way", <MotionCard motion="motion-arrive-out" held={0.75}>A note</MotionCard>],
+  ["Kept in the page, showing, a quarter of the way", <MotionCard motion="motion-hides" held={0.25}>A rail note</MotionCard>],
+  ["Kept in the page, hiding, a quarter of the way", <MotionCard motion="motion-hides" hide held={0.25}>A rail note</MotionCard>],
+  ["Turn", <span className="gallery-motion-ring motion-turn" />],
+  ["Breath", <span className="glyph motion-breath" data-tone="accent" />],
+  ["Breathe once", <span className="gallery-motion-cue motion-breathe-once"><Icon icon={ChevronRight} size="icon-xs" /></span>],
+];
 
 const entries: Entry[] = [
   {
@@ -2196,6 +2247,14 @@ const entries: Entry[] = [
       ["Primary disabled", <Button variant="primary" disabled>Allow</Button>],
     ],
   },
+  {
+    // The motion module's named motions (docs/design/DESIGN.md, Motion): each enter and exit held part-way, the CSS
+    // exit of what stays in the page, the loops and the cue.
+    name: "Motion",
+    states: motions,
+  },
+  // DESIGN.md, Motion: the motion module's primitives, each held part-way.
+  { name: "MotionPrimitives", states: motionPrimitives },
 ];
 
 /** Each section's name, in the gallery's order, as its `data-component` attribute carries it. */

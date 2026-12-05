@@ -19,7 +19,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-transient);
   overflow: visible;
-  animation: menu-in var(--motion-quick) var(--motion-ease-out);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Below what opened it, aligned to its trailing edge; with no room below, above it. */
@@ -41,28 +41,11 @@
   position-area: none;
 }
 
-/* Closing, it fades out the same way, then goes. */
-.menu[data-closing] {
-  opacity: 0;
-  animation: menu-out var(--motion-quick) var(--motion-ease-out);
-}
-
 /* Each item stretches to the menu's width. */
 .menu > li {
   display: grid;
 }
 
-@keyframes menu-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes menu-out {
-  from {
-    opacity: 1;
-  }
-}
 
 /* An item: a row size-control high, padded space-sm, in ui, radius-md within the layer's radius-lg; a control
    without an edge. Under the pointer or keyboard focus it takes material-hover; while its submenu is open,
@@ -167,17 +150,6 @@
 .menu-rule {
   margin: var(--space-xs) 0;
   border-top: var(--line-hairline) solid var(--color-line);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .menu-item {
-    transition: none;
-  }
-
-  .menu,
-  .menu[data-closing] {
-    animation: none;
-  }
 }
 
 /* An item that turns something on and off shows a check at its trailing edge while it is on, size-icon-sm in ink. */

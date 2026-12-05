@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use support::deleting::{FailingGit, Removal, hold_the_turn, with_stopping_adds};
 use support::fake::{self, FakeAdapter};
 use support::put_away::*;
-use support::{TestCore, git, kind, start_with_adapters};
+use support::{LetGo, TestCore, git, kind, reached, start_with_adapters};
 
 // -- What putting away does (FLOW-CLEAN-UP-R02) ----------------------------
 

@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import type { DragDrop } from "../core/shell";
 import { type Attached, sendable } from "../session/attachments";
 import type { Sending } from "../session/follow";
@@ -99,7 +100,8 @@ describe("attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove src" }));
     expect(document.activeElement).toBe(words());
     fireEvent.click(screen.getByRole("button", { name: "Remove notes.md" }));
-    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+    // Kept on the page empty, and not drawn, once the last has gone.
+    expect(screen.getByRole("list", { name: "Attachments" }).children).toHaveLength(0);
   });
 
   // verifies: FLOW-SEND-MESSAGE-R12
@@ -499,14 +501,81 @@ describe("a system dialog that fails to open, then a newer line", () => {
 describe("a session's draft held outside the composer", () => {
   // verifies: FLOW-SEND-MESSAGE-R25
   it("keeps what is in the box when the composer goes, but not an attachment still fading out after its removal", () => {
-    // Motion on, so a removed attachment fades before it goes; jsdom never ends the fade.
-    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    // Motion on, so a removed attachment fades before it goes; the stand-in never ends the fade.
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    motionSetting(false);
+    fakeAnimations();
     const draft = localDraft({ text: "Look", attachments: [notes, shot] });
     const { unmount } = render(createElement(Composer, { autoFocus: false, onSend: async () => true, workspace: "w-1", draft }));
     fireEvent.click(screen.getByRole("button", { name: "Remove notes.md" }));
-    expect(document.querySelector(".composer-attachment[data-leaving]")).not.toBeNull();
+    expect(document.querySelector(".composer-attachment[inert]")?.textContent).toContain("notes.md");
     unmount();
     vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
     expect(draft.get()).toEqual({ text: "Look", attachments: [shot] });
+  });
+});
+
+// COMPOSER.md, Attachments; DESIGN.md, Motion: Exit. A removed attachment leaves the message at once, and its chip
+// leaves through the motion module's presence: it keeps its place, out of reach, fading out over motion-quick, then
+// goes; attached again part-way it turns around; reduced motion, even turned on part-way, takes it at once.
+describe("an attachment's chip as it is removed", () => {
+  const chips = () => [...document.querySelectorAll<HTMLElement>(".composer-attachment")].map((li) => [li.querySelector(".attachment-name")?.textContent, li.hasAttribute("inert")]);
+  const mount = (reduce = false) => {
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    const setting = motionSetting(reduce);
+    const runs = fakeAnimations();
+    const draft = localDraft({ text: "", attachments: [notes, shot, src] });
+    render(createElement(Composer, { autoFocus: false, onSend: async () => true, workspace: "w-1", draft }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot.png" }));
+    return { setting, runs, draft };
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("keeps its place, out of reach, fading out over motion-quick, then goes", async () => {
+    const { runs, draft } = mount();
+    expect(draft.get().attachments).toEqual([notes, src]);
+    expect(chips()).toEqual([
+      ["notes.md", false],
+      ["shot.png", true],
+      ["src", false],
+    ]);
+    expect(runs.map((r) => [r.keyframes, r.options])).toEqual([[[{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out", direction: "reverse", fill: "forwards" }]]);
+    // Focus passes the chip fading out, to the remove of the one that takes its place.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove src" }));
+    await act(async () => {
+      runs[0]!.animation.finish();
+      await ended();
+    });
+    expect(chips()).toEqual([
+      ["notes.md", false],
+      ["src", false],
+    ]);
+  });
+
+  it("turns around, in reach again, when attached again part-way", () => {
+    const { runs, draft } = mount();
+    act(() => draft.set((d) => ({ ...d, attachments: [notes, shot, src] })));
+    expect(runs[0]!.playbackRate).toBe(-1);
+    expect(chips().map(([, inert]) => inert)).toEqual([false, false, false]);
+  });
+
+  it("goes at once with reduced motion, and when reduced motion is turned on part-way", async () => {
+    mount(true);
+    expect(chips().map(([name]) => name)).toEqual(["notes.md", "src"]);
+    cleanup();
+    const { setting } = mount();
+    await act(async () => {
+      setting.turn(true);
+      await ended();
+    });
+    expect(chips().map(([name]) => name)).toEqual(["notes.md", "src"]);
   });
 });

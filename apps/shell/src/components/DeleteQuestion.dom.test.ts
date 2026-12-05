@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { motionSetting } from "../theme/motion/testing";
 import type { Workspace, WorkspaceChanges } from "../protocol/core-api.gen";
 import { type DeletePhase, whatGoes } from "../session/deletion";
 import { DeleteQuestion } from "./DeleteQuestion";
@@ -168,6 +169,8 @@ describe("the delete question's buttons", () => {
       height = 171;
       natural = 171;
       cancelled = 0;
+      // Motion on: with reduced motion, or where the window can't say, nothing eases.
+      motionSetting(false);
       const animate = vi.fn(
         () =>
           ({

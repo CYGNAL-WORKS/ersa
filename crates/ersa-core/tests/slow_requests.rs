@@ -78,7 +78,7 @@ async fn start(
             // command found nowhere is never started (PROTO-CORE-API-R150).
             support::detecting(config);
             config.command_transport = Some(CommandTransport(transport));
-            config.folder_gate = Some(gate);
+            config.holds.set(ersa_core::Point::Folder, gate);
             configure(config);
         },
         adapters,

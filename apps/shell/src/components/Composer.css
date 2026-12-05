@@ -35,7 +35,8 @@
   height: auto;
 }
 
-/* While the room grows, what it holds is clipped to it, so the arriving note never paints over the transcript. */
+/* While the room grows, or closes as the note leaves, what it holds is clipped to it, so the note never paints over
+   the transcript. */
 .composer-room[data-easing] {
   overflow: clip;
 }
@@ -57,17 +58,6 @@
   display: none;
 }
 
-/* The note leaves the way it came: it fades out as its room closes. */
-.composer-note[data-leaving] {
-  animation: composer-note-out var(--motion-settle) var(--motion-ease-out) forwards;
-}
-
-@keyframes composer-note-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* One line, size-control high at least, padded space-sm at the sides, in ui-small and ink-muted. */
 .composer-status-line {
   display: flex;
@@ -80,7 +70,7 @@
   line-height: var(--type-ui-small-leading);
   color: var(--color-ink-muted);
   overflow-wrap: anywhere;
-  animation: composer-status-in var(--motion-settle) var(--motion-ease-out);
+  animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
 }
 
 /* A line that stays one line, as the waiting row: its text is cut with an ellipsis where the line ends. */
@@ -89,14 +79,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-/* It opens upward, growing and fading in. */
-@keyframes composer-status-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-xs));
-  }
 }
 
 /* The box: attach, the words, then send, aligned to the bottom so the buttons stay by the last line. */
@@ -142,7 +124,7 @@
 }
 
 /* With attachments the box wraps: they take its full width above the words (docs/design/COMPOSER.md, Attachments). */
-.composer-box:has(.composer-attachments) {
+.composer-box:has(.composer-attachments:not(:empty)) {
   flex-wrap: wrap;
 }
 
@@ -158,28 +140,16 @@
   list-style: none;
 }
 
+/* With no chip, not even one fading out, the list is not drawn. */
+.composer-attachments:empty {
+  display: none;
+}
+
 /* An attachment in the box: the chip (AttachmentChip.css), then its detail and remove, padded space-xs at the trailing
    edge, fading in as it is added. */
 .attachment.composer-attachment {
   padding-right: var(--space-xs);
-  animation: composer-attachment-in var(--motion-quick) var(--motion-ease-out);
-}
-
-@keyframes composer-attachment-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* Removed, it fades out, then goes. */
-.attachment.composer-attachment[data-leaving] {
-  animation: composer-attachment-out var(--motion-quick) var(--motion-ease-out) forwards;
-}
-
-@keyframes composer-attachment-out {
-  to {
-    opacity: 0;
-  }
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 .composer-attachment-detail {
@@ -354,23 +324,4 @@
 
 .composer-send-icon[data-shown] {
   opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-status-line {
-    animation: none;
-  }
-
-  .composer-box,
-  .composer-send {
-    transition: none;
-  }
-
-  .attachment.composer-attachment {
-    animation: none;
-  }
-
-  .composer-send-icon {
-    transition: none;
-  }
 }

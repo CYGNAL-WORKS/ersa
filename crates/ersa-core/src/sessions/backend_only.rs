@@ -8,7 +8,7 @@
 //! others, within [`FOLDER_LISTING`], and one that cannot be listed is said
 //! to be missing rather than taken for empty (PROTO-CORE-API-R172).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -31,6 +31,11 @@ pub(super) const FOLDER_LISTING: Duration = Duration::from_secs(5);
 /// summaries `session.list_outside` reads are kept the same way, by backend
 /// and the backend's id.
 pub(super) type InFlight = Arc<Mutex<HashSet<(String, String)>>>;
+
+/// A folder's listing: each record the backend lists there, by the
+/// backend's id, with the ids of its earlier records, those whose
+/// conversation the backend carried on in it (ADR 0042).
+pub(super) type Listed = HashMap<String, Vec<String>>;
 
 /// A key held in an [`InFlight`] set until dropped, so a read that ends,
 /// fails or panics always lets its key go.
@@ -101,8 +106,10 @@ impl SessionManager {
     /// workspace of each project (the root workspace's being the project's
     /// own folder), counting only records that name that folder as their
     /// own, each in that workspace, and leaving out every record Core holds a
-    /// session for, a dormant one and one marked deleting included
-    /// (FLOW-RESUME-SESSION-R25). Every backend is asked whatever its status
+    /// session for, a dormant one and one marked deleting included, and
+    /// every record among whose earlier records is such a record, so a
+    /// conversation Core has a session in is not offered again
+    /// (FLOW-RESUME-SESSION-R40). Every backend is asked whatever its status
     /// on the host: its records are there whether or not it can run now.
     ///
     /// Every folder is listed at once, each within [`FOLDER_LISTING`]; a
@@ -147,8 +154,11 @@ impl SessionManager {
                 continue;
             };
             let backend = folder.adapter.backend().to_string();
-            for backend_id in listed {
-                if known.contains(&(backend.clone(), backend_id.clone())) {
+            for (backend_id, earlier) in listed {
+                // Its own record, or one of its conversation's earlier
+                // records, is a session's: the conversation is Ersa's.
+                let held = |id: &String| known.contains(&(backend.clone(), id.clone()));
+                if held(&backend_id) || earlier.iter().any(held) {
                     continue;
                 }
                 let read = summarize(
@@ -211,10 +221,7 @@ impl SessionManager {
 
 /// Lists every one of `folders` at once ([`list_folder`]), each answer in
 /// its folder's place.
-pub(super) async fn list_folders(
-    folders: &[Folder],
-    in_flight: &InFlight,
-) -> Vec<Option<HashSet<String>>> {
+pub(super) async fn list_folders(folders: &[Folder], in_flight: &InFlight) -> Vec<Option<Listed>> {
     let mut listings = tokio::task::JoinSet::new();
     for (index, folder) in folders.iter().enumerate() {
         let listing = list_folder(
@@ -225,7 +232,7 @@ pub(super) async fn list_folders(
         );
         listings.spawn(async move { (index, listing.await) });
     }
-    let mut listed: Vec<Option<HashSet<String>>> = vec![None; folders.len()];
+    let mut listed: Vec<Option<Listed>> = vec![None; folders.len()];
     while let Some(done) = listings.join_next().await {
         if let Ok((index, records)) = done {
             listed[index] = records;
@@ -236,7 +243,8 @@ pub(super) async fn list_folders(
 
 /// The sessions `adapter`'s backend holds records of for `workspace`'s
 /// folder, counting only records that name that folder as their own: a
-/// backend may file two folders' records together. `None` when the folder
+/// backend may file two folders' records together, each with its earlier
+/// records as the adapter reports them. `None` when the folder
 /// could not be listed within [`FOLDER_LISTING`], or is still being listed
 /// from an earlier call, which is not begun again, so nothing is concluded
 /// from it.
@@ -245,7 +253,7 @@ async fn list_folder(
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
     workspace: Workspace,
-) -> Option<HashSet<String>> {
+) -> Option<Listed> {
     let key = (adapter.backend().to_string(), workspace.path.clone());
     let Some(mark) = Mark::take(&in_flight, key) else {
         tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "the backend's sessions for the folder are still being listed from an earlier request");
@@ -281,7 +289,7 @@ async fn list_folder(
         records
             .into_iter()
             .filter(|record| platform::path_key(&record.cwd) == folder)
-            .map(|record| record.backend_session_id)
+            .map(|record| (record.backend_session_id, record.earlier_records))
             .collect(),
     )
 }

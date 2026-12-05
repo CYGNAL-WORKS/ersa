@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use support::fake::FakeAdapter;
 use support::put_away::*;
 use support::sweep::*;
-use support::{Client, git};
+use support::{Client, LetGo, git};
 
 /// Archives `session`, then waits for the pass the archive asked for.
 async fn archive(s: &mut Setup, clock: &SweepClock, session: &str) {

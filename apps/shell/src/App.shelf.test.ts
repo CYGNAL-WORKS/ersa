@@ -5,7 +5,8 @@
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, fakeAnimations, motionSetting } from "./theme/motion/testing";
 import { App } from "./App";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
 import type { Envelope, PermissionRequested } from "./protocol/agent-events.gen";
@@ -118,6 +119,11 @@ afterEach(cleanup);
 describe("closing the shelf", () => {
   // verifies: FLOW-APPROVE-PERMISSION-R06
   it("closes on Escape in the shelf, with focus on its chevron", async () => {
+    // Motion on, so the shelf slides back rather than going at once.
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    motionSetting(false);
+    fakeAnimations();
     const core = fakeCore();
     render(createElement(App, { client: core.client }));
     await settle();
@@ -132,8 +138,11 @@ describe("closing the shelf", () => {
     await settle();
     expect(chevron.getAttribute("aria-expanded")).toBe("false");
     // Sliding back, out of reach: the window no longer holds it open.
-    expect(shelf.closest(".shelf-layer")?.hasAttribute("inert")).toBe(true);
+    expect(shelf.hasAttribute("inert")).toBe(true);
     expect(document.activeElement).toBe(chevron);
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
   });
 });
 

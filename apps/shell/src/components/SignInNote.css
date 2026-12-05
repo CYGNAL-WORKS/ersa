@@ -10,20 +10,13 @@
   border: var(--line-hairline) solid var(--color-line);
   border-radius: var(--radius-md);
   /* It opens upward as the status line does, growing and fading in. */
-  animation: sign-in-note-in var(--motion-settle) var(--motion-ease-out);
+  animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
   transition: box-shadow var(--motion-settle) var(--motion-ease-out);
 }
 
 /* On the new-session screen, while nothing else there can be acted on, the note holds the screen's focal glow. */
 .sign-in-note[data-focal] {
   box-shadow: var(--glow-focal);
-}
-
-@keyframes sign-in-note-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-xs));
-  }
 }
 
 /* The glyph, or the waiting ring, centered in a cell of the ring's size so the words never move between them. */
@@ -53,37 +46,9 @@
 }
 
 .sign-in-line[data-arriving] {
-  animation: sign-in-words-in var(--motion-quick) var(--motion-ease-out);
-}
-
-.sign-in-line[data-leaving] {
-  animation: sign-in-words-out var(--motion-quick) var(--motion-ease-out) forwards;
-}
-
-@keyframes sign-in-words-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes sign-in-words-out {
-  to {
-    opacity: 0;
-  }
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 .sign-in-note .button {
   flex: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sign-in-note,
-  .sign-in-line[data-arriving],
-  .sign-in-line[data-leaving] {
-    animation: none;
-  }
-
-  .sign-in-note {
-    transition: none;
-  }
 }

@@ -61,9 +61,11 @@ use tokio::task::AbortHandle;
 
 use crate::admission::{Admission, Attached, Command, Refusal, Report, RowChange, UnderWay};
 use crate::app_log::{AppLog, Facts, LifecycleFact};
+use crate::lock;
 use crate::persistence::{self, SessionRow, Store, now_rfc3339};
 use crate::projection::View;
 use crate::raw_log::RawLog;
+use crate::state::{Holds, Point};
 
 mod backend_only;
 mod bring_in;
@@ -214,10 +216,11 @@ pub enum SessionError {
     /// `not_found` with this message whole.
     #[error("{0}")]
     Missing(String),
-    /// A session Core holds already has the record a `session.bring_in`
-    /// named: answered `invalid_state` with `detail` its id, so the
-    /// Interface can open it (PROTO-CORE-API-R171).
-    #[error("session {session} already has that record")]
+    /// A session Core holds already has the conversation of the record a
+    /// `session.bring_in` named, on that record or on one of its earlier
+    /// records: answered `invalid_state` with `detail` its id, so the
+    /// Interface can open it (PROTO-CORE-API-R171, R186).
+    #[error("session {session} already has that conversation")]
     RecordHeld { session: String },
     /// A folder's listing did not answer in time, failed, or is still under
     /// way for an earlier call: answered `permission` (PROTO-CORE-API-R171).
@@ -271,10 +274,9 @@ pub struct SessionManager {
     admission: Arc<Admission>,
     /// Where `session.tile` notifications go, for every attached client.
     tiles: Arc<TileHub>,
-    /// A pause after each chunk an attachment's copy writes, for tests.
-    copy_pause: Duration,
-    /// A pause before Core lets go of a run that has ended, for tests.
-    wind_down_pause: Duration,
+    /// Where a test holds a run as it winds down, and a copy under way
+    /// ([`crate::CoreConfig::holds`]).
+    holds: Holds,
     /// How long Core waits on a backend and a record; shorter only in tests.
     limits: Limits,
     /// The folders whose listing for `session.list_outside` or
@@ -1103,25 +1105,17 @@ impl SessionManager {
             app_log,
             admission,
             tiles: Arc::default(),
-            copy_pause: Duration::ZERO,
-            wind_down_pause: Duration::ZERO,
+            holds: Holds::default(),
             limits: Limits::default(),
             backend_only_in_flight: Arc::default(),
             backend_only_summaries: Arc::default(),
         }
     }
 
-    /// The same manager, pausing after each chunk an attachment's copy
-    /// writes ([`crate::CoreConfig::copy_pause`]).
-    pub fn with_copy_pause(mut self, copy_pause: Duration) -> Self {
-        self.copy_pause = copy_pause;
-        self
-    }
-
-    /// The same manager, pausing before it lets go of a run that has ended
-    /// ([`crate::CoreConfig::wind_down_pause`]).
-    pub fn with_wind_down_pause(mut self, pause: Duration) -> Self {
-        self.wind_down_pause = pause;
+    /// The same manager, its work held where `holds` says
+    /// ([`crate::CoreConfig::holds`]).
+    pub fn with_holds(mut self, holds: Holds) -> Self {
+        self.holds = holds;
         self
     }
 
@@ -1567,7 +1561,7 @@ impl SessionManager {
             started: started_tx,
             finished: finished_tx,
             pipeline,
-            wind_down_pause: self.wind_down_pause,
+            holds: self.holds.clone(),
             tiles: self.tiles.clone(),
             run,
         }));
@@ -3236,7 +3230,8 @@ struct SessionTask {
     started: watch::Sender<Started>,
     finished: watch::Sender<bool>,
     pipeline: tokio::task::JoinHandle<()>,
-    wind_down_pause: Duration,
+    /// Where a test holds the run as it winds down.
+    holds: Holds,
     /// Where `session.tile` goes when the record read at the end retitles
     /// the session (PROTO-CORE-API-R167).
     tiles: Arc<TileHub>,
@@ -3258,7 +3253,7 @@ async fn run_session(task: SessionTask) {
         started,
         finished,
         pipeline,
-        wind_down_pause,
+        holds,
         tiles,
         run,
     } = task;
@@ -3371,9 +3366,8 @@ async fn run_session(task: SessionTask) {
     if let Some(view) = lock(&handle.hub).view.as_mut() {
         view.finish_live();
     }
-    if !wind_down_pause.is_zero() {
-        tokio::time::sleep(wind_down_pause).await;
-    }
+    // In tests, a run still winding down.
+    holds.stop(Point::WindDown).await;
     // Ending, if nothing said so yet: a start or a removal asked for from
     // here waits for the run's end below rather than finding the session
     // running.
@@ -3903,12 +3897,6 @@ async fn forward(task: Forward) {
     }
     // Ended because the hub dropped this subscriber: when the client fell
     // behind, the hub has already closed its connection.
-}
-
-/// Locks a std mutex, carrying on if a panicking thread poisoned it: every
-/// value behind these locks stays consistent between single updates.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]

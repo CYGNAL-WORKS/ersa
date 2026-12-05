@@ -9,7 +9,9 @@ use ersa_adapter::RecordEvent;
 use ersa_core::Adapter;
 use serde_json::{Value, json};
 
-use super::fake::{self, FakeAdapter, Filed, FiledRecord, FolderListing, FolderListings, Records};
+use super::fake::{
+    self, Earlier, FakeAdapter, Filed, FiledRecord, FolderListing, FolderListings, Records,
+};
 use super::{Client, TestCore};
 
 /// The fake backend's records and where it files them, shared by every Core
@@ -18,6 +20,7 @@ use super::{Client, TestCore};
 pub struct Backend {
     pub records: Records,
     pub filed: Filed,
+    pub earlier: Earlier,
     pub folders: FolderListings,
     pub list_gate: Arc<tokio::sync::Mutex<()>>,
     pub summary_gate: Arc<tokio::sync::Mutex<()>>,
@@ -31,6 +34,7 @@ impl Backend {
         let mut adapter = FakeAdapter::named(name);
         adapter.records = Arc::clone(&self.records);
         adapter.filed = Arc::clone(&self.filed);
+        adapter.earlier = Arc::clone(&self.earlier);
         adapter.folder_listings = Arc::clone(&self.folders);
         adapter.list_gate = Arc::clone(&self.list_gate);
         adapter.summary_gate = Arc::clone(&self.summary_gate);
@@ -63,6 +67,16 @@ impl Backend {
                 cwd: cwd.into(),
             },
         );
+    }
+
+    /// Record `id` carries on the conversation of each of `earlier`: the
+    /// backend reports them as its earlier records, and lists none of them
+    /// in a folder where it lists `id` (ADR 0042).
+    pub fn carry_on(&self, id: &str, earlier: &[&str]) {
+        self.earlier
+            .lock()
+            .unwrap()
+            .insert(id.into(), earlier.iter().map(|e| e.to_string()).collect());
     }
 
     /// The listing of `folder` is held until the gate it returns is dropped.

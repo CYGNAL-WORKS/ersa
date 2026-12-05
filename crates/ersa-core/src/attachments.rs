@@ -18,12 +18,13 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use ersa_adapter::{ImageLimits, OutgoingAttachment};
 use ersa_protocol::core_api::{Attachment, AttachmentKind, Inspected};
+
+use crate::state::{Holds, Point};
 
 /// The most bytes of inline images one message may carry together, which
 /// leaves room under the line cap for the words.
@@ -59,9 +60,9 @@ pub struct Work {
     copying: AtomicBool,
     copied: AtomicU64,
     total: AtomicU64,
-    /// A pause after each chunk a copy writes: zero, except for tests that
-    /// need a copy to take a while ([`crate::CoreConfig::copy_pause`]).
-    chunk_pause: Duration,
+    /// Where a test holds the copy after each chunk it writes
+    /// ([`Point::Copy`]).
+    holds: Holds,
     /// For tests: stop at this step (counting from 1), as a cancel arriving
     /// then would. 0 never stops.
     #[cfg(test)]
@@ -69,10 +70,10 @@ pub struct Work {
 }
 
 impl Work {
-    /// A job that pauses `chunk_pause` after each chunk it copies.
-    pub fn pausing(chunk_pause: Duration) -> Self {
+    /// A job that stops where `holds` says, in tests.
+    pub fn holding(holds: Holds) -> Self {
         Work {
-            chunk_pause,
+            holds,
             ..Work::default()
         }
     }
@@ -729,9 +730,8 @@ impl Copy<'_> {
             dest.write_all(&buffer[..read])?;
             self.work.copied.fetch_add(read as u64, Ordering::SeqCst);
             self.work.step()?;
-            if !self.work.chunk_pause.is_zero() {
-                std::thread::sleep(self.work.chunk_pause);
-            }
+            // In tests, a copy under way.
+            self.work.holds.stop_blocking(Point::Copy);
         }
         dest.sync_all()?;
         Ok(())
@@ -1151,7 +1151,7 @@ mod tests {
         });
         // A generous limit on the copy's own answer, never a pause sized to
         // pass: an open that waits on a writer never answers at all.
-        let result = answered.recv_timeout(Duration::from_secs(10));
+        let result = answered.recv_timeout(std::time::Duration::from_secs(10));
         if result.is_err() {
             // Release the stuck open so the thread ends with the test.
             let _ = fs::OpenOptions::new().write(true).open(&source);

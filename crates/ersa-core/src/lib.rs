@@ -41,5 +41,16 @@ pub use api::server::{ServeError, Server, connect};
 // What a binary needs to register adapters with `Server::bind_with`.
 pub use ersa_adapter::Adapter;
 pub use state::{
-    CommandTransport, Core, CoreConfig, Gate, StoredEnvironmentSource, SweepClock, Sweeps,
+    CommandTransport, Core, CoreConfig, Gate, Holds, Point, StoredEnvironmentSource, SweepClock,
+    Sweeps,
 };
+
+/// Locks a std mutex, carrying on if a panicking thread poisoned it. Core
+/// changes every value it keeps behind a std mutex in whole steps (one
+/// insert, one flag), so what a panic left behind is consistent and is used
+/// as it is, rather than taking every later caller down too.
+pub(crate) fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}

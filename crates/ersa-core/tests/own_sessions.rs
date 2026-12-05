@@ -299,6 +299,7 @@ async fn a_conversation_core_has_no_session_for_keeps_no_folder() {
 /// A session removed with `session.remove` whose record exists is a
 /// backend-only session again: `session.list_outside` offers it, and
 /// `session.list` no longer lists it.
+// verifies: FLOW-RESUME-SESSION-R40
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_session_whose_record_exists_is_offered_again() {
     let backend = Backend::default();

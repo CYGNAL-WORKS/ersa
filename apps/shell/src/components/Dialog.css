@@ -20,7 +20,7 @@
   color: var(--color-ink);
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-leading);
-  animation: dialog-in var(--motion-settle) var(--motion-ease-out);
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
 /* The gallery draws it in place, where its states sit side by side. */
@@ -37,12 +37,6 @@
 
 .dialog:focus-visible {
   border-color: var(--color-ink);
-}
-
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .dialog-title {
@@ -126,11 +120,4 @@
    every focused button does. */
 .dialog-confirm:not(:disabled, :focus-visible, [data-force="focus"]) {
   color: var(--color-danger);
-}
-
-/* With reduced motion on, the question appears at once; its ring holds still as every button's does. */
-@media (prefers-reduced-motion: reduce) {
-  .dialog {
-    animation: none;
-  }
 }

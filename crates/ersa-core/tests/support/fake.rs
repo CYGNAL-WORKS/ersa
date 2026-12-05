@@ -394,6 +394,10 @@ pub struct FakeAdapter {
     /// folder it lists the record under, and the working folder the record
     /// itself names. A record filed nowhere is listed under no folder.
     pub filed: Filed,
+    /// The earlier records the backend reports with each record, by its id
+    /// for the session: those whose conversation it carried on in that one
+    /// (ADR 0042). A record none names is a conversation of its own.
+    pub earlier: Earlier,
     /// Held by a test to hold every folder listing, once read, until it
     /// lets go.
     pub list_gate: Arc<tokio::sync::Mutex<()>>,
@@ -523,6 +527,10 @@ pub type Printed = Arc<Mutex<Vec<(String, String)>>>;
 /// Where the fake files its records, shared like [`Records`].
 pub type Filed = Arc<Mutex<HashMap<String, FiledRecord>>>;
 
+/// Each record's earlier records, by the backend's id, shared like
+/// [`Records`].
+pub type Earlier = Arc<Mutex<HashMap<String, Vec<String>>>>;
+
 /// How the listing of a folder goes, by its path, when not as usual.
 #[derive(Debug, Clone)]
 pub enum FolderListing {
@@ -582,6 +590,7 @@ impl FakeAdapter {
             },
             recorded_settings: Arc::default(),
             filed: Arc::default(),
+            earlier: Arc::default(),
             list_gate: Arc::default(),
             folder_listings: Arc::default(),
             summary_gate: Arc::default(),
@@ -1082,20 +1091,32 @@ impl Adapter for FakeAdapter {
         }
         let mut listed: Vec<ersa_adapter::ListedRecord> = {
             let records = self.records.lock().unwrap();
+            let earlier = self.earlier.lock().unwrap();
             self.filed
                 .lock()
                 .unwrap()
                 .iter()
                 // A record the backend no longer keeps is not listed.
                 .filter(|(id, filed)| filed.under == cwd && records.contains_key(*id))
-                .map(|(id, filed)| ersa_adapter::ListedRecord {
-                    backend_session_id: id.clone(),
-                    cwd: filed.cwd.clone(),
-                    // The fake's records never carry one another on.
-                    earlier_records: Vec::new(),
+                .map(|(id, filed)| {
+                    let mut earlier_records = earlier.get(id).cloned().unwrap_or_default();
+                    earlier_records.sort();
+                    ersa_adapter::ListedRecord {
+                        backend_session_id: id.clone(),
+                        cwd: filed.cwd.clone(),
+                        earlier_records,
+                    }
                 })
                 .collect()
         };
+        // As a real adapter does, an earlier record of a record listed here
+        // is left out: the conversation is offered once, on its current
+        // record.
+        let carried_on: std::collections::HashSet<String> = listed
+            .iter()
+            .flat_map(|record| record.earlier_records.iter().cloned())
+            .collect();
+        listed.retain(|record| !carried_on.contains(&record.backend_session_id));
         listed.sort_by(|a, b| a.backend_session_id.cmp(&b.backend_session_id));
         // Read, then held: what was listed may be gone by the time it is
         // answered, as on a slow file system.

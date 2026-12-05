@@ -173,7 +173,7 @@ pub trait Adapter: Send + Sync {
     /// included, each with the working folder the record itself names: a
     /// backend may file two folders' records together (Claude Code's
     /// directory names are lossy), so Core counts only those naming `cwd`
-    /// (FLOW-RESUME-SESSION-R25). A record whose conversation the backend
+    /// (FLOW-RESUME-SESSION-R40). A record whose conversation the backend
     /// carried on in another it lists is left out, and that one names it
     /// ([`ListedRecord::earlier_records`]). A record that cannot be read, or
     /// names no folder, is left out;

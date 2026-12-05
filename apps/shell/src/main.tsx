@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./theme/fonts.css";
 import "./theme/tokens.gen.css";
 import "./theme/base.css";
+import "./theme/motion.css";
 import { App } from "./App";
 import { tauriClient, tauriShell } from "./core/tauri";
 

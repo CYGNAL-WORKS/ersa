@@ -210,3 +210,38 @@
   border: var(--line-hairline) solid var(--color-line);
   border-radius: var(--radius-md);
 }
+
+/* The room a Motion card keeps, shown or hidden. */
+.gallery-motion-slot {
+  height: var(--size-control-lg);
+}
+
+/* A named motion's specimen in the Motion section: a small card on the canvas, the way a note or a menu sits. */
+.gallery-motion-card {
+  /* A whole number of pixels tall, so the section ends on a pixel and its screenshot's last row is the same each run. */
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--size-control-lg);
+  padding: 0 var(--space-md);
+  background: var(--color-surface-raised);
+  border: var(--line-hairline) solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+/* The turning ring, open by a quarter so its turn shows, as the rail foot's is. */
+.gallery-motion-ring {
+  display: block;
+  box-sizing: border-box;
+  width: var(--size-ring);
+  height: var(--size-ring);
+  border: var(--line-hairline) solid var(--color-ink-muted);
+  border-top-color: var(--color-line);
+  border-radius: var(--radius-pill);
+}
+
+/* The chevron that breathes once, in the accent a session that needs the user shows. */
+.gallery-motion-cue {
+  display: inline-flex;
+  color: var(--color-accent);
+}
