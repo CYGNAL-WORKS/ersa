@@ -2,10 +2,11 @@
 // The sign-in note's rows (docs/design/COMPOSER.md, The sign-in note): each state's glyph, words and one button, the
 // button keeping keyboard focus through its changes, and nothing in the note that takes typing.
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NoteState } from "../session/signIn";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { SignInNote } from "./SignInNote";
 
 afterEach(cleanup);
@@ -119,5 +120,68 @@ describe("the sign-in note", () => {
       expect(note().querySelectorAll("button")).toHaveLength(1);
       unmount();
     }
+  });
+});
+
+// COMPOSER.md, The sign-in note; DESIGN.md, Motion: Crossfade. The words going leave through the motion module's
+// presence in the same cell as the words coming fade in; words that come back part-way turn around; reduced motion,
+// even turned on part-way, leaves only the new words.
+describe("the sign-in note's words as they change", () => {
+  const signedOut = { kind: "signedOut" } as const;
+  const waiting = { kind: "waiting" } as const;
+  const lines = () => [...note().querySelectorAll<HTMLElement>(".sign-in-line")].map((el) => [el.textContent, el.hasAttribute("aria-hidden"), el.hasAttribute("data-arriving")]);
+  const redraw = (rerender: (ui: ReturnType<typeof createElement>) => void, state: NoteState) =>
+    rerender(createElement(SignInNote, { label: "Claude Code", state, onSignIn: () => {}, onCancel: () => {} }));
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("fade out over motion-quick, hidden from assistive technology, beside the new ones fading in, then go", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = draw(signedOut);
+    expect(lines()).toEqual([["Claude Code isn't signed in on this host. Sign in to start a session.", false, false]]);
+    redraw(rerender, waiting);
+    expect(lines()).toEqual([
+      ["Claude Code isn't signed in on this host. Sign in to start a session.", true, false],
+      ["Waiting for you to sign in to Claude Code in your browser…", false, true],
+    ]);
+    expect(runs.map((r) => [r.el.textContent, r.keyframes, r.options.duration, r.options.direction])).toEqual([
+      ["Claude Code isn't signed in on this host. Sign in to start a session.", [{ opacity: 0 }, { opacity: 1 }], 120, "reverse"],
+    ]);
+    await act(async () => {
+      runs[0]!.animation.finish();
+      await ended();
+    });
+    expect(lines()).toEqual([["Waiting for you to sign in to Claude Code in your browser…", false, true]]);
+  });
+
+  it("turn around when they come back part-way", () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = draw(signedOut);
+    redraw(rerender, waiting);
+    redraw(rerender, signedOut);
+    expect(runs[0]!.playbackRate).toBe(-1);
+    // In reach and heard again; it replaces other words now, so it is marked as arriving too.
+    expect(lines()[0]).toEqual(["Claude Code isn't signed in on this host. Sign in to start a session.", false, true]);
+  });
+
+  it("leave only the new words with reduced motion turned on part-way", async () => {
+    const setting = motionSetting(false);
+    fakeAnimations();
+    const { rerender } = draw(signedOut);
+    redraw(rerender, waiting);
+    await act(async () => {
+      setting.turn(true);
+      await ended();
+    });
+    expect(lines().map(([text]) => text)).toEqual(["Waiting for you to sign in to Claude Code in your browser…"]);
   });
 });

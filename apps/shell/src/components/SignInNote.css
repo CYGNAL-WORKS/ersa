@@ -49,16 +49,6 @@
   animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
-.sign-in-line[data-leaving] {
-  animation: sign-in-words-out var(--motion-quick) var(--motion-ease-out) forwards;
-}
-
-@keyframes sign-in-words-out {
-  to {
-    opacity: 0;
-  }
-}
-
 .sign-in-note .button {
   flex: none;
 }
