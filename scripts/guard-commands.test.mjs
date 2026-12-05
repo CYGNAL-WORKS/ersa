@@ -41,7 +41,9 @@ test("refuses npx and an online package install, and says what to run instead", 
   for (const c of ["npx vitest run", "cd apps/shell && npx tsc", "FOO=1 npx x", "C:/tools/npx.cmd x", "pnpm dlx foo", "npm exec foo", 'bash -c "npx foo"']) {
     assert.match(refusal(c) ?? "", /can download and run a package\. Run a tool the repository installs with `pnpm exec <tool>`/, c);
   }
-  assert.match(refusal("pnpm -C apps/shell dlx foo") ?? "", /can download and run a package/, "an option before dlx");
+  for (const c of ["pnpm -C apps/shell dlx foo", "npm --prefix apps/shell exec foo", "npm -w shell exec foo"]) {
+    assert.match(refusal(c) ?? "", /can download and run a package/, `an option before the subcommand: ${c}`);
+  }
   for (const c of [
     "pnpm install",
     "npm i",
@@ -57,6 +59,7 @@ test("refuses npx and an online package install, and says what to run instead", 
     "npm --prefix apps/shell install",
     "pnpm -w add x",
     "corepack pnpm install",
+    "yarn --cwd apps/shell",
   ]) {
     assert.match(refusal(c) ?? "", /installs packages online\. Install the interface's packages with `node scripts\/install-packages\.mjs`/, c);
   }
@@ -84,6 +87,10 @@ test("allows ordinary commands, an offline install, and text that only names a r
     // A nested shell named inside quoted text or a heredoc is data too.
     "git commit -m \"refuse bash -c 'npx foo' and cmd /c start x\"",
     "git commit -F - <<'EOF'\ncmd /c start x\nEOF",
+    // A heredoc inside a nested shell's command is data as well.
+    "bash -c 'cat <<EOF\nnpx\nEOF'",
+    "yarn build",
+    "npm run exec-thing",
     "pnpm -C apps/shell exec vitest run",
     "pnpm --filter shell run install",
     "corepack pnpm install --offline",

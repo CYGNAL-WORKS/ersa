@@ -71,6 +71,7 @@ function code(text) {
 // `pnpm --filter shell run install`, `install` is the script's name.
 const SCRIPTS = new Set(["run", "run-script", "exec", "test", "start"]);
 const DLX = new Set(["dlx"]);
+const EXEC = new Set(["exec"]);
 function subcommand(args, wanted) {
   return wanted.has(args.find((a) => wanted.has(a) || SCRIPTS.has(a)));
 }
@@ -97,9 +98,10 @@ export function refusal(command) {
       const args = words.slice(1).map((w) => w.toLowerCase());
       const shown = `\`${segment.trim()}\``;
       if (LAUNCHERS.has(cmd)) return `Blocked: \`${words[0]}\` ${LAUNCHER}`;
-      const first = args.find((a) => !a.startsWith("-"));
-      if (cmd === "npx" || (cmd === "pnpm" && subcommand(args, DLX)) || (cmd === "npm" && first === "exec")) return `Blocked: ${shown} ${NPX}`;
-      const installs = INSTALLERS.has(cmd) && (subcommand(args, INSTALLS) || (cmd === "yarn" && first === undefined));
+      if (cmd === "npx" || (cmd === "pnpm" && subcommand(args, DLX)) || (cmd === "npm" && subcommand(args, EXEC))) return `Blocked: ${shown} ${NPX}`;
+      // A bare `yarn` installs: every argument is an option or follows one, as its value.
+      const bare = args.every((a, i) => a.startsWith("-") || (i > 0 && args[i - 1].startsWith("-") && !args[i - 1].includes("=")));
+      const installs = INSTALLERS.has(cmd) && (subcommand(args, INSTALLS) || (cmd === "yarn" && bare));
       if (installs && !args.includes("--offline")) return `Blocked: ${shown} ${INSTALL}`;
     }
   }
