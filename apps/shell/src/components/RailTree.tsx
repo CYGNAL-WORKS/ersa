@@ -231,14 +231,6 @@ export function RailTree(props: RailTreeProps) {
   } else if (werePlaced && placings && [...placings].some(([id, placing]) => werePlaced.has(id) && werePlaced.get(id) !== placing)) {
     rearranging.current = true;
   }
-  const before = useRef<Map<string, Place>>(undefined);
-  useLayoutEffect(() => {
-    const from = before.current;
-    before.current = undefined;
-    if (!rearranging.current) return;
-    rearranging.current = false;
-    if (from && root.current) rearrange(root.current, from);
-  });
   const listed = projects.state === "ready" ? projects.projects : [];
   const all = sessions.state === "ready" ? sessions.sessions : [];
   // Grouped by section with the sections not read, every session sits under no heading, as with the projects.
@@ -340,6 +332,16 @@ export function RailTree(props: RailTreeProps) {
   const pinnedEmpty = tree.pinned.length === 0;
   // The Pinned group's height eases open and closed (DESIGN.md, Motion: Resize).
   const pinnedFrame = useSizeEase<HTMLLIElement>(pinnedEmpty);
+  // After the Pinned group's ease, which React runs first, so its height is still the one it had when the rail is
+  // measured, and what lies below it slides only as far as the ease moves it.
+  const before = useRef<Map<string, Place>>(undefined);
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = undefined;
+    if (!rearranging.current) return;
+    rearranging.current = false;
+    if (from && root.current) rearrange(root.current, from);
+  });
   return (
     <BeforeCommit root={root} measure={rearranging.current} places={before}>
       <section ref={root} className="rail-tree" aria-label={t("rail.tree.label")} {...focus.handlers}>

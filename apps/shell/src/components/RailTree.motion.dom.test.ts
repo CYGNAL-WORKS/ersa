@@ -522,6 +522,7 @@ describe("a region of the rail that opens and closes", () => {
     document.documentElement.removeAttribute("style");
     dropAnimations();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
   const eases = (el: Element) => runs.filter((r) => r.el === el).map((r) => [r.keyframes, r.options]);
   const settle = { duration: 260, easing: "ease-out" };
@@ -572,5 +573,26 @@ describe("a region of the rail that opens and closes", () => {
     runs.filter((r) => r.el === pinned).at(-1)!.animation.finish();
     await ended();
     expect(letGo(pinned)).toEqual([null, undefined]);
+  });
+
+  it("is held at the height it had when the rail measures for its slide, so what lies below it doesn't jump", () => {
+    document.documentElement.style.setProperty("--motion-ease-in-out", "ease-in-out");
+    const fix = session("a", "Fix", "2026-11-01T09:00:00Z");
+    const old = session("b", "Old", "2026-11-01T08:00:00Z");
+    const { container, rerender } = render(rail([fix, old]));
+    const pinned = container.querySelector<HTMLElement>(".rail-pinned")!;
+    // The project's heading sits beneath Pinned, as far down as Pinned is tall now: the start of its ease while one
+    // runs, otherwise the height its stylesheet gives it.
+    const pinnedHeight = () => {
+      const easing = runs.find((r) => r.el === pinned && r.state === "running");
+      return easing ? parseFloat(String(easing.keyframes[0]!.height)) : pinned.hasAttribute("data-empty") ? 0 : 64;
+    };
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches("li.rail-project > .rail-heading") ? pinnedHeight() : 0;
+    });
+    rerender(rail([{ ...fix, pinned: true }, old]));
+    const heading = container.querySelector("li.rail-project > .rail-heading");
+    expect(runs.filter((r) => r.el === pinned).map((r) => r.keyframes)).toEqual([[{ height: "0px" }, { height: "64px" }]]);
+    expect(runs.filter((r) => r.el === heading)).toEqual([]);
   });
 });
