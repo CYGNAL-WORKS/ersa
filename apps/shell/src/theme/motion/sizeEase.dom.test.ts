@@ -148,6 +148,22 @@ describe("a region that closes to nothing", () => {
     expect(closed).toHaveBeenCalledTimes(2);
   });
 
+  it("opens again from nothing when it is asked to just after it closed, before its owner let it go", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { el, size } = region();
+    const ease = new SizeEase("width");
+    ease.change(el, true, { from: 320, to: 0, onClosed: () => {} });
+    runs[0]!.animation.finish();
+    await ended();
+    // Its close, held at nothing, is let go before the new size is measured.
+    runs[0]!.el.getBoundingClientRect = () => ({ width: runs[0]!.state === "canceled" ? size.now : 0 }) as DOMRect;
+    size.now = 320;
+    ease.change(el, true, { from: 0 });
+    expect(runs[0]!.state).toBe("canceled");
+    expect(runs[1]!.keyframes).toEqual([{ width: "0px" }, { width: "320px" }]);
+  });
+
   it("isn't let go when it opens again part-way, which starts from where it has got to", async () => {
     motionSetting(false);
     const runs = fakeAnimations();

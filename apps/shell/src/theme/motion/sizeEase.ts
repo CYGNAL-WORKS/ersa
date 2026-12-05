@@ -27,6 +27,8 @@ export class SizeEase {
   private run: Run | undefined;
   private target: number | undefined;
   private easing: object | undefined;
+  // A close to nothing that has ended, holding the region at nothing until its owner lets it go.
+  private closed: Animation | undefined;
 
   constructor(private readonly axis: "height" | "width" = "height") {}
 
@@ -42,6 +44,9 @@ export class SizeEase {
   /** What it holds changed: eases to the new size, or, when `eases` is false, takes it at once. */
   change(el: HTMLElement, eases = true, options: SizeChange = {}): void {
     if (this.run && options.to !== undefined && options.to === this.target) return;
+    // Asked again before its owner let it go after closing: what held it at nothing lets go, so it is measured as drawn.
+    this.closed?.cancel();
+    this.closed = undefined;
     // An ease still running starts the next from where it has got to, and the new size is measured without it.
     const from = this.run ? this.measure(el) : (options.from ?? this.size);
     this.run?.supersede();
@@ -70,6 +75,7 @@ export class SizeEase {
     this.run = play(el, frames, timing && (closes ? { ...timing, fill: "forwards" } : timing), () => {
       if (this.easing !== mine) return;
       this.easing = undefined;
+      if (closes) this.closed = this.run?.animation;
       this.run = undefined;
       delete el.dataset.easing;
       if (steady) steady.style[this.minimum] = "";

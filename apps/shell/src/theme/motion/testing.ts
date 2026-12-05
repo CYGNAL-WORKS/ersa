@@ -36,10 +36,12 @@ export function fakeAnimations(): FakeRun[] {
         run.state = "finished";
         resolve();
       },
+      // Canceling a finished run lets go of what its fill holds; only a running one's end is a rejection.
       cancel: () => {
-        if (over()) return;
+        if (run.state === "canceled") return;
+        const finishedAlready = run.state === "finished";
         run.state = "canceled";
-        reject();
+        if (!finishedAlready) reject();
       },
       reverse: () => {
         run.playbackRate *= -1;

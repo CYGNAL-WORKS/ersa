@@ -29,7 +29,7 @@ async function scenes(page: Page) {
     return {
       running: root.getAnimations({ subtree: true }).length,
       fade: look(scene("Presence: a note fading").querySelector(".motion-scene-note")),
-      arrive: look(scene("Presence: a note arriving").querySelector(".motion-scene-note")),
+      arrive: look(scene("Presence: a note leaving").querySelector(".motion-scene-note")),
       grows: region("Size ease: a region growing", "height"),
       narrows: region("Size ease: a region narrowing", "width"),
       tiles: [...tiles.querySelectorAll<HTMLElement>(":scope > li:not([data-leaving])")].map((el) => ({ title: el.textContent, transform: el.style.transform, opacity: Number(getComputedStyle(el).opacity) })),

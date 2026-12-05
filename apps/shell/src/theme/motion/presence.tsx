@@ -64,17 +64,22 @@ export function usePresence<T>(value: T | undefined, exit: Exit): Presence<T> {
   }, []);
   const latestExit = useRef(exit);
   latestExit.current = exit;
-  // The exit under way, turned around or not, and whether it is leaving as last committed.
+  // The exit, from its start until the element is in reach again or gone: running, turned around, or over and holding
+  // the element at its end until React takes it away. Whether it is leaving, as last committed.
   const run = useRef<Run | undefined>(undefined);
+  const over = useRef(false);
+  const mark = useRef<object | undefined>(undefined);
   const goes = useRef(leaving);
-  // How the element was before it left, so turning around gives it back as it was.
+  // How the element was before it left, so coming back gives it back as it was.
   const before = useRef<{ inert: boolean; hidden: string | null }>(undefined);
 
   useLayoutEffect(() => {
     goes.current = leaving;
     const el = node.current;
     if (!el) {
-      // Nothing was drawn to leave.
+      // Gone, or nothing was drawn to leave: nothing is left to give back.
+      run.current = undefined;
+      before.current = undefined;
       if (leaving) setLeaving(false);
       return;
     }
@@ -84,33 +89,46 @@ export function usePresence<T>(value: T | undefined, exit: Exit): Presence<T> {
       el.toggleAttribute("inert", true);
       el.setAttribute("aria-hidden", "true");
       // Leaving again while turning back: the same motion turns once more, from where it is.
-      if (run.current) {
+      if (run.current && !over.current) {
         run.current.animation.reverse();
         return;
       }
       const timing = timingOf(el, latestExit.current.duration, "--motion-ease-out");
-      let started: Run | undefined;
+      // This exit's own mark: its end acts only while it is still the one under way. Its end may come before `play`
+      // returns, when it starts nothing.
+      const mine = {};
+      over.current = false;
+      mark.current = mine;
       // Its enter played back, as the module's CSS exits are; held at its end once over, so it never shows again for
       // the moment before React takes it away.
       const back: KeyframeAnimationOptions | undefined = timing && { ...timing, direction: "reverse", fill: "forwards" };
-      started = play(el, enterFrames(el, latestExit.current), back, () => {
-        if (run.current === started) run.current = undefined;
+      const started = play(el, enterFrames(el, latestExit.current), back, () => {
+        if (mark.current !== mine) return;
         if (goes.current) {
-          before.current = undefined;
+          // Over: React takes it away next. Until then a value that comes back finds it here to give back.
+          over.current = true;
           setLeaving(false);
         } else {
           // It came back and its exit has run back to the start: it ends, so nothing holds the element.
-          started?.animation.cancel();
+          run.current?.animation.cancel();
+          run.current = undefined;
+          mark.current = undefined;
         }
       });
-      run.current = started;
+      if (mark.current === mine) run.current = started;
     } else if (before.current) {
-      // Came back while leaving: in reach again, and its exit turns around from where it has got to.
+      // Came back while leaving, or just after its exit ended but before React took it away: in reach again, and
+      // shown again, its exit turned around from where it has got to, or let go if it was over.
       el.toggleAttribute("inert", before.current.inert);
       if (before.current.hidden === null) el.removeAttribute("aria-hidden");
       else el.setAttribute("aria-hidden", before.current.hidden);
       before.current = undefined;
-      run.current?.animation.reverse();
+      if (over.current) {
+        run.current?.animation.cancel();
+        run.current = undefined;
+        mark.current = undefined;
+        over.current = false;
+      } else run.current?.animation.reverse();
     }
   }, [leaving]);
   // Taken away while it leaves, its exit is let go with it.

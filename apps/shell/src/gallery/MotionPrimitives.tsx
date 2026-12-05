@@ -106,7 +106,7 @@ function Reordering() {
 /** The gallery's scenes of the three primitives. */
 export const motionPrimitives: [string, ReactNode][] = [
   ["Presence: a note fading out, held three quarters of the way", <Leaving exit={{ motion: "fade", duration: "--motion-settle" }} />],
-  ["Presence: a note arriving back the way it came, held three quarters of the way", <Leaving exit={{ motion: "arrive", from: "below", duration: "--motion-settle" }} />],
+  ["Presence: a note leaving the way it arrived, held three quarters of the way", <Leaving exit={{ motion: "arrive", from: "below", duration: "--motion-settle" }} />],
   ["Size ease: a region growing, held three quarters of the way", <Resizing axis="height" />],
   ["Size ease: a region narrowing, held three quarters of the way", <Resizing axis="width" />],
   ["Reorder: tiles sliding to new places, one fading out where it sat and one fading in, held three quarters of the way", <Reordering />],

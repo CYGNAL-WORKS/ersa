@@ -2,6 +2,7 @@
 // What moves when the rail rearranges (DESIGN.md: nothing pops in; FLOW-ORGANIZE-SESSIONS, step 4).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { motionSetting } from "./testing";
 import { placesOf, rearrange } from ".";
 
 /** Records each animation on `el`; its `finish` ends the animation as the browser would. */
@@ -26,7 +27,7 @@ function marked(root: HTMLElement, mark: string) {
 
 function rail() {
   // Motion on: with reduced motion, or where the window can't say, nothing moves.
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  motionSetting(false);
   const root = document.createElement("section");
   root.style.setProperty("--motion-settle", "300ms");
   root.style.setProperty("--motion-ease-in-out", "ease-in-out");

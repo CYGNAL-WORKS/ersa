@@ -77,6 +77,23 @@ describe("the workbench's width as it opens and closes", () => {
     expect(aside()?.hasAttribute("inert")).toBe(false);
   });
 
+  it("opens from nothing when chosen again just as its close ends, before it has gone", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = render(createElement(Workbench, { ...props, open: true, eases: false }, "Raw log"));
+    rerender(bench(false));
+    // Its close ending and the user opening it again reach React in one batch: it is never taken away.
+    await act(async () => {
+      runs[0]!.animation.finish();
+      await ended();
+      rerender(bench(true));
+    });
+    expect(aside()).not.toBeNull();
+    expect(aside()?.hasAttribute("inert")).toBe(false);
+    expect(runs[0]!.state).toBe("canceled");
+    expect(runs[1]!.keyframes).toEqual([{ width: "0px" }, { width: "320px" }]);
+  });
+
   it("comes and goes at once with reduced motion", () => {
     motionSetting(true);
     const runs = fakeAnimations();

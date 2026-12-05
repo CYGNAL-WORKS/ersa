@@ -113,10 +113,36 @@ describe("one thing leaving", () => {
     expect(note()?.hasAttribute("inert")).toBe(false);
     expect(note()?.hasAttribute("aria-hidden")).toBe(false);
     expect(owner().dataset.leaving).toBeUndefined();
-    // Back where it started, its exit ends and holds nothing; the note stays.
+    // Back where it started, its exit ends and is let go, so it holds nothing; the note stays.
     await end(runs[0]!);
-    expect(runs[0]!.state).toBe("finished");
+    expect(runs[0]!.state).toBe("canceled");
     expect(note()?.textContent).toBe("Signing in…");
+  });
+
+  it("is in reach and shown again when it comes back after its exit ended but before React took it away", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = render(createElement(Owner, { note: "Sign in" }));
+    const was = note();
+    rerender(createElement(Owner, { note: undefined }));
+    // The exit's end and the value coming back reach React in one batch: the element is never taken away.
+    await act(async () => {
+      runs[0]!.animation.finish();
+      await ended();
+      rerender(createElement(Owner, { note: "Signing in…" }));
+    });
+    expect(note()).toBe(was);
+    expect(note()?.textContent).toBe("Signing in…");
+    expect(note()?.hasAttribute("inert")).toBe(false);
+    expect(note()?.hasAttribute("aria-hidden")).toBe(false);
+    // Its exit, held at its end, is let go, so nothing keeps it transparent.
+    expect(runs[0]!.state).toBe("canceled");
+    // And it leaves again as it did the first time.
+    rerender(createElement(Owner, { note: undefined }));
+    expect(runs).toHaveLength(2);
+    expect(note()?.hasAttribute("inert")).toBe(true);
+    await end(runs[1]!);
+    expect(note()).toBeNull();
   });
 
   it("turns again toward going when it leaves again while turning back, and goes once that ends", async () => {
