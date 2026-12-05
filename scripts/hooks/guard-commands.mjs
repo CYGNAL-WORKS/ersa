@@ -10,7 +10,8 @@
 // start or after `;`, `&`, `|`, a newline or a bracket, and the command inside
 // a nested `cmd /c`, `powershell -Command` or `bash -c`. Quoted text and
 // heredoc or here-string bodies are data, not commands, so a commit message
-// that names `npx` passes, and a search quotes the variable's name.
+// that names `npx` passes. The owner's variable is refused anywhere in the
+// command, quotes and heredocs included, since a quoted argument can set it.
 //
 // Exit 0 allows the tool call. Exit 2 blocks it and feeds stderr back to the agent.
 // This is a guardrail against habit, not a security boundary: a script the
@@ -32,7 +33,7 @@ const OWNER_ONLY = "ERSA_OWNER_ALLOWS_REAL_CLAUDE";
 const OWNER_ONLY_NAMED = new RegExp(String.raw`\b${OWNER_ONLY}\b`);
 const REAL_CLAUDE =
   `names ${OWNER_ONLY}, which only the owner sets, for one run of a check on his real Claude Code (CLAUDE.md, Stack). ` +
-  "To search for the name, quote it.";
+  "Search for it with the Grep tool or a part of the name, and put a commit message that names it in a file (`git commit -F <file>`).";
 
 // What each command name means; `start` is cmd's launcher, and in PowerShell an alias of Start-Process.
 const LAUNCHERS = new Set(["start", "start-process", "saps", "explorer", "invoke-item", "ii"]);
@@ -93,8 +94,8 @@ function name(word) {
 
 /** Why the command may not run, or null when it may. */
 export function refusal(command) {
+  if (OWNER_ONLY_NAMED.test(String(command))) return `Blocked: the command ${REAL_CLAUDE}`;
   for (const text of commandTexts(String(command))) {
-    if (OWNER_ONLY_NAMED.test(code(text))) return `Blocked: the command ${REAL_CLAUDE}`;
     for (const segment of code(text).split(/&&|\|\||[;&|\n(){}]/)) {
       // Leading `VAR=value` assignments are not the command.
       const words = segment.trim().split(/\s+/).filter(Boolean);

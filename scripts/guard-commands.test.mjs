@@ -65,7 +65,7 @@ test("refuses npx and an online package install, and says what to run instead", 
   }
 });
 
-test("refuses a command that sets or names the owner's variable for his real Claude Code, in any shell", () => {
+test("refuses a command that names the owner's variable for his real Claude Code, anywhere in it, in any shell", () => {
   for (const c of [
     "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 pnpm exec playwright test live/shelf.live.ts",
     "export ERSA_OWNER_ALLOWS_REAL_CLAUDE=1",
@@ -74,14 +74,19 @@ test("refuses a command that sets or names the owner's variable for his real Cla
     "cd apps/shell && env ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 node live/run.mjs",
     'bash -c "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 node x.mjs"',
     "powershell -Command \"$env:ERSA_OWNER_ALLOWS_REAL_CLAUDE='1'; node x.mjs\"",
-  ]) {
-    assert.match(refusal(c) ?? "", /names ERSA_OWNER_ALLOWS_REAL_CLAUDE, which only the owner sets.*To search for the name, quote it\./, c);
-  }
-  // A search that quotes the name, and a commit message or heredoc that names it, are data.
-  for (const c of [
-    'grep -rn "ERSA_OWNER_ALLOWS_REAL_CLAUDE" apps/shell/live',
+    // A quoted argument or a heredoc can set it too, so the name counts wherever it stands.
+    '[Environment]::SetEnvironmentVariable("ERSA_OWNER_ALLOWS_REAL_CLAUDE", "1", "User")',
+    'Set-Item -Path "env:ERSA_OWNER_ALLOWS_REAL_CLAUDE" -Value 1',
+    'env "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1" node x.mjs',
+    "bash <<'EOF'\nexport ERSA_OWNER_ALLOWS_REAL_CLAUDE=1\nnode x.mjs\nEOF",
+    "node -e \"process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE='1'\"",
     'git commit -m "The page names ERSA_OWNER_ALLOWS_REAL_CLAUDE"',
-    "git commit -F - <<'EOF'\nSkip unless ERSA_OWNER_ALLOWS_REAL_CLAUDE=1\nEOF",
+  ]) {
+    assert.match(refusal(c) ?? "", /names ERSA_OWNER_ALLOWS_REAL_CLAUDE, which only the owner sets.*Grep tool or a part of the name.*git commit -F <file>/, c);
+  }
+  // A part of the name, or a longer name, is not the variable.
+  for (const c of [
+    'grep -rn "ERSA_OWNER_ALLOWS_REAL" apps/shell/live',
     "echo ERSA_OWNER_ALLOWS_REAL_CLAUDE_NOT",
   ]) {
     assert.equal(refusal(c), null, c);
