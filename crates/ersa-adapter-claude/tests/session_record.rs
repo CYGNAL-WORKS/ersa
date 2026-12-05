@@ -249,7 +249,7 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
             // output) is a passthrough on the stream, which carries no user
             // message of Ersa's (R43), and a `system` user message from the
             // record. Which one live should show is open (inbox, #311).
-            const LIVE_DIFFERS: [(&str, &str); 7] = [
+            const LIVE_DIFFERS: [(&str, &str); 8] = [
                 (
                     "2.1.316/24-interrupt-with-waiting",
                     "81ed5a84-2659-408a-8579-9fd3bd5e552a",
@@ -277,6 +277,11 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
                 (
                     "2.1.316/46-context-usage-during-compact",
                     "b71e802e-b469-49f4-b181-a80e628d5f34",
+                ),
+                // The interrupt marker after an MCP call stopped mid-wait.
+                (
+                    "2.1.330/11-mcp-slow-call",
+                    "2223baa4-6125-4c90-9f3c-dd4b8fc062be",
                 ),
             ];
             if LIVE_DIFFERS.contains(&(stream.name.as_str(), uuid.as_str())) {
