@@ -23,7 +23,18 @@ pub(super) async fn archive(core: &Core) {
         return;
     };
     // Turns taken outside Ersa count as activity, as `session.list` shows
-    // them (PROTO-CORE-API-R75).
+    // them (PROTO-CORE-API-R75): on the record that carries a session's
+    // conversation on, once it has moved there (FLOW-CLEAN-UP-R34). A
+    // session that could not follow this time is not judged this time: its
+    // own record may be one its conversation has left.
+    let Some(unfollowed) = core
+        .sessions
+        .follow_conversations(|host| core.session_transport_for(host))
+        .await
+    else {
+        tracing::warn!("the sweep judged no session: their conversations could not be followed");
+        return;
+    };
     core.sessions
         .reread_records(|host| core.session_transport_for(host))
         .await;
@@ -33,6 +44,14 @@ pub(super) async fn archive(core: &Core) {
     for id in core.sessions.inactive_since(cutoff) {
         if core.shutting_down() {
             return;
+        }
+        let followed = core
+            .sessions
+            .get(&id)
+            .is_ok_and(|session| !unfollowed.contains(&session.workspace_id));
+        if !followed {
+            tracing::debug!(session = %id, "the sweep left the session unjudged: its conversation could not be followed");
+            continue;
         }
         if let Some(why) = open_elsewhere(core, &id).await {
             tracing::debug!(session = %id, why, "the sweep left the session unarchived");

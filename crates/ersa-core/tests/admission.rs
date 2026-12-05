@@ -2487,6 +2487,18 @@ fn store_continuing(workspace: &str, session: &str) -> Command {
     }
 }
 
+/// The session a bring-in of [`CONTINUING`] makes from a listing that did
+/// not report [`R`] as its earlier record, as one read before the backend
+/// carried the conversation on.
+fn store_continuing_unreported(workspace: &str, session: &str) -> Command {
+    Command::StoreBroughtIn {
+        workspace: workspace.into(),
+        session: session.into(),
+        record: continuing(),
+        earlier: Vec::new(),
+    }
+}
+
 fn stored_for_continuing(workspace: &str, session: &str) -> Report {
     Report::SessionStored {
         row: Box::new(SessionRow {
@@ -2730,11 +2742,14 @@ fn expected_refusal(state: &State, workspace: &str, record: &RecordOf) -> Option
     let Some(entry) = state.workspace(workspace) else {
         return refused(Refusal::NoWorkspace);
     };
-    // Whoever holds it, stored: a session dormant or marked deleting too.
+    // Whoever holds it, stored: a session dormant or marked deleting too,
+    // or one whose move to it is under way.
     let holder = state.sessions().find(|(_, s)| {
-        s.row.as_ref().is_some_and(|row| {
-            row.backend == record.backend && row.backend_session_id.as_ref() == Some(&record.id)
-        })
+        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to }) if to == record);
+        moving_to
+            || s.row.as_ref().is_some_and(|row| {
+                row.backend == record.backend && row.backend_session_id.as_ref() == Some(&record.id)
+            })
     });
     if let Some((session, _)) = holder {
         return refused(Refusal::RecordHeld {
@@ -3022,6 +3037,535 @@ fn brought_in_inputs() -> Vec<Input> {
     inputs
 }
 
+// -- A session following its conversation (FLOW-RESUME-SESSION-R41, R42) ----
+
+/// Session `session`'s move from [`R`] to [`CONTINUING`], which carries
+/// [`R`]'s conversation on.
+fn move_on(session: &str) -> Command {
+    Command::Move {
+        session: session.into(),
+        from: R.into(),
+        to: continuing(),
+    }
+}
+
+/// The move's write: the session's backend id is [`CONTINUING`]'s.
+fn moved_on(session: &str) -> Report {
+    Report::RowWritten {
+        session: session.into(),
+        change: RowChange::BackendId(CONTINUING.into()),
+    }
+}
+
+fn exclusive_of(state: &State, session: &str) -> Option<Exclusive> {
+    state.session(session).and_then(|s| s.exclusive.clone())
+}
+
+/// A move is admitted only for a stopped session still on the record its
+/// listing was read for, with nothing else under way on it and its new
+/// record nobody else's; each refusal is the first that applies and
+/// changes nothing, and none is held: the next listing asks again.
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn a_move_is_admitted_only_while_nothing_else_is_under_way_on_the_session() {
+    let on_the_record = || holding_the_record("s1", W);
+
+    // Admitted: the session's exclusive operation is the move, and that is
+    // all that changes.
+    let mut state = on_the_record();
+    let before = state.clone();
+    assert_eq!(
+        command(&mut state, move_on("s1")),
+        admitted(Operation::Move("s1".into()))
+    );
+    assert!(matches!(
+        exclusive_of(&state, "s1"),
+        Some(Exclusive::Move { .. })
+    ));
+    ended(&mut state, Operation::Move("s1".into()));
+    assert_eq!(state, before);
+
+    // Core closing.
+    let mut closing = on_the_record();
+    report(&mut closing, Report::Closing);
+    assert_eq!(
+        refused_unchanged(&closing, move_on("s1")),
+        Outcome::Refused(Refusal::Closing)
+    );
+
+    // No such session, or one whose row is not stored yet.
+    let no_session = Outcome::Refused(Refusal::NoSession);
+    assert_eq!(refused_unchanged(&world(), move_on("s1")), no_session);
+    let mut arriving = world();
+    command(&mut arriving, create_session(W, "s1"));
+    assert_eq!(refused_unchanged(&arriving, move_on("s1")), no_session);
+
+    // No longer on the record the listing was read for: another id, or the
+    // same id of another backend.
+    let changed = Outcome::Refused(Refusal::RecordChanged);
+    let mut elsewhere = on_the_record();
+    wrote(&mut elsewhere, "s1", RowChange::BackendId("r9".into()));
+    assert_eq!(refused_unchanged(&elsewhere, move_on("s1")), changed);
+    let other_backend = Command::Move {
+        session: "s1".into(),
+        from: R.into(),
+        to: RecordOf {
+            backend: "other".into(),
+            id: CONTINUING.into(),
+        },
+    };
+    assert_eq!(refused_unchanged(&on_the_record(), other_backend), changed);
+
+    // Running, and winding down.
+    let mut running = on_the_record();
+    command(&mut running, begin_start("s1"));
+    command(&mut running, launch("s1"));
+    ended(&mut running, Operation::Exclusive("s1".into()));
+    assert_eq!(run_of(&running, "s1"), Some(Run::Running));
+    let is_running = Outcome::Refused(Refusal::Running);
+    assert_eq!(refused_unchanged(&running, move_on("s1")), is_running);
+    report(&mut running, run_ending("s1"));
+    assert_eq!(run_of(&running, "s1"), Some(Run::Ending));
+    assert_eq!(refused_unchanged(&running, move_on("s1")), is_running);
+
+    // Starting, or any other operation under way on it.
+    let in_use = Outcome::Refused(Refusal::SessionInUse);
+    for begun in [
+        begin_start("s1"),
+        begin_exclusive("s1"),
+        archive("s1"),
+        arrange("s1", None),
+        send("s1"),
+        fork("s1"),
+        remove_session("s1"),
+        delete_session("s1"),
+        move_on("s1"),
+    ] {
+        let mut state = on_the_record();
+        let outcome = command(&mut state, begun.clone());
+        assert!(matches!(outcome, Outcome::Admitted(_)), "{begun:?}");
+        assert_eq!(
+            refused_unchanged(&state, move_on("s1")),
+            in_use,
+            "{begun:?}"
+        );
+    }
+    let mut marked = on_the_record();
+    wrote(&mut marked, "s1", RowChange::Deleting(Deleting::Running));
+    assert_eq!(refused_unchanged(&marked, move_on("s1")), in_use);
+
+    // Its new record another session's: stored, or admitted and arriving.
+    let mut held = on_the_record();
+    command(&mut held, create_session(W, "s2"));
+    report(&mut held, stored_for_continuing(W, "s2"));
+    let held_by_s2 = Outcome::Refused(Refusal::RecordHeld {
+        session: "s2".into(),
+    });
+    assert_eq!(refused_unchanged(&held, move_on("s1")), held_by_s2);
+    let mut brought = on_the_record();
+    command(&mut brought, bring_in_continuing(W));
+    // Being brought in, with no session yet.
+    assert_eq!(refused_unchanged(&brought, move_on("s1")), in_use);
+    // A listing that did not report the conversation's earlier record.
+    let unreported = store_continuing_unreported(W, "s2");
+    assert!(matches!(
+        command(&mut brought, unreported),
+        Outcome::Admitted(_)
+    ));
+    assert_eq!(refused_unchanged(&brought, move_on("s1")), held_by_s2);
+}
+
+/// What arrives while a move is under way waits for it, a fork and a
+/// delete included, and then finds the session on the record it moved to;
+/// a message takes the slot, and the start it needs waits; a removal is
+/// noted, and its turn waits. Nothing is brought in on either record.
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn what_arrives_during_a_move_waits_for_it_and_acts_on_the_moved_record() {
+    let mut state = holding_the_record("s1", W);
+    assert_eq!(
+        command(&mut state, move_on("s1")),
+        admitted(Operation::Move("s1".into()))
+    );
+    let waiting = [
+        fork("s1"),
+        delete_session("s1"),
+        begin_start("s1"),
+        begin_exclusive("s1"),
+        archive("s1"),
+        arrange("s1", None),
+    ];
+    for asked in &waiting {
+        assert_eq!(
+            command(&mut state, asked.clone()),
+            Outcome::Held,
+            "{asked:?}"
+        );
+    }
+    assert_eq!(state.held(), &waiting);
+
+    // Neither record is brought in meanwhile: the session holds the one,
+    // and is the conversation of the other.
+    let holds_it = Outcome::Refused(Refusal::RecordHeld {
+        session: "s1".into(),
+    });
+    for brought in [store_brought_in(W, "s2"), store_continuing(W, "s2")] {
+        let mut asked = state.clone();
+        let record = match &brought {
+            Command::StoreBroughtIn { record, .. } => record.clone(),
+            other => panic!("{other:?}"),
+        };
+        let bring = Command::BringIn {
+            workspace: W.into(),
+            record,
+        };
+        let outcome = command(&mut asked, bring);
+        if matches!(outcome, Outcome::Admitted(_)) {
+            assert_eq!(command(&mut asked, brought), holds_it);
+        } else {
+            assert_eq!(outcome, holds_it);
+        }
+    }
+
+    // The move's write lands, then its end: the first that waited, the
+    // fork, is admitted on the moved record; the delete waits for the fork
+    // to start, as it always has; the start waits its turn behind no
+    // exclusive operation now.
+    assert_eq!(report(&mut state, moved_on("s1")), Outcome::Noted);
+    let stepped = ended(&mut state, Operation::Move("s1".into()));
+    assert_eq!(stepped.outcome, Outcome::Noted);
+    let row = state.session("s1").and_then(|s| s.row.clone()).unwrap();
+    assert_eq!(row.backend_session_id.as_deref(), Some(CONTINUING));
+    assert_eq!(
+        stepped.released.first(),
+        Some(&(0, admitted(Operation::Fork("s1".into()))))
+    );
+    assert!(forking(&state, "s1"));
+    // The delete was answered: refused for the fork, as before any move.
+    assert!(
+        stepped
+            .released
+            .contains(&(1, Outcome::Refused(Refusal::BeingForked))),
+        "{:?}",
+        stepped.released
+    );
+    // The start took the exclusive operation; the others wait their turn.
+    assert!(
+        stepped
+            .released
+            .contains(&(2, admitted(Operation::Exclusive("s1".into())))),
+        "{:?}",
+        stepped.released
+    );
+    assert_eq!(state.held(), &waiting[3..]);
+
+    // A message, a removal and its turn, asked during a move.
+    let mut state = holding_the_record("s1", W);
+    command(&mut state, move_on("s1"));
+    assert_eq!(
+        command(&mut state, send("s1")),
+        admitted(Operation::Send("s1".into()))
+    );
+    assert_eq!(command(&mut state, begin_start("s1")), Outcome::Held);
+    assert_eq!(
+        command(&mut state, remove_session("s1")),
+        admitted(Operation::RemoveSession("s1".into()))
+    );
+    assert_eq!(command(&mut state, begin_removal("s1")), Outcome::Held);
+    report(&mut state, moved_on("s1"));
+    let stepped = ended(&mut state, Operation::Move("s1".into()));
+    assert_eq!(
+        stepped.released.first(),
+        Some(&(0, admitted(Operation::Exclusive("s1".into()))))
+    );
+    let row = state.session("s1").and_then(|s| s.row.clone()).unwrap();
+    assert_eq!(row.backend_session_id.as_deref(), Some(CONTINUING));
+}
+
+/// A move holds the record it goes to from its admission, before its write
+/// lands: a second session's move to that record, and a bring-in of it, are
+/// refused with the moving session. A move that ends unwritten lets it go;
+/// written, the session's row holds it as any row does.
+// verifies: FLOW-RESUME-SESSION-R41
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn a_move_holds_its_new_record_from_its_admission() {
+    let mut existing = existing();
+    existing.sessions.push(row_for_record("s1", W));
+    existing.sessions.push(SessionRow {
+        backend_session_id: Some("r0".into()),
+        ..row("s2", W)
+    });
+    let mut state = State::restored(existing);
+    assert_eq!(
+        command(&mut state, move_on("s1")),
+        admitted(Operation::Move("s1".into()))
+    );
+    let second = Command::Move {
+        session: "s2".into(),
+        from: "r0".into(),
+        to: continuing(),
+    };
+    let held_by_s1 = Outcome::Refused(Refusal::RecordHeld {
+        session: "s1".into(),
+    });
+    assert_eq!(refused_unchanged(&state, second.clone()), held_by_s1);
+    assert_eq!(
+        refused_unchanged(&state, bring_in_continuing(W)),
+        held_by_s1
+    );
+
+    let mut unwritten = state.clone();
+    ended(&mut unwritten, Operation::Move("s1".into()));
+    assert_eq!(
+        command(&mut unwritten, second.clone()),
+        admitted(Operation::Move("s2".into()))
+    );
+
+    report(&mut state, moved_on("s1"));
+    ended(&mut state, Operation::Move("s1".into()));
+    assert_eq!(refused_unchanged(&state, second), held_by_s1);
+}
+
+/// A move's end ends the move alone, and no other end ends a move.
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn a_move_ends_only_by_its_own_end() {
+    let mut state = holding_the_record("s1", W);
+    command(&mut state, move_on("s1"));
+    for other in [
+        Operation::Exclusive("s1".into()),
+        Operation::Archive("s1".into()),
+        Operation::Arrange("s1".into()),
+    ] {
+        assert_eq!(ended(&mut state, other).outcome, Outcome::Stale);
+        assert!(matches!(
+            exclusive_of(&state, "s1"),
+            Some(Exclusive::Move { .. })
+        ));
+    }
+    command(&mut state, begin_exclusive("s1"));
+    let mut other = state.clone();
+    ended(&mut other, Operation::Move("s1".into()));
+    assert_eq!(exclusive_of(&other, "s1"), Some(Exclusive::Other));
+    assert_eq!(
+        ended(&mut other, Operation::Move("s1".into())).outcome,
+        Outcome::Stale
+    );
+}
+
+/// A workspace's turn to have its sessions follow their conversation.
+fn follow(workspace: &str) -> Command {
+    Command::Follow {
+        workspace: workspace.into(),
+    }
+}
+
+/// One run at a time follows a workspace's sessions: a second waits for the
+/// first's end and then has its turn; another workspace's is not held; and
+/// a second that waits too long gives up, refused so, leaving the first's
+/// turn as it was.
+// verifies: FLOW-RESUME-SESSION-R41
+// verifies: FLOW-CLEAN-UP-R34
+#[test]
+fn one_run_at_a_time_follows_a_workspaces_sessions() {
+    let mut state = world();
+    assert_eq!(
+        command(&mut state, follow(W)),
+        admitted(Operation::Follow(W.into()))
+    );
+    assert_eq!(command(&mut state, follow(W)), Outcome::Held);
+    assert_eq!(
+        command(&mut state, follow(ROOT)),
+        admitted(Operation::Follow(ROOT.into()))
+    );
+
+    let mut gave_up = state.clone();
+    let step_out = step(&mut gave_up, Input::Report(Report::GaveUp { place: 0 }));
+    assert_eq!(
+        step_out.released,
+        vec![(0, Outcome::Refused(Refusal::GaveUp))]
+    );
+    assert!(gave_up.held().is_empty());
+    assert!(gave_up.following().any(|w| w == W));
+
+    let stepped = ended(&mut state, Operation::Follow(W.into()));
+    assert_eq!(stepped.outcome, Outcome::Noted);
+    assert_eq!(
+        stepped.released,
+        vec![(0, admitted(Operation::Follow(W.into())))]
+    );
+    ended(&mut state, Operation::Follow(W.into()));
+    ended(&mut state, Operation::Follow(ROOT.into()));
+    assert_eq!(state.following().count(), 0);
+    assert_eq!(
+        ended(&mut state, Operation::Follow(W.into())).outcome,
+        Outcome::Stale
+    );
+}
+
+/// Two runs' turns on one workspace, their ends, and giving up.
+fn following_inputs() -> Vec<Input> {
+    vec![
+        Input::Command(follow(W)),
+        Input::Command(follow(ROOT)),
+        Input::Report(Report::Ended(Operation::Follow(W.into()))),
+        Input::Report(Report::Ended(Operation::Follow(ROOT.into()))),
+        Input::Report(Report::GaveUp { place: 0 }),
+        Input::Report(Report::GaveUp { place: 1 }),
+    ]
+}
+
+/// Every input of the following world in every state it reaches, with two
+/// commands held.
+// verifies: FLOW-RESUME-SESSION-R41
+#[test]
+fn every_input_in_every_reachable_state_of_following_keeps_what_admission_promises() {
+    let states = explore_with(world_inputs("following"), 2, false);
+    assert!(states.iter().any(|s| s.following().count() == 2));
+    assert!(
+        states
+            .iter()
+            .any(|s| s.held().iter().any(|h| matches!(h, Command::Follow { .. })))
+    );
+}
+
+/// What a move's rows read, with the move: one session in the isolated
+/// workspace, stored on [`R`], with its start and run, a stop's exclusive
+/// operation, its delete and removal, a message and a fork, a delete marked
+/// in its row, and shutdown; its move to [`CONTINUING`], its write and its
+/// end; and a second session brought in on [`CONTINUING`], which takes the
+/// move's record. Nothing else: the project and its workspaces stay as
+/// they are, since a move reads neither, and the other worlds take every
+/// other input of the session.
+fn moved_inputs() -> Vec<Input> {
+    let s1 = || "s1".to_string();
+    let commands = [
+        create_session(W, "s1"),
+        begin_start("s1"),
+        launch("s1"),
+        begin_exclusive("s1"),
+        delete_session("s1"),
+        remove_session("s1"),
+        begin_removal("s1"),
+        send("s1"),
+        fork("s1"),
+        move_on("s1"),
+        bring_in_continuing(W),
+        store_continuing_unreported(W, "s2"),
+        // A second session, on another record of the conversation, moving
+        // to the same record.
+        create_session(W, "s3"),
+        Command::Move {
+            session: "s3".into(),
+            from: "r0".into(),
+            to: continuing(),
+        },
+    ];
+    let reports = [
+        stored_for_record(W, "s1"),
+        Report::RowWritten {
+            session: s1(),
+            change: RowChange::Deleting(Deleting::Running),
+        },
+        moved_on("s1"),
+        run_ending("s1"),
+        Report::SessionGone { session: s1() },
+        Report::Closing,
+        stored_for_continuing(W, "s2"),
+        Report::Ended(Operation::CreateSession(s1())),
+        Report::Ended(Operation::Exclusive(s1())),
+        Report::Ended(Operation::Run(s1())),
+        Report::Ended(Operation::DeleteSession(s1())),
+        Report::Ended(Operation::RemoveSession(s1())),
+        Report::Ended(Operation::Send(s1())),
+        Report::Ended(Operation::Fork(s1())),
+        Report::Ended(Operation::Move(s1())),
+        Report::Ended(Operation::BringIn(continuing())),
+        Report::SessionStored {
+            row: Box::new(SessionRow {
+                backend_session_id: Some("r0".into()),
+                ..row("s3", W)
+            }),
+        },
+        Report::Ended(Operation::Move("s3".into())),
+        Report::GaveUp { place: 0 },
+    ];
+    let mut inputs: Vec<Input> = commands.into_iter().map(Input::Command).collect();
+    inputs.extend(reports.into_iter().map(Input::Report));
+    inputs
+}
+
+/// Every input of the moved world in every state it reaches, with one
+/// command held at a time: each move answered as its rows say, and nothing
+/// that waits for one admitted beside it (`check_step`).
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn every_input_in_every_reachable_state_of_a_move_keeps_what_admission_promises() {
+    let states = explore_with(world_inputs("moved"), 1, true);
+    let moving = |s: &State| matches!(exclusive_of(s, "s1"), Some(Exclusive::Move { .. }));
+    // A move under way with a command waiting for it, a message sent
+    // beside one, and a session moved.
+    assert!(states.iter().any(|s| moving(s) && !s.held().is_empty()));
+    let sending = |s: &State| s.session("s1").is_some_and(|e| e.send.is_some());
+    assert!(states.iter().any(|s| moving(s) && sending(s)));
+    assert!(states.iter().any(|s| {
+        let row = s.session("s1").and_then(|e| e.row.as_ref());
+        row.and_then(|r| r.backend_session_id.as_deref()) == Some(CONTINUING)
+    }));
+}
+
+/// What a move may begin from, given every input of the moved world: the
+/// first refusal [`a_move_is_admitted_only_while_nothing_else_is_under_way_on_the_session`]
+/// names, or the move.
+fn expected_move(state: &State, session: &str, from: &str, to: &RecordOf) -> Outcome {
+    if state.closing() {
+        return Outcome::Refused(Refusal::Closing);
+    }
+    let Some(entry) = state.session(session) else {
+        return Outcome::Refused(Refusal::NoSession);
+    };
+    let Some(row) = &entry.row else {
+        return Outcome::Refused(Refusal::NoSession);
+    };
+    if row.backend != to.backend || row.backend_session_id.as_deref() != Some(from) {
+        return Outcome::Refused(Refusal::RecordChanged);
+    }
+    if entry.run != Run::Stopped {
+        return Outcome::Refused(Refusal::Running);
+    }
+    let own_delete = state
+        .workspace(&entry.workspace)
+        .and_then(|w| w.deleting.clone());
+    if entry.exclusive.is_some()
+        || entry.send.is_some()
+        || entry.forking
+        || entry.removing
+        || row.deleting.is_some()
+        || own_delete.as_deref() == Some(session)
+    {
+        return Outcome::Refused(Refusal::SessionInUse);
+    }
+    // Read from every session here, not through `holder_of`: one whose row
+    // is on `to`, one moving to it, or one arriving for it holds it.
+    let holder = state.sessions().find(|(_, s)| {
+        let on_it = s.row.as_ref().is_some_and(|row| {
+            row.backend == to.backend && row.backend_session_id.as_ref() == Some(&to.id)
+        });
+        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to: t }) if t == to);
+        let arriving = s.row.is_none() && s.arriving_for.as_ref() == Some(to);
+        on_it || moving_to || arriving
+    });
+    if let Some((holder, _)) = holder {
+        let session = holder.clone();
+        return Outcome::Refused(Refusal::RecordHeld { session });
+    }
+    if state.bringing_in().any(|(record, _)| record == to) {
+        return Outcome::Refused(Refusal::SessionInUse);
+    }
+    admitted(Operation::Move(session.to_string()))
+}
+
 // -- Every input in every state (ARCH-CORE-R22) -----------------------------
 
 /// Every command and report over a world of one project in one folder, its
@@ -3067,6 +3611,12 @@ fn worlds() -> Vec<(&'static str, Vec<Input>)> {
         ("signing in beside", signing_in_beside()),
         // Bringing a record in, against everything its row reads.
         ("brought in", brought_in_inputs()),
+        // A session's move to a newer record, against everything under way
+        // on the session and a second session taking that record.
+        ("moved", moved_inputs()),
+        // Runs taking a workspace's turn to follow its sessions: nothing
+        // else reads a turn, and a turn reads nothing else.
+        ("following", following_inputs()),
     ]
 }
 
@@ -3214,6 +3764,28 @@ fn every_input_of_the_whole_world(sessions: &[&str]) -> Vec<Input> {
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(
         continuing(),
     ))));
+    inputs.extend(following_inputs());
+    inputs.push(Input::Command(create_session(W, "s3")));
+    inputs.push(Input::Command(Command::Move {
+        session: "s3".into(),
+        from: "r0".into(),
+        to: continuing(),
+    }));
+    inputs.push(Input::Report(Report::SessionStored {
+        row: Box::new(SessionRow {
+            backend_session_id: Some("r0".into()),
+            ..row("s3", W)
+        }),
+    }));
+    inputs.push(Input::Report(Report::Ended(Operation::Move("s3".into()))));
+    for &session in sessions {
+        inputs.push(Input::Command(store_continuing_unreported(W, session)));
+        inputs.push(Input::Command(move_on(session)));
+        inputs.push(Input::Report(moved_on(session)));
+        inputs.push(Input::Report(Report::Ended(Operation::Move(
+            session.to_string(),
+        ))));
+    }
     inputs
 }
 
@@ -3580,6 +4152,9 @@ fn ends_of_what_is_under_way(state: &State) -> Vec<Report> {
     for (record, _) in state.bringing_in() {
         reports.push(Report::Ended(Operation::BringIn(record.clone())));
     }
+    for workspace in state.following() {
+        reports.push(Report::Ended(Operation::Follow(workspace.clone())));
+    }
     for (id, phase) in state.sections() {
         match phase {
             SectionPhase::Removing => {
@@ -3636,6 +4211,9 @@ fn ends_of_what_is_under_way(state: &State) -> Vec<Report> {
             }
             Some(Exclusive::Other | Exclusive::Start) => {
                 reports.push(Report::Ended(Operation::Exclusive(id.clone())));
+            }
+            Some(Exclusive::Move { .. }) => {
+                reports.push(Report::Ended(Operation::Move(id.clone())));
             }
             None => {}
         }
@@ -3776,10 +4354,22 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     {
         let was = before.session(session).expect("an admitted session");
         assert!(!was.forking, "{}", context());
+        // Nor while a move changes the record it deletes
+        // (FLOW-RESUME-SESSION-R42).
+        assert!(
+            !matches!(was.exclusive, Some(Exclusive::Move { .. })),
+            "{}",
+            context()
+        );
     }
     if let (Input::Command(Command::Fork { session }), Outcome::Admitted(_)) = (input, outcome) {
         let was = before.session(session).expect("an admitted session");
         assert!(was.send.is_none() && !was.forking, "{}", context());
+        assert!(
+            !matches!(was.exclusive, Some(Exclusive::Move { .. })),
+            "{}",
+            context()
+        );
         assert!(!before.workspace_held(&was.workspace), "{}", context());
         assert!(
             was.row.as_ref().is_some_and(|row| row.deleting.is_none()),
@@ -3847,6 +4437,19 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     {
         let expected = expected_store_brought_in(before, workspace, session, record, earlier);
         assert_eq!(outcome, &expected, "{}", context());
+    }
+    // A move is answered as its rows say, and admitted, it is the session's
+    // one exclusive operation and changes nothing else
+    // (FLOW-RESUME-SESSION-R42).
+    if let Input::Command(Command::Move { session, from, to }) = input {
+        let expected = expected_move(before, session, from, to);
+        assert_eq!(outcome, &expected, "{}", context());
+        if let Outcome::Admitted(_) = outcome {
+            let mut ended = after.clone();
+            let end = Report::Ended(Operation::Move(session.clone()));
+            step(&mut ended, Input::Report(end));
+            assert_eq!(&ended, before, "{}", context());
+        }
     }
     if let Input::Command(Command::CancelSignIn(of)) = input {
         match before.sign_in(of) {
@@ -4049,14 +4652,14 @@ fn same_but_sign_ins(before: &State, after: &State) -> bool {
         && others(before) == others(after)
 }
 
-/// Whether a send's row, or a fork's, reads what `change` writes: whether
-/// the session is archived or marked deleting.
-fn read_by_a_send(change: &RowChange) -> bool {
+/// Whether a row of the table reads what `change` writes: a send's or a
+/// fork's, whether the session is archived or marked deleting; a move's
+/// and a bring-in's, the record the session is on.
+fn read_by_a_row(change: &RowChange) -> bool {
     match change {
-        RowChange::Archived(_) | RowChange::Deleting(_) => true,
+        RowChange::Archived(_) | RowChange::Deleting(_) | RowChange::BackendId(_) => true,
         RowChange::Arranged { .. }
         | RowChange::Mode(_)
-        | RowChange::BackendId(_)
         | RowChange::Requested { .. }
         | RowChange::ForkLinkCleared => false,
     }
@@ -4320,7 +4923,7 @@ impl Explorers<'_> {
                     continue;
                 }
                 Input::Report(Report::RowWritten { session, change })
-                    if !self.sends || !read_by_a_send(change) =>
+                    if !self.sends || !read_by_a_row(change) =>
                 {
                     assert!(stepped.released.is_empty(), "{input:?}");
                     assert!(
@@ -4343,8 +4946,8 @@ impl Explorers<'_> {
 
 /// Every state `inputs` reach with at most `held` commands held, each
 /// checked and shown to `visit` once, with every input applied in it.
-/// `sends`: whether the inputs hold the writes a send's row reads, which
-/// are then explored from. Explored a level at a time, the states one step
+/// `sends`: whether the inputs hold the writes a row reads (a send's, a
+/// move's: [`read_by_a_row`]), which are then explored from. Explored a level at a time, the states one step
 /// further than the last, on up to four threads. Returns how many states
 /// there are.
 fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
@@ -4445,6 +5048,7 @@ fn every_input_is_in_a_world() {
                 Command::PutAway { .. } => "PutAway",
                 Command::PutBack { .. } => "PutBack",
                 Command::CreateSession { .. } => "CreateSession",
+                Command::Move { .. } => "Move",
                 Command::BringIn { .. } => "BringIn",
                 Command::StoreBroughtIn { .. } => "StoreBroughtIn",
                 Command::DeleteSession { .. } => "DeleteSession",
@@ -4462,6 +5066,7 @@ fn every_input_is_in_a_world() {
                 Command::Launch { .. } => "Launch",
                 Command::AwaitRunEnd { .. } => "AwaitRunEnd",
                 Command::Worktrees { .. } => "Worktrees",
+                Command::Follow { .. } => "Follow",
                 Command::SignIn(_) => "SignIn",
                 Command::CancelSignIn(_) => "CancelSignIn",
             },
@@ -4498,7 +5103,7 @@ fn every_input_is_in_a_world() {
     };
     let whole = every_input_of_the_whole_world(&["s1"]);
     let kinds: HashSet<&str> = whole.iter().map(kind).collect();
-    assert_eq!(kinds.len(), 26 + 27, "{kinds:#?}");
+    assert_eq!(kinds.len(), 28 + 27, "{kinds:#?}");
     // Every operation's end, and every kind of write.
     let ends: HashSet<_> = whole
         .iter()
@@ -4507,7 +5112,7 @@ fn every_input_is_in_a_world() {
             Input::Command(_) | Input::Report(_) => None,
         })
         .collect();
-    assert_eq!(ends.len(), 19, "the end of every kind of operation");
+    assert_eq!(ends.len(), 21, "the end of every kind of operation");
     for change in writes("s1") {
         let (session, change) = ("s1".to_string(), change);
         let written = Input::Report(Report::RowWritten { session, change });
@@ -4926,6 +5531,8 @@ fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
         ("worktrees", 2, false),
         ("put away", 1, false),
         ("brought in", 1, false),
+        ("moved", 1, true),
+        ("following", 2, false),
     ];
     let without: HashSet<&str> = worlds()
         .iter()

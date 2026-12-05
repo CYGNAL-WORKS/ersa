@@ -300,7 +300,7 @@ async fn list_folder(
 /// whose summary is still being read from an earlier call is not read again:
 /// a file system that stopped answering holds one thread per record, however
 /// often Core lists.
-async fn summarize(
+pub(super) async fn summarize(
     in_flight: InFlight,
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,

@@ -69,6 +69,7 @@ use crate::state::{Holds, Point};
 
 mod backend_only;
 mod bring_in;
+mod follow;
 mod fork;
 mod inactive;
 mod put_back;
@@ -135,6 +136,14 @@ const SCRATCH_REMOVAL: Duration = Duration::from_secs(30);
 /// not hold the session's other operations for ever.
 pub const RECORD_READ_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long a run that would have a workspace's sessions follow their
+/// conversation waits while another run has the workspace's turn
+/// ([`crate::admission::Command::Follow`]): the other's listing (5 s), its
+/// reads of when records were last active and its moves. A run that gives
+/// up leaves the workspace's sessions where they are this time, and the
+/// sweep then judges none of them.
+pub const FOLLOW_TURN_LIMIT: Duration = Duration::from_secs(15);
+
 /// How long Core waits on a session's backend and its record, and how
 /// often it reports a send's progress, as [`crate::CoreConfig`] sets them. Copied into each session's handle, so
 /// that code holding only the handle waits as long.
@@ -146,6 +155,8 @@ pub struct Limits {
     pub record_read: Duration,
     /// [`crate::CoreConfig::send_progress_every`].
     pub progress_every: Duration,
+    /// [`crate::CoreConfig::follow_turn_limit`].
+    pub follow_turn: Duration,
 }
 
 impl Default for Limits {
@@ -155,6 +166,7 @@ impl Default for Limits {
             stop: STOP_LIMIT,
             record_read: RECORD_READ_LIMIT,
             progress_every: PROGRESS_EVERY,
+            follow_turn: FOLLOW_TURN_LIMIT,
         }
     }
 }
@@ -285,6 +297,12 @@ pub struct SessionManager {
     /// The records whose summary for `session.list_outside` is still being
     /// read (`backend_only`).
     backend_only_summaries: backend_only::InFlight,
+    /// The folders, and the records' summaries, still being read for a
+    /// session following its conversation (`follow`): apart from
+    /// `session.list_outside`'s, so the rail's listing never leaves the
+    /// Resume list incomplete or turns a bring-in away.
+    following_in_flight: backend_only::InFlight,
+    following_summaries: backend_only::InFlight,
 }
 
 /// Whether the session is starting, a turn is running in it (one waiting
@@ -358,6 +376,7 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
         // A bring-in's, worded where the bring-in is refused.
         | Refusal::RecordHeld { .. }
         | Refusal::NotBringingIn
+        | Refusal::RecordChanged
         | Refusal::SessionExists => SessionError::Internal(format!(
             "admission refused session {session_id} in workspace {workspace_id}: {refusal:?}"
         )),
@@ -1109,6 +1128,8 @@ impl SessionManager {
             limits: Limits::default(),
             backend_only_in_flight: Arc::default(),
             backend_only_summaries: Arc::default(),
+            following_in_flight: Arc::default(),
+            following_summaries: Arc::default(),
         }
     }
 

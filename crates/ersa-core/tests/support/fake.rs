@@ -406,6 +406,9 @@ pub struct FakeAdapter {
     /// Held by a test to hold every record summary, once read, until it
     /// lets go, as a slow file system would.
     pub summary_gate: Arc<tokio::sync::Mutex<()>>,
+    /// The records whose summary can't be read: asked for, it fails, as a
+    /// record the backend's tools can't read does.
+    pub unreadable: Arc<Mutex<std::collections::HashSet<String>>>,
     /// The images the backend takes: PNG and GIF of at most [`IMAGE_MAX`]
     /// bytes, unless a test says otherwise.
     pub image_limits: ImageLimits,
@@ -594,6 +597,7 @@ impl FakeAdapter {
             list_gate: Arc::default(),
             folder_listings: Arc::default(),
             summary_gate: Arc::default(),
+            unreadable: Arc::default(),
             image_limits: ImageLimits {
                 media_types: &["image/png", "image/gif"],
                 max_bytes: IMAGE_MAX,
@@ -1135,6 +1139,11 @@ impl Adapter for FakeAdapter {
         backend_session_id: &str,
     ) -> Result<Option<RecordSummary>, AdapterError> {
         self.stats.summaries.fetch_add(1, Ordering::SeqCst);
+        if self.unreadable.lock().unwrap().contains(backend_session_id) {
+            return Err(AdapterError::Protocol(format!(
+                "could not read {backend_session_id}"
+            )));
+        }
         let summary = self.summary_of(backend_session_id);
         // Read, then held: the record may have grown by the time it is
         // answered, as on a slow file system.

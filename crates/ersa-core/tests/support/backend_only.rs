@@ -24,6 +24,7 @@ pub struct Backend {
     pub folders: FolderListings,
     pub list_gate: Arc<tokio::sync::Mutex<()>>,
     pub summary_gate: Arc<tokio::sync::Mutex<()>>,
+    pub unreadable: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     pub delete_gate: Arc<tokio::sync::Mutex<()>>,
     pub stats: Arc<fake::Stats>,
 }
@@ -38,6 +39,7 @@ impl Backend {
         adapter.folder_listings = Arc::clone(&self.folders);
         adapter.list_gate = Arc::clone(&self.list_gate);
         adapter.summary_gate = Arc::clone(&self.summary_gate);
+        adapter.unreadable = Arc::clone(&self.unreadable);
         adapter.delete_gate = Arc::clone(&self.delete_gate);
         adapter.stats = Arc::clone(&self.stats);
         Arc::new(adapter)

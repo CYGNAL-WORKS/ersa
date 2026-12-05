@@ -41,6 +41,12 @@ pub const RAW_LOG_BYTES: usize = 8 * 1024 * 1024;
 /// backend's folder is listed here. A session whose record is gone stays
 /// (R27); the backend's other conversations are `list_outside`'s.
 pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError> {
+    // A session whose conversation the backend carried on under a newer
+    // record moves to it first (FLOW-RESUME-SESSION-R41), so what is read
+    // next is that record's.
+    core.sessions
+        .follow_conversations(|host| core.session_transport_for(host))
+        .await;
     // Turns taken outside Ersa show in the list, by each record
     // (PROTO-CORE-API-R75).
     core.sessions

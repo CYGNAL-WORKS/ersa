@@ -31,7 +31,7 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 
 ## Variations and errors
 
-- **Groups by date** are Today, Yesterday, Previous 7 days and Older, by when the session was created, in the user's local time, so a session never changes group as it works; only the passing of days moves it, and a fork moves to its original's date once it has its own record. Yesterday is the calendar day before today, Previous 7 days the six before that (2 to 7 days back), and Older anything earlier; a session created later than now, by a clock set wrong, is in Today.
+- **Groups by date** are Today, Yesterday, Previous 7 days and Older, by when the session was created, in the user's local time, so a session never changes group as it works; only the passing of days moves it. A session that follows its conversation to a newer record keeps the date the conversation began (FLOW-RESUME-SESSION-R44), and a fork moves to the date its original's record began once it has its own record. Yesterday is the calendar day before today, Previous 7 days the six before that (2 to 7 days back), and Older anything earlier; a session created later than now, by a clock set wrong, is in Today.
 - **Sections in other groupings.** Sections are seen only when grouping by section. Choosing New section, from either menu, while grouping by something else switches the grouping to Section so the new heading is in view.
 - **Deleting a section** puts its sessions in "No section" and asks nothing, since no session is lost. Keyboard focus goes to the heading that followed it, else the one before it, else New session (R33).
 - **"No section"** shows only while it holds a tile, as a date group does (R32).
@@ -98,6 +98,7 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 
 ## Changes
 
+- 2026-12-04: planning pass for #805's inbox: the date groups say that a session that follows its conversation to a newer record keeps the date the conversation began (FLOW-RESUME-SESSION-R44), and that a fork takes the date its original's record began, which for an original whose conversation went on under several records is later than the original's date created. No requirement IDs changed.
 - 2026-11-29: for ADR 0045: the Trigger names Resume a session among the arrange menu's last items, which are `LAY-SHELL`'s; its rules are FLOW-RESUME-SESSION-R37. No requirement IDs changed.
 - 2026-11-29: for ADR 0044 (the owner overruled the Outside Ersa tab): the sessions page has its two tabs again, Active and Archived. A backend's other sessions are reached from the new-session screen's Resume a session (FLOW-RESUME-SESSION-R34 to R36), not from this page. No requirement IDs changed.
 - 2026-11-28: for ADR 0041 (the owner's decision of 2026-11-28 that Ersa lists only its own sessions): the sessions page has a third tab, Outside Ersa, whose rules are FLOW-RESUME-SESSION's (R29, R30). "Every session" in this brief is every session of Ersa's, as it always read once the rail holds nothing else; R16 to R20 stand as written for the Active and Archived tabs, and each tab says its own loading and failure. No requirement IDs changed.

@@ -1,0 +1,379 @@
+//! A session following its conversation (FLOW-RESUME-SESSION-R41, R42;
+//! ADR 0042): when the backend carried a conversation on under a newer
+//! record, the session Core holds in it moves to that record the next time
+//! Core lists it, keeping its Ersa id, workspace, arrangement and the values
+//! Core last asked the backend for.
+//!
+//! Which records carry which on is the adapter's to say: Core reads only
+//! the earlier records it reports with each record it lists. The folders are
+//! listed first, outside admission; each move is then one short operation in
+//! admission, admitted only while nothing else is under way on the session
+//! ([`Command::Move`]).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use ersa_adapter::Transport;
+use ersa_protocol::core_api::WorkspaceState;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+use super::backend_only::{Folder, list_folders, summarize};
+use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
+use crate::admission::{Command, RecordOf, RowChange};
+use crate::persistence::SessionRow;
+
+/// What reading when a record was last active found.
+#[derive(Clone)]
+enum Activity {
+    /// The backend no longer has it.
+    Gone,
+    /// Its last activity, `None` when it holds no usable time. Parsed, so
+    /// that times with fractions of different lengths order as times.
+    At(Option<OffsetDateTime>),
+    /// It could not be read in time.
+    Unread,
+}
+
+/// A move Core read from a folder's listing: `session` is on `from`, and
+/// `to` carries its conversation on.
+struct Found {
+    handle: Arc<Handle>,
+    from: String,
+    to: String,
+}
+
+impl SessionManager {
+    /// Moves every session that is not running to the record that carries
+    /// its conversation on, where one does (FLOW-RESUME-SESSION-R41): for
+    /// `session.list`, and for the sweep, which judges a session's activity
+    /// as `session.list` shows it.
+    ///
+    /// Each folder holding such a session is listed once, as
+    /// `session.list_outside` lists it: its `ready` workspace's folder,
+    /// counting only records that name it as their own, within the same
+    /// bound, a folder that fails or does not answer moving nothing. Its
+    /// listings and reads are its own, so they never make the Resume list
+    /// incomplete or turn a bring-in away.
+    ///
+    /// Answers the workspaces whose sessions could not follow this time,
+    /// because their turn did not come in time or their folder could not be
+    /// listed, so the sweep judges none of their sessions
+    /// (FLOW-CLEAN-UP-R34); `None` when the sessions could not be read, and
+    /// so none followed.
+    pub async fn follow_conversations(
+        &self,
+        transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
+    ) -> Option<HashSet<String>> {
+        // Every session Core holds, in the order it stored them: which ones
+        // a record carries on, and which wins when several do.
+        let rows = match self.store.sessions().await {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read the sessions to follow their conversations");
+                return None;
+            }
+        };
+
+        // The sessions that may move: stopped, stored, with a record of
+        // their own and no delete marked. Admission decides again as each
+        // moves; this only keeps folders with none from being listed.
+        let handles: HashMap<String, Arc<Handle>> = self
+            .handles()
+            .into_iter()
+            .map(|handle| (handle.id.clone(), handle))
+            .collect();
+        let movable = |row: &SessionRow| {
+            let Some(handle) = handles.get(&row.id) else {
+                return false;
+            };
+            handle.live().is_none()
+                && !self.admission.starting(&row.id)
+                && row.backend_session_id.is_some()
+                && row.deleting.is_none()
+        };
+
+        // One folder for each backend and workspace that holds one.
+        let mut folders: Vec<Folder> = Vec::new();
+        let mut seen = HashSet::new();
+        for row in rows.iter().filter(|row| movable(row)) {
+            if !seen.insert((row.backend.clone(), row.workspace_id.clone())) {
+                continue;
+            }
+            let (Some(adapter), Some(transport)) =
+                (self.adapter(&row.backend), transport_for(&row.host_id))
+            else {
+                continue;
+            };
+            let workspace = match self.store.workspace(row.workspace_id.clone()).await {
+                Ok(Some(workspace)) if workspace.state == WorkspaceState::Ready => workspace,
+                Ok(_) => continue,
+                Err(e) => {
+                    tracing::warn!(workspace = %row.workspace_id, error = %e, "could not read the workspace to follow its sessions");
+                    continue;
+                }
+            };
+            folders.push(Folder {
+                adapter,
+                transport,
+                workspace,
+                host_id: row.host_id.clone(),
+            });
+        }
+        let mut unfollowed = HashSet::new();
+        if folders.is_empty() {
+            return Some(unfollowed);
+        }
+
+        // Each workspace's turn, from admission (FLOW-RESUME-SESSION-R41,
+        // FLOW-CLEAN-UP-R34): a run following one of them now finishes
+        // first, and what it moved is read below. Taken in order of the
+        // workspace's id, so two runs never wait on each other; held until
+        // this returns. A workspace whose turn did not come in time is left.
+        let mut workspaces: Vec<String> = folders.iter().map(|f| f.workspace.id.clone()).collect();
+        workspaces.sort();
+        workspaces.dedup();
+        let mut turns = Vec::with_capacity(workspaces.len());
+        for workspace in workspaces {
+            match self
+                .admission
+                .follow(&workspace, self.limits.follow_turn)
+                .await
+            {
+                Ok(turn) => turns.push(turn),
+                Err(refusal) => {
+                    tracing::warn!(%workspace, ?refusal, "the workspace's sessions did not follow their conversation this time");
+                    folders.retain(|folder| folder.workspace.id != workspace);
+                    unfollowed.insert(workspace);
+                }
+            }
+        }
+        if folders.is_empty() {
+            return Some(unfollowed);
+        }
+        let rows = match self.store.sessions().await {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read the sessions to follow their conversations");
+                return None;
+            }
+        };
+        // A listing that outlived its bound in an earlier run is not begun
+        // again while it runs: a file system that stopped answering holds
+        // one thread per folder.
+        let listings = list_folders(&folders, &self.following_in_flight).await;
+
+        // Every record a session's row holds: no session moves onto one.
+        let held: HashSet<(String, String)> = rows
+            .iter()
+            .filter_map(|row| Some((row.backend.clone(), row.backend_session_id.clone()?)))
+            .collect();
+
+        for (folder, listed) in folders.iter().zip(listings) {
+            // A folder that could not be listed says nothing of its sessions.
+            let Some(listed) = listed else {
+                unfollowed.insert(folder.workspace.id.clone());
+                continue;
+            };
+            let backend = folder.adapter.backend().to_string();
+            // The records that carry on each record's conversation, leaving
+            // out any a session holds.
+            let mut carried_on: HashMap<&str, Vec<&str>> = HashMap::new();
+            for (record, earlier) in &listed {
+                if held.contains(&(backend.clone(), record.clone())) {
+                    continue;
+                }
+                for e in earlier {
+                    carried_on
+                        .entry(e.as_str())
+                        .or_default()
+                        .push(record.as_str());
+                }
+            }
+            // Each movable session in this folder, and the record it would
+            // move to.
+            let mut found = Vec::new();
+            for row in rows.iter().filter(|row| {
+                movable(row) && row.backend == backend && row.workspace_id == folder.workspace.id
+            }) {
+                let from = row.backend_session_id.clone().unwrap_or_default();
+                let Some(targets) = carried_on.get(from.as_str()) else {
+                    continue;
+                };
+                let Some(to) = self.latest_of(folder, targets).await else {
+                    continue;
+                };
+                // Of every session in the conversation, only the one whose
+                // record was used last moves.
+                let earlier = &listed[&to];
+                if self.last_used(folder, &rows, &backend, earlier).await != Some(row.id.as_str()) {
+                    continue;
+                }
+                let handle = Arc::clone(&handles[&row.id]);
+                found.push(Found { handle, from, to });
+            }
+            for found in found {
+                self.move_to(found).await;
+            }
+        }
+        Some(unfollowed)
+    }
+
+    /// Of `targets`, records that each carry one conversation on, the one
+    /// last active latest (FLOW-RESUME-SESSION-R43): a record whose last
+    /// activity can't be read, as when it holds no conversation entry or its
+    /// read fails or runs out of time, counts as earlier than every record
+    /// whose can, and ties go to the lowest backend id. A record gone since
+    /// the listing is no target, and with none left there is none. One alone
+    /// is read too, so that a record gone since the listing is never moved to.
+    async fn latest_of(&self, folder: &Folder, targets: &[&str]) -> Option<String> {
+        let mut latest: Option<(Option<OffsetDateTime>, String)> = None;
+        for (target, read) in targets.iter().zip(self.activities(folder, targets).await) {
+            let at = match read {
+                Activity::At(at) => at,
+                Activity::Unread => None,
+                // Gone since the listing.
+                Activity::Gone => continue,
+            };
+            let candidate = (at, target.to_string());
+            let later = match &latest {
+                None => true,
+                // Later activity wins; of equal ones, the lower id.
+                Some((best_at, best_id)) => {
+                    candidate.0 > *best_at || (candidate.0 == *best_at && candidate.1 < *best_id)
+                }
+            };
+            if later {
+                latest = Some(candidate);
+            }
+        }
+        latest.map(|(_, id)| id)
+    }
+
+    /// Of the sessions Core holds on `earlier`, the records one record
+    /// carries on, the one whose record was last active latest, a record
+    /// whose last activity can't be read, one that is gone included, being
+    /// earlier than any that can; of those still tied, the one stored first
+    /// (FLOW-RESUME-SESSION-R41). Running and deleting sessions count: when
+    /// one of them wins, no session moves.
+    async fn last_used<'a>(
+        &self,
+        folder: &Folder,
+        rows: &'a [SessionRow],
+        backend: &str,
+        earlier: &[String],
+    ) -> Option<&'a str> {
+        let contenders: Vec<&SessionRow> = rows
+            .iter()
+            .filter(|row| {
+                row.backend == backend
+                    && row
+                        .backend_session_id
+                        .as_ref()
+                        .is_some_and(|id| earlier.contains(id))
+            })
+            .collect();
+        if let [only] = contenders.as_slice() {
+            return Some(only.id.as_str());
+        }
+        let records: Vec<&str> = contenders
+            .iter()
+            .filter_map(|row| row.backend_session_id.as_deref())
+            .collect();
+        let activities = self.activities(folder, &records).await;
+        let mut winner: Option<(Option<OffsetDateTime>, &'a str)> = None;
+        // `rows` is in the order Core stored them, so a later contender
+        // wins only with a later time.
+        for (row, read) in contenders.iter().zip(activities) {
+            let at = match read {
+                Activity::At(at) => at,
+                Activity::Gone | Activity::Unread => None,
+            };
+            let later = match &winner {
+                None => true,
+                Some((best, _)) => at > *best,
+            };
+            if later {
+                winner = Some((at, row.id.as_str()));
+            }
+        }
+        winner.map(|(_, id)| id)
+    }
+
+    /// When each of `records` was last active, read at once, each within
+    /// the summary's bound.
+    async fn activities(&self, folder: &Folder, records: &[&str]) -> Vec<Activity> {
+        let mut reads = tokio::task::JoinSet::new();
+        for (index, record) in records.iter().enumerate() {
+            let read = summarize(
+                Arc::clone(&self.following_summaries),
+                Arc::clone(&folder.adapter),
+                Arc::clone(&folder.transport),
+                folder.workspace.path.clone(),
+                record.to_string(),
+            );
+            reads.spawn(async move { (index, read.await) });
+        }
+        // A read whose task did not answer was not read.
+        let mut activities = vec![Activity::Unread; records.len()];
+        while let Some(done) = reads.join_next().await {
+            let Ok((index, read)) = done else {
+                continue;
+            };
+            activities[index] = match read {
+                Ok(Some(summary)) => Activity::At(
+                    summary
+                        .last_activity_at
+                        .filter(|at| is_rfc3339(at))
+                        .and_then(|at| OffsetDateTime::parse(&at, &Rfc3339).ok()),
+                ),
+                Ok(None) => Activity::Gone,
+                Err(e) => {
+                    tracing::warn!(record = %records[index], error = %e, "could not read when a record was last active");
+                    Activity::Unread
+                }
+            };
+        }
+        activities
+    }
+
+    /// Moves the session to the record that carries its conversation on, as
+    /// one operation in admission, which refuses it when anything else is
+    /// under way on the session, it is no longer on the record the listing
+    /// was read for, or another session holds the new record
+    /// (FLOW-RESUME-SESSION-R42). Then every window hears of it.
+    async fn move_to(&self, found: Found) {
+        let Found { handle, from, to } = found;
+        let command = Command::Move {
+            session: handle.id.clone(),
+            from,
+            to: RecordOf {
+                backend: handle.backend.clone(),
+                id: to.clone(),
+            },
+        };
+        let moving = match self.admission.command(command).await {
+            Ok(moving) => moving,
+            Err(refusal) => {
+                tracing::debug!(session = %handle.id, ?refusal, "the session did not move to its conversation's newer record");
+                return;
+            }
+        };
+        if let Err(e) = self
+            .store
+            .set_backend_session_id(handle.id.clone(), to.clone())
+            .await
+        {
+            tracing::warn!(session = %handle.id, error = %e, "could not store the record the session moved to");
+            return;
+        }
+        if self.wrote(&handle, RowChange::BackendId(to)).is_err() {
+            return;
+        }
+        // The move ends once its new backend id is stored: what waited for it
+        // acts on the new record.
+        drop(moving);
+        tracing::info!(session = %handle.id, "the session moved to its conversation's newer record");
+        send_current_tile(&self.tiles, &handle);
+    }
+}
