@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, cleanup, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { motionSetting } from "../theme/motion/testing";
@@ -69,16 +69,11 @@ describe("a session that comes to need the user", () => {
     rerender(rail([session("b", "Write", "2026-11-06T08:00:00Z"), session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
     expect(container.querySelector(".session-chevron-button")?.getAttribute("data-breath")).toBe("once");
     expect(order()).toEqual(before);
-    // One breath: once it ends, the chevron holds still.
-    // jsdom has no AnimationEvent, so React listens for the prefixed end event, and the name is set on it here.
-    for (const type of ["animationend", "webkitAnimationEnd"]) {
-      const end = new Event(type, { bubbles: true });
-      Object.defineProperty(end, "animationName", { value: "motion-breath" });
-      act(() => {
-        chevron(container)?.dispatchEvent(end);
-      });
-    }
-    expect(container.querySelector("[data-breath]")).toBeNull();
+    // One breath: the same element keeps its mark through the tile's later renders, so the cue never starts over, and
+    // nothing waits on its end.
+    const breathing = chevron(container)?.closest("[data-breath]");
+    rerender(rail([session("b", "Write", "2026-11-06T08:00:00Z"), session("a", "Fix", "2026-11-06T09:00:00Z", asking)]));
+    expect(container.querySelector("[data-breath='once']")).toBe(breathing);
   });
 
   it("breathes the active tile's chevron mark too", () => {

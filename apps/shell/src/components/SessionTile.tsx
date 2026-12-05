@@ -1,13 +1,13 @@
 import { BackendMark } from "./BackendMark";
 import { Archive, ChevronRight, LoaderCircle } from "lucide-react";
 import {
-  type AnimationEvent,
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
   useId,
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,11 +16,14 @@ import { t } from "../catalog";
 import type { BackendInfo, Session } from "../protocol/core-api.gen";
 
 import { type TileView, tileOf } from "../session/tile";
-import { reducedMotion } from "../theme/motion";
+import { type Exit, reducedMotion, usePresence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { SessionRoot, type TileActions, useTileMenu } from "./TileMenu";
 import "./SessionTile.css";
+
+/** The shelf slides back the way it came, toward its tile by space-md, over motion-settle (RAIL.md, The shelf). */
+const SLIDES_BACK: Exit = { motion: "arrive", from: "start", by: "--space-md", duration: "--motion-settle" };
 
 /** Each host's backends, by host id, as `backend.list` gives them. */
 export type Backends = Readonly<Record<string, readonly BackendInfo[]>>;
@@ -99,10 +102,9 @@ export function SessionTile({
     // With reduced motion on it never breathes, so nothing is left waiting to breathe should motion come back on.
     setBreath(needsYou && !reducedMotion());
   }
-  // Once breathed, it is done. A working glyph's breath loops, so it never ends.
-  const breathed = (event: AnimationEvent) => {
-    if (event.animationName === "motion-breath") setBreath(false);
-  };
+  // Once breathed, it holds still: the breath is the module's cue, played once on the element where it is, and nothing
+  // waits on its end. Marked until the mark or the tile's activeness changes, the only changes that draw the chevron
+  // afresh.
   // The chevron is the shelf's handle on every tile but the active one, whose requests the transcript answers
   // (FLOW-APPROVE-PERMISSION-R26); there it stays a mark that names the want.
   const handle = needsYou && !active;
@@ -130,7 +132,7 @@ export function SessionTile({
             {view.title}
           </span>
         )}
-        <span className="session-mark">{!handle && <Mark view={view} breath={breath} onAnimationEnd={breathed} />}</span>
+        <span className="session-mark">{!handle && <Mark view={view} breath={breath} />}</span>
         {/* Always there: empty, and saying so, until the backend reports (LAY-SHELL, Tiles). */}
         <span className="session-ring">
           <ContextRing used={view.ring} size="ring-sm" />
@@ -153,7 +155,6 @@ export function SessionTile({
           className="session-chevron-button"
           data-tone={tone}
           data-breath={breath ? "once" : undefined}
-          onAnimationEnd={breathed}
           aria-label={t("rail.shelf.nameLabel", { title: view.title })}
           aria-haspopup="dialog"
           aria-expanded={shelf !== undefined}
@@ -187,26 +188,13 @@ export function TileItem({
   const item = useRef<HTMLLIElement>(null);
   const domId = useId();
   const open = shelf !== undefined;
-  const shown = shelf?.render(domId);
-  // The shelf last drawn and its tone, kept while it slides back after closing (docs/design/RAIL.md, The shelf: Motion):
-  // the shelf takes its edge from this tile's tone, so the tone stays until it has gone.
-  const last = useRef<{ node: ReactNode; tone: OpenShelf["tone"] }>(undefined);
-  // Kept once committed, so a render React discards never slides back.
-  useLayoutEffect(() => {
-    if (shown !== undefined && shelf) last.current = { node: shown, tone: shelf.tone };
-  });
-  // Decided in the render that closes it, so the layer never leaves the page for a frame and the shelf keeps its
-  // element, and the join measured on it, as it slides back.
-  const [closing, setClosing] = useState<{ node: ReactNode; tone: OpenShelf["tone"] }>();
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    // With reduced motion on, it goes at once.
-    setClosing(open || reducedMotion() ? undefined : last.current);
-  }
-  const closed = (event: AnimationEvent) => {
-    if (event.animationName === "shelf-back") setClosing(undefined);
-  };
+  // The shelf and its tone while open, and the last of them while it slides back after closing, through the motion
+  // module's presence (docs/design/RAIL.md, The shelf: Motion). The shelf takes its edge from this tile's tone, so the
+  // tone stays until it has gone; the layer stays too, so the shelf keeps its element, and the join measured on it.
+  const presence = usePresence(shelf && { node: shelf.render(domId), tone: shelf.tone }, SLIDES_BACK);
+  const drawn = presence.shown;
+  // Presence plays on the shelf itself, never its layer, whose movement would take the shelf off its anchor.
+  const layerRef = useCallback((layer: HTMLDivElement | null) => presence.ref((layer?.firstElementChild as HTMLElement | null) ?? null), [presence.ref]);
   useLayoutEffect(() => {
     const li = item.current;
     const layer = li?.querySelector<HTMLElement>(".shelf");
@@ -242,7 +230,7 @@ export function TileItem({
     const li = item.current;
     if (!li) return;
     if (open) {
-      li.querySelector<HTMLElement>(".shelf-layer:not([inert]) > .shelf")?.focus();
+      li.querySelector<HTMLElement>(".shelf-layer > .shelf:not([inert])")?.focus();
       return;
     }
     if (!focusInShelf.current) return;
@@ -280,7 +268,7 @@ export function TileItem({
     event.preventDefault();
     onClose();
   };
-  const layer = shown ?? closing?.node;
+  const layer = drawn?.node;
   // Each tile names its own anchor, so a shelf sliding back stays by its tile while another tile's opens.
   const anchor = `--tile-${domId.replace(/[^\w-]/g, "")}`;
   return (
@@ -289,7 +277,7 @@ export function TileItem({
       className="session-item"
       data-slide={`session:${id}`}
       data-shelf={open || undefined}
-      data-tone={shelf?.tone ?? closing?.tone}
+      data-tone={drawn?.tone}
       style={layer !== undefined ? ({ anchorName: anchor } as CSSProperties) : undefined}
       // A slide's transform would take the shelf off its anchor, so the tile that holds one slides by its offset.
       data-slide-top={layer !== undefined || undefined}
@@ -302,7 +290,7 @@ export function TileItem({
       {children(domId)}
       {/* One layer, open or closing, so the shelf keeps its element, and its measured join, as it slides back. */}
       {layer !== undefined && (
-        <div className="shelf-layer" inert={!open || undefined} onAnimationEnd={closed} style={{ positionAnchor: anchor } as CSSProperties}>
+        <div ref={layerRef} className="shelf-layer" style={{ positionAnchor: anchor } as CSSProperties}>
           {layer}
         </div>
       )}
@@ -311,7 +299,7 @@ export function TileItem({
 }
 
 /** The state's mark, named where line two doesn't already name it. */
-export function Mark({ view, breath, onAnimationEnd }: { view: TileView; breath?: boolean; onAnimationEnd?: (event: AnimationEvent) => void }) {
+export function Mark({ view, breath }: { view: TileView; breath?: boolean }) {
   switch (view.mark) {
     case "starting":
       return (
@@ -325,7 +313,7 @@ export function Mark({ view, breath, onAnimationEnd }: { view: TileView; breath?
     case "needsYou":
       // The active tile's: a mark, not a control, since the transcript answers its requests.
       return (
-        <span className="session-chevron" data-tone={view.tone} data-breath={breath ? "once" : undefined} role="img" aria-label={view.markLabel} onAnimationEnd={onAnimationEnd}>
+        <span className="session-chevron" data-tone={view.tone} data-breath={breath ? "once" : undefined} role="img" aria-label={view.markLabel}>
           <Icon icon={ChevronRight} size="icon-sm" />
         </span>
       );

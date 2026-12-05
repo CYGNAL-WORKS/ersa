@@ -77,17 +77,6 @@
 }
 
 
-@keyframes shelf-back {
-  to {
-    opacity: 0;
-    transform: translateX(calc(-1 * var(--space-md)));
-  }
-}
-
-.shelf-layer[inert] > .shelf {
-  animation: shelf-back var(--motion-settle) var(--motion-ease-out) forwards;
-}
-
 /* The contents, one request's: laid out as the shelf's own parts are. Moving to the next request, they cross-fade
    while the shelf holds still. */
 .shelf-contents {
@@ -100,17 +89,11 @@
   animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
-/* The last request's contents, over the new ones where the shelf's padding starts, fading out as they fade in. */
-.shelf-contents[data-leaving] {
+/* The last request's contents, over the new ones where the shelf's padding starts, fading out as they fade in: out of
+   reach (inert) while the motion module's presence plays their exit. */
+.shelf-move[inert] {
   position: absolute;
   inset: var(--space-md) var(--space-md) auto;
-  animation: shelf-leave var(--motion-quick) var(--motion-ease-out) forwards;
-}
-
-@keyframes shelf-leave {
-  to {
-    opacity: 0;
-  }
 }
 
 .shelf-heading {

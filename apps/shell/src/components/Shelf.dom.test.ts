@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
 import type { ShelfShows } from "../session/shelf";
 import { Shelf } from "./Shelf";
@@ -29,8 +30,22 @@ const reduce = (on: boolean) => {
   window.matchMedia = ((query: string) => ({ matches: on && query.includes("reduce"), media: query })) as unknown as typeof window.matchMedia;
 };
 
+/** Motion on, with the tokens a fade reads, and Web Animations that never end on their own. */
+function withMotion() {
+  document.documentElement.style.setProperty("--motion-quick", "120ms");
+  document.documentElement.style.setProperty("--motion-settle", "260ms");
+  document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+  motionSetting(false);
+  return fakeAnimations();
+}
+
 beforeEach(() => reduce(false));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dropAnimations();
+  vi.unstubAllGlobals();
+  document.documentElement.removeAttribute("style");
+});
 
 describe("the shelf moving to the next request", () => {
   // verifies: FLOW-APPROVE-PERMISSION-R24
@@ -167,17 +182,43 @@ describe("the shelf moving to the next request", () => {
     expect(screen.getByRole("status").textContent).toBe("Permission request, 4 of 4: Ship it");
   });
 
-  it("fades the last request's contents out over the next, out of reach, and not with reduced motion", () => {
+  // DESIGN.md, Motion: Crossfade. The last request's contents leave through the motion module's presence.
+  it("fades the last request's contents out over the next over motion-quick, out of reach, then they go", async () => {
+    const runs = withMotion();
     const { rerender } = render(shelf({ state: "permission", request: request("r1", "Run the tests"), place: { n: 1, m: 3 } }));
     rerender(shelf({ state: "permission", request: request("r2", "Build the shell"), place: { n: 2, m: 3 } }));
-    const leaving = document.querySelector(".shelf-contents[data-leaving]") as HTMLElement;
+    const leaving = document.querySelector(".shelf-move[inert]") as HTMLElement;
     expect(leaving.textContent).toContain("Run the tests");
-    expect(leaving.hasAttribute("inert")).toBe(true);
     expect(leaving.getAttribute("aria-hidden")).toBe("true");
+    const fade = runs.filter((r) => r.el === leaving);
+    expect(fade.map((r) => [r.keyframes, r.options])).toEqual([[[{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out", direction: "reverse", fill: "forwards" }]]);
+    await act(async () => {
+      fade[0]!.animation.finish();
+      await ended();
+    });
+    expect(document.querySelector(".shelf-move[inert]")).toBeNull();
+    expect(document.querySelectorAll(".shelf-move")).toHaveLength(1);
+  });
 
-    reduce(true);
-    rerender(shelf({ state: "permission", request: request("r3", "Ship it"), place: { n: 3, m: 3 } }));
-    expect(document.querySelector(".shelf-contents[data-leaving]")).toBeNull();
+  it("swaps in place, with nothing fading, when it moves on from a request no longer on screen", () => {
+    const runs = withMotion();
+    const { rerender } = render(shelf({ state: "permission", request: request("r1", "Run the tests"), place: { n: 1, m: 3 } }));
+    rerender(shelf({ state: "loading" }));
+    rerender(shelf({ state: "permission", request: request("r2", "Build the shell"), place: { n: 2, m: 3 } }));
+    expect(document.querySelectorAll(".shelf-move")).toHaveLength(1);
+    expect(runs.filter((r) => r.el.classList.contains("shelf-move"))).toEqual([]);
+  });
+
+  it("takes the last request's contents away at once when reduced motion is turned on part-way", async () => {
+    withMotion();
+    const setting = motionSetting(false);
+    const { rerender } = render(shelf({ state: "permission", request: request("r1", "Run the tests"), place: { n: 1, m: 3 } }));
+    rerender(shelf({ state: "permission", request: request("r2", "Build the shell"), place: { n: 2, m: 3 } }));
+    await act(async () => {
+      setting.turn(true);
+      await ended();
+    });
+    expect(document.querySelector(".shelf-move[inert]")).toBeNull();
   });
 
   it("cross-fades its contents to the next request, but not as it first shows one", () => {

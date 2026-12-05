@@ -7,13 +7,16 @@ import { type ShelfShows, shownRequest } from "../session/shelf";
 import type { TileView } from "../session/tile";
 import { Button } from "./Button";
 import { ContextRing } from "./ContextRing";
-import { SizeEase, reducedMotion } from "../theme/motion";
+import { type Exit, Presence, SizeEase } from "../theme/motion";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { PermissionAnswers } from "./PermissionAnswers";
 import { QuestionForm } from "./QuestionForm";
 import { Revealed } from "./Revealed";
 import { BlockedPath, PermissionInput } from "./Transcript";
 import "./Shelf.css";
+
+/** Moving on, the last request's contents fade out over motion-quick as the next one's fade in (RAIL.md, The shelf). */
+const MOVES_ON: Exit = { motion: "fade", duration: "--motion-quick" };
 
 interface ShelfProps {
   id?: string;
@@ -50,7 +53,10 @@ export function Shelf({ id, tile, shows, onRetry, answers, live, onDecide, onAns
   // Motion), and assistive technology hears what is now shown and its place, politely (R24). Coming back to the
   // same place after loading, as on a reconnect, is not moving on.
   const [last, setLast] = useState<{ key: string; shown?: ShelfShows; onScreen: boolean }>({ key, shown: request, onScreen: request !== undefined });
-  const [next, setNext] = useState<{ key?: string; said: string; from?: ShelfShows }>();
+  const [next, setNext] = useState<{ key?: string; said: string }>();
+  // How many times the contents have crossfaded: the contents' place is keyed by it, so only moving on from a request
+  // on screen fades the old contents out, through the motion module's presence, and any other change swaps in place.
+  const [moves, setMoves] = useState(0);
   // What the user has chosen or written for each question shown, by request id: held here, since the contents are
   // drawn afresh as the shelf loads again (a reconnect) or settles after an answer, and the choices must not go.
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
@@ -59,8 +65,9 @@ export function Shelf({ id, tile, shows, onRetry, answers, live, onDecide, onAns
     // The last request stays on screen while the shelf settles.
     setLast({ key, shown: request ?? last.shown, onScreen: request !== undefined || shows.state === "settled" });
     if (request && last.shown && placeOf(request) > placeOf(last.shown)) {
-      // What was on screen fades out over the new contents, unless reduced motion is on.
-      setNext({ key, said: nextSaid(request), from: reducedMotion() || !last.onScreen ? undefined : last.shown });
+      setNext({ key, said: nextSaid(request) });
+      // What was on screen fades out over the new contents.
+      if (last.onScreen) setMoves((n) => n + 1);
     } else if (shows.state === "settled" && !last.shown) {
       // Settled before it showed a request: what it now says is heard from the region kept on the page.
       setNext({ said: t("rail.shelf.answeredNote") });
@@ -70,7 +77,6 @@ export function Shelf({ id, tile, shows, onRetry, answers, live, onDecide, onAns
     }
   }
   const moved = next?.key === key;
-  const leaving = moved ? next.from : undefined;
   // Settled: the last request, its answers unavailable, until the shelf closes; never a "Loading…" nothing is doing.
   // Settled before it showed one, it says every request is answered.
   const settled = shows.state === "settled";
@@ -102,23 +108,15 @@ export function Shelf({ id, tile, shows, onRetry, answers, live, onDecide, onAns
       <p className="heard-only" role="status">
         {next?.said}
       </p>
-      {/* Keyed by the request, so the next one's contents fade in afresh. */}
-      <div key={key} className="shelf-contents" data-next={moved || undefined}>
-        {contents(display, settled)}
-      </div>
-      {/* The last request's contents, fading out over the new ones; out of reach and unheard meanwhile. */}
-      {leaving && (
-        <div
-          key={`leaving:${shownKey(leaving)}`}
-          className="shelf-contents"
-          data-leaving
-          inert
-          aria-hidden="true"
-          onAnimationEnd={() => setNext((n) => n && { ...n, from: undefined })}
-        >
-          {contents(leaving, true)}
+      {/* The last request's contents fade out over the new ones as the shelf moves on, out of reach and unheard. */}
+      <Presence exit={MOVES_ON}>
+        <div key={moves} className="shelf-move">
+          {/* Keyed by the request, so the next one's contents fade in afresh. */}
+          <div key={key} className="shelf-contents" data-next={moved || undefined}>
+            {contents(display, settled)}
+          </div>
         </div>
-      )}
+      </Presence>
     </div>
   );
 }
@@ -278,7 +276,9 @@ function useMovingOn(root: { current: HTMLElement | null }, key: string, moved: 
       ease.hold(el);
       return;
     }
-    if (moved && focused.current && !el.contains(document.activeElement)) el.focus();
+    // Focus in the last request's contents, leaving out of reach, is focus that went with them.
+    const active = document.activeElement;
+    if (moved && focused.current && (!el.contains(active) || active?.closest("[inert]"))) el.focus();
     ease.change(el, moved);
   });
 }

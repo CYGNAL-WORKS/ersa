@@ -54,7 +54,14 @@ function watch(): void {
   if (typeof query.addEventListener !== "function") return;
   const changed = () => {
     if (!query.matches) return;
-    for (const animation of [...running]) animation.finish();
+    // Each on its own: one that can't finish (it has no end) is canceled, which ends it too, and the rest still finish.
+    for (const animation of [...running]) {
+      try {
+        animation.finish();
+      } catch {
+        animation.cancel?.();
+      }
+    }
   };
   query.addEventListener("change", changed);
   unwatch = () => {
@@ -82,10 +89,13 @@ export function play(el: HTMLElement, keyframes: Keyframe[], timing: KeyframeAni
     if (running.size === 0) unwatch?.();
     if (!held.has(animation)) end?.();
   };
-  running.add(animation);
-  watch();
-  // Resolved on finishing and rejected on canceling: either way it is over. A test's stand-in may have neither.
-  animation.finished?.then(done, done);
+  // Resolved on finishing and rejected on canceling: either way it is over. A test's stand-in without it never ends,
+  // so it is not counted as running.
+  if (animation.finished) {
+    running.add(animation);
+    watch();
+    animation.finished.then(done, done);
+  }
   return {
     animation,
     supersede: () => {
