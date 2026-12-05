@@ -1239,9 +1239,12 @@ interface Entry {
  */
 function MotionCard({ motion, held, hide, from, children }: { motion: string; held?: number; hide?: boolean; from?: string; children: ReactNode }) {
   const card = useRef<HTMLDivElement>(null);
+  // Held once: a second run, as StrictMode makes in development, would start its motion again from the held place.
+  const heldAlready = useRef(false);
   useLayoutEffect(() => {
     const el = card.current;
-    if (!el) return;
+    if (!el || heldAlready.current) return;
+    heldAlready.current = true;
     if (hide) {
       // Shown first, its way in ended, then hidden: its way out is what plays.
       for (const going of el.getAnimations()) going.finish();
@@ -1255,11 +1258,11 @@ function MotionCard({ motion, held, hide, from, children }: { motion: string; he
       const length = Number(motion.effect?.getComputedTiming().duration) || 0;
       motion.pause();
       motion.currentTime = length * held;
-      // Kept as inline styles, so nothing is left for a screenshot to play to its end.
-      motion.commitStyles();
     }
-    // A display held while hiding isn't kept by commitStyles, so it is kept as it now is before the motions end.
-    el.style.display = getComputedStyle(el).display;
+    // What the motions show there is kept as inline styles, and then they end, so nothing is left for a screenshot to
+    // play to its end. Read from the computed style rather than by commitStyles, which keeps a CSS transition's end.
+    const style = getComputedStyle(el);
+    for (const property of ["opacity", "translate", "display"] as const) el.style[property] = style[property];
     for (const motion of going) motion.cancel();
   }, [held, hide]);
   return (
@@ -1272,12 +1275,12 @@ function MotionCard({ motion, held, hide, from, children }: { motion: string; he
 /** Each named motion, as the Motion section shows it. */
 const motions: [string, ReactNode][] = [
   ["Fade in, a quarter of the way", <MotionCard motion="motion-fade" held={0.25}>A page</MotionCard>],
-  ["Fade out, a quarter of the way", <MotionCard motion="motion-fade-out" held={0.25}>A page</MotionCard>],
+  ["Fade out, three quarters of the way", <MotionCard motion="motion-fade-out" held={0.75}>A page</MotionCard>],
   ["Arrive from below, a quarter of the way", <MotionCard motion="motion-arrive" held={0.25}>A note</MotionCard>],
   ["Arrive from above, a quarter of the way", <MotionCard motion="motion-arrive" from="above" held={0.25}>A menu</MotionCard>],
   ["Arrive from the start, a quarter of the way", <MotionCard motion="motion-arrive" from="start" held={0.25}>A note</MotionCard>],
   ["Arrive from the end, a quarter of the way", <MotionCard motion="motion-arrive" from="end" held={0.25}>A note</MotionCard>],
-  ["Leave toward below, a quarter of the way", <MotionCard motion="motion-arrive-out" held={0.25}>A note</MotionCard>],
+  ["Leave toward below, three quarters of the way", <MotionCard motion="motion-arrive-out" held={0.75}>A note</MotionCard>],
   ["Kept in the page, showing, a quarter of the way", <MotionCard motion="motion-hides" held={0.25}>A rail note</MotionCard>],
   ["Kept in the page, hiding, a quarter of the way", <MotionCard motion="motion-hides" hide held={0.25}>A rail note</MotionCard>],
   ["Turn", <span className="gallery-motion-ring motion-turn" />],
