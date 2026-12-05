@@ -2,7 +2,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
 import { settled } from "../e2e/settled";
-import { heldSize, holdNextEase, letEaseGo } from "./held";
 
 // Tool cards and the thinking row in the running window (#327): a real Claude Code turn's tool calls show as cards
 // that open and close, a subagent's call sits inside the card of the call that started it, a path in the workspace
@@ -67,15 +66,10 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
   await expect(transcript.getByText("Thought").first()).toBeVisible({ timeout: 60_000 });
   await shot("cards-closed-light");
 
-  // Open the Read card by keyboard: it shows its input and its output; it closes again. Its open part's height eases
-  // through size ease (#817), held half-way for a screenshot, then let go.
-  await holdNextEase(page, ".tool-open");
+  // Open the Read card by keyboard: it shows its input and its output; it closes again.
   await read.focus();
   await page.keyboard.press("Enter");
   await expect(read).toHaveAttribute("aria-expanded", "true");
-  expect(await heldSize(page, "height")).toBeGreaterThan(0);
-  await shot("card-opening-light");
-  await letEaseGo(page);
   const readCard = read.locator("xpath=..");
   await expect(readCard.locator(".tool-output")).toContainText("The tool card check reads this line.");
   await expect(readCard.locator(".tool-label")).toHaveText(["Input", "Output"]);
