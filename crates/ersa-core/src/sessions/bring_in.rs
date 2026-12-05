@@ -32,7 +32,9 @@ impl SessionManager {
     /// workspace, before the folder is listed and again before the session
     /// is stored; then a listing that did not answer in time, failed or is
     /// still under way is `permission`, and one that does not hold the id
-    /// `not_found`. Of two bring-ins of one record, admission lets the
+    /// `not_found`. A record among whose earlier records is one Core holds
+    /// a session on is refused with that session, as a record Core holds is
+    /// (PROTO-CORE-API-R186). Of two bring-ins of one record, admission lets the
     /// second wait for the first, and answers it as for a record Core
     /// holds once the first stored its session.
     pub async fn bring_in(
@@ -82,12 +84,23 @@ impl SessionManager {
                 "it did not answer in time, its listing failed, or it is still being listed",
             ));
         };
-        if !listed.contains(backend_id) {
+        let Some(earlier) = listed.get(backend_id) else {
             return Err(SessionError::Missing(format!(
                 "no record {backend_id} of backend {backend} in the folder of workspace {}",
                 workspace.id
             )));
-        }
+        };
+        // The records whose conversation the backend carried on in this one:
+        // when Core holds a session on one of them, the conversation is
+        // Ersa's already, and admission refuses with that session
+        // (PROTO-CORE-API-R186).
+        let earlier: Vec<RecordOf> = earlier
+            .iter()
+            .map(|id| RecordOf {
+                backend: backend.to_string(),
+                id: id.clone(),
+            })
+            .collect();
 
         let row = SessionRow {
             id: persistence::new_id("s"),
@@ -116,12 +129,16 @@ impl SessionManager {
         // Decided again: the workspace may have changed while it was
         // listed. No session can have come to hold the record meanwhile:
         // while it is reserved, none is found for it (PROTO-CORE-API-R171).
+        // A session may have come to hold one of its earlier records, so
+        // that is decided here, against the sessions Core holds as it
+        // would store this one (PROTO-CORE-API-R186).
         let admitted = self
             .admission
             .command(Command::StoreBroughtIn {
                 workspace: workspace.id.clone(),
                 session: row.id.clone(),
                 record,
+                earlier,
             })
             .await
             .map_err(refused)?;

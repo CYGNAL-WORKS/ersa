@@ -277,6 +277,68 @@ async fn a_bring_in_is_refused_with_the_first_refusal_that_applies() {
     assert_eq!(error["data"]["detail"], brought["id"], "{error:#}");
 }
 
+/// A record that carries on the conversation of a session Core holds is
+/// not brought in: Core stores nothing and answers `invalid_state` with
+/// that session's id, so the Interface opens the session the person has,
+/// whether Ersa started the session or brought it in. R171's refusals come
+/// first, and a record whose earlier records no session holds is brought in.
+// verifies: PROTO-CORE-API-R186
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_of_a_conversation_core_holds_a_session_in_is_answered_with_that_session() {
+    let (backend, core, mut client, root, _isolated) = setup().await;
+    let (ersa_id, ersa_backend_id) = ersa_session(&core, &mut client, &root, fake::BACKEND).await;
+    backend.file(&ersa_backend_id, &path(&root), &path(&root));
+    // The backend carried the conversation of Ersa's session on, under a
+    // newer record, as Claude Desktop does.
+    backend.record("rec-later", "carried on", &path(&root), &path(&root));
+    backend.carry_on("rec-later", &[&ersa_backend_id]);
+    let starts = backend.stats.starts.load(Ordering::SeqCst);
+    let before = held(&core).await;
+
+    let error = client
+        .error("session.bring_in", bring_in("rec-later", &root))
+        .await;
+    assert_eq!(kind(&error), "invalid_state", "{error:#}");
+    assert_eq!(error["data"]["detail"], ersa_id, "{error:#}");
+    assert_eq!(held(&core).await, before, "nothing stored: {error:#}");
+    assert_eq!(backend.stats.starts.load(Ordering::SeqCst), starts);
+
+    // R171's refusals come first: a folder whose listing fails.
+    backend
+        .folders
+        .lock()
+        .unwrap()
+        .insert(path(&root), FolderListing::Fails);
+    let error = client
+        .error("session.bring_in", bring_in("rec-later", &root))
+        .await;
+    assert_eq!(kind(&error), "permission", "{error:#}");
+    backend.folders.lock().unwrap().clear();
+
+    // A session brought in holds its conversation the same way.
+    backend.record("rec-a", "first", &path(&root), &path(&root));
+    let brought = client
+        .result("session.bring_in", bring_in("rec-a", &root))
+        .await;
+    backend.record("rec-b", "first, carried on", &path(&root), &path(&root));
+    backend.carry_on("rec-b", &["rec-a"]);
+    let before = held(&core).await;
+    let error = client
+        .error("session.bring_in", bring_in("rec-b", &root))
+        .await;
+    assert_eq!(kind(&error), "invalid_state", "{error:#}");
+    assert_eq!(error["data"]["detail"], brought["id"], "{error:#}");
+    assert_eq!(held(&core).await, before, "nothing stored: {error:#}");
+
+    // Earlier records no session holds keep nothing out.
+    backend.record("rec-c", "of a gone one", &path(&root), &path(&root));
+    backend.carry_on("rec-c", &["rec-gone"]);
+    let brought = client
+        .result("session.bring_in", bring_in("rec-c", &root))
+        .await;
+    assert_eq!(brought["backend_session_id"], "rec-c", "{brought:#}");
+}
+
 /// While a delete holds the workspace, a bring-in into it is `busy`; and
 /// while Core is closing it is answered as `session.create` is.
 // verifies: PROTO-CORE-API-R171

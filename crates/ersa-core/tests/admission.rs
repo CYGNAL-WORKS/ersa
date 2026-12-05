@@ -2453,6 +2453,45 @@ fn store_brought_in(workspace: &str, session: &str) -> Command {
         workspace: workspace.into(),
         session: session.into(),
         record: record(),
+        earlier: Vec::new(),
+    }
+}
+
+/// The fake backend's record `r2`, which carries on the conversation of
+/// [`R`]: the listing reports `r1` as its earlier record (ADR 0042).
+const CONTINUING: &str = "r2";
+
+fn continuing() -> RecordOf {
+    RecordOf {
+        backend: "fake".into(),
+        id: CONTINUING.into(),
+    }
+}
+
+fn bring_in_continuing(workspace: &str) -> Command {
+    Command::BringIn {
+        workspace: workspace.into(),
+        record: continuing(),
+    }
+}
+
+/// The session a bring-in of [`CONTINUING`] makes, its listing having
+/// reported [`R`] as its earlier record.
+fn store_continuing(workspace: &str, session: &str) -> Command {
+    Command::StoreBroughtIn {
+        workspace: workspace.into(),
+        session: session.into(),
+        record: continuing(),
+        earlier: vec![record()],
+    }
+}
+
+fn stored_for_continuing(workspace: &str, session: &str) -> Report {
+    Report::SessionStored {
+        row: Box::new(SessionRow {
+            backend_session_id: Some(CONTINUING.into()),
+            ..row(session, workspace)
+        }),
     }
 }
 
@@ -2790,6 +2829,88 @@ fn a_bring_ins_session_is_decided_again_after_the_listing() {
     );
 }
 
+/// A record that carries on the conversation of a record a session holds is
+/// refused with that session when it would be stored, whoever holds it: a
+/// session stored, dormant or marked deleting, or one admitted and not yet
+/// stored. R171's refusals still come first, and a record whose earlier
+/// records no session holds is admitted.
+// verifies: PROTO-CORE-API-R186
+#[test]
+fn a_record_of_a_conversation_a_session_holds_is_refused_with_that_session_when_stored() {
+    let held = |session: &str| {
+        Outcome::Refused(Refusal::RecordHeld {
+            session: session.into(),
+        })
+    };
+    // Its earlier record r1 a stored session's, as it is, archived, or
+    // marked deleting: decided when the session would be stored, after the
+    // listing, so the bring-in itself was admitted.
+    for arranged in [
+        row_for_record("s1", W),
+        SessionRow {
+            archived: true,
+            ..row_for_record("s1", W)
+        },
+        SessionRow {
+            deleting: Some(Deleting::Running),
+            ..row_for_record("s1", W)
+        },
+    ] {
+        let mut existing = existing();
+        existing.sessions.push(arranged.clone());
+        let mut state = State::restored(existing);
+        assert!(matches!(
+            command(&mut state, bring_in_continuing(W)),
+            Outcome::Admitted(_)
+        ));
+        assert_eq!(
+            refused_unchanged(&state, store_continuing(W, "s2")),
+            held("s1"),
+            "{arranged:?}"
+        );
+        // Without the earlier record, the same session is admitted.
+        let alone = Command::StoreBroughtIn {
+            workspace: W.into(),
+            session: "s2".into(),
+            record: continuing(),
+            earlier: Vec::new(),
+        };
+        assert_eq!(
+            command(&mut state, alone),
+            admitted(Operation::CreateSession("s2".into()))
+        );
+    }
+
+    // Another bring-in made r1 a session that is not stored yet: refused
+    // with it too.
+    let mut state = world();
+    command(&mut state, bring_in(W));
+    command(&mut state, store_brought_in(W, "s1"));
+    command(&mut state, bring_in_continuing(W));
+    assert_eq!(
+        refused_unchanged(&state, store_continuing(W, "s2")),
+        held("s1")
+    );
+    // Once stored and its bring-in ended, still.
+    report(&mut state, stored_for_record(W, "s1"));
+    report(&mut state, Report::Ended(Operation::BringIn(record())));
+    assert_eq!(
+        refused_unchanged(&state, store_continuing(W, "s2")),
+        held("s1")
+    );
+
+    // R171's refusals come first: a workspace being removed is `busy`.
+    let mut existing = existing();
+    existing.sessions.push(row_for_record("s1", ROOT));
+    let mut removing = State::restored(existing);
+    command(&mut removing, bring_in_continuing(W));
+    command(&mut removing, remove_workspace(W));
+    assert_eq!(
+        refused_unchanged(&removing, store_continuing(W, "s2")),
+        Outcome::Refused(Refusal::WorkspaceHeld)
+    );
+}
+
 /// Every input of a bring-in's world in every state it reaches, each
 /// bring-in answered as R171 orders, with one command held at a time.
 // verifies: PROTO-CORE-API-R171
@@ -2824,13 +2945,16 @@ fn expected_bring_in(state: &State, workspace: &str, record: &RecordOf) -> Outco
 }
 
 /// What admission answers the session of a bring-in in `state`: R171's
-/// refusals again, then admitted only for a bring-in of the record under
-/// way with no session yet.
+/// refusals again, then the session holding the record or one of its
+/// `earlier` records, stored or arriving (PROTO-CORE-API-R186), then
+/// admitted only for a bring-in of the record under way with no session
+/// yet.
 fn expected_store_brought_in(
     state: &State,
     workspace: &str,
     session: &str,
     record: &RecordOf,
+    earlier: &[RecordOf],
 ) -> Outcome {
     let first = expected_refusal(state, workspace, record);
     if let Some(Outcome::Refused(refusal)) = first {
@@ -2846,6 +2970,22 @@ fn expected_store_brought_in(
         return Outcome::Refused(Refusal::RecordHeld {
             session: arriving.clone(),
         });
+    }
+    // Restated: the first earlier record that a session's row holds, or
+    // that a session admitted and not yet stored is arriving for.
+    for earlier in earlier {
+        let holder = state.sessions().find(|(_, s)| match &s.row {
+            Some(row) => {
+                row.backend == earlier.backend
+                    && row.backend_session_id.as_ref() == Some(&earlier.id)
+            }
+            None => s.arriving_for.as_ref() == Some(earlier),
+        });
+        if let Some((holder, _)) = holder {
+            return Outcome::Refused(Refusal::RecordHeld {
+                session: holder.clone(),
+            });
+        }
     }
     let reserved = state.bringing_in().find(|(r, _)| *r == record);
     if !matches!(reserved, Some((_, None))) {
@@ -2870,6 +3010,14 @@ fn brought_in_inputs() -> Vec<Input> {
         inputs.push(Input::Report(stored_for_record(workspace, "s1")));
     }
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(record()))));
+    // A second record that carries on the first's conversation, brought in
+    // as its own session (PROTO-CORE-API-R186).
+    inputs.push(Input::Command(bring_in_continuing(W)));
+    inputs.push(Input::Command(store_continuing(W, "s2")));
+    inputs.push(Input::Report(stored_for_continuing(W, "s2")));
+    inputs.push(Input::Report(Report::Ended(Operation::BringIn(
+        continuing(),
+    ))));
     inputs
 }
 
@@ -3045,6 +3193,14 @@ fn every_input_of_the_whole_world(sessions: &[&str]) -> Vec<Input> {
         }
     }
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(record()))));
+    inputs.push(Input::Command(bring_in_continuing(W)));
+    for &session in sessions {
+        inputs.push(Input::Command(store_continuing(W, session)));
+        inputs.push(Input::Report(stored_for_continuing(W, session)));
+    }
+    inputs.push(Input::Report(Report::Ended(Operation::BringIn(
+        continuing(),
+    ))));
     inputs
 }
 
@@ -3664,9 +3820,10 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
         workspace,
         session,
         record,
+        earlier,
     }) = input
     {
-        let expected = expected_store_brought_in(before, workspace, session, record);
+        let expected = expected_store_brought_in(before, workspace, session, record, earlier);
         assert_eq!(outcome, &expected, "{}", context());
     }
     if let Input::Command(Command::CancelSignIn(of)) = input {
