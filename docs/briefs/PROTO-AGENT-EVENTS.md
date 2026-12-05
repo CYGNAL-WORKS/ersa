@@ -56,7 +56,7 @@ Names are `family.verb`. Fields listed are required unless marked optional.
 ### Tool
 
 - `tool.requested`: `tool_use_id`, `name`, `display_name` (optional), `input` (object), `parent_tool_use_id` (optional, for subagent trees), `target` (optional: the one thing the call acts on, as the user would name it: a path, a command, a search, an address, a subagent's task), `target_kind` (present with `target`: `path`, `command`, `search`, `address` or `task`, so the Interface knows a path without guessing from its spelling), `edits` (optional: for a call that changes files, one `{ path, old_text (optional), new_text, every_occurrence (optional) }` per change in the order the call makes them, where `old_text` is the text replaced and is absent when the call writes the whole file, and `every_occurrence` is true when the change replaces that text everywhere it occurs in the file, not once). The adapter fills `target`, `target_kind` and `edits` from its backend's own tools, so the Interface never reads a backend's tool input to draw a card.
-- `tool.result`: `tool_use_id`, `content` (string or structured), `is_error`, `duration_ms` (optional).
+- `tool.result`: `tool_use_id`, `content` (string or structured), `is_error`, `duration_ms` (optional), `images` (optional: each image the result carries, in its order, `{ media_type, data }` with base64 `data`, as an attachment's image is; the adapter takes them out of `content`).
 - `tool.progress`: `tool_use_id`, `detail` (optional string). Projected from backend progress and task-summary lines.
 
 ### Permission
@@ -69,6 +69,10 @@ Names are `family.verb`. Fields listed are required unless marked optional.
 
 - `question.asked`: `request_id`, `questions` (array of `{ id, text, header (optional short label), options (optional array of { id, label, description (optional) }), multi_select (boolean), takes_text (boolean: the user may answer in their own words beside the options) }`). Each question's `id` is unique within the request.
 - `question.answered`: `request_id`, `answers` (array of `{ id, value, own_words (boolean) }`, at most one per question, a question the backend's answer did not cover having none, where `value` is the user's own words when `own_words` is true, and otherwise a single option id, or an array of option ids for multi-select; empty when the user declined or the backend withdrew the question), `declined` (boolean: the user chose not to answer), `answered_by` one of `user`, `timeout`, `backend` (the backend withdrew the question, after an interrupt say).
+
+### Person
+
+- `person.message`: `message_id` (the backend's id for it, unique within the session), `text`, `attachments` (optional: as `user.message`'s, an image as `{ kind: image, media_type, data }`). The agent's message to the person, from the backend's own tool for messaging them. Projected from the session record and the live stream alike, so a message read again is the same message; whether the person has read it is Core's (PROTO-CORE-API), never an event. The adapter projects the backend's call of that tool to this event in place of `tool.requested` and its `tool.result`.
 
 ### Usage
 
@@ -148,6 +152,8 @@ The implementing crate projects every fixture in `docs/briefs/protocol/fixtures/
 - **PROTO-AGENT-EVENTS-R25**: A resumed session's `session.state` shall go from `starting` to `idle` when its backend process answers Core's first request.
 - **PROTO-AGENT-EVENTS-R26**: A `tool.requested` that carries `target` shall carry `target_kind`, one of `path`, `command`, `search`, `address` or `task`, saying which the target is; one without `target` shall carry none.
 - **PROTO-AGENT-EVENTS-R27**: From when a start again of a session, by `session.resume` or by a send, keeps the session's view or projects a new one, until that start fails or the run it began ends, the session shall have that view, which no subscriber's coming or going closes or replaces, so that every event of the run is in it and the session's tile follows the run; a start that fails with no subscriber shall let the view go.
+- **PROTO-AGENT-EVENTS-R28**: A `tool.result` whose result carries images shall carry each of them in `images`, in the result's order, as `{ media_type, data }` with base64 `data`, and shall leave them out of `content`.
+- **PROTO-AGENT-EVENTS-R29**: A backend's call of its own tool for messaging the person shall project to one `person.message` carrying the message's words and images, and to no `tool.requested` or `tool.result`, from the session record and the live stream alike.
 
 ## Out of scope
 
@@ -164,6 +170,7 @@ The implementing crate projects every fixture in `docs/briefs/protocol/fixtures/
 
 ## Changes
 
+- 2026-12-04: for the Orchestration slice (FLOW-CO-WORK): a new event, `person.message`, for an agent's message to the person through its backend's own tool, projected in place of that tool's call (R29); `tool.result` gains `images`, taken out of its `content` (R28). Shape changes, so the ticket that builds them bumps `v`. Which Claude Code tool and entry each comes from is recorded by #823 and written in PROTO-CLAUDE-CODE-STREAM by the ticket that builds it. PROTO-AGENT-EVENTS-R28 and R29 added.
 - 2026-12-01: planning pass for #583. A view whose last subscriber left while its session was starting again was closed, as one whose session is not running, and the start then ran the backend with no view: the run's events, permission prompts among them, reached nobody, the rail read the session as ended, and opening it again never answered. Nothing said a session that is starting keeps its view. Decided here: once a start again has kept or projected its view, the view stays whoever leaves until the start fails or the run ends (R27), and a view may be dropped only while its session is neither running nor being started again. A stop or an archive holds its operation until the run's end, so the rule names a start, not every operation, and an idle view still goes when the run nobody reads ends. Precedent: closing the window never stops a session (ADR 0011), and Claude Desktop goes on running a session while another is shown; no recording shows a session left while it resumes, and cancelling the start when its view closes would stop a session because a person looked away, which ADR 0011 rules out. A start that fails with nobody reading lets its view go, so a session that ran while nobody had it open still has no raw log lines (FLOW-READ-RAW-LOG). The trigger in practice is a send to a stopped session and then opening another session, or a second window that lets go of it: Core answers one connection's requests for a session in order, so an unsubscribe that follows a `session.resume` on the same connection waits for it. R27 added; no requirement retired or reworded.
 - 2026-11-22: the Interface shows `backend.passthrough` nowhere, since the developer pane lists raw lines, not events (FLOW-READ-RAW-LOG). No requirement IDs changed.
 - 2026-11-15: owner's decision that the context ring also reads the plan's usage limits: `usage.updated.rate_limit` gains `windows`, the usage windows a backend reports. A shape change, so the ticket that builds it bumps `v`. No requirement IDs changed.

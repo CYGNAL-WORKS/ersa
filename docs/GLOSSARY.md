@@ -50,6 +50,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Attachment**: a file, image or folder that goes with a message. An image goes to the backend as an image; a file or folder goes as its path.
 - **Permission request**: the agent asking the user to approve an action before it runs.
 - **Question**: the agent asking the user to choose or answer something that is not a permission.
+- **Message to the person**: what an agent tells the person through its backend's tool for messaging them, outside the turn's own text. It waits on its session's tile and in the shelf, behind any request, until the person reads it. The protocol's `person.message` is the event.
 - **Replay capture**: what the replay server sent for one fixture, kept as a file the Interface's tests replay without running Core.
 - **Replay server**: a stand-in Core that serves recorded fixtures over the Interface protocols, used for interface development and tests. It is read-only: it refuses every request that would create or change a session, project, workspace or setting.
 
@@ -81,7 +82,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Tile menu**: the menu of actions on one session, opened from its tile's More button, a right-click or the context-menu key.
 - **Unseen session**: a session that went idle after working while it was not the active session, or that the user marked as unread, until the user makes it active or marks it as read.
 - **Foot**: the bottom of the rail. Empty unless Ersa can't reach Core.
-- **Shelf**: the panel that pulls out from a tile when the session needs the user (a permission request or a question), answerable without changing the active session. The chevron on the tile is its handle. *Not: drawer, flyout.*
+- **Shelf**: the panel that pulls out from a tile when the session needs the user (a permission request or a question) or has a message to the person, answerable without changing the active session. The chevron on the tile is its handle. *Not: drawer, flyout.*
 - **Context ring**: the circular gauge showing the share of its context window a session has used, on its tile and in the session controls, where it reads a usage window instead when one is nearer its limit.
 - **Usage window**: a span of time over which a backend counts an account's use against a limit, such as a plan's five-hour and weekly limits. The backend reports each window's share used and when it resets.
 - **Transcript**: the main area rendering the active session's projection as a document with cards. *Not: chat history, chat log.*
