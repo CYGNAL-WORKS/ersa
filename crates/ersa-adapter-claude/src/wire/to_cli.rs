@@ -58,6 +58,18 @@ impl HostMessage {
         }))
     }
 
+    /// The answer to an `mcp_message` request, echoing its `request_id`:
+    /// `answer` is the in-process server's JSON-RPC answer
+    /// (PROTO-CLAUDE-CODE-STREAM-R98).
+    pub fn mcp_response(request_id: impl Into<String>, answer: Value) -> Self {
+        HostMessage::ControlResponse(HostControlResponse {
+            response: HostResponse::Success {
+                request_id: request_id.into(),
+                response: serde_json::json!({ "mcp_response": answer }),
+            },
+        })
+    }
+
     /// The JSON line to write, without the trailing newline.
     pub fn to_line(&self) -> serde_json::Result<String> {
         serde_json::to_string(self)
