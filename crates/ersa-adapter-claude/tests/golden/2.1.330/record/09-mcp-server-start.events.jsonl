@@ -1,0 +1,2 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Reply with the single word: ready.","type":"user.message"},"message_id":"c6ab7e2e-7be6-4b68-94f9-329eff057928","ts":"2026-12-05T04:32:47.022Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011ChhxGAtr9uDxbCzE1Dn6E/0","final":true,"text":"ready","type":"assistant.text"},"message_id":"b23762e6-519c-4179-a999-fbc33c1a7ef3","ts":"2026-12-05T04:32:48.211Z"}

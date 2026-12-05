@@ -420,10 +420,21 @@ fn host_messages_serialise_to_the_recorded_stdin_lines() {
                             accepted: trust["accepted"].as_bool().unwrap(),
                             directory: trust["directory"].as_str().unwrap().into(),
                         });
+                // An in-process MCP server declared by name (fixtures
+                // 2.1.330/09 to 11).
+                let sdk_mcp_servers = line.pointer("/request/sdkMcpServers").map(|names| {
+                    names
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|name| name.as_str().unwrap().to_string())
+                        .collect()
+                });
                 HostMessage::control_request(
                     line["request_id"].as_str().unwrap(),
                     HostRequest::Initialize(Box::new(InitializeRequest {
                         workspace_trust,
+                        sdk_mcp_servers,
                         ..InitializeRequest::default()
                     })),
                 )
@@ -507,6 +518,32 @@ fn host_messages_serialise_to_the_recorded_stdin_lines() {
                             "settings": { "effortLevel": line["request"]["settings"]["effortLevel"] },
                         },
                     }),
+                    "{at}"
+                );
+                continue;
+            }
+            // No host message models the answer to the CLI's `mcp_message`
+            // yet: the ticket that builds the harness tools server adds one.
+            // Until then the recorded line must keep the shape the
+            // recordings settled (fixtures 2.1.330/09 to 11).
+            (Some("control_response"), _)
+                if line.pointer("/response/response/mcp_response").is_some() =>
+            {
+                assert_eq!(
+                    line,
+                    json!({
+                        "type": "control_response",
+                        "response": {
+                            "subtype": "success",
+                            "request_id": line["response"]["request_id"],
+                            "response": { "mcp_response": line["response"]["response"]["mcp_response"] },
+                        },
+                    }),
+                    "{at}"
+                );
+                assert_eq!(
+                    line.pointer("/response/response/mcp_response/jsonrpc"),
+                    Some(&json!("2.0")),
                     "{at}"
                 );
                 continue;

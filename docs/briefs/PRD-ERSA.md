@@ -5,7 +5,7 @@ title: Ersa
 status: ready
 verified-by: review
 references: [FLOW-NEW-SESSION, FLOW-SIGN-IN, FLOW-APPROVE-PERMISSION, FLOW-RESUME-SESSION, FLOW-REMOTE-SESSION, FLOW-APPLY-PACK, FLOW-SHOW-ME]
-adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0038, 0040, 0042, 0047, 0051]
+adrs: [0002, 0004, 0006, 0007, 0009, 0011, 0014, 0019, 0038, 0040, 0042, 0047, 0051, 0052]
 ---
 
 # Ersa
@@ -43,11 +43,11 @@ Alongside those, the everyday problem that started this: with ten sessions open 
 
 Ersa is a desktop application that hosts many agent sessions in one window, and one session can hand work to others: it can list, message and start them. Each session drives a vendor's own CLI (Claude Code first, GitHub Copilot second, others and local inference later) through that CLI's structured-event interface, using the person's own sign-in with that vendor. Each session runs in an isolated workspace on a local or remote host; isolation is provided by a pluggable version-control layer, git worktrees first and Perforce next.
 
-Co-work is built from these pieces, in this order. Sessions list, message and start sessions: for Claude Code, listing and messaging other Claude Code sessions are the CLI's own (read on 2026-12-04 from https://code.claude.com/docs/en/cross-session-messaging.md); starting a session in an isolated workspace is Ersa's because workspaces are Ersa's; and Ersa supplies listing and messaging across backends, and all three for a backend without them. A session can message the person, who need not have a session of their own open, and the message waits in the rail; for Claude Code the message and the question are the CLI's own (its tool for messaging the user, which the CLI offers when started with `--brief`, `claude-code/2.1.302/help.txt`), which Ersa turns on and shows, and Ersa supplies one only for a backend without it. Images and video a tool returns show in the transcript and in messages to the person, with no pane of their own and no live view. The person can send one request to several co-workers, keep one result and let the rest go, which Ersa removes only as ADR 0038 allows. Work passes between a person and a co-worker, or between two people, as a shelved Perforce changelist with a plain summary; the conversation stays with the backend. Later, co-workers run on the studio's other Windows machines, with the editor open on their desktops.
+Co-work is built from these pieces, in this order. Sessions list, message and start sessions: for Claude Code, listing and messaging other Claude Code sessions are the CLI's own (read on 2026-12-04 from https://code.claude.com/docs/en/cross-session-messaging.md); starting a session in an isolated workspace is Ersa's because workspaces are Ersa's; and Ersa supplies listing and messaging across backends, and all three for a backend without them. A session's updates and questions are posted in that session, a session another started included, and the rail's marks say when one wants the person (ADR 0052). Images and video a tool returns show in the transcript, with no pane of their own and no live view. The person can send one request to several co-workers, keep one result and let the rest go, which Ersa removes only as ADR 0038 allows. Work passes between a person and a co-worker, or between two people, as a shelved Perforce changelist with a plain summary; the conversation stays with the backend. Later, co-workers run on the studio's other Windows machines, with the editor open on their desktops.
 
 The window has four regions. The rail lists projects and, under each, its sessions; each session is a rich tile showing title, backend, activity state, a context ring, and cost as the backend reports it, and a tile pulls out a shelf when the session needs the user (a permission, a question) so it can be answered without leaving the current session. The transcript renders the active session as a document with cards for tool calls and diffs. The composer is where the user writes. The workbench holds purpose-built panes: files, diff, a full hosted terminal in the workspace, browser; whether each stays is decided when M2 is planned.
 
-Ersa exposes its own tool server to every session, so agents can start sessions, message the person and other sessions where the backend's own tools can't, read session state, and, with consent, show the person how to do something in the interface. Users can add their own tools to that server. Packs are a neutral description of agents, skills, tool servers, and prompts, rendered into each backend's native format and fetched from a simple versioned source. Modes are named presets (base instructions, allowed tools, tool servers) chosen per session. Later, a team decides in Ersa who can do what; that is planned, not yet specified.
+Ersa exposes its own tool server to every session, so agents can start sessions, message other sessions where the backend's own tools can't, read session state, and, with consent, show the person how to do something in the interface. Users can add their own tools to that server. Packs are a neutral description of agents, skills, tool servers, and prompts, rendered into each backend's native format and fetched from a simple versioned source. Modes are named presets (base instructions, allowed tools, tool servers) chosen per session. Later, a team decides in Ersa who can do what; that is planned, not yet specified.
 
 ## Principles
 
@@ -94,8 +94,9 @@ Verified by review at this level; testable requirements live in the flow and pro
 - **PRD-ERSA-R16**: With the user's visible consent, the agent can drive the interface to demonstrate a task, and can never operate permission controls.
 - **PRD-ERSA-R17**: Nothing a person must do in Ersa asks them to know git or a terminal; Ersa's interface copy follows `docs/design/CONTENT.md` and comes from the string catalog.
 - **PRD-ERSA-R18**: A session can start another session in its own isolated workspace, and can list and message other sessions, whichever backend runs them.
-- **PRD-ERSA-R19**: A session can message the person whether or not the person has a session open; the message waits in the rail until the person reads it, and the person can answer it there.
-- **PRD-ERSA-R20**: An image or video a tool returns to a session shows in the transcript and in that session's messages to the person.
+- ~~**PRD-ERSA-R19**~~: retired 2026-12-05 (a session's updates stay in the session, with no channel of their own to the person, ADR 0052).
+- ~~**PRD-ERSA-R20**~~: retired 2026-12-05 (there are no messages to the person to show an image in), replaced by R21.
+- **PRD-ERSA-R21**: An image or video a tool returns to a session shows in the transcript.
 
 ## Out of scope
 
@@ -110,6 +111,7 @@ Verified by review at this level; testable requirements live in the flow and pro
 - A live view of a co-worker's screen: images and video come back through the tools (ADR 0051).
 - One lead conversation that runs the other agents, and a way of working shipped as a pack (ADR 0051).
 - An agent that watches what the person does and offers advice: parked, with nothing planned (ADR 0051).
+- Notifying a person who is away, by an operating-system notice or a chat service: parked as its own idea, in no milestone (ADR 0052).
 - macOS and Linux for the first dogfood milestone (the core must not preclude them).
 
 ## Open questions
@@ -119,11 +121,11 @@ Verified by review at this level; testable requirements live in the flow and pro
 - Whether modes are per session, per workspace, or per project by default.
 - Which engine and which project the first co-worker test runs on. The owner's, when the test is planned.
 - Whether choosing one of several co-workers' results needs a screen of its own, or the transcript is enough. Trying it by hand first decides.
-- Whether a message to the person and a question the backend asks in its session (PRD-ERSA-R06) are one thing in the rail.
 - Perforce isolation model: per-session workspace with its own client spec, or shared workspace with changelists. Answered by measuring both against a real depot, the second piece after M1.
 
 ## Changes
 
+- 2026-12-05: the owner's decision of 2026-12-05 (ADR 0052, his words there): a session's updates stay in the session, with no channel of their own to the person. The Solution no longer has a session message the person or Ersa turn on the CLI's tool for it, and the tool server no longer messages the person; PRD-ERSA-R19 retired with no replacement, and R20 retired for R21, which shows a tool's image or video in the transcript only. The open question on whether a message to the person and a question are one thing in the rail goes with it. Notifying a person who is away is parked in Out of scope. PRD-ERSA-R21 added.
 - 2026-12-04: the owner's co-work direction of 2026-12-04, with one call made here under the rule that the backend owns what it owns: for Claude Code a message to the person is the CLI's own tool for messaging the user, and its questions are its own, which Ersa shows in the rail rather than adding a tool of its own; Ersa supplies one only for a backend without it. The direction: agreed with a side session asked "how could Ersa be 10x more ambitious?": the Problem names co-work as Ersa's ambition ("You work at your own machine, with an agent or without one. Beside you, sessions run in their own isolated workspaces, using the game's real tools"), the Solution names its pieces in the agreed order, and Out of scope records what was refused or dropped (ADR 0051), merging the web clients line into it. The watcher is parked and the first test's engine and project are open questions. PRD-ERSA-R18 to R20 added; no requirement retired.
 - 2026-12-04: owner's decisions on #584 (2026-12-04). The Problem is rewritten against what the vendors' apps and the open multi-vendor apps do, read on 2026-12-03: two of its three claims no longer held (the vendors' apps can be extended; other apps already change vendors), so it leads with game teams on Perforce with non-technical members, a harness shaped for their work, as the owner put it, where the vendor's app won't bend to their setup and the open apps are generic. The opening states the owner's goal. The Solution says a session can hand work to others, and that deciding who can do what is planned for later. The non-technical user is in scope now, as a rule for every screen as it is built (PRD-ERSA-R17 added, carried by `docs/design/CONTENT.md`'s Voice and the string catalog); the content-oriented mode stays out of scope as a separate mode. The Perforce open question names how it will be answered. #584's item 6, the rule that a statement of what a vendor does carries its source and the date read, is placed by #811 in the briefs' rules, since by the owner's answer rules do not live in READMEs; this pass applies it, in the Problem's sources and ADR 0047's, each with the date read. No requirement retired.
 - 2026-12-03: planning pass for #584: the front matter cites the records in force, ADR 0014 for ADR 0012 and ADR 0042 for ADR 0017, both superseded; ADR 0042 restates what ADR 0017 decided. No requirement IDs changed.

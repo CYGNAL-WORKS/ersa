@@ -68,6 +68,26 @@ test("a tool call that reaches the CLI's own data or the messaging socket is ref
   assert.equal(guardTool("Read", { file_path: "C:/tmp/ersa-rec-x/picture.png" }, PAIR), null);
 });
 
+test("an MCP tool is refused unless the run declared its server", () => {
+  // The CLI loads the recording person's own MCP servers (connectors to their
+  // accounts); a call to one would use the account, so only the run's own pass.
+  const declared = { ...PAIR, mcpServers: ["ersa"] };
+  assert.equal(guardTool("mcp__ersa__echo", { text: "hi" }, declared), null);
+  for (const tool of ["mcp__claude_ai_Google_Drive__search", "mcp__claude-artifacts__publish", "mcp__ersa2__echo", "mcp__"]) {
+    assert.match(guardTool(tool, {}, declared), /not one the recording declared/, tool);
+  }
+  // A run that declared nothing, or a pair with no list at all, refuses every MCP tool.
+  assert.match(guardTool("mcp__ersa__echo", {}, PAIR), /not one the recording declared/);
+  assert.match(guardTool("mcp__ersa__echo", {}, { ...PAIR, mcpServers: [] }), /not one the recording declared/);
+  // The CLI's own tools that reach any server's resources by name pass only for the run's own server.
+  assert.equal(guardTool("ReadMcpResourceTool", { server: "ersa", uri: "x" }, declared), null);
+  assert.equal(guardTool("ListMcpResourcesTool", { server: "ersa" }, declared), null);
+  assert.match(guardTool("ReadMcpResourceTool", { server: "claude.ai Google Drive", uri: "x" }, declared), /not one the recording declared/);
+  assert.match(guardTool("ListMcpResourcesTool", {}, declared), /not one the recording declared/);
+  // Its input is checked as any tool's is.
+  assert.match(guardTool("mcp__ersa__echo", { text: "~/.claude/sessions" }, declared), /reaches the CLI's own data/);
+});
+
 test("the settings run the guard hook before every tool call, keeping settings given", () => {
   const hook = { matcher: "*", hooks: [{ type: "command", command: '"C:/node/node.exe" "D:/repo/scripts/scratch-guard-hook.mjs"' }] };
   assert.equal(guardCommand("C:\\node\\node.exe", "D:\\repo\\scripts\\scratch-guard-hook.mjs"), hook.hooks[0].command);
@@ -90,7 +110,10 @@ test("the hook refuses by exiting 2, logs each call it checked, and refuses with
     assert.equal(refused.status, 2);
     assert.match(refused.stderr, /outside the scratch pair/);
     assert.equal(hook({ tool_name: "ListAgents", tool_input: {}, tool_use_id: "t3" }, null).status, 2);
-    assert.deepEqual(readGuardLog(log).map((e) => [e.tool_use_id, !!e.refused]), [["t1", false], ["t2", true], ["t3", true]]);
+    // The servers the run declared ride in the pair.
+    assert.equal(hook({ tool_name: "mcp__ersa__echo", tool_input: {}, tool_use_id: "t4" }, { ...PAIR, mcpServers: ["ersa"] }).status, 0);
+    assert.equal(hook({ tool_name: "mcp__claude_ai_Gmail__send", tool_input: {}, tool_use_id: "t5" }, { ...PAIR, mcpServers: ["ersa"] }).status, 2);
+    assert.deepEqual(readGuardLog(log).map((e) => [e.tool_use_id, !!e.refused]), [["t1", false], ["t2", true], ["t3", true], ["t4", false], ["t5", true]]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

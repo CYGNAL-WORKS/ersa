@@ -222,3 +222,124 @@ test("refuses a tool call that reaches the CLI's own folder, and writes nothing"
     t.done();
   }
 });
+
+// --- An in-process MCP server (--mcp) ----------------------------------------
+
+const answers = (t) => fakeLog(t).filter((e) => e.mcp_answer).map((e) => e.mcp_answer);
+// What went wrong in the stand-in's eyes: an answer to no request, one to a
+// request it withdrew, or one whose JSON-RPC id is not the request's.
+const mismatches = (t) => fakeLog(t).filter((e) => e.unmatched !== undefined || e.late !== undefined || e.mcp_mismatch);
+
+test("with --mcp, declares the ersa server and answers its handshake and each canned tool under the request's own ids", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["mcp", "--mcp", "PLAY mcp echo", "PLAY mcp picture", "PLAY mcp fail"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(fakeLog(t).filter((e) => e.declared).map((e) => e.declared), [["ersa"]]);
+    assert.deepEqual(mismatches(t), []);
+    const got = answers(t);
+    assert.ok(got.every((a) => a.server === "ersa" && a.subtype === "success"));
+    // The handshake: initialize in the version asked, the notification, the tools.
+    const [init, note, list] = got;
+    assert.equal(init.method, "initialize");
+    assert.equal(init.response.result.protocolVersion, "2025-06-18");
+    assert.deepEqual(init.response.result.serverInfo, { name: "ersa", version: "0.0.0" });
+    assert.deepEqual([note.method, note.response], ["notifications/initialized", { jsonrpc: "2.0", id: 0, result: {} }]);
+    assert.deepEqual(list.response.result.tools.map((tool) => tool.name), ["echo", "picture", "fail", "slow"]);
+    // Each tool's canned answer.
+    const call = (tool) => got.find((a) => a.method === "tools/call" && a.tool === tool).response.result;
+    assert.deepEqual(call("echo"), { content: [{ type: "text", text: "echo from the recording's server" }] });
+    const [image] = call("picture").content;
+    assert.equal(image.type, "image");
+    assert.equal(image.mimeType, "image/png");
+    assert.ok(image.data.startsWith("iVBORw0KGgo"), "a base64 PNG");
+    assert.equal(call("fail").isError, true);
+    // The stream carries the tools and the meta file says what the run gave.
+    const files = written(t);
+    assert.match(files["00-mcp.jsonl"], /mcp__ersa__picture/);
+    assert.deepEqual(meta(files, "00-mcp").mcp, { servers: ["ersa"], tools: ["echo", "picture", "fail", "slow"], delays_ms: [] });
+    assert.deepEqual(JSON.parse(meta(files, "00-mcp").sent[0].line).request.sdkMcpServers, ["ersa"]);
+    assert.deepEqual(leftBehind(t), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("without --mcp, declares no server", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["plain", "Say hello"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(fakeLog(t).filter((e) => e.declared), []);
+    const files = written(t);
+    assert.equal(JSON.parse(meta(files, "00-plain").sent[0].line).request.sdkMcpServers, undefined);
+    assert.equal(meta(files, "00-plain").mcp, undefined);
+  } finally {
+    t.done();
+  }
+});
+
+test("answers a server the run did not declare with an error, never a canned answer", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["undeclared", "--mcp", "PLAY mcp-undeclared"]);
+    assert.equal(r.code, 0, r.stderr);
+    const [answer] = answers(t).filter((a) => a.server === "elsewhere");
+    assert.equal(answer.subtype, "error");
+    assert.equal(answer.response, null);
+    assert.deepEqual(mismatches(t), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("answers calls in flight together each under its own ids, the slow ones after the delays the run sets, in order", async () => {
+  const t = setup();
+  try {
+    // The first slow call waits 600 ms, the second 100: echo answers first,
+    // then the second slow call, then the first.
+    const r = await run(t, ["in-flight", "--mcp", "--mcp-delay", "600,100", "PLAY mcp slow slow echo"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(mismatches(t), []);
+    const calls = answers(t).filter((a) => a.method === "tools/call");
+    assert.deepEqual(calls.map((a) => [a.tool, a.response.result.content[0].text]), [
+      ["echo", "echo from the recording's server"],
+      ["slow", "slow answered after 100 ms"],
+      ["slow", "slow answered after 600 ms"],
+    ]);
+    assert.deepEqual(meta(written(t), "00-in-flight").mcp.delays_ms, [600, 100]);
+  } finally {
+    t.done();
+  }
+});
+
+test("drops the answer of a call the CLI cancels with notifications/cancelled after an interrupt", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["interrupt", "--mcp", "--mcp-delay", "1500", "nowait:PLAY mcp slow", 'until:"method":"tools/call"', 'control:{"subtype":"interrupt"}', "sleep:2500"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(fakeLog(t).filter((e) => e.cancelled).length, 1);
+    // The run outlived the delay: an answer would have come by now.
+    assert.deepEqual(mismatches(t), []);
+    assert.deepEqual(answers(t).filter((a) => a.method === "tools/call"), []);
+    // The notification itself is answered, as every notification is.
+    const [note] = answers(t).filter((a) => a.method === "notifications/cancelled");
+    assert.deepEqual([note.subtype, note.response], ["success", { jsonrpc: "2.0", id: 0, result: {} }]);
+  } finally {
+    t.done();
+  }
+});
+
+test("stops, and writes nothing, when the CLI calls an MCP tool of a server the run did not declare", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["foreign-mcp", "--mcp", "PLAY mcp-foreign"]);
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /not one the recording declared/);
+    assert.deepEqual(fakeLog(t).filter((e) => e.ran), []);
+    assert.deepEqual(written(t), {});
+    assert.deepEqual(leftBehind(t), []);
+  } finally {
+    t.done();
+  }
+});

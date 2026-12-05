@@ -5,12 +5,13 @@
 //   node scripts/live-shots.mjs
 //
 // Commits every PNG under apps/shell/live-results, as the last live-check run
-// left them, to a branch of its own, `live-shots/<current branch>`, on top of
-// that branch's earlier screenshots and without touching the working tree or
-// the index, pushes it to origin, and prints one image link per screenshot,
-// pinned to the commit. Every earlier commit stays on the branch, so a link in
-// an older body keeps working. The repository is public: what you publish,
-// anyone can see.
+// left them, to the ref `refs/live-shots/<current branch>`, on top of that
+// ref's earlier screenshots and without touching the working tree or the index,
+// pushes it to origin, and prints one image link per screenshot, pinned to the
+// commit. The ref sits outside refs/heads, so it is no branch and GitHub's
+// branch list doesn't show it; it only keeps the commits from being collected.
+// Every earlier commit stays under it, so a link in an older body keeps
+// working. The repository is public: what you publish, anyone can see.
 //
 // So it publishes only screenshots from checks that ran the stand-in backend.
 // A check that ran the real Claude Code can show the owner's account, folders
@@ -31,6 +32,12 @@ export const RESULTS = join("apps", "shell", "live-results");
  * The file the live-check harness writes in each test's results folder, beside its screenshots, naming the backend
  * the test ran: `stand-in` or `claude`. apps/shell/live/harness.ts writes it under the same name.
  */
+/** Where a branch's screenshots are published: a ref outside refs/heads, so it adds no branch. */
+export const shotsRef = (branch) => `refs/live-shots/${branch}`;
+
+/** How many times a push is tried when another publish to the same ref lands first. */
+const PUSH_ATTEMPTS = 5;
+
 export const BACKEND_RECORD = "backend.txt";
 const STAND_IN = "stand-in";
 
@@ -111,13 +118,20 @@ export function publishShots({ root = ROOT, remote = "origin" } = {}) {
       git(["update-index", "--add", "--cacheinfo", `100644,${blob},${shot}`], env);
     }
     const tree = git(["write-tree"], env);
-    const ref = `refs/heads/live-shots/${branch}`;
-    // The branch's tip, if it has one, becomes the parent: a link to an earlier commit must keep resolving.
-    const tip = git(["ls-remote", remote, ref]).split(/\s+/)[0];
-    if (tip) git(["fetch", "--quiet", remote, ref]);
-    const commit = git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Live-check screenshots for ${branch}`]);
-    git(["push", remote, `${commit}:${ref}`]);
-    return shots.map((shot) => `![${shot}](https://raw.githubusercontent.com/${repo}/${commit}/${shot})`).join("\n");
+    const ref = shotsRef(branch);
+    for (let attempt = 1; ; attempt++) {
+      // The ref's tip, if it has one, becomes the parent: a link to an earlier commit must keep resolving.
+      const tip = git(["ls-remote", remote, ref]).split(/\s+/)[0];
+      if (tip) git(["fetch", "--quiet", remote, ref]);
+      const commit = git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Live-check screenshots for ${branch}`]);
+      // Never forced: when another publish moved the ref since it was read, the push is rejected rather than drop
+      // that publish's commit, and the loop builds on the new tip instead.
+      const push = defaultRun("git", ["push", remote, `${commit}:${ref}`], { cwd: root });
+      if (push.status === 0) {
+        return shots.map((shot) => `![${shot}](https://raw.githubusercontent.com/${repo}/${commit}/${shot})`).join("\n");
+      }
+      if (attempt === PUSH_ATTEMPTS) throw new Error(`git push failed ${PUSH_ATTEMPTS} times: ${(push.stderr || push.stdout).trim()}`);
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
