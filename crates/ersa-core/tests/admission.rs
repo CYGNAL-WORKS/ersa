@@ -3137,7 +3137,11 @@ fn a_move_is_admitted_only_while_nothing_else_is_under_way_on_the_session() {
         let mut state = on_the_record();
         let outcome = command(&mut state, begun.clone());
         assert!(matches!(outcome, Outcome::Admitted(_)), "{begun:?}");
-        assert_eq!(refused_unchanged(&state, move_on("s1")), in_use, "{begun:?}");
+        assert_eq!(
+            refused_unchanged(&state, move_on("s1")),
+            in_use,
+            "{begun:?}"
+        );
     }
     let mut marked = on_the_record();
     wrote(&mut marked, "s1", RowChange::Deleting(Deleting::Running));
@@ -3157,7 +3161,10 @@ fn a_move_is_admitted_only_while_nothing_else_is_under_way_on_the_session() {
     assert_eq!(refused_unchanged(&brought, move_on("s1")), in_use);
     // A listing that did not report the conversation's earlier record.
     let unreported = store_continuing_unreported(W, "s2");
-    assert!(matches!(command(&mut brought, unreported), Outcome::Admitted(_)));
+    assert!(matches!(
+        command(&mut brought, unreported),
+        Outcome::Admitted(_)
+    ));
     assert_eq!(refused_unchanged(&brought, move_on("s1")), held_by_s2);
 }
 
@@ -3182,7 +3189,11 @@ fn what_arrives_during_a_move_waits_for_it_and_acts_on_the_moved_record() {
         arrange("s1", None),
     ];
     for asked in &waiting {
-        assert_eq!(command(&mut state, asked.clone()), Outcome::Held, "{asked:?}");
+        assert_eq!(
+            command(&mut state, asked.clone()),
+            Outcome::Held,
+            "{asked:?}"
+        );
     }
     assert_eq!(state.held(), &waiting);
 

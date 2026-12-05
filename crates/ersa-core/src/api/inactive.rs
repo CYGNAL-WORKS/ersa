@@ -23,7 +23,11 @@ pub(super) async fn archive(core: &Core) {
         return;
     };
     // Turns taken outside Ersa count as activity, as `session.list` shows
-    // them (PROTO-CORE-API-R75).
+    // them (PROTO-CORE-API-R75): on the record that carries a session's
+    // conversation on, once it has moved there (FLOW-RESUME-SESSION-R41).
+    core.sessions
+        .follow_conversations(|host| core.session_transport_for(host))
+        .await;
     core.sessions
         .reread_records(|host| core.session_transport_for(host))
         .await;

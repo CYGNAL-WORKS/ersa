@@ -352,10 +352,14 @@ impl Store {
     }
 }
 
-/// Every session's row.
+/// Every session's row, in the order they were stored: a row's `rowid` is
+/// one past the largest when it is inserted, and the rebuilds of the table
+/// copied the rows across in that order. Of several sessions in one
+/// conversation, ties go to the one stored first (FLOW-RESUME-SESSION-R41).
 pub(super) fn read_sessions(conn: &Connection) -> Result<Vec<SessionRow>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {SESSION_COLUMNS} FROM sessions s JOIN workspaces w ON w.id = s.workspace_id"
+        "SELECT {SESSION_COLUMNS} FROM sessions s JOIN workspaces w ON w.id = s.workspace_id
+         ORDER BY s.rowid"
     ))?;
     let rows = stmt.query_map([], session_row)?;
     super::collect(rows)

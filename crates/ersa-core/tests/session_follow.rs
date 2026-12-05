@@ -1,0 +1,411 @@
+//! A session following its conversation (FLOW-RESUME-SESSION-R41; ADR
+//! 0042): when the fake backend carries a conversation on under a newer
+//! record, `session.list` moves the session Core holds in it there, through
+//! the Core API.
+
+mod support;
+
+use std::time::Duration;
+
+use ersa_adapter::RecordEvent;
+use ersa_core::persistence::SessionRow;
+use ersa_protocol::events::{BackendPassthrough, Event};
+use serde_json::{Value, json};
+use support::backend_only::{Backend, ersa_session, path, workspaces};
+use support::fake::{self, FolderListing};
+use support::{Client, TestCore, project, start_with_adapters, tempdir};
+
+/// A Core with the fake backend `backend`, its project, and the project's
+/// root workspace.
+async fn setup(backend: &Backend) -> (TestCore, Client, Value) {
+    let core = start_with_adapters(tempdir(), |_| {}, vec![backend.adapter(fake::BACKEND)]).await;
+    let mut client = core.client().await;
+    let project = project(&mut client, core.dir.path()).await;
+    let root = workspaces(&mut client, &project["id"]).await.remove(0);
+    (core, client, root)
+}
+
+/// A conversation entry of the fake's record, at `at`.
+fn said(id: &str, text: &str, at: &str) -> Vec<RecordEvent> {
+    let mut user = fake::recorded_user(id, text);
+    user.ts = Some(at.into());
+    let mut reply = fake::recorded_reply(id, "done");
+    reply.ts = Some(at.into());
+    vec![user, reply]
+}
+
+/// Record `id` in `folder`, last active at `at`, whose title is `title`.
+fn record_at(backend: &Backend, id: &str, title: &str, at: &str, folder: &str) {
+    backend.record_of(id, said("m-1", title, at), folder, folder);
+}
+
+/// A session Ersa started in `root` and stopped, its record last active at
+/// `at` and filed in the root's folder. Returns Core's id and the backend's.
+async fn stopped_at(
+    core: &TestCore,
+    client: &mut Client,
+    backend: &Backend,
+    root: &Value,
+    at: &str,
+) -> (String, String) {
+    let (id, backend_id) = ersa_session(core, client, root, fake::BACKEND).await;
+    record_at(backend, &backend_id, "from ersa", at, &path(root));
+    (id.as_str().unwrap().to_string(), backend_id)
+}
+
+/// Session `id`'s row as stored.
+async fn row_of(core: &TestCore, id: &str) -> SessionRow {
+    let rows = core.core().store.sessions().await.unwrap();
+    rows.into_iter().find(|row| row.id == id).expect("stored")
+}
+
+async fn listed(client: &mut Client, id: &str) -> Value {
+    let sessions = client.result("session.list", json!({})).await;
+    let found = sessions.as_array().unwrap().iter().find(|s| s["id"] == id);
+    found
+        .cloned()
+        .unwrap_or_else(|| panic!("session {id} listed"))
+}
+
+/// Its stored backend id, once `session.list` has answered.
+async fn on_after_list(core: &TestCore, client: &mut Client, id: &str) -> String {
+    client.result("session.list", json!({})).await;
+    let row = row_of(core, id).await;
+    row.backend_session_id.expect("a backend id")
+}
+
+/// A stopped session moves to the record that carries its conversation on
+/// when Core lists it: its backend id, in the store, in `session.list` and
+/// on a `session.tile`, becomes that record's, and so its title; everything
+/// else Core stores of it stays, its arrangement and requested values
+/// included. One listing of the folder serves every session there, and
+/// neither record is offered on the Resume list.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_session_moves_to_the_record_that_carries_its_conversation_on() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (moving, moving_from) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    let (staying, staying_on) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    // Arranged, so its arrangement is something to keep.
+    let section = client
+        .result("section.create", json!({ "name": "Kept" }))
+        .await;
+    client
+        .result(
+            "session.arrange",
+            json!({ "id": moving, "pinned": true, "section_id": section["id"] }),
+        )
+        .await;
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&moving_from]);
+    let before = row_of(&core, &moving).await;
+    assert!(before.pinned && before.section_id.is_some(), "{before:#?}");
+    let listings = backend.listings_of(&folder).len();
+    client.clear_notifications();
+
+    let session = listed(&mut client, &moving).await;
+
+    assert_eq!(session["backend_session_id"], "rec-next", "{session:#}");
+    assert_eq!(session["title"], "carried on", "{session:#}");
+    assert_eq!(session["workspace_id"], root["id"], "{session:#}");
+    assert_eq!(
+        row_of(&core, &moving).await,
+        SessionRow {
+            backend_session_id: Some("rec-next".into()),
+            ..before
+        }
+    );
+    let tile = client
+        .notification_where(|n| {
+            n["method"] == "session.tile"
+                && n["params"]["session_id"] == moving.as_str()
+                && n["params"]["backend_session_id"] == "rec-next"
+        })
+        .await;
+    assert_eq!(tile["params"]["backend_session_id"], "rec-next");
+    // The other session's record carries nothing on: it stays. Both were
+    // served by one listing of their folder.
+    assert_eq!(
+        row_of(&core, &staying).await.backend_session_id,
+        Some(staying_on)
+    );
+    assert_eq!(backend.listings_of(&folder).len(), listings + 1);
+    // Neither record of the conversation is offered.
+    let outside = client.result("session.list_outside", json!({})).await;
+    let offered: Vec<&Value> = outside["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["backend_session_id"])
+        .collect();
+    assert!(
+        !offered.contains(&&json!("rec-next")) && !offered.contains(&&json!(moving_from)),
+        "{outside:#}"
+    );
+}
+
+/// A running session does not move, since its own process writes its
+/// record; it moves at the first listing after it stops.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_session_moves_only_once_it_has_stopped() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let session = client
+        .result(
+            "session.create",
+            json!({ "workspace_id": root["id"], "backend": fake::BACKEND }),
+        )
+        .await;
+    let id = session["id"].as_str().unwrap().to_string();
+    client
+        .result("session.send", json!({ "id": id, "text": "from ersa" }))
+        .await;
+    let from = row_of(&core, &id).await.backend_session_id.unwrap();
+    // A record that reads as the session's own does, so that what tells a
+    // window of the move is the move alone.
+    let same = backend.records.lock().unwrap()[&from].clone();
+    backend.record_of("rec-next", same, &folder, &folder);
+    backend.carry_on("rec-next", &[&from]);
+
+    assert_eq!(on_after_list(&core, &mut client, &id).await, from);
+
+    client.result("session.stop", json!({ "id": id })).await;
+    client.clear_notifications();
+    assert_eq!(on_after_list(&core, &mut client, &id).await, "rec-next");
+    // The stop's own tiles may still be on their way; the move's follows.
+    let tile = tokio::time::timeout(
+        Duration::from_secs(10),
+        client.notification_where(|n| {
+            n["method"] == "session.tile"
+                && n["params"]["session_id"] == id.as_str()
+                && n["params"]["backend_session_id"] == "rec-next"
+        }),
+    )
+    .await
+    .expect("a tile for the move");
+    assert_eq!(tile["params"]["title"], "from ersa");
+}
+
+/// Of several records carrying one session's conversation on, it moves to
+/// the most recently active, whatever their ids; when one of them can't be
+/// read, which is latest is not known, and it does not move.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn of_records_carrying_one_on_the_most_recently_active_is_taken() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let at = "2026-11-01T09:00:00.000Z";
+    let (taken, taken_from) = stopped_at(&core, &mut client, &backend, &root, at).await;
+    let (unknown, unknown_from) = stopped_at(&core, &mut client, &backend, &root, at).await;
+    // The later of two is the higher id here, and the earlier the lower.
+    record_at(
+        &backend,
+        "rec-a",
+        "earlier",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    record_at(
+        &backend,
+        "rec-b",
+        "later",
+        "2026-11-03T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-a", &[&taken_from]);
+    backend.carry_on("rec-b", &[&taken_from]);
+    record_at(
+        &backend,
+        "rec-c",
+        "one",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    record_at(
+        &backend,
+        "rec-d",
+        "two",
+        "2026-11-03T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-c", &[&unknown_from]);
+    backend.carry_on("rec-d", &[&unknown_from]);
+    backend.unreadable.lock().unwrap().insert("rec-c".into());
+
+    assert_eq!(on_after_list(&core, &mut client, &taken).await, "rec-b");
+    assert_eq!(
+        on_after_list(&core, &mut client, &unknown).await,
+        unknown_from
+    );
+}
+
+/// Of the sessions Core holds in one conversation, only the one whose
+/// record was last active latest moves, and the others stay where they
+/// are. A record that is gone, holds no conversation entry, or can't be
+/// read counts as earlier than one that can; of two tied, the one Core
+/// stored first moves.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn of_held_sessions_in_one_conversation_the_one_used_last_moves() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (early, late) = ("2026-11-01T09:00:00.000Z", "2026-11-01T10:00:00.000Z");
+    // Five conversations, each held by two sessions, the first stored first.
+    let mut pairs = Vec::new();
+    for _ in 0..5 {
+        let first = stopped_at(&core, &mut client, &backend, &root, early).await;
+        let second = stopped_at(&core, &mut client, &backend, &root, early).await;
+        pairs.push((first, second));
+    }
+    // 0: the second used later. 1: the second's record gone. 2: the second's
+    // record holds no conversation entry. 3: the second's record can't be
+    // read. 4: the two tied.
+    record_at(&backend, &pairs[0].1.1, "from ersa", late, &folder);
+    backend.records.lock().unwrap().remove(&pairs[1].1.1);
+    let bookkeeping = RecordEvent {
+        message_id: None,
+        ts: Some(late.into()),
+        backend_version: Some("1.0".into()),
+        event: Event::BackendPassthrough(BackendPassthrough {
+            backend: fake::BACKEND.into(),
+            kind: "file-history-snapshot".into(),
+            payload: json!({}),
+        }),
+    };
+    backend.record_of(&pairs[2].1.1, vec![bookkeeping], &folder, &folder);
+    backend
+        .unreadable
+        .lock()
+        .unwrap()
+        .insert(pairs[3].1.1.clone());
+    for (n, (first, second)) in pairs.iter().enumerate() {
+        let next = format!("rec-next-{n}");
+        record_at(
+            &backend,
+            &next,
+            "carried on",
+            "2026-11-02T09:00:00.000Z",
+            &folder,
+        );
+        backend.carry_on(&next, &[&first.1, &second.1]);
+    }
+
+    client.result("session.list", json!({})).await;
+
+    let moved = [false, true, true, true, true];
+    for (n, ((first, first_on), (second, second_on))) in pairs.iter().enumerate() {
+        let next = format!("rec-next-{n}");
+        let (first_now, second_now) = (
+            row_of(&core, first).await.backend_session_id.unwrap(),
+            row_of(&core, second).await.backend_session_id.unwrap(),
+        );
+        if moved[n] {
+            assert_eq!((&first_now, &second_now), (&next, second_on), "case {n}");
+        } else {
+            assert_eq!((&first_now, &second_now), (first_on, &next), "case {n}");
+        }
+    }
+}
+
+/// No session moves onto a record Core holds a session for.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn no_session_moves_onto_a_record_core_holds() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let at = "2026-11-01T09:00:00.000Z";
+    let (earlier, earlier_on) = stopped_at(&core, &mut client, &backend, &root, at).await;
+    let (later, later_on) = stopped_at(&core, &mut client, &backend, &root, at).await;
+    backend.carry_on(&later_on, &[&earlier_on]);
+
+    assert_eq!(
+        on_after_list(&core, &mut client, &earlier).await,
+        earlier_on
+    );
+    assert_eq!(
+        row_of(&core, &later).await.backend_session_id,
+        Some(later_on)
+    );
+}
+
+/// A listing that fails moves nothing, and nor does one that does not
+/// answer within its 5 seconds, which `session.list` waits no longer for;
+/// the next listing that answers moves the session.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test]
+async fn a_listing_that_fails_or_does_not_answer_moves_nothing() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (id, from) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&from]);
+
+    let fails = FolderListing::Fails;
+    backend
+        .folders
+        .lock()
+        .unwrap()
+        .insert(folder.clone(), fails);
+    assert_eq!(on_after_list(&core, &mut client, &id).await, from);
+
+    let gate = backend.hold(&folder);
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
+    assert_eq!(on_after_list(&core, &mut client, &id).await, from);
+    let took = began.elapsed();
+    assert!(
+        took >= Duration::from_secs(5) && took < Duration::from_secs(6),
+        "{took:?}"
+    );
+    tokio::time::resume();
+
+    drop(gate);
+    backend.folders.lock().unwrap().remove(&folder);
+    // The listing still under way ends once let go; until then the folder
+    // is not listed again.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while on_after_list(&core, &mut client, &id).await != "rec-next" {
+        assert!(std::time::Instant::now() < deadline, "never moved");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}

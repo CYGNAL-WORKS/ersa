@@ -69,6 +69,7 @@ use crate::state::{Holds, Point};
 
 mod backend_only;
 mod bring_in;
+mod follow;
 mod fork;
 mod inactive;
 mod put_back;
@@ -285,6 +286,12 @@ pub struct SessionManager {
     /// The records whose summary for `session.list_outside` is still being
     /// read (`backend_only`).
     backend_only_summaries: backend_only::InFlight,
+    /// The folders, and the records' summaries, still being read for a
+    /// session following its conversation (`follow`): apart from
+    /// `session.list_outside`'s, so the rail's listing never leaves the
+    /// Resume list incomplete or turns a bring-in away.
+    following_in_flight: backend_only::InFlight,
+    following_summaries: backend_only::InFlight,
 }
 
 /// Whether the session is starting, a turn is running in it (one waiting
@@ -1110,6 +1117,8 @@ impl SessionManager {
             limits: Limits::default(),
             backend_only_in_flight: Arc::default(),
             backend_only_summaries: Arc::default(),
+            following_in_flight: Arc::default(),
+            following_summaries: Arc::default(),
         }
     }
 
