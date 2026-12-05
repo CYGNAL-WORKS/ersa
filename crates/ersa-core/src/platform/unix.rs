@@ -80,13 +80,6 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     std::fs::canonicalize(path)
 }
 
-/// The key two spellings of one path share. Unix file systems are case
-/// sensitive, so only a trailing separator is dropped.
-pub fn path_key(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
-    if trimmed.is_empty() { "/" } else { trimmed }.to_string()
-}
-
 /// Accepts connections on one socket path, and removes the socket file when
 /// dropped, so a stopped Core leaves nothing behind for the next to clear.
 pub struct Listener {

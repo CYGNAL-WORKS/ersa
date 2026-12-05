@@ -1091,6 +1091,8 @@ impl Adapter for FakeAdapter {
                 .map(|(id, filed)| ersa_adapter::ListedRecord {
                     backend_session_id: id.clone(),
                     cwd: filed.cwd.clone(),
+                    // The fake's records never carry one another on.
+                    earlier_records: Vec::new(),
                 })
                 .collect()
         };
