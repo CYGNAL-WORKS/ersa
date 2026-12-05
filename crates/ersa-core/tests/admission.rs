@@ -3300,23 +3300,74 @@ fn a_move_ends_only_by_its_own_end() {
     );
 }
 
-/// What a move's rows read, with the move: one session on [`R`], with its
-/// run, a message, a fork, an archive, a delete and a removal; its move to
-/// [`CONTINUING`], its write and its end; and a second session on
-/// [`CONTINUING`], stored or brought in, which takes the move's record.
+/// What a move's rows read, with the move: one session in the isolated
+/// workspace, stored on [`R`], with its start and run, a stop's exclusive
+/// operation, its delete and removal, a message and a fork, a delete marked
+/// in its row, and shutdown; its move to [`CONTINUING`], its write and its
+/// end; and a second session brought in on [`CONTINUING`], which takes the
+/// move's record. Nothing else: the project and its workspaces stay as
+/// they are, since a move reads neither, and the other worlds take every
+/// other input of the session.
 fn moved_inputs() -> Vec<Input> {
-    let mut inputs = every_input(&["s1"], true, false, true);
-    inputs.push(Input::Report(stored_for_record(W, "s1")));
-    inputs.push(Input::Command(move_on("s1")));
-    inputs.push(Input::Report(moved_on("s1")));
-    inputs.push(Input::Report(Report::Ended(Operation::Move("s1".into()))));
-    inputs.push(Input::Command(bring_in_continuing(W)));
-    inputs.push(Input::Command(store_continuing_unreported(W, "s2")));
-    inputs.push(Input::Report(stored_for_continuing(W, "s2")));
-    inputs.push(Input::Report(Report::Ended(Operation::BringIn(
-        continuing(),
-    ))));
+    let s1 = || "s1".to_string();
+    let commands = [
+        create_session(W, "s1"),
+        begin_start("s1"),
+        launch("s1"),
+        begin_exclusive("s1"),
+        delete_session("s1"),
+        remove_session("s1"),
+        begin_removal("s1"),
+        send("s1"),
+        fork("s1"),
+        move_on("s1"),
+        bring_in_continuing(W),
+        store_continuing_unreported(W, "s2"),
+    ];
+    let reports = [
+        stored_for_record(W, "s1"),
+        Report::RowWritten {
+            session: s1(),
+            change: RowChange::Deleting(Deleting::Running),
+        },
+        moved_on("s1"),
+        run_ending("s1"),
+        Report::SessionGone { session: s1() },
+        Report::Closing,
+        stored_for_continuing(W, "s2"),
+        Report::Ended(Operation::CreateSession(s1())),
+        Report::Ended(Operation::Exclusive(s1())),
+        Report::Ended(Operation::Run(s1())),
+        Report::Ended(Operation::DeleteSession(s1())),
+        Report::Ended(Operation::RemoveSession(s1())),
+        Report::Ended(Operation::Send(s1())),
+        Report::Ended(Operation::Fork(s1())),
+        Report::Ended(Operation::Move(s1())),
+        Report::Ended(Operation::BringIn(continuing())),
+        Report::GaveUp { place: 0 },
+    ];
+    let mut inputs: Vec<Input> = commands.into_iter().map(Input::Command).collect();
+    inputs.extend(reports.into_iter().map(Input::Report));
     inputs
+}
+
+/// Every input of the moved world in every state it reaches, with one
+/// command held at a time: each move answered as its rows say, and nothing
+/// that waits for one admitted beside it (`check_step`).
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn every_input_in_every_reachable_state_of_a_move_keeps_what_admission_promises() {
+    let states = explore_with(world_inputs("moved"), 1, true);
+    let moving = |s: &State| exclusive_of(s, "s1") == Some(Exclusive::Move);
+    // A move under way with a command waiting for it, a message sent
+    // beside one, and a session moved.
+    assert!(states.iter().any(|s| moving(s) && !s.held().is_empty()));
+    let sending = |s: &State| s.session("s1").is_some_and(|e| e.send.is_some());
+    assert!(states.iter().any(|s| moving(s) && sending(s)));
+    assert!(states.iter().any(|s| {
+        let row = s.session("s1").and_then(|e| e.row.as_ref());
+        row.and_then(|r| r.backend_session_id.as_deref()) == Some(CONTINUING)
+    }));
 }
 
 /// What a move may begin from, given every input of the moved world: the
@@ -4418,14 +4469,14 @@ fn same_but_sign_ins(before: &State, after: &State) -> bool {
         && others(before) == others(after)
 }
 
-/// Whether a send's row, or a fork's, reads what `change` writes: whether
-/// the session is archived or marked deleting.
-fn read_by_a_send(change: &RowChange) -> bool {
+/// Whether a row of the table reads what `change` writes: a send's or a
+/// fork's, whether the session is archived or marked deleting; a move's
+/// and a bring-in's, the record the session is on.
+fn read_by_a_row(change: &RowChange) -> bool {
     match change {
-        RowChange::Archived(_) | RowChange::Deleting(_) => true,
+        RowChange::Archived(_) | RowChange::Deleting(_) | RowChange::BackendId(_) => true,
         RowChange::Arranged { .. }
         | RowChange::Mode(_)
-        | RowChange::BackendId(_)
         | RowChange::Requested { .. }
         | RowChange::ForkLinkCleared => false,
     }
@@ -4689,7 +4740,7 @@ impl Explorers<'_> {
                     continue;
                 }
                 Input::Report(Report::RowWritten { session, change })
-                    if !self.sends || !read_by_a_send(change) =>
+                    if !self.sends || !read_by_a_row(change) =>
                 {
                     assert!(stepped.released.is_empty(), "{input:?}");
                     assert!(
@@ -4712,8 +4763,8 @@ impl Explorers<'_> {
 
 /// Every state `inputs` reach with at most `held` commands held, each
 /// checked and shown to `visit` once, with every input applied in it.
-/// `sends`: whether the inputs hold the writes a send's row reads, which
-/// are then explored from. Explored a level at a time, the states one step
+/// `sends`: whether the inputs hold the writes a row reads (a send's, a
+/// move's: [`read_by_a_row`]), which are then explored from. Explored a level at a time, the states one step
 /// further than the last, on up to four threads. Returns how many states
 /// there are.
 fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
@@ -5296,6 +5347,7 @@ fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
         ("worktrees", 2, false),
         ("put away", 1, false),
         ("brought in", 1, false),
+        ("moved", 1, true),
     ];
     let without: HashSet<&str> = worlds()
         .iter()
