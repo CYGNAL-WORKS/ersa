@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "./harness";
-import { OWNER_WORD, encodeCwd } from "./real-claude";
+import { OWNER_WORD, encodeCwd, refusal } from "./real-claude";
 
 // How the harness treats a check that asks for the real Claude Code (#836), with the stand-in in its place
 // (`standInAsReal`), so nothing real runs whichever way the harness goes.
@@ -12,7 +12,9 @@ import { OWNER_WORD, encodeCwd } from "./real-claude";
 const scratchConfig = () => path.join(tmpdir(), `ersa-live-claude-${process.pid}-${randomBytes(4).toString("hex")}`);
 
 test.describe("without the owner's word", () => {
-  test.use({ backend: "claude", standInAsReal: { configDir: scratchConfig(), ownerWord: false } });
+  // The word read from this run's environment, as for the real CLI; in a run the owner allowed there is no refusal.
+  test.skip(refusal(process.env) === undefined, `${OWNER_WORD} is set for this run, so there is no refusal to show`);
+  test.use({ backend: "claude", standInAsReal: { configDir: scratchConfig() } });
 
   // Reported as skipped when the refusal holds; the body runs only if the harness started the check.
   test("a check that asks for the real Claude Code is skipped before anything starts", async ({ ersa }) => {

@@ -36,12 +36,13 @@ export type Backend =
 
 /**
  * The stand-in in the real Claude Code's place, for the harness's own checks of how it treats the real backend
- * (`real-claude.live.ts`): Core runs the stand-in as the real CLI, `configDir` stands for the person's Claude folder,
- * and `ownerWord` for the owner's word. Nothing real runs, so the check may give or withhold the word itself.
+ * (`real-claude.live.ts`): Core runs the stand-in as the real CLI, and `configDir` stands for the person's Claude
+ * folder. The owner's word is read from the run as for the real CLI, unless `ownerWord` gives it in his place, which
+ * a check may do only here, since nothing real runs.
  */
 export interface StandInAsReal {
   configDir: string;
-  ownerWord: boolean;
+  ownerWord?: boolean;
 }
 
 /** What a system dialog answers: a path, several paths, or `null` for Cancel. */
@@ -268,7 +269,8 @@ export const test = base.extend<{
     async ({ backend, standInAsReal, installedLater, signedOut }, use, testInfo) => {
       // The real Claude Code spends the owner's usage, so it runs only on his word: without it the check is skipped,
       // before anything is written or started.
-      const word = standInAsReal ? { [OWNER_WORD]: standInAsReal.ownerWord ? "1" : "" } : process.env;
+      const given = standInAsReal?.ownerWord;
+      const word = given === undefined ? process.env : { [OWNER_WORD]: given ? "1" : "" };
       const refused = backend === "claude" ? refusal(word) : undefined;
       testInfo.skip(refused !== undefined, refused);
       const bin = binaries();
