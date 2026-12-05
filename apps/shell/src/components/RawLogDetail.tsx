@@ -4,9 +4,12 @@ import { t } from "../catalog";
 import type { RawLogEntry } from "../protocol/core-api.gen";
 import { size } from "../session/attachments";
 import { indentJson, lineBytes, lineText, rawLogTime } from "../session/rawLogText";
+import { useSizeEase } from "../theme/motion";
 import { CopyButton } from "./CopyButton";
 import { IconButton } from "./Icon";
 import "./RawLogDetail.css";
+
+const EASE = { clipGrowth: true, clipShrink: true };
 
 /**
  * The detail beneath the developer pane's list (FLOW-READ-RAW-LOG, step 4; docs/design/WORKBENCH.md, The detail): the
@@ -33,6 +36,9 @@ export function RawLogDetail({
   if (given !== undefined && given !== kept) setKept(given);
   const line = given ?? kept;
   const open = given !== undefined;
+  // Its height eases in from the foot and back (DESIGN.md, Motion: Resize), marked while it does, so its stylesheet lets
+  // the eased height rule rather than the pane's even split.
+  const box = useSizeEase<HTMLElement>(open, "height", EASE);
 
   const cut = line !== undefined && "head" in line;
   const text = line === undefined ? "" : lineText(line);
@@ -48,6 +54,7 @@ export function RawLogDetail({
 
   return (
     <section
+      ref={box}
       className="raw-log-detail"
       data-shown={open || undefined}
       // Out of reach and unheard while it runs back.

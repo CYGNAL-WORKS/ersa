@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type FakeRun, dropAnimations, fakeAnimations, motionSetting } from "../theme/motion/testing";
+import { type FakeRun, dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import type { Project, Session } from "../protocol/core-api.gen";
 import { RailTree } from "./RailTree";
 
@@ -500,5 +500,62 @@ describe("what leaves the rail as it rearranges", () => {
     rerender(rail([{ ...fix, pinned: true }, old], undefined, { now }));
     expect(runs).toEqual([]);
     expect(ghosts(container)).toEqual([]);
+  });
+});
+
+describe("a region of the rail that opens and closes", () => {
+  const plain = HTMLElement.prototype.getBoundingClientRect;
+  let runs: FakeRun[];
+  beforeEach(() => {
+    motionSetting(false);
+    runs = fakeAnimations();
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    // Open, a region is as tall as what it holds; closed, its stylesheet gives it no height.
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const closed = this.matches(".rail-project[data-collapsed] > .rail-group-tiles, .rail-pinned[data-empty]");
+      return { height: closed ? 0 : 64, width: 0 } as DOMRect;
+    };
+  });
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = plain;
+    document.documentElement.removeAttribute("style");
+    dropAnimations();
+    vi.unstubAllGlobals();
+  });
+  const eases = (el: Element) => runs.filter((r) => r.el === el).map((r) => [r.keyframes, r.options]);
+  const settle = { duration: 260, easing: "ease-out" };
+  const letGo = (el: HTMLElement) => [el.getAttribute("style"), el.dataset.easing];
+
+  it("eases a project's tiles closed as it collapses and open as it expands, letting go once each ease ends", async () => {
+    const fix = [session("a", "Fix", "2026-11-01T09:00:00Z")];
+    const { container, rerender } = render(rail(fix));
+    // The project's group, not the closed Pinned group above it.
+    const tiles = container.querySelector<HTMLElement>("li.rail-project .rail-group-tiles")!;
+    rerender(rail(fix, undefined, { collapsed: new Set(["p"]) }));
+    expect(eases(tiles)).toEqual([[[{ height: "64px" }, { height: "0px" }], settle]]);
+    runs.at(-1)!.animation.finish();
+    await ended();
+    expect(letGo(tiles)).toEqual([null, undefined]);
+    rerender(rail(fix, undefined, { collapsed: new Set() }));
+    expect(eases(tiles).at(-1)).toEqual([[{ height: "0px" }, { height: "64px" }], settle]);
+    runs.at(-1)!.animation.finish();
+    await ended();
+    expect(letGo(tiles)).toEqual([null, undefined]);
+  });
+
+  it("eases the Pinned group open as the first session is pinned and closed as the last is unpinned", async () => {
+    const fix = session("a", "Fix", "2026-11-01T09:00:00Z");
+    const { container, rerender } = render(rail([fix]));
+    const pinned = container.querySelector<HTMLElement>(".rail-pinned")!;
+    rerender(rail([{ ...fix, pinned: true }]));
+    expect(eases(pinned)).toEqual([[[{ height: "0px" }, { height: "64px" }], settle]]);
+    runs.filter((r) => r.el === pinned)[0]!.animation.finish();
+    await ended();
+    rerender(rail([fix]));
+    expect(eases(pinned).at(-1)).toEqual([[{ height: "64px" }, { height: "0px" }], settle]);
+    runs.filter((r) => r.el === pinned).at(-1)!.animation.finish();
+    await ended();
+    expect(letGo(pinned)).toEqual([null, undefined]);
   });
 });

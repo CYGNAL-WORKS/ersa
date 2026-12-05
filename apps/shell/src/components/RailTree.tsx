@@ -8,7 +8,7 @@ import { type ArrangeProblem, DEFAULT_ARRANGEMENT, type GroupBy, type Show, type
 import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { SizeEase, type Place, arrive, placesOf, rearrange } from "../theme/motion";
+import { type Place, arrive, placesOf, rearrange, useSizeEase } from "../theme/motion";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
 import { type Backends, type ForcedTile, type OpenShelf, SessionTile, TileItem } from "./SessionTile";
@@ -338,6 +338,8 @@ export function RailTree(props: RailTreeProps) {
   // The Pinned group leads the rail, and is absent while nothing pinned is shown (LAY-SHELL, Groups).
   const pinned = folded(PINNED_KEY, tree.pinned);
   const pinnedEmpty = tree.pinned.length === 0;
+  // The Pinned group's height eases open and closed (DESIGN.md, Motion: Resize).
+  const pinnedFrame = useSizeEase<HTMLLIElement>(pinnedEmpty);
   return (
     <BeforeCommit root={root} measure={rearranging.current} places={before}>
       <section ref={root} className="rail-tree" aria-label={t("rail.tree.label")} {...focus.handlers}>
@@ -359,7 +361,7 @@ export function RailTree(props: RailTreeProps) {
           <ul className="rail-projects">
             {/* Always drawn, so it can open and fade in as the first session is pinned and close and fade out as the
                 last is unpinned (DESIGN.md: nothing pops in). Empty, it is closed, out of reach and not read. */}
-            <li className="rail-pinned" data-empty={pinnedEmpty || undefined} inert={pinnedEmpty || undefined} aria-hidden={pinnedEmpty || undefined}>
+            <li ref={pinnedFrame} className="rail-pinned" data-empty={pinnedEmpty || undefined} inert={pinnedEmpty || undefined} aria-hidden={pinnedEmpty || undefined}>
               <div className="rail-project" data-collapsed={pinned.folded || undefined}>
                 <div className="rail-heading" data-slide={headingSlide(PINNED_KEY)}>
                   <GroupToggle
@@ -568,15 +570,7 @@ export function Refusals({
  * the next ease starts from.
  */
 function EasedNotes({ shown, children }: { shown: string; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const ease = useRef(new SizeEase()).current;
-  const lastShown = useRef(shown);
-  useLayoutEffect(() => {
-    if (!box.current) return;
-    if (lastShown.current === shown) ease.hold(box.current);
-    else ease.change(box.current);
-    lastShown.current = shown;
-  });
+  const box = useSizeEase<HTMLDivElement>(shown);
   return (
     <div ref={box} className="rail-refusals">
       {children}
@@ -771,8 +765,10 @@ function GroupToggle({
  * fading in, while it has something to say, and takes no room while it has nothing.
  */
 function ProjectNote({ children }: { children: string }) {
+  // Its height eases to hold the words, or to nothing (DESIGN.md, Motion: Resize).
+  const ref = useSizeEase<HTMLDivElement>(children);
   return (
-    <div className="rail-project-note" data-open={children ? "" : undefined}>
+    <div ref={ref} className="rail-project-note" data-open={children ? "" : undefined}>
       <p className="rail-project-note-text" role="status">
         {children}
       </p>
@@ -780,10 +776,14 @@ function ProjectNote({ children }: { children: string }) {
   );
 }
 
-/** A group's tiles, which slide closed and open in this frame; folded away, they take no focus and are not read. */
+/**
+ * A group's tiles, which slide closed and open in this frame as its height eases (DESIGN.md, Motion: Resize); folded
+ * away, they take no focus and are not read.
+ */
 function GroupTiles({ id, folded, children }: { id: string; folded: boolean; children: ReactNode }) {
+  const ref = useSizeEase<HTMLDivElement>(folded);
   return (
-    <div id={id} className="rail-group-tiles" inert={folded || undefined}>
+    <div ref={ref} id={id} className="rail-group-tiles" inert={folded || undefined}>
       <div className="rail-group-tiles-inner">{children}</div>
     </div>
   );

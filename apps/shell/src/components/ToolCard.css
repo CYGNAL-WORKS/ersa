@@ -147,25 +147,19 @@
   transform: rotate(90deg);
 }
 
-/* What opens beneath a row grows open and shrinks closed over motion-settle with motion-ease-out, fading as it goes,
-   as the rail's groups do: its one grid row eases between its content's height and none. */
+/* What opens beneath a row grows open and shrinks closed, fading as it goes, as the rail's groups do: the motion
+   module's size ease moves its height between its content's and none (DESIGN.md, Motion: Resize), and it clips what
+   it holds meanwhile. */
 .tool-open {
-  display: grid;
-  grid-template-rows: 0fr;
+  height: 0;
+  overflow: hidden;
   opacity: 0;
-  transition:
-    grid-template-rows var(--motion-settle) var(--motion-ease-out),
-    opacity var(--motion-settle) var(--motion-ease-out);
+  transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
 
 .tool-open[data-open] {
-  grid-template-rows: 1fr;
+  height: auto;
   opacity: 1;
-}
-
-.tool-open-inner {
-  min-height: 0;
-  overflow: hidden;
 }
 
 /* The open card: the input, a subagent's calls, then the output, space-sm apart, padded space-sm by space-md, under

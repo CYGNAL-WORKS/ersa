@@ -9,6 +9,7 @@ import type { ToolInput } from "../protocol/agent-events.gen";
 import { type DiffLine, type FileDiff, diffCounts, fileDiffs } from "../session/diff";
 import { type ShownTarget, type ToolState, relativePath, shownTarget, toolDetail, toolState } from "../session/toolCard";
 import type { Item } from "../session/transcript";
+import { useSizeEase } from "../theme/motion";
 import { Icon } from "./Icon";
 import { Revealed } from "./Revealed";
 import "./ToolCard.css";
@@ -67,13 +68,15 @@ export function StateMark({ state }: { state: ToolState | "none" }) {
 }
 
 /**
- * What opens beneath a row: closed, it takes no room and nothing in it is reachable; it grows open and shrinks closed
- * over motion-settle, as the rail's groups do, so what follows slides rather than jumps.
+ * What opens beneath a row: closed, it takes no room and nothing in it is reachable; its height eases open and closed
+ * through the motion module's size ease (DESIGN.md, Motion: Resize), as the rail's groups do, so what follows slides
+ * rather than jumps.
  */
 function OpenPart({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
+  const ref = useSizeEase<HTMLDivElement>(open);
   return (
-    <div id={id} className="tool-open" data-open={open || undefined} inert={!open || undefined}>
-      <div className="tool-open-inner">{children}</div>
+    <div ref={ref} id={id} className="tool-open" data-open={open || undefined} inert={!open || undefined}>
+      {children}
     </div>
   );
 }
