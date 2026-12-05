@@ -14,7 +14,8 @@
 //!   sessions, which pass no `--resume`, are not touched.
 //! - With `ERSA_STAND_IN_ANSWER` set, it answers the host's `initialize`
 //!   request with one model, the CLI's own `default` entry, so detection
-//!   lists it and the session starts and takes messages; it answers
+//!   lists it and the session starts and takes messages; that entry
+//!   resolves to the model `ANTHROPIC_MODEL` names, when it names one; it answers
 //!   `get_settings` with `low` as the effort a session given none runs
 //!   with, so detection marks it the default effort; it then accepts
 //!   each change of model, permission mode or effort as the CLI does.
@@ -27,7 +28,11 @@
 //!   84 percent resetting in 1 hr 15 min, and a weekly limit at 62 percent
 //!   resetting in three days. Sent the message `tool`, it calls the Read
 //!   tool once and reports its result, as the CLI does, so the transcript
-//!   shows a finished tool card to open.
+//!   shows a finished tool card to open. Sent `write <name>`, it asks the
+//!   host's permission to use its Write tool on `<name>` in its working
+//!   folder, offering one rule to allow it from then on, as the CLI asks
+//!   (`can_use_tool`); allowed, it writes the word `probe` to the path the
+//!   answer gives, so a check sees the answer reached it.
 //!   With `ERSA_STAND_IN_SIGNED_OUT` naming a file too, while that file is
 //!   there its `initialize` answer carries the account a signed-out CLI
 //!   reports, so Core lists it as signed out (PROTO-CLAUDE-CODE-STREAM-R83);
@@ -109,11 +114,55 @@ fn main() {
 /// Whether a `user` line from the host says exactly `text`, given as a
 /// string or as one text block.
 fn said(message: &serde_json::Value, text: &str) -> bool {
+    text_of(message) == Some(text)
+}
+
+/// The text of a `user` line from the host, given as a string or as its
+/// first text block.
+fn text_of(message: &serde_json::Value) -> Option<&str> {
     let content = &message["message"]["content"];
-    content.as_str() == Some(text)
-        || content
-            .as_array()
-            .is_some_and(|blocks| blocks.iter().any(|b| b["text"].as_str() == Some(text)))
+    content
+        .as_str()
+        .or_else(|| content.as_array()?.iter().find_map(|b| b["text"].as_str()))
+}
+
+/// The model its `default` entry resolves to: the one `ANTHROPIC_MODEL`
+/// names when it is set, so a check sees which model Core started the CLI
+/// with, else a name of its own.
+fn default_model() -> String {
+    std::env::var("ANTHROPIC_MODEL")
+        .ok()
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| "stand-in-model".into())
+}
+
+/// Asks the host's permission to write `name` in the working folder, as the
+/// CLI's `can_use_tool` request does (2.1.302 fixture
+/// `11-stream-permission-prompt-tool-stdio`), with one rule offered.
+fn ask_to_write(request_id: &str, name: &str) {
+    let folder = std::env::current_dir().unwrap_or_default();
+    let path = folder.join(name);
+    let request = serde_json::json!({
+        "type": "control_request",
+        "request_id": request_id,
+        "request": {
+            "subtype": "can_use_tool",
+            "tool_name": "Write",
+            "display_name": "Write",
+            "input": { "file_path": path.to_string_lossy(), "content": "probe" },
+            "description": format!("Write {name}"),
+            "permission_suggestions": [{
+                "type": "addRules",
+                "rules": [{ "toolName": "Write" }],
+                "behavior": "allow",
+                "destination": "session",
+            }],
+            "tool_use_id": format!("toolu_{request_id}"),
+        },
+    });
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{request}");
+    let _ = out.flush();
 }
 
 /// Writes the session's record, one user entry, under
@@ -223,6 +272,8 @@ fn report_tool_call() {
 /// model, permission mode or effort with success, the mode echoed as the
 /// CLI answers it; anything else is read and ignored.
 fn answer_initialize() {
+    // How many permission requests it has made, for each its own id.
+    let mut asked = 0;
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { return };
@@ -236,6 +287,22 @@ fn answer_initialize() {
             }
             if said(&message, "tool") {
                 report_tool_call();
+            }
+            if let Some(name) =
+                text_of(&message).and_then(|t| t.strip_prefix("write ").map(String::from))
+            {
+                asked += 1;
+                ask_to_write(&format!("stand-in-write-{asked}"), &name);
+            }
+            continue;
+        }
+        // The host's answer to a permission request: allowed, the file is written where the answer says.
+        if message["type"] == "control_response" {
+            let answer = &message["response"]["response"];
+            if answer["behavior"] == "allow"
+                && let Some(path) = answer["updatedInput"]["file_path"].as_str()
+            {
+                let _ = std::fs::write(path, "probe");
             }
             continue;
         }
@@ -283,7 +350,7 @@ fn answer_initialize() {
                         "models": [{
                             "value": "default",
                             "displayName": "Default (recommended)",
-                            "resolvedModel": "stand-in-model",
+                            "resolvedModel": default_model(),
                             "supportedEffortLevels": ["low", "high"],
                         }],
                     },

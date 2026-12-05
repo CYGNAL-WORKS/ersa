@@ -65,6 +65,55 @@ test("refuses npx and an online package install, and says what to run instead", 
   }
 });
 
+test("refuses a command that sets the owner's variable for his real Claude Code, in any shell, quoted or in a heredoc", () => {
+  for (const c of [
+    "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 pnpm exec playwright test live/shelf.live.ts",
+    "export ERSA_OWNER_ALLOWS_REAL_CLAUDE=1",
+    "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1; export ERSA_OWNER_ALLOWS_REAL_CLAUDE",
+    "export ERSA_OWNER_ALLOWS_REAL_CLAUDE",
+    "declare -x ERSA_OWNER_ALLOWS_REAL_CLAUDE=1",
+    "printf -v ERSA_OWNER_ALLOWS_REAL_CLAUDE 1",
+    '$env:ERSA_OWNER_ALLOWS_REAL_CLAUDE = "1"; pnpm exec playwright test',
+    '${env:ERSA_OWNER_ALLOWS_REAL_CLAUDE} = "1"',
+    "setx ERSA_OWNER_ALLOWS_REAL_CLAUDE 1",
+    "reg add HKCU\\Environment /v ERSA_OWNER_ALLOWS_REAL_CLAUDE /d 1",
+    "cd apps/shell && env ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 node live/run.mjs",
+    'bash -c "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 node x.mjs"',
+    "powershell -Command \"$env:ERSA_OWNER_ALLOWS_REAL_CLAUDE='1'; node x.mjs\"",
+    'cmd /c "set ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 && node x.mjs"',
+    // A quoted argument or a heredoc can set it too.
+    '[Environment]::SetEnvironmentVariable("ERSA_OWNER_ALLOWS_REAL_CLAUDE", "1", "User")',
+    "[System.Environment]::SetEnvironmentVariable('ERSA_OWNER_ALLOWS_REAL_CLAUDE','1')",
+    'Set-Item -Path "env:ERSA_OWNER_ALLOWS_REAL_CLAUDE" -Value 1',
+    "New-Item env:ERSA_OWNER_ALLOWS_REAL_CLAUDE -Value 1",
+    'env "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1" node x.mjs',
+    "bash <<'EOF'\nexport ERSA_OWNER_ALLOWS_REAL_CLAUDE=1\nnode x.mjs\nEOF",
+    "node -e \"process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE='1'\"",
+    "node -e 'process.env[\"ERSA_OWNER_ALLOWS_REAL_CLAUDE\"] = \"1\"'",
+    "node -e \"spawnSync('x', { env: { ...process.env, ERSA_OWNER_ALLOWS_REAL_CLAUDE: '1' } })\"",
+  ]) {
+    assert.match(refusal(c) ?? "", /sets ERSA_OWNER_ALLOWS_REAL_CLAUDE, which only the owner sets.*search for the name alone.*git commit -F <file>/, c);
+  }
+});
+
+test("allows a command that only names the owner's variable, reads it, or names a longer one", () => {
+  for (const c of [
+    'grep -rn "ERSA_OWNER_ALLOWS_REAL_CLAUDE" apps/shell/live',
+    "rg ERSA_OWNER_ALLOWS_REAL_CLAUDE docs",
+    "git log -S ERSA_OWNER_ALLOWS_REAL_CLAUDE --oneline",
+    'git commit -m "Live checks: the harness skips a real check without ERSA_OWNER_ALLOWS_REAL_CLAUDE"',
+    "git commit -F - <<'EOF'\nThe page names ERSA_OWNER_ALLOWS_REAL_CLAUDE.\nEOF",
+    "echo $env:ERSA_OWNER_ALLOWS_REAL_CLAUDE",
+    'if ($env:ERSA_OWNER_ALLOWS_REAL_CLAUDE -eq "1") { "set" }',
+    'test "$ERSA_OWNER_ALLOWS_REAL_CLAUDE" == 1',
+    "Get-ChildItem env:ERSA_OWNER_ALLOWS_REAL_CLAUDE",
+    "node -e \"console.log(process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE === '1')\"",
+    "echo ERSA_OWNER_ALLOWS_REAL_CLAUDE_NOT=1",
+  ]) {
+    assert.equal(refusal(c), null, c);
+  }
+});
+
 test("allows ordinary commands, an offline install, and text that only names a refused command", () => {
   for (const c of [
     "pnpm start",
@@ -108,6 +157,9 @@ test("the hook exits 2 with the reason on a refused command and 0 otherwise, and
   const blocked = hook("npx foo");
   assert.equal(blocked.status, 2);
   assert.match(blocked.stderr, /^Blocked: `npx foo` can download/);
+  const owner = hook("export ERSA_OWNER_ALLOWS_REAL_CLAUDE=1");
+  assert.equal(owner.status, 2);
+  assert.match(owner.stderr, /^Blocked: the command sets ERSA_OWNER_ALLOWS_REAL_CLAUDE/);
   assert.equal(hook("git status").status, 0);
   assert.equal(spawnSync(process.execPath, [HOOK], { input: "not json", encoding: "utf8" }).status, 0);
 });

@@ -34,18 +34,20 @@ test("a session runs with, and shows, the model, effort and permission mode chos
   const chips = ["Model", "Effort", "Permission mode"];
   const choose = async (chip: string, option: string | RegExp) => {
     await page.getByRole("button", { name: new RegExp(`^${chip}:`) }).click();
-    await page.getByRole("listbox", { name: chip }).getByRole("option", { name: option, exact: true }).click();
+    // The first match: the CLI lists its `haiku` alias before a Haiku pinned to an older version.
+    await page.getByRole("listbox", { name: chip }).getByRole("option", { name: option, exact: true }).first().click();
   };
 
-  // An alias (`sonnet`), which Claude Code reports by the full id once a turn has run, and values none of which is a
-  // default. Not `opus`: its row stands for the default, so choosing it changes nothing (FLOW-NEW-SESSION-R46). The
-  // CLI's labels carry a version on some releases and not on others, so the row is found by its first word.
+  // An alias (`haiku`), which Claude Code reports by the full id once a turn has run, and values none of which is a
+  // default. Haiku, the cheapest model, as every real-backend check runs (#836); not `opus`, whose row stands for the
+  // default, so choosing it changes nothing (FLOW-NEW-SESSION-R46). The CLI's labels carry a version on some releases
+  // and not on others, so the row is found by its first word.
   await expect(page.getByRole("button", { name: /^Model:/ })).toBeVisible({ timeout: 60_000 });
-  await choose("Model", /^Sonnet\b/);
+  await choose("Model", /^Haiku\b/);
   await choose("Effort", "Low");
   await choose("Permission mode", "Plan");
   const [model] = await reads(page, ["Model"]);
-  expect(model).toMatch(/^Model: Sonnet\b/);
+  expect(model).toMatch(/^Model: Haiku\b/);
   const chosen = [model, "Effort: Low", "Permission mode: Plan"];
   expect(await reads(page, chips)).toEqual(chosen);
 
@@ -65,17 +67,17 @@ test("a session runs with, and shows, the model, effort and permission mode chos
   await expect(page.getByRole("region", { name: "Transcript" })).toBeVisible({ timeout: 120_000 });
   const [cli] = invocations(ersa.label);
   expect(cli).toMatch(/--permission-mode plan\b/);
-  expect(cli).toMatch(/--model sonnet\b/);
+  expect(cli).toMatch(/--model haiku\b/);
   expect(cli).toMatch(/--effort low\b/);
 
-  // After the first turn: the CLI has reported the model it resolved `sonnet` to, which `session.list` gives as reported
+  // After the first turn: the CLI has reported the model it resolved `haiku` to, which `session.list` gives as reported
   // beside Core's request (PROTO-CORE-API-R102), and the chips still read as chosen (FLOW-NEW-SESSION-R33).
   await expect(page.getByRole("form", { name: "Composer" }).getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 120_000 });
   const listed = await page.evaluate(async () => {
     const all = (await (window as any).__TAURI_INTERNALS__.invoke("core_request", { method: "session.list", params: null })) as { model?: string; model_request?: string; effort?: string; permission_mode: string }[];
     return all.map(({ model, model_request, effort, permission_mode }) => ({ model, model_request, effort, permission_mode }));
   });
-  expect(listed).toEqual([{ model: expect.stringMatching(/^claude-sonnet-/), model_request: "sonnet", effort: "low", permission_mode: "plan" }]);
+  expect(listed).toEqual([{ model: expect.stringMatching(/^claude-haiku-/), model_request: "haiku", effort: "low", permission_mode: "plan" }]);
   expect(await reads(page, chips)).toEqual(chosen);
   await ersa.shot("after-first-turn");
 });
