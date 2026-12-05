@@ -45,11 +45,24 @@ async fn an_inspect_holds_one_place_and_with_none_free_answers_at_once() {
     for n in 0..CAP {
         std::fs::create_dir_all(here.join(format!("stray-{n}"))).unwrap();
     }
+    // A measuring another test gave up on keeps its place until its thread
+    // returns, which can be just after that test ends: an inspect refused
+    // then is asked again, until a minute has passed.
+    let until = tokio::time::Instant::now() + Duration::from_secs(60);
     for n in 0..CAP {
         let mut client = s.core.client().await;
         let id = format!("f:{project}:stray-{n}");
-        let asked = client.request("cleanup.inspect", json!({ "id": id })).await;
-        support::reached(&gate).await;
+        let asked = loop {
+            let asked = client.request("cleanup.inspect", json!({ "id": id })).await;
+            tokio::select! {
+                () = gate.reached() => break asked,
+                answer = client.response(asked) => {
+                    assert_eq!(kind(&answer["error"]), "vcs_error", "inspect {n}: {answer}");
+                    assert!(tokio::time::Instant::now() < until, "no place came free: {answer}");
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+        };
         clients.push((client, asked));
     }
 
