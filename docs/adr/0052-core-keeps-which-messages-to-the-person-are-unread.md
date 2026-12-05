@@ -7,7 +7,7 @@
 
 ## Context
 
-A session's message to the person waits in the rail until the person reads it (PRD-ERSA-R19, ADR 0051). The message is the backend's: for Claude Code it is a call of the CLI's tool for messaging the user, which the session record holds. Whether the person has read it is not the backend's: no backend records it. ADR 0042 lists what Core stores per session, and a read mark is not on the list. Without one, Core forgets after a restart which messages still wait, and the rail either drops them or shows every message again.
+A session's message to the person waits in the rail until the person reads it (PRD-ERSA-R19, ADR 0051). The message itself is in the backend's record: a call of the harness tools server's `message_person` and its result, which the session record holds. Whether the person has read it is not the backend's: no backend records it. ADR 0042 lists what Core stores per session, and a read mark is not on the list. Without one, Core forgets after a restart which messages still wait, and the rail either drops them or shows every message again.
 
 ## Options considered
 

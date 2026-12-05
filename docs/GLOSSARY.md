@@ -50,7 +50,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Attachment**: a file, image or folder that goes with a message. An image goes to the backend as an image; a file or folder goes as its path.
 - **Permission request**: the agent asking the user to approve an action before it runs.
 - **Question**: the agent asking the user to choose or answer something that is not a permission.
-- **Message to the person**: what an agent tells the person through Ersa's tool for messaging them, or its backend's own where it has one, outside the turn's own text. It waits on its session's tile and in the shelf, behind any request, until the person reads it. The protocol's `person.message` is the event.
+- **Message to the person**: what an agent tells the person through Ersa's tool for messaging them, outside the turn's own text. It waits on its session's tile and in the shelf, behind any request, until the person reads it. The protocol's `person.message` is the event.
 - **Replay capture**: what the replay server sent for one fixture, kept as a file the Interface's tests replay without running Core.
 - **Replay server**: a stand-in Core that serves recorded fixtures over the Interface protocols, used for interface development and tests. It is read-only: it refuses every request that would create or change a session, project, workspace or setting.
 
