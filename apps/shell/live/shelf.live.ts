@@ -49,7 +49,7 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
   await expect(chevron).toHaveAttribute("aria-expanded", "true");
   await expect(shelf.getByText("Permission request")).toBeVisible({ timeout: 30_000 });
   await expect(shelf).toContainText("shelf-check.txt");
-  await expect(shelf.getByRole("button", { name: "Allow" })).toBeVisible();
+  await expect(shelf.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
   // The active session is unchanged, and the transcript did not move or resize (R01, R04).
   await expect(transcript).toContainText("Reply with the single word ready.");
   await expect(transcript).not.toContainText("shelf-check.txt");
