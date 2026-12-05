@@ -99,12 +99,13 @@ async fn setup(backend: &Backend) -> (TestCore, Client, Value, Value, Value) {
 /// The backend holds conversations for the project's own folder and for an
 /// isolated workspace's that Core has no session for, one filed with the
 /// root's that ran in another folder among them; Core holds one session it
-/// started. `session.list` lists that one alone, asks the backend for no
-/// folder's records, and lists the same after a restart; the others are
-/// offered by `session.list_outside` instead.
+/// started. `session.list` lists that one alone, adding none of the records
+/// in the folder it lists to follow that session's conversation
+/// (FLOW-RESUME-SESSION-R41), and lists the same after a restart; the
+/// others are offered by `session.list_outside` instead.
 // verifies: FLOW-RESUME-SESSION-R24
 #[tokio::test(flavor = "multi_thread")]
-async fn session_list_holds_exactly_the_sessions_core_holds_and_lists_no_folder() {
+async fn session_list_holds_exactly_the_sessions_core_holds_and_adds_none_from_a_folder() {
     let backend = Backend::default();
     let (core, mut client, _project, root, isolated) = setup(&backend).await;
     backend.record("rec-root", "in the root", &path(&root), &path(&root));
@@ -121,11 +122,12 @@ async fn session_list_holds_exactly_the_sessions_core_holds_and_lists_no_folder(
 
     let before = listings(&backend);
     let listed = sessions(&mut client).await;
+    // The root's folder was listed, for the stopped session there.
+    assert_eq!(listings(&backend), before + 1);
     assert_eq!(listed.len(), 1, "{listed:#?}");
     assert_eq!(listed[0]["id"], ersa);
     assert_eq!(listed[0]["workspace_id"], root["id"]);
     assert_eq!(listed[0]["title"], "from ersa");
-    assert_eq!(listings(&backend), before, "session.list listed a folder");
 
     // What Core holds is what its store holds, and no other.
     let rows = core.core().store.sessions().await.unwrap();
@@ -133,9 +135,7 @@ async fn session_list_holds_exactly_the_sessions_core_holds_and_lists_no_folder(
 
     let core = restart(core, &backend).await;
     let mut client = core.client().await;
-    let before = listings(&backend);
     assert_eq!(listed_ids(&mut client).await, [ersa]);
-    assert_eq!(listings(&backend), before, "session.list listed a folder");
     assert_eq!(offered(&mut client).await, ["rec-isolated", "rec-root"]);
 }
 
