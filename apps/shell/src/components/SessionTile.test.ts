@@ -32,6 +32,7 @@ describe("a session's tile", () => {
       }),
     );
 
+  // verifies: FLOW-APPROVE-PERMISSION-R22
   it("makes the chevron of a session that isn't the active one a button named for its shelf, saying whether it is open", () => {
     const html = draw({ state: "waiting_user", pending: [{ kind: "permission", request_id: "r" }] });
     expect(html).toContain(

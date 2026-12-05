@@ -243,6 +243,7 @@ describe("the shelf and keyboard focus", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  // verifies: FLOW-APPROVE-PERMISSION-R08
   it("closes once nothing is pending, with focus from the shelf on the tile, since its chevron is gone", () => {
     openShelf();
     act(() => list([{ ...waiting, state: "running", tile: { state: "running", pending: [] } }, active]));
@@ -251,6 +252,7 @@ describe("the shelf and keyboard focus", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /^(?!Request from).*Write the notes/ }));
   });
 
+  // verifies: FLOW-APPROVE-PERMISSION-R08
   it("leaves focus where it is when the shelf closes while focus is elsewhere", () => {
     openShelf();
     const tile = screen.getByRole("button", { name: /^(?!Request from).*Write the notes/ });

@@ -3,7 +3,6 @@
 - Status: accepted
 - Date: 2026-12-03
 - Supersedes: 0045
-- Amended by: 0052 (the person's arrangement of a session also holds which of its messages to the person are unread)
 - Related briefs: FLOW-RESUME-SESSION, PROTO-CORE-API, PROTO-CLAUDE-CODE-STREAM, FLOW-ARCHIVE-DELETE-SESSION, FLOW-ORGANIZE-SESSIONS, FLOW-CLEAN-UP, ARCH-CORE, LAY-SHELL
 
 ## Context

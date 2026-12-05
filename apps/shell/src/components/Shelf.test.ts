@@ -70,6 +70,7 @@ describe("the shelf", () => {
     expect(text(draw({ state: "permission", request: bare }, { cost: "$0.82" }))).toMatch(/ · \$0\.82 Deny/);
   });
 
+  // verifies: FLOW-APPROVE-PERMISSION-R23
   it("is a dialog that leaves the window usable, named for its session, read kind, asked, details, readouts, answers", () => {
     const html = draw({ state: "permission", request, place: { n: 1, m: 3 } }, { ring: 0.53, cost: "$0.82" });
     expect(html).toMatch(/^<div class="shelf" role="dialog" tabindex="-1" aria-label="Request from Fix the flaky reconnect test"/);
@@ -151,6 +152,7 @@ describe("the shelf", () => {
     expect(draw({ state: "permission", request })).toContain(answers);
   });
 
+  // verifies: FLOW-APPROVE-PERMISSION-R23
   it("is the accent for a question, and reads its kind, what it asks, the readouts, then its answers", () => {
     const html = draw({ state: "question", requestId: "r3", questions: [{ id: "q1", text: "Which branch?", multi_select: false, takes_text: false }] }, { ring: 0.53, cost: "$0.82" });
     // The shelf takes its open tile's tone, so the two never differ.

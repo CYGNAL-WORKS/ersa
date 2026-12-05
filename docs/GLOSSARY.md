@@ -5,7 +5,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 ## Product
 
 - **Ersa**: the application. Capitalized as a proper noun in prose, lowercase `ersa` as an identifier.
-- **Person**: the human at Ersa's window. A session can message the person as it messages another session, whether or not the person has a session of their own open. Briefs written before the term say the user for the same human.
+- **Person**: the human at Ersa's window, who starts sessions, works with them, and reads each one's updates in it (ADR 0052). Briefs written before the term say the user for the same human.
 - **Co-work**: how Ersa means a person to work: at their own machine, with an agent or without one, while co-workers work beside them and report back in Ersa (ADR 0051).
 - **Co-worker**: a session that works beside the person in its own workspace, using the project's real tools through their own MCP servers, and reports back to the person with what it found, an image or clip to look at, or a question. Any session can be one.
 - **Backend**: a vendor agent product that Ersa drives, such as Claude Code or GitHub Copilot, or a local-inference harness. The user installs it, and signs in to it through its own sign-in, which Ersa can start for them (ADR 0040). *Not: the AI.*
@@ -50,7 +50,6 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Attachment**: a file, image or folder that goes with a message. An image goes to the backend as an image; a file or folder goes as its path.
 - **Permission request**: the agent asking the user to approve an action before it runs.
 - **Question**: the agent asking the user to choose or answer something that is not a permission.
-- **Message to the person**: what an agent tells the person through Ersa's tool for messaging them, outside the turn's own text. It waits on its session's tile and in the shelf, behind any request, until the person reads it. The protocol's `person.message` is the event.
 - **Replay capture**: what the replay server sent for one fixture, kept as a file the Interface's tests replay without running Core.
 - **Replay server**: a stand-in Core that serves recorded fixtures over the Interface protocols, used for interface development and tests. It is read-only: it refuses every request that would create or change a session, project, workspace or setting.
 
@@ -67,12 +66,12 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Data folder**: the folder where one build of Ersa keeps what is its own for one person on one host, among it Core's database, the app log, the diagnostic log and, unless the user chose another place, the isolated workspaces it makes. It is never in a project's folder (ADR 0043). A development build's is Ersa's application data folder itself, the place the platform gives an application for its data (`%LOCALAPPDATA%\Ersa` on Windows); the daily build's is the `daily` folder inside that (ADR 0035).
 - **App log**: Core's log of its own operational records (process started, exited, failed to start, Core restarted). Not part of any session record; Core reads it back at startup for each session's first and last facts.
 - **Diagnostic log**: what Core writes for a person to read when something goes wrong: warnings and errors with their reasons, kept in a file in Ersa's data folder. Not the app log: Core never reads it back.
-- **Harness tools server**: the MCP tools Core exposes to every session's backend: starting sessions, messaging the person, and messages between sessions where the backend's own tools don't reach, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
+- **Harness tools server**: the MCP tools Core exposes to every session's backend: starting sessions, messages between sessions where the backend's own tools don't reach, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
 - **Orchestrator**: an agent session that hands work to other sessions: it lists, messages and starts them.
 
 ## Interface
 
-- **Rail**: the left column listing sessions as tiles in groups, by project unless the user arranges them otherwise. Messages to the person wait there until the person reads them. *Not: sidebar.*
+- **Rail**: the left column listing sessions as tiles in groups, by project unless the user arranges them otherwise. *Not: sidebar.*
 - **Tile**: a session's entry in the rail: backend icon, title, state, context ring, and cost as reported by the backend.
 - **Project heading**: a project's row in the rail, above the tiles of its sessions. It collapses and expands them.
 - **Group**: a run of tiles in the rail under one heading. The user chooses how the rail groups: by project, section or date, or not at all; pinned sessions lead in their own group whichever is chosen.
@@ -82,7 +81,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Tile menu**: the menu of actions on one session, opened from its tile's More button, a right-click or the context-menu key.
 - **Unseen session**: a session that went idle after working while it was not the active session, or that the user marked as unread, until the user makes it active or marks it as read.
 - **Foot**: the bottom of the rail. Empty unless Ersa can't reach Core.
-- **Shelf**: the panel that pulls out from a tile when the session needs the user (a permission request or a question) or has a message to the person, answerable without changing the active session. The chevron on the tile is its handle. *Not: drawer, flyout.*
+- **Shelf**: the panel that pulls out from a tile when the session needs the user (a permission request or a question), answerable without changing the active session. The chevron on the tile is its handle. *Not: drawer, flyout.*
 - **Context ring**: the circular gauge showing the share of its context window a session has used, on its tile and in the session controls, where it reads a usage window instead when one is nearer its limit.
 - **Usage window**: a span of time over which a backend counts an account's use against a limit, such as a plan's five-hour and weekly limits. The backend reports each window's share used and when it resets.
 - **Transcript**: the main area rendering the active session's projection as a document with cards. *Not: chat history, chat log.*
