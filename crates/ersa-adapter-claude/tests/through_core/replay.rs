@@ -25,7 +25,9 @@ fn comparable(mut envelope: Value) -> Value {
 }
 
 /// `events` without the passthroughs of the requests to name the session and
-/// for its context, renumbered from the first.
+/// for its context, renumbered from the first, and the `initialize` one
+/// without the harness tools server it declares (asserted declared), which
+/// the recording, made before Ersa declared it, does not hold.
 fn without_title_request(events: Vec<Value>) -> Vec<Value> {
     let first = events.first().map_or(0, |e| e["seq"].as_u64().unwrap());
     let mut kept: Vec<Value> = events
@@ -37,6 +39,12 @@ fn without_title_request(events: Vec<Value>) -> Vec<Value> {
         .collect();
     for (n, event) in kept.iter_mut().enumerate() {
         event["seq"] = json!(first + n as u64);
+        if event["event"]["kind"] == "control_request/initialize" {
+            let request = event["event"]["payload"]["request"]
+                .as_object_mut()
+                .unwrap();
+            assert_eq!(request.remove("sdkMcpServers"), Some(json!(["ersa"])));
+        }
     }
     kept
 }

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::claude::{
     OnTransport, fixture, fixtures_of, is_context_request, is_title_request, isolated_claude,
-    parse, sent_but_title, stub, stub_asking_at,
+    parse, sent_but_title, stub, stub_asking_at, without_declared_server,
 };
 use crate::support::{Client, start_with_adapters, tempdir, workspace};
 use ersa_adapter::Adapter;
@@ -93,7 +93,8 @@ async fn a_claude_session_round_trips_a_permission_through_core() {
     // CLI to name the session.
     assert_eq!(sent_but_title(&transport), sent);
     // And the raw log holds both directions exactly as they crossed, and
-    // nothing else: Core's lifecycle facts are in the app log.
+    // nothing else: Core's lifecycle facts are in the app log. The server
+    // `initialize` declares is set aside, as above.
     let log = client.result("session.raw_log", json!({ "id": id })).await;
     let log = log.as_array().unwrap();
     let crossed: Vec<(String, String)> = log
@@ -101,7 +102,7 @@ async fn a_claude_session_round_trips_a_permission_through_core() {
         .map(|e| {
             (
                 e["dir"].as_str().unwrap().into(),
-                e["line"].as_str().unwrap().into(),
+                without_declared_server(e["line"].as_str().unwrap()),
             )
         })
         .collect();
