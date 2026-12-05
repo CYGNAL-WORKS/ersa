@@ -61,7 +61,8 @@ test("each primitive's scene holds its motion part-way, with what is leaving sti
   // The last keeps its place: fourth before and after.
   const [parser, flaky, sketch, retire] = seen.tiles;
   expect(retire?.transform).toBe("");
-  for (const moved of [parser, flaky]) expect(moved?.transform).toMatch(/^translateY\(-?\d/);
+  // Held as the computed value: a vertical move, as a matrix.
+  for (const moved of [parser, flaky]) expect(moved?.transform).toMatch(/^matrix\(1, 0, 0, 1, 0, -?[1-9]/);
   expect(sketch?.transform).toBe("");
   expect(partWay(sketch?.opacity)).toBe(true);
   expect(seen.ghosts.map((g) => [g.title, g.inert, g.hidden])).toEqual([["Port the runner", true, "true"]]);

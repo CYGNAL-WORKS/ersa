@@ -35,7 +35,8 @@
   height: auto;
 }
 
-/* While the room grows, what it holds is clipped to it, so the arriving note never paints over the transcript. */
+/* While the room grows, or closes as the note leaves, what it holds is clipped to it, so the note never paints over
+   the transcript. */
 .composer-room[data-easing] {
   overflow: clip;
 }

@@ -10,7 +10,6 @@ export interface FakeRun {
   options: KeyframeAnimationOptions;
   state: "running" | "paused" | "finished" | "canceled";
   playbackRate: number;
-  committed: boolean;
   currentTime: number;
   animation: Animation;
 }
@@ -33,7 +32,7 @@ export function fakeAnimations(): FakeRun[] {
     const over = () => run.state === "finished" || run.state === "canceled";
     const animation = {
       finished,
-      effect: { getComputedTiming: () => ({ duration: options.duration }) },
+      effect: { getComputedTiming: () => ({ duration: options.duration }), getKeyframes: () => keyframes, target: this },
       finish: () => {
         if (over()) return;
         run.state = "finished";
@@ -52,9 +51,6 @@ export function fakeAnimations(): FakeRun[] {
       pause: () => {
         run.state = "paused";
       },
-      commitStyles: () => {
-        run.committed = true;
-      },
       set currentTime(time: number) {
         run.currentTime = time;
       },
@@ -62,7 +58,7 @@ export function fakeAnimations(): FakeRun[] {
         return run.currentTime;
       },
     } as unknown as Animation;
-    const run: FakeRun = { el: this, keyframes, options, state: "running", playbackRate: 1, committed: false, currentTime: 0, animation };
+    const run: FakeRun = { el: this, keyframes, options, state: "running", playbackRate: 1, currentTime: 0, animation };
     runs.push(run);
     started.push(run);
     return animation;

@@ -48,7 +48,9 @@ export function useNoteRoom(note: ReactNode | undefined, words: RefObject<HTMLEl
     if (!zone || !held) return;
     const eases = noted || easedNoted.current;
     easedNoted.current = noted;
-    ease.change(zone, eases, { to: noted || inColumn() ? held.offsetHeight : 0, clipGrowth: true });
+    // Closing as the note leaves, the room clips it too, so the note, still drawn as it plays its exit, never paints
+    // over what lies above the room.
+    ease.change(zone, eases, { to: noted || inColumn() ? held.offsetHeight : 0, clipGrowth: true, clipShrink: !noted });
   };
   // Every render, before paint: whatever changed the room's height, it eases from where it was.
   useLayoutEffect(() => easeRoom.current());

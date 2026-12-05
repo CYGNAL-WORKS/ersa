@@ -78,7 +78,8 @@
   gap: var(--space-xs);
 }
 
-/* While the room eases to a new height, what it holds is clipped to it, so the note never paints over the wordmark. */
+/* While the room grows, or closes as the note leaves, what it holds is clipped to it, so the note never paints over
+   the wordmark. */
 .new-session-above[data-easing] {
   overflow: clip;
 }

@@ -169,7 +169,7 @@ describe("one thing leaving", () => {
       holdPartWay(owner(), 1 / 4);
       await ended();
     });
-    expect(runs[0]).toMatchObject({ state: "canceled", committed: true, currentTime: 30 });
+    expect(runs[0]).toMatchObject({ state: "canceled", currentTime: 30 });
     expect(note()?.hasAttribute("inert")).toBe(true);
   });
 

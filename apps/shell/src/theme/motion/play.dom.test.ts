@@ -17,6 +17,7 @@ function element() {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.replaceChildren();
   document.documentElement.removeAttribute("style");
   dropAnimations();
@@ -121,16 +122,31 @@ describe("a motion started through the module", () => {
 });
 
 describe("the gallery's hold", () => {
-  it("pauses each motion part-way, keeps what it shows, and leaves it unended, so what was leaving stays", async () => {
+  it("pauses each motion part-way, keeps the value it gives each property it moves, and leaves it unended, so what was leaving stays", async () => {
     motionSetting(false);
     const runs = fakeAnimations();
     const root = element();
     const end = vi.fn();
-    play(root, fade, timing, end);
+    play(root, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 4px" }], timing, end);
     root.getAnimations = () => runs.map((r) => r.animation);
+    // jsdom computes no animation: what the browser would give a quarter of the way stands in.
+    const partWay: Record<string, string> = { opacity: "0.75", translate: "0px 1px" };
+    vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({ getPropertyValue: (name: string) => partWay[name] ?? "" }) as CSSStyleDeclaration);
     holdPartWay(root, 1 / 4);
     await ended();
-    expect(runs[0]).toMatchObject({ currentTime: 40, committed: true, state: "canceled" });
+    expect(runs[0]).toMatchObject({ currentTime: 40, state: "canceled" });
+    expect([root.style.opacity, root.style.translate]).toEqual(["0.75", "0px 1px"]);
     expect(end).not.toHaveBeenCalled();
+  });
+
+  it("keeps a CSS transition's value where it was held, not its end", () => {
+    const root = element();
+    const transition = { transitionProperty: "display", effect: { getComputedTiming: () => ({ duration: 200 }), target: root }, pause: vi.fn(), cancel: vi.fn(), currentTime: 0 };
+    root.getAnimations = () => [transition as unknown as Animation];
+    vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({ getPropertyValue: (name: string) => (name === "display" ? "block" : "") }) as CSSStyleDeclaration);
+    holdPartWay(root, 1 / 4);
+    expect(transition.currentTime).toBe(50);
+    expect(root.style.display).toBe("block");
+    expect(transition.cancel).toHaveBeenCalled();
   });
 });

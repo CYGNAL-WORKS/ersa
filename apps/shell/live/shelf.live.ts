@@ -66,10 +66,11 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
 
   // Choosing the chevron again closes it; opening it and then making its session active closes it too (R26).
   await chevron.click();
-  // It slides back and fades before it goes, out of reach meanwhile.
-  const closing = page.locator(".shelf-layer[inert] > .shelf");
+  // It slides back and fades before it goes, out of reach meanwhile: the motion module's presence plays its arrive
+  // back as a Web Animation.
+  const closing = page.locator(".shelf-layer > .shelf[inert]");
   await expect(closing).toHaveCount(1);
-  expect(await closing.evaluate((el) => getComputedStyle(el).animationName)).toBe("shelf-back");
+  expect(await closing.evaluate((el) => el.getAnimations().filter((a) => !("animationName" in a)).length)).toBe(1);
   // The same element that was open, so it keeps the join measured beside its tile as it goes.
   expect(await closing.evaluate((el) => el.style.getPropertyValue("--shelf-join-height"))).toMatch(/^[1-9]/);
   await expect(closing).toHaveCount(0);
