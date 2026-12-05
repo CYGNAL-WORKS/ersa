@@ -653,6 +653,14 @@ struct Presented {
     /// the backend's to say (ADR 0033); every start looks again
     /// (FLOW-RESUME-SESSION-R33, R19).
     record_found: bool,
+    /// The earlier records the adapter reported with the session's record
+    /// in Core's latest listing of its folder, sorted, which stay the
+    /// backend's when the session is deleted (FLOW-ARCHIVE-DELETE-SESSION-R16).
+    /// `None` while Core does not know: before it has listed the folder,
+    /// after a listing that failed or did not answer in time, and while the
+    /// listing holds no record of the session's own. Held in memory only, as
+    /// the adapter's to say (ADR 0042).
+    earlier_records: Option<Vec<String>>,
     /// How many titles the session has taken other than its record's: a
     /// rename Core made, or one the backend announced. A read of the record
     /// begun before one holds the title from before it, so does not put
@@ -912,6 +920,7 @@ impl Handle {
                 reported: Default::default(),
                 last_activity_at: None,
                 record_found: false,
+                earlier_records: None,
                 titles_taken: 0,
             }),
             hub: Mutex::default(),
@@ -1091,6 +1100,9 @@ impl Handle {
             unseen: row.unseen,
             last_activity_at: presented.last_activity_at,
             deleting: row.deleting,
+            // Whether anything of the conversation stays once the session's
+            // record is deleted, as the delete question says (R16).
+            has_earlier_records: presented.earlier_records.map(|e| !e.is_empty()),
             tile,
         }
     }
@@ -3978,6 +3990,7 @@ mod tests {
             reported: Default::default(),
             last_activity_at: None,
             record_found: false,
+            earlier_records: None,
             titles_taken: 0,
         };
         let begun = presented.titles_taken;
@@ -4017,6 +4030,7 @@ mod tests {
             reported: Default::default(),
             last_activity_at: None,
             record_found: false,
+            earlier_records: None,
             titles_taken: 0,
         };
         let summary = || RecordSummary {
@@ -4044,6 +4058,7 @@ mod tests {
             reported: Default::default(),
             last_activity_at: None,
             record_found: false,
+            earlier_records: None,
             titles_taken: 0,
         };
         let summary = |at: Option<&str>| RecordSummary {

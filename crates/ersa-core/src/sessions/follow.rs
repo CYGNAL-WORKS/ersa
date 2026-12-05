@@ -18,9 +18,10 @@ use ersa_protocol::core_api::WorkspaceState;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::backend_only::{Folder, list_folders, summarize};
+use super::backend_only::{Folder, Listed, list_folders, summarize};
 use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
+use crate::lock;
 use crate::persistence::SessionRow;
 
 /// What reading when a record was last active found.
@@ -143,6 +144,11 @@ impl SessionManager {
                 Ok(turn) => turns.push(turn),
                 Err(refusal) => {
                     tracing::warn!(%workspace, ?refusal, "the workspace's sessions did not follow their conversation this time");
+                    // Its folder was not listed, so what was known of its
+                    // sessions' earlier records may be out of date.
+                    for folder in folders.iter().filter(|f| f.workspace.id == workspace) {
+                        self.learn_earlier(folder, None);
+                    }
                     folders.retain(|folder| folder.workspace.id != workspace);
                     unfollowed.insert(workspace);
                 }
@@ -173,6 +179,7 @@ impl SessionManager {
             // A folder that could not be listed says nothing of its sessions.
             let Some(listed) = listed else {
                 unfollowed.insert(folder.workspace.id.clone());
+                self.learn_earlier(folder, None);
                 continue;
             };
             let backend = folder.adapter.backend().to_string();
@@ -215,8 +222,37 @@ impl SessionManager {
             for found in found {
                 self.move_to(found).await;
             }
+            // Read once the moves are made, so a session that moved learns
+            // its new record's.
+            self.learn_earlier(folder, Some(&listed));
         }
         Some(unfollowed)
+    }
+
+    /// Takes what `listed`, the folder's listing, says of the earlier
+    /// records of each session Core holds there: whether anything of its
+    /// conversation stays once its record is deleted
+    /// (FLOW-ARCHIVE-DELETE-SESSION-R16). A session whose record the listing
+    /// holds learns the earlier records the adapter reported with it; one
+    /// whose record it does not hold (gone, or itself an earlier record of a
+    /// record listed there), and every one when the folder could not be
+    /// listed (`None`), is not known.
+    fn learn_earlier(&self, folder: &Folder, listed: Option<&Listed>) {
+        let backend = folder.adapter.backend();
+        for handle in self.handles() {
+            if handle.backend != backend || handle.workspace_id != folder.workspace.id {
+                continue;
+            }
+            // The record the session is on now, a move just made included.
+            let Some(row) = handle.stored_row() else {
+                continue;
+            };
+            let earlier = listed.and_then(|listed| {
+                let record = row.backend_session_id.as_ref()?;
+                listed.get(record).cloned()
+            });
+            lock(&handle.presented).earlier_records = earlier;
+        }
     }
 
     /// Of `targets`, records that each carry one conversation on, the one

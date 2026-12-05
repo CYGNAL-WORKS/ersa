@@ -27,8 +27,11 @@ export type TargetKind = NonNullable<ToolRequested["target_kind"]>;
 
 export type Item =
   /** The user's words, and what came with them in the order sent (FLOW-SEND-MESSAGE-R11). */
-  /** A message to the agent; `origin` when it is not the person's own (the backend's, or another session's). */
-  | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session" | "system" }
+  /**
+   * A message to the agent; `origin` when it is not the person's own (the backend's, or another session's), and for
+   * another session's, `peer` names that session when the backend does (FLOW-CO-WORK-R02).
+   */
+  | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session" | "system"; peer?: string }
   /** The agent's words. Several events share a block and grow its text until one is `final`. */
   | { kind: "assistant"; key: string; text: string; final: boolean }
   | { kind: "thinking"; key: string; summary?: string; final: boolean }
@@ -130,6 +133,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
         text: event.text,
         ...(event.attachments?.length ? { attachments: event.attachments } : {}),
         ...(event.origin !== "human" ? { origin: event.origin } : {}),
+        ...(event.origin === "peer_session" && event.peer ? { peer: event.peer.name } : {}),
       });
     case "assistant.text":
       return put(next, { kind: "assistant", key: `text:${event.block_id}`, text: event.text, final: event.final });

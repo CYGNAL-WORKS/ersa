@@ -469,6 +469,22 @@ impl ClaudeProjector {
         uuid: String,
         value: Value,
     ) -> Vec<Projected> {
+        // A message another session sent: the CLI marks it an echo too, but
+        // no host message is behind it. It belongs to the turn it starts, or
+        // to the one that took it in after a tool (FLOW-CO-WORK-R02).
+        let text = || {
+            user_message(&value)
+                .map(|message| message.text)
+                .unwrap_or_default()
+        };
+        if let Some(message) = crate::peers::peer_message(value.get("origin"), text) {
+            let mut out = self.ensure_turn(line);
+            out.push(Projected::of_message(
+                Some(uuid),
+                Event::UserMessage(message),
+            ));
+            return out;
+        }
         if is_replay == Some(true) {
             return self.echo(line, uuid, value);
         }

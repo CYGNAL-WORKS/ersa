@@ -1270,6 +1270,10 @@ export interface Session {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 /**
  * A section the user made to group sessions in the rail.
@@ -1536,6 +1540,10 @@ export interface Session1 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session2 {
   id: Id;
@@ -1593,6 +1601,10 @@ export interface Session2 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session3 {
   id: Id;
@@ -1650,6 +1662,10 @@ export interface Session3 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session4 {
   id: Id;
@@ -1707,6 +1723,10 @@ export interface Session4 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session5 {
   id: Id;
@@ -1764,6 +1784,10 @@ export interface Session5 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session6 {
   id: Id;
@@ -1821,6 +1845,10 @@ export interface Session6 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session7 {
   id: Id;
@@ -1878,6 +1906,10 @@ export interface Session7 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session8 {
   id: Id;
@@ -1935,6 +1967,10 @@ export interface Session8 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session9 {
   id: Id;
@@ -1992,6 +2028,10 @@ export interface Session9 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface SessionDeleteResult {
   id: Id;
@@ -2066,6 +2106,10 @@ export interface Session10 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface AttachmentInspectResult {
   path: string;
@@ -2148,6 +2192,10 @@ export interface Session11 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session12 {
   id: Id;
@@ -2205,6 +2253,10 @@ export interface Session12 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session13 {
   id: Id;
@@ -2262,6 +2314,10 @@ export interface Session13 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session14 {
   id: Id;
@@ -2319,6 +2375,10 @@ export interface Session14 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session15 {
   id: Id;
@@ -2376,6 +2436,10 @@ export interface Session15 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session16 {
   id: Id;
@@ -2433,6 +2497,10 @@ export interface Session16 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface Session17 {
   id: Id;
@@ -2490,6 +2558,10 @@ export interface Session17 {
    * Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set.
    */
   deleting?: "running" | "failed";
+  /**
+   * Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read.
+   */
+  has_earlier_records?: boolean;
 }
 export interface SessionSubscribeResult {
   /**

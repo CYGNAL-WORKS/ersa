@@ -150,7 +150,75 @@ describe("the delete question against Core", () => {
     await deletion.start();
     expect(last()).toEqual({ kind: "asking", changed: false, goes: { kind: "filesStay", path: "D:\\Projects\\ersa" } });
     await deletion.confirm();
-    expect(calls).toEqual([{ method: "session.delete", params: { id: "s1" } }]);
+    expect(calls.filter((c) => c.method !== "session.list")).toEqual([{ method: "session.delete", params: { id: "s1" } }]);
+  });
+
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
+  it("says whether the conversation has earlier records the delete leaves, as Core's list says, root and isolated", async () => {
+    const listing = (earlier?: boolean) => () => [{ id: "s0" }, { id: "s1", ...(earlier === undefined ? {} : { has_earlier_records: earlier }) }];
+    // Isolated, with earlier records: asked, and deleting, with them.
+    const isolatedCore = fakeCore({
+      "workspace.changes": [() => clean],
+      "session.list": [listing(true)],
+      "workspace.list": [() => [isolated]],
+      "session.delete": [() => ({ id: "s1", workspace_deleted: true, branch_kept: false })],
+    });
+    const one = run(isolatedCore.client);
+    await one.deletion.start();
+    expect(one.last()).toMatchObject({ kind: "asking", earlier: true });
+    await one.deletion.confirm();
+    expect(one.phases.find((p) => p.kind === "deleting")).toMatchObject({ earlier: true });
+    // Root, with none: the list is read there too.
+    const rootCore = fakeCore({ "session.list": [listing(false)] });
+    const two = run(rootCore.client, root);
+    await two.deletion.start();
+    expect(two.last()).toEqual({ kind: "asking", changed: false, goes: { kind: "filesStay", path: "D:\\Projects\\ersa" }, earlier: false });
+    // Not known, as Core lists it before its first listing of the folder: no `earlier`.
+    const three = run(fakeCore({ "session.list": [listing()] }).client, root);
+    await three.deletion.start();
+    expect(three.last()).not.toHaveProperty("earlier");
+    // A deletion that fails keeps what the question said.
+    const failing = run(
+      fakeCore({
+        "session.list": [listing(true)],
+        "session.delete": [
+          () => {
+            throw refusal("internal", "The folder is in use.");
+          },
+        ],
+      }).client,
+      root,
+    );
+    await failing.deletion.start();
+    await failing.deletion.confirm();
+    expect(failing.last()).toMatchObject({ kind: "failed", earlier: true });
+    // And so does Try again when its read of what is left fails.
+    const retried = run(
+      fakeCore({
+        "workspace.changes": [
+          () => clean,
+          () => {
+            throw refusal("internal", "git took too long to answer.");
+          },
+        ],
+        "session.list": [listing(true), listing(true)],
+        "workspace.list": [() => [isolated], () => [isolated]],
+        "session.delete": [
+          () => {
+            throw refusal("internal", "The folder is in use.");
+          },
+        ],
+      }).client,
+    );
+    await retried.deletion.start();
+    await retried.deletion.confirm();
+    await retried.deletion.start();
+    expect(retried.last()).toMatchObject({ kind: "failed", earlier: true });
+    // A list that could not be read says nothing either.
+    const four = run(fakeCore({}).client, root);
+    await four.deletion.start();
+    expect(four.last()).toMatchObject({ kind: "asking" });
+    expect(four.last()).not.toHaveProperty("earlier");
   });
 
   // verifies: FLOW-ARCHIVE-DELETE-SESSION-R08

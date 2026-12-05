@@ -73,24 +73,33 @@
 //   7. after a finished sign-in, runs `claude auth logout` against the scratch folder,
 //      so the credential is withdrawn before the folder is deleted;
 //   8. notes, before the folder is deleted, which processes left a session record in it.
+// The running session's record, as it stood when that session stopped (before
+// any resume added to it), is kept beside its recording.
 //
-// Nothing captured reaches disk until all of it has passed the check below.
-// Every line is redacted (scripts/redact.mjs; the account's own email,
-// organization and name are learned from what the CLI reports and replaced
-// wherever they appear). Then, if any line still carries something shaped like
-// a token, a key or an authorization code, or an account detail, the run fails
-// and writes nothing: it names the file, line and kind, never the line. The
-// recorder never prints a captured line or address.
+// Every CLI runs through the recorders' driver (scripts/claude-invocation.mjs),
+// each session under its guard; this recorder runs no tool, so a permission
+// prompt is denied and stops the run, which then writes nothing and runs no
+// further ending.
+//
+// Nothing captured reaches disk until all of it has passed the shared
+// redaction and its checks (scripts/redact.mjs, writeRecording; the account's
+// own email, organization and name are learned from what the CLI reports and
+// replaced wherever they appear). If any line still carries something shaped
+// like a token, a key or an authorization code, or an account detail, the run
+// fails and writes nothing: it names the file, line and kind, never the line.
+// The recorder never prints a captured line or address.
 //
 // Writes, under docs/briefs/protocol/fixtures/claude-code/<version>/sign-in/
 // (a folder of its own: the adapter's tests read every recording beside it),
 // a `.jsonl` (stdout, one line per line; a text line is written as a JSON
 // string) and a `.meta.json` per process: `<NN>-sign-in-<ending>`, the sign-in;
 // `-running`, for `finished` `-resumed`, `-probe`, after a finished sign-in `-sign-out`, and a refused
-// control route's process `-refused`.
+// control route's process `-refused`. And `record/<NN>-sign-in-<ending>-running.jsonl`,
+// the running session's record, keeping verbatim only the entries the adapter
+// reads, which its meta names as `session_record` (null when it left none).
 //
 // The scratch folder is deleted when the run ends, however it ends: the CLIs are
-// killed first, so none holds its files. A run killed outright (Task Manager)
+// stopped first, so none holds its files. A run killed outright (Task Manager)
 // leaves it; the next run of this recorder deletes it first.
 //
 // Set ERSA_CLAUDE to the claude executable if it is not on PATH (a `.mjs` file
@@ -100,20 +109,21 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-import { ENV_REMOVED as ERSA_ENV_REMOVED, ENV_SET, ERSA_ARGS, commandFor } from "./claude-invocation.mjs";
-import { PLACEHOLDER_EMAIL, PLACEHOLDER_ORG, PLACEHOLDER_PLAN, accountDetails, escapeRegExp, nextFixtureNumber, redact, scrubUserName, secretsIn } from "./redact.mjs";
+import { ENV_REMOVED as ERSA_ENV_REMOVED, ENV_SET, ERSA_ARGS, cliVersion as versionOf, recordingRun, removeScratch, scratchEnv, scratchFolder, stopTree, within } from "./claude-invocation.mjs";
+import { nextFixtureNumber, writeRecording } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
 // Ersa's environment changes, and beside them every variable that would sign
 // the CLI in without a sign-in: a key or a token.
-const ENV_REMOVED = [...ERSA_ENV_REMOVED, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
+const KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
+const ENV_REMOVED = [...ERSA_ENV_REMOVED, ...KEYS];
 const MESSAGE = "Reply with the single word: ok";
 const SCRATCH_PREFIX = "ersa-rec-sign-in-";
 // The key `key-in-environment` gives the sign-in's process: shaped like no
@@ -163,37 +173,12 @@ if (!ENDINGS.every((e) => Object.hasOwn(ENDING, e)) || !["auto", "control", "pro
   process.exit(1);
 }
 
-// ---- Cleanup, on every ending a process can see
+// ---- Scratch folders
 
-const children = new Set();
-const scratchDirs = new Set();
-function killTree(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-  else {
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch {
-      // Already gone.
-    }
-  }
-}
-function removeScratch(dir) {
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    scratchDirs.delete(dir);
-  } catch {
-    console.error(`could not delete the scratch folder ${dir}; delete it yourself: it may hold a credential`);
-  }
-}
-// The CLIs first, so none still holds a file in the folder being deleted.
-process.on("exit", () => {
-  for (const child of children) killTree(child);
-  for (const dir of scratchDirs) removeScratch(dir);
-});
-// Ctrl+C and a closed console end the run through `exit`. (Windows never
-// delivers SIGTERM; a run killed outright is swept by the next one.)
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(signal, () => process.exit(130));
+// Each run's CLIs are stopped and its scratch folders removed however it ends
+// (claude-invocation.mjs): the CLIs first, so none still holds a file in a
+// folder being removed. (Windows never delivers SIGTERM; a run killed
+// outright is swept by the next one.)
 
 // Scratch folders an earlier run left when it was killed outright: its
 // `recorder.pid` names a process that is no longer running.
@@ -212,8 +197,7 @@ function sweep() {
 }
 
 function makeScratch() {
-  const dir = mkdtempSync(join(tmpdir(), SCRATCH_PREFIX));
-  scratchDirs.add(dir);
+  const dir = scratchFolder(SCRATCH_PREFIX);
   writeFileSync(join(dir, "recorder.pid"), String(process.pid));
   mkdirSync(join(dir, "config"));
   mkdirSync(join(dir, "cwd"));
@@ -257,9 +241,8 @@ function installCli(wanted) {
 
 const installed = cliVersion ? installCli(cliVersion) : null;
 const CLAUDE = installed?.exe ?? (process.env.ERSA_CLAUDE || "claude");
-const [EXE, EXE_ARGS] = commandFor(CLAUDE);
 
-const version = spawnSync(EXE, [...EXE_ARGS, "--version"], { encoding: "utf8" }).stdout?.trim().split(/\s+/)[0];
+const version = versionOf(CLAUDE);
 if (!version) {
   console.error(`could not run ${installed?.described ?? CLAUDE} --version`);
   process.exit(1);
@@ -300,78 +283,22 @@ function openInBrowser(address) {
   spawn(cmd, args, { stdio: "ignore", detached: true }).unref();
 }
 
-// ---- A CLI process, every line each way timed
+// ---- A CLI process, every line each way timed (claude-invocation.mjs)
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
-const within = (promise, ms) => Promise.race([promise, delay(ms).then(() => null)]);
 
-function startCli(args, env, cwd, started) {
-  const child = spawn(EXE, [...EXE_ARGS, ...args], { cwd, env, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
-  children.add(child);
-  const proc = { args, child, stdout: [], stderr: [], sent: [], waiters: [] };
-  proc.exited = new Promise((resolve) => {
-    child.on("error", () => resolve({ code: null, signal: "spawn-error" }));
-    child.on("exit", (code, signal) => resolve({ code, signal }));
-  });
-  child.stdin.on("error", () => {});
-  const reader = (stream, into, onLine) => {
-    let buffer = "";
-    stream.on("data", (d) => {
-      buffer += d.toString();
-      let i;
-      while ((i = buffer.indexOf("\n")) !== -1) {
-        const line = buffer.slice(0, i).replace(/\r$/, "");
-        buffer = buffer.slice(i + 1);
-        if (!line) continue;
-        into.push({ t: Date.now() - started, line });
-        onLine?.(line);
-      }
-    });
-  };
-  reader(child.stdout, proc.stdout, (line) => {
-    let msg;
-    try {
-      msg = JSON.parse(line);
-    } catch {
-      msg = { text: line };
-    }
-    for (const w of [...proc.waiters]) {
-      if (w.want(msg)) {
-        proc.waiters.splice(proc.waiters.indexOf(w), 1);
-        w.resolve(msg);
-      }
-    }
-  });
-  reader(child.stderr, proc.stderr);
-  proc.send = (obj) => {
-    const line = JSON.stringify(obj);
-    proc.sent.push({ t: Date.now() - started, line });
-    child.stdin.write(line + "\n");
-  };
-  // The next stdout line `want` accepts, or null after `ms`.
-  proc.next = (want, ms) => {
-    let waiter;
-    const seen = new Promise((resolve) => proc.waiters.push((waiter = { want, resolve })));
-    return within(seen, ms).then((msg) => {
-      proc.waiters = proc.waiters.filter((w) => w !== waiter);
-      return msg;
-    });
-  };
+// One CLI of `run`: a guarded session, or with `guarded` false an `auth`
+// command, which runs no session and takes no settings. Its control
+// requests are numbered across the process, from 1.
+function startCli(run, args, env, cwd, guarded = true) {
+  const proc = run.start(args, { cwd, env, guarded });
   let requests = 0;
   // A control request, and its answer (or null after `ms` or an exit).
   proc.control = (request, ms) => {
     const id = `ersa-${request.subtype}-${++requests}`;
     const answer = proc.next((m) => m.type === "control_response" && m.response?.request_id === id, ms);
     proc.send({ type: "control_request", request_id: id, request });
-    return { id, answer: Promise.race([answer, proc.exited.then(() => null)]) };
-  };
-  // Closes stdin and waits for the exit, then kills what is left.
-  proc.end = async (ms = 10_000) => {
-    child.stdin.end();
-    const exit = await within(proc.exited, ms);
-    if (exit) return { ...exit, killed: false };
-    killTree(child);
-    return { ...(await proc.exited), killed: true };
+    return { id, answer };
   };
   return proc;
 }
@@ -380,13 +307,13 @@ function startCli(args, env, cwd, started) {
 
 async function record(ending, number) {
   const e = ENDING[ending];
-  const started = Date.now();
+  // The ending's run: its CLIs, the guard over its sessions, and its clock.
+  const run = recordingRun({ claude: CLAUDE });
+  const started = run.started;
   const scratch = makeScratch();
   const config = join(scratch, "config");
   const cwd = join(scratch, "cwd");
-  const env = { ...process.env };
-  for (const key of ENV_REMOVED) delete env[key];
-  Object.assign(env, ENV_SET, { CLAUDE_CONFIG_DIR: config });
+  const env = scratchEnv({ remove: KEYS, set: { CLAUDE_CONFIG_DIR: config } });
   // The sign-in's processes, which `key-in-environment` alone gives a key.
   const signInEnv = e.keyInEnvironment ? { ...env, ANTHROPIC_API_KEY: PLACEHOLDER_KEY } : env;
   const stream = () => [...ERSA_ARGS, "--session-id", randomUUID()];
@@ -396,7 +323,7 @@ async function record(ending, number) {
   const endingRoute = e.controlOnly ? "control" : route;
 
   // 1. A session already running, signed out, before the sign-in.
-  const running = startCli(stream(), env, cwd, started);
+  const running = startCli(run, stream(), env, cwd);
   const runningAnswerToInit = await running.control({ subtype: "initialize", hooks: {} }, answerWithin).answer;
   const runningInit = !!runningAnswerToInit;
   // The recording is of a sign-in only if the CLI starts signed out: the shape R83 reads.
@@ -427,7 +354,7 @@ async function record(ending, number) {
   const signIn = { tried, steps: [] };
   const step = (what) => signIn.steps.push({ t: at(), step: what });
   if (endingRoute !== "process") {
-    const control = await startByControl(signInEnv, cwd, started, stream, e.claudeAi ?? true);
+    const control = await startByControl(run, signInEnv, cwd, stream, e.claudeAi ?? true);
     tried.push({ route: "control", refused: control.refused });
     if (control.refused) {
       step(`control route refused: ${control.refused}`);
@@ -438,9 +365,9 @@ async function record(ending, number) {
     }
   }
   if (!signIn.route && endingRoute !== "control") {
-    const proc = startCli(["auth", "login", "--claudeai"], signInEnv, cwd, started);
+    const proc = startCli(run, ["auth", "login", "--claudeai"], signInEnv, cwd, false);
     // The address, from whichever stream prints it first.
-    const fromOutput = () => [...proc.stdout, ...proc.stderr].map((l) => /https:\/\/\S+/.exec(l.line)?.[0]).find(Boolean);
+    const fromOutput = () => [...proc.stdout, ...proc.stderrLines].map((l) => /https:\/\/\S+/.exec(l.line)?.[0]).find(Boolean);
     // Its own clock: the control route may have used up its time already.
     const since = Date.now();
     let address = fromOutput();
@@ -470,7 +397,7 @@ async function record(ending, number) {
       const again = await signIn.proc.control({ subtype: "claude_authenticate", loginWithClaudeAi: true }, answerWithin).answer;
       step(again ? `the second claude_authenticate answered: ${again.response?.subtype}${again.response?.response?.automaticUrl ? ", with an address" : ""}` : `the second claude_authenticate was not answered in ${answerWithin / 1000} s, or the CLI exited`);
     } else if (e.second === "other") {
-      second = await startByControl(signInEnv, cwd, started, stream, true);
+      second = await startByControl(run, signInEnv, cwd, stream, true);
       step(second.refused ? `the second process's sign-in was refused: ${second.refused}` : "the second process's claude_authenticate answered an address; its claude_oauth_wait_for_completion sent");
     }
     if (e.second) {
@@ -511,7 +438,11 @@ async function record(ending, number) {
   if (runningInit) runningAnswer = await sendMessage(running, "after the sign-in ended");
   // `finished`: stopped as the adapter stops a session (stdin closed, then
   // killed after 3 s), so the next step resumes it from its record.
-  const runningExit = await running.end(e.resume ? 3_000 : undefined);
+  const runningExit = await running.end(e.resume ? 3_000 : 10_000);
+  // Its session record as it stands now, before any resume adds to it: the
+  // record a replay of this recording resumes from, kept beside it.
+  const runningId = running.args[running.args.indexOf("--session-id") + 1];
+  const runningRecord = recordOf(join(config, "projects"), runningId);
 
   // 5a. `finished`: that session resumed as the adapter resumes one (Ersa's
   // command line with --resume and its id, in its folder), whether or not its
@@ -519,8 +450,8 @@ async function record(ending, number) {
   // refuses (no answer to `initialize`) is recorded as it happens.
   let resumed = null;
   if (e.resume && runningInit) {
-    const id = running.args[running.args.indexOf("--session-id") + 1];
-    resumed = startCli([...ERSA_ARGS, "--resume", id], env, cwd, started);
+    const id = runningId;
+    resumed = startCli(run, [...ERSA_ARGS, "--resume", id], env, cwd);
     resumed.messages = [];
     resumed.resumedId = id;
     resumed.answeredInit = !!(await resumed.control({ subtype: "initialize", hooks: {} }, answerWithin).answer);
@@ -529,20 +460,20 @@ async function record(ending, number) {
   }
 
   // 6. A fresh probe.
-  const probe = startCli(probeArgs(), env, cwd, started);
+  const probe = startCli(run, probeArgs(), env, cwd);
   const probeInit = await probe.control({ subtype: "initialize", hooks: {} }, answerWithin).answer;
   if (probeInit) await probe.control({ subtype: "get_settings" }, answerWithin).answer;
-  const probeExit = await probe.end();
+  const probeExit = await probe.end(10_000);
 
   // 7. Withdraw the credential before the folder goes.
   let signOut = null;
   if (outcome.how === "finished" || second?.outcome === "finished") {
-    signOut = startCli(["auth", "logout"], env, cwd, started);
-    signOut.child.stdin.end();
-    signOut.exit = (await within(signOut.exited, 60_000)) ?? (killTree(signOut.child), { ...(await signOut.exited), killed: true });
+    signOut = startCli(run, ["auth", "logout"], env, cwd, false);
+    signOut.exit = await signOut.end(60_000);
   }
 
-  for (const child of children) killTree(child);
+  for (const cli of run.clis) stopTree(cli.child);
+  run.finish();
   // What the folder holds of each process, now that none is running.
   const records = sessionRecords(join(config, "projects"));
   removeScratch(scratch);
@@ -559,7 +490,7 @@ async function record(ending, number) {
   };
   // The session a process reported in its `system` `init` lines, the last one.
   const reportedSession = (proc) =>
-    proc.stdout.map((l) => (isJson(l.line) ? JSON.parse(l.line) : null)).filter((m) => m?.type === "system" && m.subtype === "init").at(-1)?.session_id ?? null;
+    proc.stdout.map((l) => parse(l.line)).filter((m) => m?.type === "system" && m.subtype === "init").at(-1)?.session_id ?? null;
   const meta = (proc, exit, extra) => {
     // A resumed process's session is the one it reports, which may be new.
     const id = proc.resumedId ? reportedSession(proc) : proc.args[proc.args.indexOf("--session-id") + 1];
@@ -575,12 +506,12 @@ async function record(ending, number) {
       left_session_record: proc.args.includes("--session-id") || (proc.resumedId && id) ? records.has(`${id}.jsonl`) : null,
       stdout_lines: proc.stdout.length,
       stdout_timing_ms: proc.stdout.map((l) => l.t),
-      stderr: proc.stderr,
+      stderr: proc.stderrLines,
       sent: proc.sent,
     };
   };
   const recordings = [];
-  const add = (suffix, proc, exit, extra) => recordings.push({ suffix, proc, meta: meta(proc, exit, extra) });
+  const add = (suffix, proc, exit, extra, record) => recordings.push({ suffix, proc, meta: meta(proc, exit, extra), record });
   if (signIn.refused) add(`sign-in-${ending}-refused`, signIn.refused.proc, signIn.refused.exit, { role: "a sign-in by the control route, refused", refused: tried[0].refused });
   if (signIn.proc) {
     add(`sign-in-${ending}`, signIn.proc, signIn.exit, {
@@ -602,7 +533,7 @@ async function record(ending, number) {
     started_signed_out: startedSignedOut,
     messages: running.messages,
     got_result: !!runningAnswer,
-  });
+  }, runningRecord);
   if (resumed) {
     const reported = reportedSession(resumed);
     add(`sign-in-${ending}-resumed`, resumed, resumed.exit, {
@@ -618,40 +549,45 @@ async function record(ending, number) {
   add(`sign-in-${ending}-probe`, probe, probeExit, { role: "a probe started after the sign-in ended" });
   if (signOut) add(`sign-in-${ending}-sign-out`, signOut, signOut.exit, { role: "claude auth logout against the scratch folder" });
 
-  const learned = learnedValues(recordings.flatMap((r) => r.proc.stdout.map((l) => l.line)));
-  const files = [];
+  // The recordings, numbered in turn; the running session's record beside
+  // its own, named in its meta.
+  const files = { streams: [], records: [], others: [] };
   let n = Number(number);
   for (const r of recordings) {
     const stem = `${String(n++).padStart(2, "0")}-${r.suffix}`;
-    const jsonl = r.proc.stdout.map((l) => (isJson(l.line) ? l.line : JSON.stringify(l.line))).join("\n") + "\n";
-    files.push({ name: `${stem}.jsonl`, text: clean(jsonl, learned) });
-    files.push({ name: `${stem}.meta.json`, text: clean(JSON.stringify(r.meta, null, 2) + "\n", learned) });
+    const meta = r.record === undefined ? r.meta : { ...r.meta, session_record: r.record === null ? null : `record/${stem}.jsonl` };
+    files.streams.push({ path: join(OUT, `${stem}.jsonl`), lines: r.proc.stdout.map((l) => l.line) });
+    files.others.push({ path: join(OUT, `${stem}.meta.json`), text: JSON.stringify(meta, null, 2) + "\n" });
+    if (typeof r.record === "string") files.records.push({ path: join(OUT, "record", `${stem}.jsonl`), text: r.record });
   }
-  const findings = files.flatMap((f) => [
-    ...secretsIn(f.text).map(({ line, kind }) => `${f.name}:${line}: ${kind}`),
-    ...accountDetails(f.text).map(({ line, field }) => `${f.name}:${line}: ${field} as recorded`),
-  ]);
 
   console.log(`${ending}: ${signIn.route ? `${signIn.route} route` : "no route"}${tried.some((t) => t.refused) ? ` (refused: ${tried.filter((t) => t.refused).map((t) => t.route).join(", ")})` : ""}, ${outcome.how}`);
-  if (findings.length) {
-    console.error(`${ending}: NOT WRITTEN. These lines carry what looks like a token, a key, a code or an account detail:`);
+  // A run the guard stopped writes nothing, and no ending runs after it.
+  if (run.refused) {
+    console.error(`${ending}: stopped: ${run.refused}. Nothing was written.`);
+    return { written: [], failed: true, stopped: true, next: n };
+  }
+  // Nothing captured reaches disk until all of it has passed the shared
+  // redaction and its checks (redact.mjs, writeRecording).
+  const { written, refused, findings } = writeRecording(files);
+  if (refused) {
+    console.error(`${ending}: NOT WRITTEN. ${findings.length ? "These lines carry what looks like a token, a key, a code or an account detail:" : refused}`);
     for (const f of findings) console.error(`  ${f}`);
     return { written: [], failed: true, next: n };
   }
-  mkdirSync(OUT, { recursive: true });
-  for (const f of files) writeFileSync(join(OUT, f.name), f.text);
-  console.log(`${ending}: wrote ${files.map((f) => f.name).join(", ")}`);
+  const names = written.map((path) => path.slice(OUT.length + 1).replace(/\\/g, "/"));
+  console.log(`${ending}: wrote ${names.join(", ")}`);
   // A run with no address recorded no sign-in: written, as evidence of the refusals, and failed.
   if (!signIn.address) console.error(`${ending}: no route gave a sign-in address, so nobody could sign in`);
-  return { written: files.map((f) => f.name), failed: !startedSignedOut || !failedBefore || !signIn.address, next: n };
+  return { written: names, failed: !startedSignedOut || !failedBefore || !signIn.address, next: n };
 }
 
 // A sign-in by the control route: a CLI started with Ersa's command line,
 // `initialize`, `claude_authenticate`, then `claude_oauth_wait_for_completion`
 // once there is an address. Returns the process and, when the CLI refused (an
 // error answer, no answer, an exit, or no `automaticUrl` to open), why.
-async function startByControl(env, cwd, started, stream, loginWithClaudeAi) {
-  const proc = startCli(stream(), env, cwd, started);
+async function startByControl(run, env, cwd, stream, loginWithClaudeAi) {
+  const proc = startCli(run, stream(), env, cwd);
   proc.env = env;
   const initialized = !!(await proc.control({ subtype: "initialize", hooks: {} }, answerWithin).answer);
   const auth = initialized ? await proc.control({ subtype: "claude_authenticate", loginWithClaudeAi }, answerWithin).answer : null;
@@ -672,7 +608,7 @@ async function startByControl(env, cwd, started, stream, loginWithClaudeAi) {
 async function stopSignIn(signIn, how, step) {
   if (signIn.route === "process") {
     step("killed the sign-in process");
-    killTree(signIn.proc.child);
+    stopTree(signIn.proc.child);
     return;
   }
   if (how !== "close") {
@@ -697,54 +633,21 @@ function sessionRecords(projects) {
   return new Set(readdirSync(projects, { recursive: true }).map((p) => String(p).split(/[\\/]/).at(-1)).filter((n) => n.endsWith(".jsonl")));
 }
 
-const isJson = (line) => {
+// The text of the session record `<id>.jsonl` anywhere under `projects/`,
+// or null when the process left none.
+function recordOf(projects, id) {
+  if (!existsSync(projects)) return null;
+  const path = readdirSync(projects, { recursive: true }).map(String).find((p) => p.split(/[\\/]/).at(-1) === `${id}.jsonl`);
+  return path === undefined ? null : readFileSync(join(projects, path), "utf8");
+}
+
+const parse = (line) => {
   try {
-    JSON.parse(line);
-    return true;
+    return JSON.parse(line);
   } catch {
-    return false;
+    return null;
   }
 };
-
-// The account's own words, from every `account` object the CLI reported:
-// the email and its local part, the organization, any name. The plan's name
-// has its own rule (redact.mjs) and is short, so it is not learned.
-function learnedValues(lines) {
-  const values = new Set();
-  const visit = (node, inAccount) => {
-    if (!node || typeof node !== "object") return;
-    for (const [key, value] of Object.entries(node)) {
-      if (inAccount && typeof value === "string" && !/^(tokenSource|apiProvider|apiKeySource|subscriptionType)$/.test(key)) {
-        values.add(value);
-        if (value.includes("@")) values.add(value.split("@")[0]);
-        if (/name/i.test(key)) for (const word of value.split(/\s+/)) values.add(word);
-      }
-      visit(value, inAccount || /^(account|oauthAccount|organization|profile)$/.test(key));
-    }
-  };
-  for (const line of lines) {
-    try {
-      visit(JSON.parse(line), false);
-    } catch {
-      // Not JSON: nothing to learn from.
-    }
-  }
-  // Long enough to be the account's own (a short word would rewrite others),
-  // and never a placeholder.
-  const placeholders = new Set([PLACEHOLDER_EMAIL, PLACEHOLDER_ORG, PLACEHOLDER_PLAN, "user", "redacted"]);
-  return [...values].filter((v) => v.length >= 4 && !placeholders.has(v));
-}
-
-// The redactor's rules first, which put each field's own placeholder in
-// place; then the account's words wherever else they appear, as whole words;
-// then the machine's user name.
-function clean(text, learned) {
-  text = redact(text);
-  for (const value of learned) {
-    text = text.replace(new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(value)}(?![A-Za-z0-9])`, "gi"), "redacted");
-  }
-  return scrubUserName(text);
-}
 
 // The machine's own credential, before and after: the recording must not touch it.
 function credentialState() {
@@ -774,6 +677,7 @@ for (const [i, ending] of ENDINGS.entries()) {
   const result = await record(ending, number);
   failed ||= result.failed;
   number = String(result.next).padStart(2, "0");
+  if (result.stopped) break;
 }
 if (credentialState() !== credentialBefore) {
   console.error("WARNING: this machine's own Claude Code credential changed during the run. Run `claude auth status` to see whether it is signed in.");

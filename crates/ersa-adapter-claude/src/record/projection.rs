@@ -679,7 +679,9 @@ struct RecordProjector {
     /// The blocks of each message a turn took in part way, from its
     /// `queued_command` attachment, by the echo's id, until its `remove`
     /// entry reads them.
-    taken_in: HashMap<String, Vec<Value>>,
+    /// With the blocks, the attachment's `origin`, which names the session
+    /// that sent a message from another session.
+    taken_in: HashMap<String, (Vec<Value>, Option<Value>)>,
     /// The echo ids of messages taken in part way on an abandoned branch,
     /// whose `remove` entries project to nothing.
     abandoned: HashSet<String>,
@@ -768,8 +770,10 @@ impl RecordProjector {
                 // and its images left out; the attachment, when the record
                 // has it, holds the message as sent, so it shows as it did
                 // live (inbox).
-                let blocks = self.taken_in.remove(echo_id).unwrap_or(content);
-                return user_message_of(&blocks)
+                let (blocks, origin) = self.taken_in.remove(echo_id).unwrap_or((content, None));
+                let text = || user_message_of(&blocks).map(|m| m.text).unwrap_or_default();
+                return crate::peers::peer_message(origin.as_ref(), text)
+                    .or_else(|| user_message_of(&blocks))
                     .map(|message| RecordEvent {
                         message_id: Some(echo_id.to_string()),
                         ts,
@@ -781,7 +785,8 @@ impl RecordProjector {
             }
             RecordEntry::Other(_) => {
                 if let Some((echo_id, blocks)) = queued_command(&value) {
-                    self.taken_in.insert(echo_id.to_string(), blocks);
+                    let origin = value.pointer("/attachment/origin").cloned();
+                    self.taken_in.insert(echo_id.to_string(), (blocks, origin));
                     return Vec::new();
                 }
                 let kind = value.get("type").and_then(Value::as_str);
@@ -821,6 +826,12 @@ fn user_events(user: RecordUser) -> Vec<Event> {
     if user.is_meta == Some(true) && names_cached_images(&user.message.content) {
         return Vec::new();
     }
+    // A message another session sent, which the CLI wrote with its sender in
+    // `origin`: from that session, not the CLI (FLOW-CO-WORK-R02).
+    let text = || plain_text_of(&user.message.content);
+    if let Some(message) = crate::peers::peer_message(user.extra.get("origin"), text) {
+        return vec![Event::UserMessage(message)];
+    }
     let from_cli = user.is_from_cli();
     let content = user.message.content;
     let results = tool_result_events(content.clone());
@@ -849,6 +860,16 @@ fn user_events(user: RecordUser) -> Vec<Event> {
             peer: None,
             attachments,
         })],
+    }
+}
+
+/// The words of a message's content, without its attachments.
+fn plain_text_of(content: &MessageContent) -> String {
+    match content {
+        MessageContent::Text(text) => text.clone(),
+        MessageContent::Blocks(blocks) => crate::attachments::split_blocks(blocks)
+            .0
+            .unwrap_or_default(),
     }
 }
 

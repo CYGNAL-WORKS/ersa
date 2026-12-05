@@ -20,6 +20,7 @@
 
 mod attachments;
 mod driver;
+mod peers;
 mod platform;
 mod projector;
 mod questions;

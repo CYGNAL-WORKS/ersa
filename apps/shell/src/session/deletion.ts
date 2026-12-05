@@ -84,12 +84,16 @@ export const losesWork = (goes: WhatGoes): boolean =>
 export type DeletePhase =
   /** Reading what deleting would lose. */
   | { kind: "reading" }
-  /** Asking. `changed`: Ersa asked once already, and what would be lost has changed since (R08). */
-  | { kind: "asking"; goes: WhatGoes; changed: boolean }
+  /**
+   * Asking. `changed`: Ersa asked once already, and what would be lost has changed since (R08). `earlier`: whether the
+   * backend carried the conversation on from earlier records, which the delete leaves (R16); absent when Core doesn't
+   * know.
+   */
+  | { kind: "asking"; goes: WhatGoes; changed: boolean; earlier?: boolean }
   /** Confirmed, and deleting. */
-  | { kind: "deleting"; goes: WhatGoes }
+  | { kind: "deleting"; goes: WhatGoes; earlier?: boolean }
   /** Reading or deleting failed, for this reason; Try again reads what is left and asks again (R07). */
-  | { kind: "failed"; reason: string }
+  | { kind: "failed"; reason: string; earlier?: boolean }
   /** Deleted: the session is gone. */
   | { kind: "deleted" };
 
@@ -103,6 +107,9 @@ export class Deletion {
   // leaves it out of the sessions it counts.
   private marked = false;
   private phase: DeletePhase = { kind: "reading" };
+  // Whether the conversation has earlier records the delete leaves, as Core last listed the session: absent until read,
+  // and when the list could not be read.
+  private earlier: boolean | undefined;
   // The workspace as Core last listed it. The window reads its workspaces only now and then, and Core puts one away
   // after its sessions are archived without telling it (FLOW-CLEAN-UP-R22), so the question reads it again.
   private workspace: Workspace;
@@ -119,10 +126,12 @@ export class Deletion {
   /** Reads what deleting would lose and asks. Try again after a failure is the same: it asks again with what is left. */
   async start(): Promise<void> {
     this.set({ kind: "reading" });
-    // A root workspace's files are never deleted, so there is nothing to count (Core refuses to).
+    // A root workspace's files are never deleted, so there is nothing to count (Core refuses to). The list is read
+    // all the same: Core follows the session's conversation first, so it says what the delete leaves now.
     if (this.workspace.kind === "root") {
       this.token = undefined;
-      this.set({ kind: "asking", goes: whatGoes(this.workspace, undefined), changed: false });
+      this.learn(await this.client.call("session.list").catch(() => []));
+      this.set({ kind: "asking", goes: whatGoes(this.workspace, undefined), changed: false, ...this.said() });
       return;
     }
     try {
@@ -135,16 +144,17 @@ export class Deletion {
       ]);
       this.workspace = workspaces.find((w) => w.id === this.workspace.id) ?? this.workspace;
       this.marked = listed.some((s) => s.id === this.sessionId && s.deleting !== undefined);
+      this.learn(listed);
       this.ask(changes, false);
     } catch (error) {
-      this.set({ kind: "failed", reason: describeError(error) });
+      this.set({ kind: "failed", reason: describeError(error), ...this.said() });
     }
   }
 
   /** The user confirmed: deletes with the token of what they were shown. */
   async confirm(): Promise<void> {
     if (this.phase.kind !== "asking") return;
-    this.set({ kind: "deleting", goes: this.phase.goes });
+    this.set({ kind: "deleting", goes: this.phase.goes, ...this.said() });
     try {
       await this.client.call("session.delete", this.token === undefined ? { id: this.sessionId } : { id: this.sessionId, token: this.token });
       this.set({ kind: "deleted" });
@@ -152,13 +162,24 @@ export class Deletion {
       // What would be lost changed since the question: Core answers with what it is now, and Ersa asks again (R08).
       const changes = staleChanges(error);
       if (changes) this.ask(changes, true);
-      else this.set({ kind: "failed", reason: reasonOf(error) });
+      // It keeps saying what it said of the conversation, which a failure does not change.
+      else this.set({ kind: "failed", reason: reasonOf(error), ...this.said() });
     }
   }
 
   private ask(changes: WorkspaceChanges, changed: boolean) {
     this.token = changes.token;
-    this.set({ kind: "asking", goes: whatGoes(this.workspace, changes, this.marked), changed });
+    this.set({ kind: "asking", goes: whatGoes(this.workspace, changes, this.marked), changed, ...this.said() });
+  }
+
+  /** Takes what Core's list says of the conversation's earlier records; a list it could not read says nothing. */
+  private learn(listed: Session[]) {
+    this.earlier = listed.find((s) => s.id === this.sessionId)?.has_earlier_records;
+  }
+
+  /** The phase's `earlier`, left out while Core doesn't know. */
+  private said(): { earlier?: boolean } {
+    return this.earlier === undefined ? {} : { earlier: this.earlier };
   }
 
   private set(phase: DeletePhase) {

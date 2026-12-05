@@ -685,6 +685,15 @@ pub struct Session {
     /// works on its delete, `failed` after a step failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleting: Option<Deleting>,
+    /// Whether the backend carried the session's conversation on from
+    /// earlier records, which stay with the backend when the session is
+    /// deleted (FLOW-ARCHIVE-DELETE-SESSION-R16): as the adapter reported
+    /// them with the session's record in Core's latest listing of its
+    /// folder. Absent while Core does not know: before it has listed the
+    /// folder, after a listing that failed or did not answer in time, and
+    /// while the adapter lists the session's record in no folder Core read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_earlier_records: Option<bool>,
     pub tile: Tile,
 }
 
