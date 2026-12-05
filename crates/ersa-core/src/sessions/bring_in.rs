@@ -225,6 +225,7 @@ fn bring_in_refused(refusal: Refusal, workspace_id: &str) -> SessionError {
         | Refusal::NotAllArchived
         | Refusal::SessionExists
         | Refusal::NotBringingIn
+        | Refusal::RecordChanged
         | Refusal::NoSession
         | Refusal::Running
         | Refusal::GaveUp

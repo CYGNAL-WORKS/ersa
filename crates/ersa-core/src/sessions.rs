@@ -358,6 +358,7 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
         // A bring-in's, worded where the bring-in is refused.
         | Refusal::RecordHeld { .. }
         | Refusal::NotBringingIn
+        | Refusal::RecordChanged
         | Refusal::SessionExists => SessionError::Internal(format!(
             "admission refused session {session_id} in workspace {workspace_id}: {refusal:?}"
         )),

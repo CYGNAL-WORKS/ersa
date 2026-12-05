@@ -179,6 +179,10 @@ pub enum Exclusive {
     /// (PROTO-AGENT-EVENTS-R27). Ended as any other, by
     /// `Report::Ended(Operation::Exclusive)`.
     Start,
+    /// A move to the record that carries the session's conversation on
+    /// ([`Command::Move`]): a fork and a delete of it wait for it too, so
+    /// that they act on the record it moved to (FLOW-RESUME-SESSION-R42).
+    Move,
     /// Any other.
     Other,
 }
@@ -419,7 +423,8 @@ impl State {
     fn arranging_into(&self, id: &str) -> bool {
         self.sessions.values().any(|entry| match &entry.exclusive {
             Some(Exclusive::Arrange { into }) => into.as_deref() == Some(id),
-            Some(Exclusive::Archive | Exclusive::Start | Exclusive::Other) | None => false,
+            Some(Exclusive::Archive | Exclusive::Start | Exclusive::Move | Exclusive::Other)
+            | None => false,
         })
     }
 
@@ -637,6 +642,19 @@ pub enum Command {
         record: RecordOf,
         earlier: Vec<RecordOf>,
     },
+    /// A session's move to `to`, a record that carries on the conversation
+    /// of `from`, the record Core read the folder's listing for
+    /// (FLOW-RESUME-SESSION-R41, R42). Admitted, as the session's exclusive
+    /// operation ([`Exclusive::Move`]), only while the session is still on
+    /// `from`, is stopped, and has nothing else under way, and while no
+    /// other session holds `to` or is being brought in on it; refused
+    /// otherwise, never held, since the next listing asks again. It ends
+    /// once the new backend id is stored.
+    Move {
+        session: Id,
+        from: Id,
+        to: RecordOf,
+    },
     /// `session.delete`: holds the session's workspace until it ends.
     DeleteSession {
         session: Id,
@@ -761,6 +779,8 @@ pub enum Operation {
     Exclusive(Id),
     Archive(Id),
     Arrange(Id),
+    /// A move of the session to a newer record ([`Command::Move`]).
+    Move(Id),
     /// A message being sent, from the step that gives it the session's
     /// slot.
     Send(Id),
@@ -996,6 +1016,8 @@ pub enum Refusal {
     },
     /// No bring-in of the record is under way, or it has its session.
     NotBringingIn,
+    /// The session is no longer on the record a move was read for.
+    RecordChanged,
     NoSession,
     /// Core is shutting down; nothing starts.
     Closing,
@@ -1459,10 +1481,22 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             state.sessions.insert(session.clone(), entry);
             Outcome::Admitted(Operation::CreateSession(session.clone()))
         }
+        Command::Move { session, from, to } => move_refusal(state, session, from, to)
+            .unwrap_or_else(|| {
+                if let Some(entry) = state.sessions.get_mut(session) {
+                    entry.exclusive = Some(Exclusive::Move);
+                }
+                Outcome::Admitted(Operation::Move(session.clone()))
+            }),
         Command::DeleteSession { session } => {
             let Some(entry) = state.sessions.get(session) else {
                 return Outcome::Refused(Refusal::NoSession);
             };
+            // A move under way changes the record the delete deletes: the
+            // delete waits for it (FLOW-RESUME-SESSION-R42).
+            if entry.exclusive == Some(Exclusive::Move) {
+                return Outcome::Held;
+            }
             let workspace = entry.workspace.clone();
             if state.workspace_held(&workspace) {
                 return Outcome::Refused(Refusal::WorkspaceHeld);
@@ -1617,6 +1651,11 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             let Some(row) = &entry.row else {
                 return Outcome::Refused(Refusal::NoSession);
             };
+            // A move under way changes the record the fork copies: the fork
+            // waits for it (FLOW-RESUME-SESSION-R42).
+            if entry.exclusive == Some(Exclusive::Move) {
+                return Outcome::Held;
+            }
             // In the order a fork has always been told them: its own
             // delete has its workspace, it is marked deleting, something
             // else holds its workspace.
@@ -2120,6 +2159,9 @@ fn note(state: &mut State, report: Report) -> Outcome {
             Operation::Arrange(session) => end_exclusive(state, &session, |exclusive| {
                 matches!(exclusive, Exclusive::Arrange { .. })
             }),
+            Operation::Move(session) => end_exclusive(state, &session, |exclusive| {
+                matches!(exclusive, Exclusive::Move)
+            }),
             // Its last holder let go: the fork has started, or never will.
             Operation::Fork(session) => match state.sessions.get_mut(&session) {
                 Some(entry) if entry.forking => {
@@ -2275,6 +2317,57 @@ fn write(row: &mut SessionRow, change: RowChange) {
             row.forked_through = None;
         }
     }
+}
+
+/// Why a move of `session` from record `from` to record `to` may not begin
+/// (FLOW-RESUME-SESSION-R41, R42), the first that applies: Core closing; no
+/// such session, or one whose row is not stored yet; a session no longer on
+/// `from`, as when an earlier move took it on or its backend renamed it; a
+/// run under way or winding down; any other operation under way on it (an
+/// exclusive one, a start included, a message, a fork, a removal, a delete
+/// marked in its row or holding its workspace); and `to` being another
+/// session's, stored, arriving, or being brought in. `None` when none does.
+/// Nothing here is held: the listing the move was read from may be stale by
+/// then, and the next listing reads afresh.
+fn move_refusal(state: &State, session: &str, from: &str, to: &RecordOf) -> Option<Outcome> {
+    if state.closing {
+        return Some(Outcome::Refused(Refusal::Closing));
+    }
+    let Some(entry) = state.sessions.get(session) else {
+        return Some(Outcome::Refused(Refusal::NoSession));
+    };
+    let Some(row) = &entry.row else {
+        return Some(Outcome::Refused(Refusal::NoSession));
+    };
+    if row.backend != to.backend || row.backend_session_id.as_deref() != Some(from) {
+        return Some(Outcome::Refused(Refusal::RecordChanged));
+    }
+    match entry.run {
+        Run::Running | Run::Ending => return Some(Outcome::Refused(Refusal::Running)),
+        Run::Stopped => {}
+    }
+    let own_delete = state
+        .workspaces
+        .get(&entry.workspace)
+        .and_then(|workspace| workspace.deleting.as_deref());
+    if entry.exclusive.is_some()
+        || entry.send.is_some()
+        || entry.forking
+        || entry.removing
+        || row.deleting.is_some()
+        || own_delete == Some(session)
+    {
+        return Some(Outcome::Refused(Refusal::SessionInUse));
+    }
+    if let Some(holder) = state.holder_of(to).or_else(|| state.arriving_for(to)) {
+        let session = holder.clone();
+        return Some(Outcome::Refused(Refusal::RecordHeld { session }));
+    }
+    // A bring-in of `to` that has no session yet may make it one.
+    if state.bringing_in.contains_key(to) {
+        return Some(Outcome::Refused(Refusal::SessionInUse));
+    }
+    None
 }
 
 /// The first of R171's refusals that admission decides which applies to a
