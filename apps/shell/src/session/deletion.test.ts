@@ -192,6 +192,28 @@ describe("the delete question against Core", () => {
     await failing.deletion.start();
     await failing.deletion.confirm();
     expect(failing.last()).toMatchObject({ kind: "failed", earlier: true });
+    // And so does Try again when its read of what is left fails.
+    const retried = run(
+      fakeCore({
+        "workspace.changes": [
+          () => clean,
+          () => {
+            throw refusal("internal", "git took too long to answer.");
+          },
+        ],
+        "session.list": [listing(true), listing(true)],
+        "workspace.list": [() => [isolated], () => [isolated]],
+        "session.delete": [
+          () => {
+            throw refusal("internal", "The folder is in use.");
+          },
+        ],
+      }).client,
+    );
+    await retried.deletion.start();
+    await retried.deletion.confirm();
+    await retried.deletion.start();
+    expect(retried.last()).toMatchObject({ kind: "failed", earlier: true });
     // A list that could not be read says nothing either.
     const four = run(fakeCore({}).client, root);
     await four.deletion.start();
