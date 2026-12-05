@@ -5,9 +5,10 @@
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, Event } from "../protocol/agent-events.gen";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { Transcript } from "./Transcript";
 
 afterEach(cleanup);
@@ -401,5 +402,39 @@ describe("a call that never finished", () => {
     expect(diff.querySelector(".tool-mark .icon")).toBeNull();
     expect(diff.querySelector(".tool-detail")?.textContent).toBe("Stopped");
     expect(diffLines(diff)).toHaveLength(4);
+  });
+});
+
+describe("a tool card's open part as it opens and closes", () => {
+  const plain = HTMLElement.prototype.getBoundingClientRect;
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = plain;
+    document.documentElement.removeAttribute("style");
+    dropAnimations();
+    vi.unstubAllGlobals();
+  });
+
+  it("eases its height through size ease over motion-settle with motion-ease-out, letting go once each ease ends", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    // Open, the part is as tall as what it holds; closed, its stylesheet gives it no height.
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return { height: this.matches(".tool-open[data-open]") ? 80 : 0, width: 0 } as DOMRect;
+    };
+    show([read, readDone]);
+    const row = screen.getByRole("button", { name: /^Read / });
+    const part = openPart(row);
+    fireEvent.click(row);
+    expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([[part, [{ height: "0px" }, { height: "80px" }], { duration: 260, easing: "ease-out" }]]);
+    runs[0]!.animation.finish();
+    await ended();
+    fireEvent.click(row);
+    expect(runs[1]!.keyframes).toEqual([{ height: "80px" }, { height: "0px" }]);
+    runs[1]!.animation.finish();
+    await ended();
+    // Nothing of either ease is left on it: closed, the stylesheet holds it at nothing.
+    expect([part.getAttribute("style"), part.dataset.easing]).toEqual([null, undefined]);
   });
 });

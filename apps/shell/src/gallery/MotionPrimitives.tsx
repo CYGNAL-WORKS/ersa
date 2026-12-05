@@ -3,7 +3,7 @@
 // check can read it. With reduced motion each starts nothing, and its scene shows where it ends.
 
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { type Exit, type Place, SizeEase, holdPartWay, placesOf, rearrange, usePresence } from "../theme/motion";
+import { type Exit, type Place, holdPartWay, placesOf, rearrange, usePresence, useSizeEase } from "../theme/motion";
 import "./MotionPrimitives.css";
 
 /** How far through its motion each scene is held: far enough that an exit, its enter played back, reads as leaving. */
@@ -61,15 +61,7 @@ function Resizing({ axis }: { axis: "height" | "width" }) {
 }
 
 function Region({ axis, grown }: { axis: "height" | "width"; grown: boolean }) {
-  const region = useRef<HTMLDivElement>(null);
-  const ease = useRef(new SizeEase(axis)).current;
-  const drawn = useRef(grown);
-  useLayoutEffect(() => {
-    if (!region.current) return;
-    if (drawn.current === grown) ease.hold(region.current);
-    else ease.change(region.current);
-    drawn.current = grown;
-  });
+  const region = useSizeEase<HTMLDivElement>(grown, axis);
   return (
     <div ref={region} className="motion-scene-region" data-axis={axis}>
       <p className="motion-scene-line">Reading the record</p>

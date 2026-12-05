@@ -4,5 +4,5 @@
 export { breatheOnce } from "./cue";
 export { holdPartWay, reducedMotion } from "./play";
 export { type Exit, Presence, usePresence } from "./presence";
-export { type SizeChange, SizeEase } from "./sizeEase";
+export { type SizeChange, SizeEase, useSizeEase } from "./sizeEase";
 export { type Place, arrive, placesOf, rearrange } from "./reorder";

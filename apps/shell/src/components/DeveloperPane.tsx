@@ -5,6 +5,7 @@ import type { RawLogEntry } from "../protocol/core-api.gen";
 import type { RawLogView } from "../session/rawLog";
 import { lineMatcher, lineText } from "../session/rawLogText";
 import { tokenLength } from "../theme/measure";
+import { useSizeEase } from "../theme/motion";
 import { Icon } from "./Icon";
 import { RawLogList } from "./RawLogList";
 import "./DeveloperPane.css";
@@ -103,6 +104,8 @@ export function DeveloperPane({
       : undefined;
   const [said, setSaid] = useState(counted);
   if (counted !== undefined && counted !== said) setSaid(counted);
+  // Its width eases from nothing as it comes and back as it goes (DESIGN.md, Motion: Resize).
+  const countBox = useSizeEase<HTMLSpanElement>(counted !== undefined, "width");
 
   return (
     // Laid out as if it weren't there (display: contents), so the toolbar and the list stay the pane's own rows.
@@ -130,8 +133,14 @@ export function DeveloperPane({
           </label>
           {/* Always in the page, so it fades in and out. Shown only while there is a count of this session's lines: none
               while the next session is read, or with no session, so it never counts the session left (R04, R12). */}
-          <span id={count} className="developer-count" data-shown={counted !== undefined || undefined} aria-hidden={counted === undefined || undefined}>
-            {said}
+          <span
+            ref={countBox}
+            id={count}
+            className="developer-count"
+            data-shown={counted !== undefined || undefined}
+            aria-hidden={counted === undefined || undefined}
+          >
+            <span className="developer-count-words">{said}</span>
           </span>
         </div>
         {/* Unavailable stays focusable (aria-disabled), so a keyboard user reaches the reason as well as the pointer. */}

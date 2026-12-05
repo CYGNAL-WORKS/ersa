@@ -23,8 +23,6 @@
   flex: 1 1 0;
   align-items: center;
   min-width: 0;
-  /* Lets the count's width move between nothing and its words. */
-  interpolate-size: allow-keywords;
 }
 
 /* Narrow, the field and the count have the first row to themselves, and the button its own beneath, at the trailing
@@ -91,10 +89,10 @@
 }
 
 /* The count: "{shown} of {total}" in ui-small, ink-muted and tabular figures. It grows in from nothing as it fades in
-   over motion-quick, the field giving up the room, and leaves the same way. */
+   over motion-settle, the field giving up the room, and leaves the same way: the motion module's size ease moves its
+   width (DESIGN.md, Motion: Resize). Its space-sm before it lies inside it, so it comes and goes with it. */
 .developer-count {
   flex: none;
-  box-sizing: border-box;
   width: 0;
   overflow: hidden;
   color: var(--color-ink-muted);
@@ -106,17 +104,18 @@
   opacity: 0;
   visibility: hidden;
   transition:
-    width var(--motion-quick) var(--motion-ease-out),
-    padding var(--motion-quick) var(--motion-ease-out),
-    opacity var(--motion-quick) var(--motion-ease-out),
-    visibility var(--motion-quick) var(--motion-ease-out);
+    opacity var(--motion-settle) var(--motion-ease-out),
+    visibility var(--motion-settle) var(--motion-ease-out);
 }
 
 .developer-count[data-shown] {
   width: auto;
-  padding-inline-start: var(--space-sm);
   opacity: 1;
   visibility: visible;
+}
+
+.developer-count-words {
+  padding-inline-start: var(--space-sm);
 }
 
 /* Open diagnostic log (docs/design/WORKBENCH.md, The developer pane): a quiet button, its label in ui-small and
