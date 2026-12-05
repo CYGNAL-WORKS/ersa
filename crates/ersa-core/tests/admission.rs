@@ -3,16 +3,17 @@
 //! exist. No Core runs here and nothing waits: an ordering is a list of
 //! inputs.
 
+use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, BuildHasherDefault, Hash};
-use std::sync::Arc;
+use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
+use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
-    Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Id, Input, Operation,
-    Outcome, ProjectEntry, ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run,
-    SectionPhase, SendIs, SendStage, Sending, SessionEntry, Setting, SignInOf, SignInPhase, State,
-    WorkspaceEntry, WorkspacePhase, step,
+    Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
+    ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run, SectionPhase, SendIs,
+    SendStage, Sending, Setting, SignInOf, SignInPhase, State, WorkspacePhase, step,
 };
 use ersa_core::persistence::SessionRow;
 use ersa_protocol::core_api::Deleting;
@@ -3399,6 +3400,9 @@ fn worlds() -> Vec<(&'static str, Vec<Input>)> {
         // project, workspace, session or section, and no row of theirs
         // reads one.
         ("signing in", signing_in_world()),
+        // A sign-in waiting in the queue beside a command of another kind:
+        // the queue is the one part of the state both read.
+        ("signing in beside", signing_in_beside()),
         // Bringing a record in, against everything its row reads.
         ("brought in", brought_in_inputs()),
         // A session's move to a newer record, against everything under way
@@ -3433,6 +3437,15 @@ fn signing_in() -> Vec<Input> {
 fn signing_in_world() -> Vec<Input> {
     let mut inputs = signing_in();
     inputs.push(Input::Report(Report::Closing));
+    inputs
+}
+
+/// Two backends' sign-ins and shutdown, beside the project, its workspaces
+/// and changes to its repository's worktrees: a command that waits for its
+/// turn as a sign-in asked for while one ends does.
+fn signing_in_beside() -> Vec<Input> {
+    let mut inputs = signing_in_world();
+    inputs.extend(worktrees_inputs());
     inputs
 }
 
@@ -4028,6 +4041,15 @@ fn check_every_held_command_is_answered(state: &State) {
 /// What must hold of every step from `before` to `after`.
 fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     let context = || format!("{input:?} -> {outcome:?}\nbefore {before:#?}\nafter {after:#?}");
+    // A sign-in's step changes its sign-ins and the sign-ins waiting in
+    // the queue, and nothing else; every other step leaves sign-ins as
+    // they were. The worlds without sign-ins leave them out on that ground
+    // (see `no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in`).
+    if about_a_sign_in(input) {
+        assert!(same_but_sign_ins(before, after), "{}", context());
+    } else {
+        assert!(before.sign_ins().eq(after.sign_ins()), "{}", context());
+    }
     // A refusal, a hold's own state aside, and a report that does not fit
     // change nothing.
     match (input, outcome) {
@@ -4364,6 +4386,38 @@ fn same_but_rows(before: &State, after: &State, changed: impl Fn(&str) -> bool) 
         && before.closing() == after.closing()
 }
 
+/// Whether `input` begins, cancels or reports on a backend's sign-in.
+fn about_a_sign_in(input: &Input) -> bool {
+    matches!(
+        input,
+        Input::Command(Command::SignIn(_) | Command::CancelSignIn(_))
+            | Input::Report(
+                Report::SignInStarted(_)
+                    | Report::SignInEnding(_)
+                    | Report::Ended(Operation::SignIn(_))
+            )
+    )
+}
+
+/// Whether `before` and `after` differ in nothing but their sign-ins and
+/// the sign-ins waiting in the queue: every other part, and every other
+/// held command in its order.
+fn same_but_sign_ins(before: &State, after: &State) -> bool {
+    let others = |state: &State| -> Vec<Command> {
+        let held = state.held().iter();
+        held.filter(|c| !matches!(c, Command::SignIn(_)))
+            .cloned()
+            .collect()
+    };
+    before.projects().eq(after.projects())
+        && before.workspaces().eq(after.workspaces())
+        && before.sessions().eq(after.sessions())
+        && before.sections().eq(after.sections())
+        && before.bringing_in().eq(after.bringing_in())
+        && before.closing() == after.closing()
+        && others(before) == others(after)
+}
+
 /// Whether a send's row, or a fork's, reads what `change` writes: whether
 /// the session is archived or marked deleting.
 fn read_by_a_send(change: &RowChange) -> bool {
@@ -4377,8 +4431,18 @@ fn read_by_a_send(change: &RowChange) -> bool {
     }
 }
 
-/// Only a step that changed the state answers a held command.
-fn check_released(input: &Input, stepped: &ersa_core::admission::Step) {
+/// Only a step that changed the state answers a held command, and a
+/// sign-in's step answers only a held sign-in: nothing else waits for one.
+fn check_released(before: &State, input: &Input, stepped: &ersa_core::admission::Step) {
+    if about_a_sign_in(input) {
+        for (place, _) in &stepped.released {
+            let answered = &before.held()[*place];
+            assert!(
+                matches!(answered, Command::SignIn(_)),
+                "{input:?} answered {answered:?}"
+            );
+        }
+    }
     match (input, &stepped.outcome) {
         // An interrupt that is done marked a send cancelled.
         (Input::Command(Command::Interrupt { .. }), Outcome::Done) => {}
@@ -4389,152 +4453,314 @@ fn check_released(input: &Input, stepped: &ersa_core::admission::Step) {
     }
 }
 
-/// Numbers each distinct value it is given: equal values, one number.
-struct Numbering<T>(HashMap<T, u32>);
-
-impl<T: Hash + Eq> Numbering<T> {
-    fn of(&mut self, value: T) -> u32 {
-        let next = u32::try_from(self.0.len()).expect("fewer than 2^32 values");
-        *self.0.entry(value).or_insert(next)
-    }
-}
-
-impl<T> Default for Numbering<T> {
-    fn default() -> Self {
-        Numbering(HashMap::new())
-    }
-}
-
-fn owned<K: Clone, V: Clone>((key, value): (&K, &V)) -> (K, V) {
-    (key.clone(), value.clone())
-}
-
-/// The states an exploration has reached, each kept as the numbers of its
-/// parts. A whole state takes kilobytes and the whole world reaches
-/// millions, while each part repeats across thousands of states: kept
-/// whole, they need more memory than a CI runner has. Two states are the
-/// same exactly when their parts are.
+/// Hashes a fingerprint by its low half: it is spread evenly already, and
+/// hashing it again would cost every step of an exploration time.
 #[derive(Default)]
+struct Spread(u64);
+
+impl Hasher for Spread {
+    fn write(&mut self, _: &[u8]) {
+        unreachable!("only fingerprints are hashed with this");
+    }
+
+    fn write_u128(&mut self, fingerprint: u128) {
+        // The low half; the high half picks the shard (`Reached::insert`).
+        self.0 = (fingerprint & u128::from(u64::MAX)) as u64;
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// How many locks the reached states are split under: many more than an
+/// exploration has threads, so two seldom want the same one.
+const SHARDS: usize = 256;
+
+/// The states an exploration has reached, each kept as a 128-bit
+/// fingerprint of the whole state: two independent 64-bit hashes of it.
+/// A state takes kilobytes and a fingerprint 16 bytes, so the threads of
+/// an exploration share the set without copying states into it. Two
+/// different states share a fingerprint with a chance of about n²/2¹²⁹
+/// for n states: below 10⁻²⁹ for the largest world on a check, far below
+/// the chance of a fault in the machine that runs it.
 struct Reached {
-    projects: Numbering<Vec<(Id, ProjectEntry)>>,
-    workspaces: Numbering<Vec<(Id, WorkspaceEntry)>>,
-    sessions: Numbering<Vec<(Id, SessionEntry)>>,
-    sections: Numbering<Vec<(Id, SectionPhase)>>,
-    sign_ins: Numbering<Vec<(SignInOf, SignInPhase)>>,
-    bringing_in: Numbering<Vec<(RecordOf, Option<Id>)>>,
-    held: Numbering<Vec<Command>>,
-    states: HashSet<([u32; 7], bool)>,
+    shards: Vec<Mutex<HashSet<u128, BuildHasherDefault<Spread>>>>,
 }
 
 impl Reached {
+    fn new() -> Self {
+        let shards = (0..SHARDS).map(|_| Mutex::default()).collect();
+        Reached { shards }
+    }
+
     /// Whether `state` is reached for the first time.
-    fn insert(&mut self, state: &State) -> bool {
-        let projects: Vec<_> = state.projects().map(owned).collect();
-        let workspaces: Vec<_> = state.workspaces().map(owned).collect();
-        let sessions: Vec<_> = state.sessions().map(owned).collect();
-        let sections: Vec<_> = state.sections().map(owned).collect();
-        let sign_ins: Vec<_> = state.sign_ins().map(owned).collect();
-        let bringing_in: Vec<_> = state.bringing_in().map(owned).collect();
-        let held = state.held().to_vec();
-        let closing = state.closing();
-        // The parts are the whole state: in its fields' order they hash as
-        // it does. A part the state gains and these leave out fails here
-        // rather than make two states one.
+    fn insert(&self, state: &State) -> bool {
         let hashing = BuildHasherDefault::<DefaultHasher>::default();
-        let parts = (
-            &projects,
-            &workspaces,
-            &sessions,
-            &sections,
-            &sign_ins,
-            &bringing_in,
-            closing,
-            &held,
-        );
-        assert_eq!(hashing.hash_one(parts), hashing.hash_one(state));
-        let numbers = [
-            self.projects.of(projects),
-            self.workspaces.of(workspaces),
-            self.sessions.of(sessions),
-            self.sections.of(sections),
-            self.sign_ins.of(sign_ins),
-            self.bringing_in.of(bringing_in),
-            self.held.of(held),
-        ];
-        self.states.insert((numbers, closing))
+        let high = hashing.hash_one((0u8, state));
+        let low = hashing.hash_one((1u8, state));
+        let fingerprint = (u128::from(high) << 64) | u128::from(low);
+        let shard = usize::try_from(high >> 56).expect("eight bits") % SHARDS;
+        lock(&self.shards[shard]).insert(fingerprint)
+    }
+
+    fn len(&self) -> usize {
+        self.shards.iter().map(|shard| lock(shard).len()).sum()
+    }
+}
+
+/// The lock's value, even when a thread panicked holding it: a failed
+/// check panics, and the other threads only need to learn to stop.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How each state an exploration reached was first reached: the place in
+/// the level before of the state it came from, and the input that led from
+/// there. Kept this way a state takes five bytes, and is made again when its
+/// inputs are applied: whole, it takes kilobytes.
+#[derive(Default)]
+struct Level {
+    from: Vec<u32>,
+    by: Vec<u8>,
+}
+
+impl Level {
+    fn len(&self) -> usize {
+        self.from.len()
+    }
+
+    fn push(&mut self, from: usize, by: usize) {
+        self.from
+            .push(u32::try_from(from).expect("fewer than 2^32 states a level"));
+        self.by
+            .push(u8::try_from(by).expect("fewer than 256 inputs"));
+    }
+
+    fn extend(&mut self, other: Level) {
+        self.from.extend(other.from);
+        self.by.extend(other.by);
+    }
+}
+
+/// How many states of a level a thread takes at a time.
+const CHUNK: usize = 256;
+
+/// What an exploration's threads share.
+struct Explorers<'a> {
+    inputs: &'a [Input],
+    held: usize,
+    sends: bool,
+    visit: &'a (dyn Fn(&State) + Sync),
+    reached: Reached,
+    /// The states it starts from; the first level holds their places.
+    starts: Vec<State>,
+    /// A check failed on one thread: the others stop.
+    failed: AtomicBool,
+}
+
+impl Explorers<'_> {
+    /// Checks a state reached for the first time and shows it to `visit`.
+    fn arrive(&self, state: &State) {
+        check_state(state);
+        check_every_held_command_is_answered(state);
+        (self.visit)(state);
+    }
+
+    /// The state at `place` in the last of `levels`, made again from where
+    /// it started by the inputs of its route.
+    fn remake(&self, levels: &[Level], place: usize) -> State {
+        let (first, later) = levels.split_first().expect("a first level");
+        let mut route = Vec::with_capacity(later.len());
+        let mut place = place;
+        for level in later.iter().rev() {
+            route.push(level.by[place]);
+            place = level.from[place] as usize;
+        }
+        let mut state = self.starts[first.from[place] as usize].clone();
+        for &by in route.iter().rev() {
+            step(&mut state, self.inputs[usize::from(by)].clone());
+        }
+        state
+    }
+
+    /// Applies every input in each state of the last of `levels`, on every
+    /// thread, and returns the states first reached from them, as the next
+    /// level, and how many steps it took.
+    fn expand(&self, levels: &[Level], threads: usize) -> (Level, usize) {
+        let last = levels.last().expect("a level");
+        let chunks = last.len().div_ceil(CHUNK);
+        let taken = AtomicUsize::new(0);
+        let work = || {
+            // A failed check panics; this stops the other threads at their
+            // next chunk rather than let them finish the level.
+            struct Stop<'a>(&'a AtomicBool);
+            impl Drop for Stop<'_> {
+                fn drop(&mut self) {
+                    if std::thread::panicking() {
+                        self.0.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+            let _stop = Stop(&self.failed);
+            let mut made = Vec::new();
+            let mut steps = 0;
+            // States of one level are made from the level before, and those
+            // that share a state they came from lie next to each other: the
+            // last one made again is kept for the next.
+            let mut kept: Option<(usize, State)> = None;
+            loop {
+                let chunk = taken.fetch_add(1, Ordering::Relaxed);
+                if chunk >= chunks || self.failed.load(Ordering::Relaxed) {
+                    break;
+                }
+                let mut next = Level::default();
+                for place in chunk * CHUNK..last.len().min((chunk + 1) * CHUNK) {
+                    let state = match levels.split_last() {
+                        Some((_, [])) | None => self.remake(levels, place),
+                        Some((level, before)) => {
+                            let from = level.from[place] as usize;
+                            if kept.as_ref().is_none_or(|(at, _)| *at != from) {
+                                kept = Some((from, self.remake(before, from)));
+                            }
+                            let (_, parent) = kept.as_ref().expect("kept above");
+                            let mut state = parent.clone();
+                            step(
+                                &mut state,
+                                self.inputs[usize::from(level.by[place])].clone(),
+                            );
+                            state
+                        }
+                    };
+                    steps += self.apply_every_input(&state, place, &mut next);
+                }
+                made.push((chunk, next));
+            }
+            (made, steps)
+        };
+        let mut made = Vec::new();
+        let mut steps = 0;
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+            for worker in workers {
+                let (chunks, taken) = worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                made.extend(chunks);
+                steps += taken;
+            }
+        });
+        // In the order of the states they came from, so those that share
+        // one lie next to each other.
+        made.sort_unstable_by_key(|(chunk, _)| *chunk);
+        let mut next = Level::default();
+        for (_, level) in made {
+            next.extend(level);
+        }
+        (next, steps)
+    }
+
+    /// Applies every input in `before`, at `place` in its level, checks
+    /// each step, and adds each state first reached to `next`. Returns how
+    /// many steps it took.
+    fn apply_every_input(&self, before: &State, place: usize, next: &mut Level) -> usize {
+        for (by, input) in self.inputs.iter().enumerate() {
+            let mut after = before.clone();
+            // Every input has an answer in every state: `step` never panics.
+            let stepped = step(&mut after, input.clone());
+            check_step(before, input, &stepped.outcome, &after);
+            check_released(before, input, &stepped);
+            // A write changes one session's row and nothing else, answers no
+            // held command, and no row of the table reads a row's contents:
+            // the state it leads to decides every input as this one does, so
+            // it is checked here and not explored again.
+            match input {
+                // So is how a start ended: it changes why the session's
+                // last start failed, which no row of the table reads.
+                Input::Report(Report::StartEnded { session, .. }) => {
+                    assert!(stepped.released.is_empty(), "{input:?}");
+                    let mut same = after.clone();
+                    let forgotten = Input::Report(Report::StartEnded {
+                        session: session.clone(),
+                        failure: None,
+                    });
+                    step(&mut same, forgotten);
+                    assert_eq!(&same, before, "{input:?}");
+                    continue;
+                }
+                Input::Report(Report::RowWritten { session, change })
+                    if !self.sends || !read_by_a_send(change) =>
+                {
+                    assert!(stepped.released.is_empty(), "{input:?}");
+                    assert!(
+                        same_but_rows(before, &after, |id| id == session),
+                        "{input:?}"
+                    );
+                    check_state(&after);
+                    continue;
+                }
+                Input::Command(_) | Input::Report(_) => {}
+            }
+            if after.held().len() <= self.held && self.reached.insert(&after) {
+                self.arrive(&after);
+                next.push(place, by);
+            }
+        }
+        self.inputs.len()
     }
 }
 
 /// Every state `inputs` reach with at most `held` commands held, each
 /// checked and shown to `visit` once, with every input applied in it.
 /// `sends`: whether the inputs hold the writes a send's row reads, which
-/// are then explored from. Returns how many states there are.
-fn explore(inputs: &[Input], held: usize, sends: bool, mut visit: impl FnMut(&State)) -> usize {
-    let mut reached = Reached::default();
-    // Depth first: only the states on the way to the one being explored
-    // are kept whole, each with the next input to apply in it.
-    let mut path: Vec<(State, usize)> = Vec::new();
-    let mut arrive = |state: State, path: &mut Vec<(State, usize)>| {
-        check_state(&state);
-        check_every_held_command_is_answered(&state);
-        visit(&state);
-        path.push((state, 0));
+/// are then explored from. Explored a level at a time, the states one step
+/// further than the last, on up to four threads. Returns how many states
+/// there are.
+fn explore(inputs: &[Input], held: usize, sends: bool, visit: &(dyn Fn(&State) + Sync)) -> usize {
+    explore_from(vec![State::default(), world()], inputs, held, sends, visit)
+}
+
+/// [`explore`], from `starts`.
+fn explore_from(
+    starts: Vec<State>,
+    inputs: &[Input],
+    held: usize,
+    sends: bool,
+    visit: &(dyn Fn(&State) + Sync),
+) -> usize {
+    // As many threads as a CI runner has, and no more: a run on someone's
+    // own machine leaves them the rest of it.
+    let threads = std::thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(4);
+    let mut explorers = Explorers {
+        inputs,
+        held,
+        sends,
+        visit,
+        reached: Reached::new(),
+        starts: Vec::new(),
+        failed: AtomicBool::new(false),
     };
-    for start in [State::default(), world()] {
-        if reached.insert(&start) {
-            arrive(start, &mut path);
+    for start in starts {
+        if explorers.reached.insert(&start) {
+            explorers.arrive(&start);
+            explorers.starts.push(start);
         }
     }
-    let mut steps = 0usize;
-    while let Some((before, next)) = path.last_mut() {
-        let Some(input) = inputs.get(*next) else {
-            path.pop();
-            continue;
-        };
-        *next += 1;
-        let before: &State = before;
-        let mut after = before.clone();
-        // Every input has an answer in every state: `step` never panics.
-        let stepped = step(&mut after, input.clone());
-        steps += 1;
-        check_step(before, input, &stepped.outcome, &after);
-        check_released(input, &stepped);
-        // A write changes one session's row and nothing else, answers no
-        // held command, and no row of the table reads a row's contents:
-        // the state it leads to decides every input as this one does, so
-        // it is checked here and not explored again.
-        match input {
-            // So is how a start ended: it changes why the session's
-            // last start failed, which no row of the table reads.
-            Input::Report(Report::StartEnded { session, .. }) => {
-                assert!(stepped.released.is_empty(), "{input:?}");
-                let mut same = after.clone();
-                let forgotten = Input::Report(Report::StartEnded {
-                    session: session.clone(),
-                    failure: None,
-                });
-                step(&mut same, forgotten);
-                assert_eq!(&same, before, "{input:?}");
-                continue;
-            }
-            Input::Report(Report::RowWritten { session, change })
-                if !sends || !read_by_a_send(change) =>
-            {
-                assert!(stepped.released.is_empty(), "{input:?}");
-                assert!(
-                    same_but_rows(before, &after, |id| id == session),
-                    "{input:?}"
-                );
-                check_state(&after);
-                continue;
-            }
-            Input::Command(_) | Input::Report(_) => {}
-        }
-        if after.held().len() <= held && reached.insert(&after) {
-            arrive(after, &mut path);
-        }
+    let mut first = Level::default();
+    for place in 0..explorers.starts.len() {
+        // A start came from nowhere: its place is its own.
+        first.push(place, 0);
     }
-    let states = reached.states.len();
+    let mut levels = vec![first];
+    let mut steps = 0;
+    while levels.last().is_some_and(|level| level.len() > 0) {
+        let (next, taken) = explorers.expand(&levels, threads);
+        steps += taken;
+        levels.push(next);
+    }
+    let states = explorers.reached.len();
     assert!(steps > states);
     states
 }
@@ -4542,11 +4768,11 @@ fn explore(inputs: &[Input], held: usize, sends: bool, mut visit: impl FnMut(&St
 /// The states [`explore`] reaches, for a small world's checks of what is
 /// among them.
 fn explore_with(inputs: Vec<Input>, held: usize, sends: bool) -> HashSet<State> {
-    let mut states = HashSet::new();
-    explore(&inputs, held, sends, |state| {
-        states.insert(state.clone());
+    let states = Mutex::new(HashSet::new());
+    explore(&inputs, held, sends, &|state| {
+        lock(&states).insert(state.clone());
     });
-    states
+    states.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `input` with the second session's name for the first's: an input about
@@ -4865,17 +5091,78 @@ impl Dice {
     }
 }
 
-/// Says which walk failed, and where, when a check panics.
-struct Walking {
+/// Says which walk failed, and where, when a check panics, and stops the
+/// walks on other threads.
+struct Walking<'a> {
     seed: u64,
     step: usize,
+    failed: &'a AtomicBool,
 }
 
-impl Drop for Walking {
+impl Drop for Walking<'_> {
     fn drop(&mut self) {
         if std::thread::panicking() {
+            self.failed.store(true, Ordering::Relaxed);
             let (seed, step) = (self.seed, self.step);
             eprintln!("the walk failed at step {step} under ERSA_WALK={seed}");
+        }
+    }
+}
+
+/// Every input of the world the walks go through: every input there is,
+/// two sessions' worth. `walk` takes it with and without shutdown.
+struct Walks {
+    inputs: Vec<Input>,
+    open: Vec<Input>,
+}
+
+impl Walks {
+    fn new() -> Self {
+        let inputs = every_input_of_the_whole_world(&["s1", "s2"]);
+        let closing = Input::Report(Report::Closing);
+        let open = inputs.iter().filter(|i| **i != closing).cloned().collect();
+        Walks { inputs, open }
+    }
+
+    /// One walk of 300 steps, at random from `seed`, checking every step
+    /// and every state `first` says it reaches for the first time. The
+    /// same seed walks the same way on every machine.
+    fn walk(&self, seed: u64, failed: &AtomicBool, first: &mut dyn FnMut(&State) -> bool) {
+        let mut walking = Walking {
+            seed,
+            step: 0,
+            failed,
+        };
+        let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        // From nothing, and from a project that is there already.
+        let mut state = if seed.is_multiple_of(2) {
+            State::default()
+        } else {
+            world()
+        };
+        // Shutdown ends a walk: nothing starts after it. One walk in four
+        // may meet it; the others go on without.
+        let inputs = if seed.is_multiple_of(4) {
+            &self.inputs
+        } else {
+            &self.open
+        };
+        for step_number in 0..300 {
+            walking.step = step_number;
+            let input = inputs[dice.roll(inputs.len())].clone();
+            let before = state.clone();
+            let stepped = step(&mut state, input.clone());
+            check_step(&before, &input, &stepped.outcome, &state);
+            check_released(&before, &input, &stepped);
+            // More held than three: the walk does not go there.
+            if state.held().len() > 3 {
+                state = before;
+                continue;
+            }
+            if first(&state) {
+                check_state(&state);
+                check_every_held_command_is_answered(&state);
+            }
         }
     }
 }
@@ -4883,51 +5170,23 @@ impl Drop for Walking {
 // The exhaustive worlds above each leave some kind of input out, with the
 // reason no row they keep reads it. This takes no such reason on trust: it
 // walks the one world with every input there is (two sessions, sections,
-// sends, forks, runs, the project and its workspaces, shutdown, up to three
-// commands held), at random from a seed, and checks every step and every
-// state it passes as the exhaustive worlds do. That world whole is too
-// large for every check: see the ignored test below.
+// sends, forks, runs, sign-ins, the project and its workspaces, shutdown,
+// up to three commands held), at random from a seed, and checks every step
+// and every state it passes as the exhaustive worlds do. A walk that fails
+// prints its seed; `ERSA_WALK=<seed>` walks that one alone, here.
 // verifies: ARCH-CORE-R20
 #[test]
 fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
-    let inputs = every_input_of_the_whole_world(&["s1", "s2"]);
+    let walks = Walks::new();
     let one = std::env::var("ERSA_WALK").ok();
     let seeds: Vec<u64> = match &one {
         Some(seed) => vec![seed.parse().expect("ERSA_WALK is a number")],
         None => (1..=2_000).collect(),
     };
-    // Shutdown ends a walk: nothing starts after it. One walk in four may
-    // meet it; the others go on without.
-    let closing = Input::Report(Report::Closing);
-    let open: Vec<Input> = inputs.iter().filter(|i| **i != closing).cloned().collect();
     let mut passed: HashSet<State> = HashSet::new();
+    let failed = AtomicBool::new(false);
     for seed in seeds {
-        let mut walking = Walking { seed, step: 0 };
-        let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-        // From nothing, and from a project that is there already.
-        let mut state = if seed % 2 == 0 {
-            State::default()
-        } else {
-            world()
-        };
-        let inputs = if seed % 4 == 0 { &inputs } else { &open };
-        for step_number in 0..300 {
-            walking.step = step_number;
-            let input = inputs[dice.roll(inputs.len())].clone();
-            let before = state.clone();
-            let stepped = step(&mut state, input.clone());
-            check_step(&before, &input, &stepped.outcome, &state);
-            check_released(&input, &stepped);
-            // More held than three: the walk does not go there.
-            if state.held().len() > 3 {
-                state = before;
-                continue;
-            }
-            if passed.insert(state.clone()) {
-                check_state(&state);
-                check_every_held_command_is_answered(&state);
-            }
-        }
+        walks.walk(seed, &failed, &mut |state| passed.insert(state.clone()));
     }
     // One walk run alone says nothing of where they all go.
     if one.is_some() {
@@ -4953,16 +5212,152 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
     assert!(reached(|s| s.closing() && !s.held().is_empty()));
 }
 
-// The whole world, exhaustively: one session and one command held, with
-// every input. 8.2 million states and 820 million steps, about 40 minutes
-// and 4 GB on a CI runner, too long for every check:
-// `cargo test -p ersa-core --release --test admission -- --ignored`.
-// verifies: ARCH-CORE-R21
+/// How long the scheduled run walks.
+const SCHEDULED_WALKING: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+// The scheduled run: the walks above, from seeds of its own for each run,
+// on four threads for half an hour, each state checked as it is passed (a
+// set of the states passed would grow for as long as it runs). Its seeds
+// count up from the time it starts, far past the walks above. Too long for
+// every check: `cargo test -p ersa-core --release --test admission --
+// --ignored`.
+// verifies: ARCH-CORE-R24
 #[test]
-#[ignore = "about forty minutes in an optimized build"]
-fn every_input_in_every_reachable_state_of_the_whole_world() {
-    let states = explore(&every_input_of_the_whole_world(&["s1"]), 1, true, |_| {});
-    assert!(states > 8_000_000, "only {states} states");
+#[ignore = "half an hour"]
+fn walks_from_new_seeds_for_half_an_hour_keep_what_admission_promises() {
+    let walks = Walks::new();
+    let since_1970 = std::time::UNIX_EPOCH.elapsed().expect("a clock past 1970");
+    let first_seed = since_1970.as_secs() * 1_000_000;
+    eprintln!("walking from seed {first_seed} for {SCHEDULED_WALKING:?}");
+    let started = std::time::Instant::now();
+    let next_seed = AtomicU64::new(first_seed);
+    let failed = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while started.elapsed() < SCHEDULED_WALKING && !failed.load(Ordering::Relaxed) {
+                    let seed = next_seed.fetch_add(1, Ordering::Relaxed);
+                    walks.walk(seed, &failed, &mut |_| true);
+                }
+            });
+        }
+    });
+    let walked = next_seed.load(Ordering::Relaxed) - first_seed;
+    eprintln!("{walked} walks of 300 steps in {:?}", started.elapsed());
+}
+
+/// Three backends' sign-ins, one in each phase, begun in `state`.
+fn with_sign_ins(mut state: State) -> State {
+    let [starting, started, ending] = ["x", "y", "z"].map(sign_in_of);
+    command(&mut state, Command::SignIn(starting));
+    command(&mut state, Command::SignIn(started.clone()));
+    report(&mut state, Report::SignInStarted(started));
+    command(&mut state, Command::SignIn(ending.clone()));
+    command(&mut state, Command::CancelSignIn(ending));
+    state
+}
+
+/// `state` with every sign-in in it ended, which must answer nothing held.
+fn without_sign_ins(state: &State) -> State {
+    let mut without = state.clone();
+    for (of, _) in state.sign_ins() {
+        let ended = Input::Report(Report::Ended(Operation::SignIn(of.clone())));
+        let stepped = step(&mut without, ended);
+        assert!(stepped.released.is_empty(), "{state:#?}");
+    }
+    without
+}
+
+/// A sign-in and its phase, owned.
+fn owned((of, phase): (&SignInOf, &SignInPhase)) -> (SignInOf, SignInPhase) {
+    (of.clone(), *phase)
+}
+
+// Most worlds leave sign-ins out because no row of an input they keep reads
+// a sign-in. Together the worlds below hold every input but a sign-in's
+// (`every_input_is_in_a_world`); each is explored from its starts with three
+// sign-ins under way, one in each phase, and in every state every input is
+// applied with and without them: the same answer, the same commands
+// answered, the same change. That a sign-in's step changes nothing but
+// sign-ins, and no other step changes one, `check_step` and
+// `check_released` check on every step of every world.
+// verifies: ARCH-CORE-R22
+#[test]
+fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
+    // Each world with no sign-in, as the checks of every input explore it:
+    // how many commands may be held, and whether a send's writes are
+    // explored from.
+    let explored = [
+        ("small", 2, false),
+        ("pairs", 1, false),
+        ("arranged", 2, false),
+        ("sent", 1, true),
+        ("forked", 1, false),
+        ("worktrees", 2, false),
+        ("put away", 1, false),
+        ("brought in", 1, false),
+    ];
+    let without: HashSet<&str> = worlds()
+        .iter()
+        .filter(|(_, inputs)| !inputs.iter().any(about_a_sign_in))
+        .map(|(name, _)| *name)
+        .collect();
+    let names: HashSet<&str> = explored.iter().map(|(name, _, _)| *name).collect();
+    assert_eq!(names, without, "every world with no sign-in, and no other");
+    for (name, held, sends) in explored {
+        let inputs = world_inputs(name);
+        let starts = vec![with_sign_ins(State::default()), with_sign_ins(world())];
+        let under_way: Vec<_> = starts[0].sign_ins().map(owned).collect();
+        assert_eq!(under_way.len(), 3);
+        explore_from(starts, &inputs, held, sends, &|state| {
+            // Nothing the world holds ends or changes a sign-in.
+            assert!(state.sign_ins().map(owned).eq(under_way.iter().cloned()));
+            let bare = without_sign_ins(state);
+            for input in &inputs {
+                let mut with = state.clone();
+                let stepped = step(&mut with, input.clone());
+                let mut alone = bare.clone();
+                let stepped_alone = step(&mut alone, input.clone());
+                let context = || format!("{name}: {input:?}\nin {state:#?}");
+                assert_eq!(stepped.outcome, stepped_alone.outcome, "{}", context());
+                assert_eq!(stepped.released, stepped_alone.released, "{}", context());
+                // The same change, and the sign-ins as they were.
+                assert!(same_but_sign_ins(&with, &alone), "{}", context());
+                assert!(with.sign_ins().eq(state.sign_ins()), "{}", context());
+            }
+        });
+    }
+}
+
+// A held sign-in waits in the one queue beside commands of every other
+// kind: a time limit names a place in it, and a release answers its
+// commands in order. Here two backends' sign-ins and changes to a
+// repository's worktrees, with shutdown, up to two commands held at once:
+// a sign-in waiting before or after another kind of command.
+// verifies: ARCH-CORE-R22
+#[test]
+fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
+    let states = explore_with(world_inputs("signing in beside"), 2, false);
+    let held = |first: fn(&Command) -> bool, second: fn(&Command) -> bool| {
+        states
+            .iter()
+            .any(|s| matches!(s.held(), [a, b] if first(a) && second(b)))
+    };
+    let sign_in = |c: &Command| matches!(c, Command::SignIn(_));
+    let worktrees = |c: &Command| matches!(c, Command::Worktrees { .. });
+    assert!(held(sign_in, worktrees));
+    assert!(held(worktrees, sign_in));
+    // Shutdown answers a held sign-in at once (nothing starts once Core is
+    // closing), and leaves the change to the worktrees waiting beside a
+    // sign-in still under way.
+    assert!(
+        states
+            .iter()
+            .all(|s| !(s.closing() && s.held().iter().any(sign_in)))
+    );
+    assert!(states.iter().any(|s| {
+        s.closing() && s.sign_ins().next().is_some() && s.held().iter().any(worktrees)
+    }));
 }
 
 // -- One change to a repository's worktrees at a time ----------------------
