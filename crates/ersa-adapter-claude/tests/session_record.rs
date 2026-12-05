@@ -2013,6 +2013,7 @@ fn listing_a_directory_leaves_out_the_runs_the_clis_own_list_hides() {
 }
 
 // verifies: FLOW-CO-WORK-R02
+// verifies: PROTO-CLAUDE-CODE-STREAM-R100
 #[test]
 fn a_message_from_another_session_is_from_that_session_read_back() {
     // As a prompt entry, when it started a turn (06-b), and as the `queued_command` attachment read at its `remove`,

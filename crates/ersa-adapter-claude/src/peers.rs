@@ -64,6 +64,7 @@ mod tests {
     use serde_json::json;
 
     // verifies: FLOW-CO-WORK-R02
+    // verifies: PROTO-CLAUDE-CODE-STREAM-R100
     #[test]
     fn without_a_body_the_words_inside_the_element_are_the_message() {
         let origin = json!({ "kind": "peer", "from": "uds:x", "name": "scratch-a" });
@@ -86,6 +87,21 @@ This came from another Claude session."
                 name: "scratch-a".into()
             })
         );
+    }
+
+    // verifies: PROTO-CLAUDE-CODE-STREAM-R100
+    #[test]
+    fn without_both_the_address_and_the_name_there_is_no_peer() {
+        for origin in [
+            json!({ "kind": "peer", "name": "a", "body": "Hi" }),
+            json!({ "kind": "peer", "from": "uds:x", "body": "Hi" }),
+            json!({ "kind": "peer", "from": 7, "name": "a", "body": "Hi" }),
+        ] {
+            let message = peer_message(Some(&origin), String::new).unwrap();
+            assert_eq!(message.origin, MessageOrigin::PeerSession);
+            assert_eq!(message.peer, None, "{origin}");
+            assert_eq!(message.text, "Hi");
+        }
     }
 
     #[test]

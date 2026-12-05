@@ -2122,6 +2122,7 @@ fn user_messages(name: &str) -> Vec<(Option<String>, UserMessage, bool)> {
 }
 
 // verifies: FLOW-CO-WORK-R02
+// verifies: PROTO-CLAUDE-CODE-STREAM-R100
 #[test]
 fn a_message_from_another_session_is_from_that_session_live() {
     // An idle session starts a turn on it (06-b); a busy one takes it in after its tool (07-a).
@@ -2169,4 +2170,45 @@ fn a_message_from_another_session_is_from_that_session_live() {
             "{name}"
         );
     }
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R100
+#[test]
+fn a_message_from_another_session_with_no_turn_open_opens_one_by_the_system() {
+    // As the CLI would deliver one before its `system/init` for the turn: the adapter opens the turn itself.
+    let line = json!({
+        "type": "user",
+        "message": { "role": "user", "content": "<cross-session-message from=\"uds:x\" from-name=\"a\">
+Hi
+</cross-session-message>" },
+        "session_id": "s",
+        "parent_tool_use_id": null,
+        "uuid": "peer-1",
+        "isReplay": true,
+        "origin": { "kind": "peer", "from": "uds:x", "name": "a", "body": "Hi" },
+    })
+    .to_string();
+    let events = events(&log(&[(Backend, &line)]));
+    assert_eq!(
+        events,
+        vec![
+            Event::TurnStarted(TurnStarted {
+                turn: 1,
+                trigger: TurnTrigger::System
+            }),
+            Event::SessionState(SessionState {
+                state: LifecycleState::Running,
+                reason: None
+            }),
+            Event::UserMessage(UserMessage {
+                text: "Hi".into(),
+                origin: MessageOrigin::PeerSession,
+                peer: Some(Peer {
+                    session_id: "uds:x".into(),
+                    name: "a".into()
+                }),
+                attachments: Vec::new(),
+            }),
+        ]
+    );
 }
