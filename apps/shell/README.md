@@ -14,7 +14,7 @@ To develop against the replay server instead of your own Core: `ersa-core replay
 In `apps/shell`:
 
 - `pnpm gen` regenerates `src/protocol/*.gen.ts` from the schemas, `src/theme/tokens.gen.css` from `docs/design/DESIGN.md`, and `src/catalog/en-US.gen.md` from the string catalog; CI fails when they're stale.
-- `pnpm typecheck`, `pnpm test` (unit tests, including the checks that interface code uses only tokens and takes its copy from the string catalog).
+- `pnpm typecheck`, `pnpm test` (unit tests, including the checks that interface code uses only tokens, takes its copy from the string catalog, and animates only through the motion module). When the motion check fails, each line it prints names what to use instead; `docs/design/DESIGN.md`, Motion, says which kind of motion is done which way.
 - Tests run in Node without a DOM; a file that starts with `// @vitest-environment jsdom` runs in one (`src/App.test.ts` drives `App` there with a fake `CoreClient`).
 - `pnpm dev`, then open `/gallery.html`: every component in every state, light and dark.
 - `pnpm test:screenshots` photographs the gallery. Baselines are Linux renders from the Playwright container. To rewrite them, push the branch, then run `node scripts/render-baselines.mjs` from the repository root: it starts the `Screenshot baselines` workflow on GitHub for the current branch, waits (up to half an hour; run it again and it waits on the same run), and replaces `e2e/__screenshots__/` with the artifact for you to review and commit. The artifact keeps the images of gallery tests that no longer exist. It refuses a branch whose pushed head is not the local one, and GitHub can start the workflow only once it is on `main`. To render them locally instead, `pnpm test:screenshots:update` needs Docker.

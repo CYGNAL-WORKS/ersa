@@ -99,13 +99,14 @@ describe("the rail's tree", () => {
     const workspaces = { "w-ersa": { project_id: "ersa" } };
     const trusted = render({ sessions, workspaces, collapsed: new Set(["ersa"]) });
     expect(trusted).toContain('aria-expanded="false"');
-    expect(trusted).toContain('<span class="rail-heading-count">2 sessions</span>');
+    // Each of the status's parts stays in the page and hides by the motion module's motion-hides (DESIGN.md, Exit).
+    expect(trusted).toContain('<span class="rail-heading-status motion-hides"><span class="rail-heading-swap"><span class="rail-heading-count motion-hides">2 sessions</span>');
     expect(trusted).not.toContain("rail-heading-shield");
 
     const untrusted = render({ projects: { state: "ready", projects: [project("ersa", { trusted: false })] }, sessions, workspaces, collapsed: new Set(["ersa"]) });
     // The shield, named for assistive technology, then the same count every collapsed heading shows.
     expect(untrusted).toMatch(/<span class="rail-heading-shield" style="[^"]*" role="img" aria-label="Not trusted">/);
-    expect(untrusted).toContain('<span class="rail-heading-count">2 sessions</span>');
+    expect(untrusted).toContain('<span class="rail-heading-trust motion-hides" data-hidden="true">Not trusted</span><span class="rail-heading-count motion-hides">2 sessions</span>');
     // In ersa's heading, after the empty Pinned group drawn closed before it.
     const ersa = untrusted.slice(untrusted.indexOf('<li class="rail-project"'));
     expect(ersa.indexOf("rail-heading-shield")).toBeLessThan(ersa.indexOf("rail-heading-count"));
@@ -115,7 +116,11 @@ describe("the rail's tree", () => {
     // Expanded, the shield is a plain icon beside its words, and there is no tooltip.
     const open = render({ projects: { state: "ready", projects: [project("ersa", { trusted: false })] }, sessions, workspaces });
     expect(open).toMatch(/<span class="rail-heading-shield" style="[^"]*">/);
-    expect(open).toContain('<span class="rail-heading-trust">Not trusted</span>');
+    expect(open).toContain('<span class="rail-heading-trust motion-hides">Not trusted</span><span class="rail-heading-count motion-hides" data-hidden="true">2 sessions</span>');
+    // Expanded and trusted, the whole place hides, so its gap doesn't cut the name shorter.
+    const trustedOpen = render({ sessions, workspaces });
+    const ersaOpen = trustedOpen.slice(trustedOpen.indexOf('<li class="rail-project"'));
+    expect(ersaOpen).toContain('<span class="rail-heading-status motion-hides" data-hidden="true"><span class="rail-heading-swap"><span class="rail-heading-count motion-hides">2 sessions</span>');
     expect(open).not.toContain("rail-heading-tip");
   });
 
