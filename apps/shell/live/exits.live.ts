@@ -136,6 +136,8 @@ test.describe("the sign-in note", () => {
     await expect.poll(() => ersa.windowShown(), { timeout: 10_000 }).toBe(false);
     await ersa.openWindow();
     await heldPartWay(page);
+    // Its room closes around it, clipping it, so the note never paints over the wordmark above.
+    await expect(page.locator(".new-session-above")).toHaveAttribute("data-easing", "");
     await ersa.shot("note-leaving");
     await letGo(page);
     await expect(page.locator(".sign-in-note")).toHaveCount(0);

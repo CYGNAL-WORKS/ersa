@@ -54,14 +54,7 @@ function watch(): void {
   if (typeof query.addEventListener !== "function") return;
   const changed = () => {
     if (!query.matches) return;
-    // Each on its own: one that can't finish (it has no end) is canceled, which ends it too, and the rest still finish.
-    for (const animation of [...running]) {
-      try {
-        animation.finish();
-      } catch {
-        animation.cancel?.();
-      }
-    }
+    for (const animation of [...running]) animation.finish();
   };
   query.addEventListener("change", changed);
   unwatch = () => {
