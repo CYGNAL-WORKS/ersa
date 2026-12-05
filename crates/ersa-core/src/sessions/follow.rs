@@ -18,7 +18,7 @@ use ersa_protocol::core_api::WorkspaceState;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::backend_only::{Folder, list_folders, summarize};
+use super::backend_only::{Folder, Mark, list_folders, summarize};
 use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
 use crate::persistence::SessionRow;
@@ -87,8 +87,11 @@ impl SessionManager {
                 && row.deleting.is_none()
         };
 
-        // One folder for each backend and workspace that holds one.
+        // One folder for each backend and workspace that holds one, held
+        // until its moves are done: one another run is following is left to
+        // that run, so two runs never choose for one conversation at once.
         let mut folders: Vec<Folder> = Vec::new();
+        let mut marks: Vec<Mark> = Vec::new();
         let mut seen = HashSet::new();
         for row in rows.iter().filter(|row| movable(row)) {
             if !seen.insert((row.backend.clone(), row.workspace_id.clone())) {
@@ -107,6 +110,12 @@ impl SessionManager {
                     continue;
                 }
             };
+            let key = (row.backend.clone(), workspace.path.clone());
+            let Some(mark) = Mark::take(&self.following_folders, key) else {
+                tracing::debug!(workspace = %workspace.id, "the folder's sessions are already following their conversation");
+                continue;
+            };
+            marks.push(mark);
             folders.push(Folder {
                 adapter,
                 transport,

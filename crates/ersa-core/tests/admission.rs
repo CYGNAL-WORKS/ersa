@@ -2742,11 +2742,14 @@ fn expected_refusal(state: &State, workspace: &str, record: &RecordOf) -> Option
     let Some(entry) = state.workspace(workspace) else {
         return refused(Refusal::NoWorkspace);
     };
-    // Whoever holds it, stored: a session dormant or marked deleting too.
+    // Whoever holds it, stored: a session dormant or marked deleting too,
+    // or one whose move to it is under way.
     let holder = state.sessions().find(|(_, s)| {
-        s.row.as_ref().is_some_and(|row| {
-            row.backend == record.backend && row.backend_session_id.as_ref() == Some(&record.id)
-        })
+        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to }) if to == record);
+        moving_to
+            || s.row.as_ref().is_some_and(|row| {
+                row.backend == record.backend && row.backend_session_id.as_ref() == Some(&record.id)
+            })
     });
     if let Some((session, _)) = holder {
         return refused(Refusal::RecordHeld {
@@ -3075,7 +3078,10 @@ fn a_move_is_admitted_only_while_nothing_else_is_under_way_on_the_session() {
         command(&mut state, move_on("s1")),
         admitted(Operation::Move("s1".into()))
     );
-    assert_eq!(exclusive_of(&state, "s1"), Some(Exclusive::Move));
+    assert!(matches!(
+        exclusive_of(&state, "s1"),
+        Some(Exclusive::Move { .. })
+    ));
     ended(&mut state, Operation::Move("s1".into()));
     assert_eq!(state, before);
 
@@ -3276,6 +3282,51 @@ fn what_arrives_during_a_move_waits_for_it_and_acts_on_the_moved_record() {
     assert_eq!(row.backend_session_id.as_deref(), Some(CONTINUING));
 }
 
+/// A move holds the record it goes to from its admission, before its write
+/// lands: a second session's move to that record, and a bring-in of it, are
+/// refused with the moving session. A move that ends unwritten lets it go;
+/// written, the session's row holds it as any row does.
+// verifies: FLOW-RESUME-SESSION-R41
+// verifies: FLOW-RESUME-SESSION-R42
+#[test]
+fn a_move_holds_its_new_record_from_its_admission() {
+    let mut existing = existing();
+    existing.sessions.push(row_for_record("s1", W));
+    existing.sessions.push(SessionRow {
+        backend_session_id: Some("r0".into()),
+        ..row("s2", W)
+    });
+    let mut state = State::restored(existing);
+    assert_eq!(
+        command(&mut state, move_on("s1")),
+        admitted(Operation::Move("s1".into()))
+    );
+    let second = Command::Move {
+        session: "s2".into(),
+        from: "r0".into(),
+        to: continuing(),
+    };
+    let held_by_s1 = Outcome::Refused(Refusal::RecordHeld {
+        session: "s1".into(),
+    });
+    assert_eq!(refused_unchanged(&state, second.clone()), held_by_s1);
+    assert_eq!(
+        refused_unchanged(&state, bring_in_continuing(W)),
+        held_by_s1
+    );
+
+    let mut unwritten = state.clone();
+    ended(&mut unwritten, Operation::Move("s1".into()));
+    assert_eq!(
+        command(&mut unwritten, second.clone()),
+        admitted(Operation::Move("s2".into()))
+    );
+
+    report(&mut state, moved_on("s1"));
+    ended(&mut state, Operation::Move("s1".into()));
+    assert_eq!(refused_unchanged(&state, second), held_by_s1);
+}
+
 /// A move's end ends the move alone, and no other end ends a move.
 // verifies: FLOW-RESUME-SESSION-R42
 #[test]
@@ -3288,7 +3339,10 @@ fn a_move_ends_only_by_its_own_end() {
         Operation::Arrange("s1".into()),
     ] {
         assert_eq!(ended(&mut state, other).outcome, Outcome::Stale);
-        assert_eq!(exclusive_of(&state, "s1"), Some(Exclusive::Move));
+        assert!(matches!(
+            exclusive_of(&state, "s1"),
+            Some(Exclusive::Move { .. })
+        ));
     }
     command(&mut state, begin_exclusive("s1"));
     let mut other = state.clone();
@@ -3323,6 +3377,14 @@ fn moved_inputs() -> Vec<Input> {
         move_on("s1"),
         bring_in_continuing(W),
         store_continuing_unreported(W, "s2"),
+        // A second session, on another record of the conversation, moving
+        // to the same record.
+        create_session(W, "s3"),
+        Command::Move {
+            session: "s3".into(),
+            from: "r0".into(),
+            to: continuing(),
+        },
     ];
     let reports = [
         stored_for_record(W, "s1"),
@@ -3344,6 +3406,13 @@ fn moved_inputs() -> Vec<Input> {
         Report::Ended(Operation::Fork(s1())),
         Report::Ended(Operation::Move(s1())),
         Report::Ended(Operation::BringIn(continuing())),
+        Report::SessionStored {
+            row: Box::new(SessionRow {
+                backend_session_id: Some("r0".into()),
+                ..row("s3", W)
+            }),
+        },
+        Report::Ended(Operation::Move("s3".into())),
         Report::GaveUp { place: 0 },
     ];
     let mut inputs: Vec<Input> = commands.into_iter().map(Input::Command).collect();
@@ -3358,7 +3427,7 @@ fn moved_inputs() -> Vec<Input> {
 #[test]
 fn every_input_in_every_reachable_state_of_a_move_keeps_what_admission_promises() {
     let states = explore_with(world_inputs("moved"), 1, true);
-    let moving = |s: &State| exclusive_of(s, "s1") == Some(Exclusive::Move);
+    let moving = |s: &State| matches!(exclusive_of(s, "s1"), Some(Exclusive::Move { .. }));
     // A move under way with a command waiting for it, a message sent
     // beside one, and a session moved.
     assert!(states.iter().any(|s| moving(s) && !s.held().is_empty()));
@@ -3401,7 +3470,17 @@ fn expected_move(state: &State, session: &str, from: &str, to: &RecordOf) -> Out
     {
         return Outcome::Refused(Refusal::SessionInUse);
     }
-    if let Some(holder) = state.holder_of(to).or_else(|| state.arriving_for(to)) {
+    // Read from every session here, not through `holder_of`: one whose row
+    // is on `to`, one moving to it, or one arriving for it holds it.
+    let holder = state.sessions().find(|(_, s)| {
+        let on_it = s.row.as_ref().is_some_and(|row| {
+            row.backend == to.backend && row.backend_session_id.as_ref() == Some(&to.id)
+        });
+        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to: t }) if t == to);
+        let arriving = s.row.is_none() && s.arriving_for.as_ref() == Some(to);
+        on_it || moving_to || arriving
+    });
+    if let Some((holder, _)) = holder {
         let session = holder.clone();
         return Outcome::Refused(Refusal::RecordHeld { session });
     }
@@ -3606,6 +3685,19 @@ fn every_input_of_the_whole_world(sessions: &[&str]) -> Vec<Input> {
     inputs.push(Input::Report(Report::Ended(Operation::BringIn(
         continuing(),
     ))));
+    inputs.push(Input::Command(create_session(W, "s3")));
+    inputs.push(Input::Command(Command::Move {
+        session: "s3".into(),
+        from: "r0".into(),
+        to: continuing(),
+    }));
+    inputs.push(Input::Report(Report::SessionStored {
+        row: Box::new(SessionRow {
+            backend_session_id: Some("r0".into()),
+            ..row("s3", W)
+        }),
+    }));
+    inputs.push(Input::Report(Report::Ended(Operation::Move("s3".into()))));
     for &session in sessions {
         inputs.push(Input::Command(store_continuing_unreported(W, session)));
         inputs.push(Input::Command(move_on(session)));
@@ -4037,7 +4129,7 @@ fn ends_of_what_is_under_way(state: &State) -> Vec<Report> {
             Some(Exclusive::Other | Exclusive::Start) => {
                 reports.push(Report::Ended(Operation::Exclusive(id.clone())));
             }
-            Some(Exclusive::Move) => {
+            Some(Exclusive::Move { .. }) => {
                 reports.push(Report::Ended(Operation::Move(id.clone())));
             }
             None => {}
@@ -4181,12 +4273,20 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
         assert!(!was.forking, "{}", context());
         // Nor while a move changes the record it deletes
         // (FLOW-RESUME-SESSION-R42).
-        assert_ne!(was.exclusive, Some(Exclusive::Move), "{}", context());
+        assert!(
+            !matches!(was.exclusive, Some(Exclusive::Move { .. })),
+            "{}",
+            context()
+        );
     }
     if let (Input::Command(Command::Fork { session }), Outcome::Admitted(_)) = (input, outcome) {
         let was = before.session(session).expect("an admitted session");
         assert!(was.send.is_none() && !was.forking, "{}", context());
-        assert_ne!(was.exclusive, Some(Exclusive::Move), "{}", context());
+        assert!(
+            !matches!(was.exclusive, Some(Exclusive::Move { .. })),
+            "{}",
+            context()
+        );
         assert!(!before.workspace_held(&was.workspace), "{}", context());
         assert!(
             was.row.as_ref().is_some_and(|row| row.deleting.is_none()),

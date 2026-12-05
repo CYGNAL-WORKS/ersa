@@ -5,6 +5,7 @@
 
 mod support;
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use ersa_adapter::RecordEvent;
@@ -399,6 +400,74 @@ async fn of_held_sessions_in_one_conversation_the_one_used_last_moves() {
             assert_eq!((&first_now, &second_now), (first_on, &next), "case {n}");
         }
     }
+}
+
+/// Two listings at once, from two windows or a window and the sweep: the
+/// second leaves the folder to the first, which moves the one session used
+/// last, and the other stays.
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn of_two_listings_at_once_one_chooses_and_only_the_session_used_last_moves() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let mut other = core.client().await;
+    let folder = path(&root);
+    let (first, first_on) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    let (used_last, used_last_on) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T10:00:00.000Z",
+    )
+    .await;
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&first_on, &used_last_on]);
+
+    // The first listing reads the folder, then waits on its first read of
+    // when a record was last active.
+    let gate = backend.summary_gate.lock().await;
+    let read = backend.stats.summaries.load(Ordering::SeqCst);
+    let listing = client.request("session.list", json!({})).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while backend.stats.summaries.load(Ordering::SeqCst) == read {
+        assert!(std::time::Instant::now() < deadline, "never read");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // The second, meanwhile, moves nothing.
+    other.result("session.list", json!({})).await;
+    assert_eq!(
+        row_of(&core, &first).await.backend_session_id.unwrap(),
+        first_on
+    );
+    assert_eq!(
+        row_of(&core, &used_last).await.backend_session_id.unwrap(),
+        used_last_on
+    );
+
+    drop(gate);
+    client.response(listing).await;
+    assert_eq!(
+        row_of(&core, &first).await.backend_session_id.unwrap(),
+        first_on
+    );
+    assert_eq!(
+        row_of(&core, &used_last).await.backend_session_id.unwrap(),
+        "rec-next"
+    );
 }
 
 /// No session moves onto a record Core holds a session for.

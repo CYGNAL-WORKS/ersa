@@ -179,10 +179,13 @@ pub enum Exclusive {
     /// (PROTO-AGENT-EVENTS-R27). Ended as any other, by
     /// `Report::Ended(Operation::Exclusive)`.
     Start,
-    /// A move to the record that carries the session's conversation on
+    /// A move to record `to`, which carries the session's conversation on
     /// ([`Command::Move`]): a fork and a delete of it wait for it too, so
-    /// that they act on the record it moved to (FLOW-RESUME-SESSION-R42).
-    Move,
+    /// that they act on the record it moved to (FLOW-RESUME-SESSION-R42),
+    /// and the session holds `to` from the move's admission, before its
+    /// write lands, so no other session moves onto it or brings it in
+    /// meanwhile (R41).
+    Move { to: RecordOf },
     /// Any other.
     Other,
 }
@@ -387,13 +390,16 @@ impl State {
     }
 
     /// The session whose stored row is for `record`, dormant and deleting
-    /// ones included: a record is one session at most.
+    /// ones included, or whose move to it is under way: a record is one
+    /// session at most.
     pub fn holder_of(&self, record: &RecordOf) -> Option<&Id> {
         self.sessions.iter().find_map(|(id, entry)| {
+            let moving_to =
+                matches!(&entry.exclusive, Some(Exclusive::Move { to }) if to == record);
             let row = entry.row.as_ref()?;
             let held = row.backend == record.backend
                 && row.backend_session_id.as_deref() == Some(record.id.as_str());
-            held.then_some(id)
+            (held || moving_to).then_some(id)
         })
     }
 
@@ -423,7 +429,9 @@ impl State {
     fn arranging_into(&self, id: &str) -> bool {
         self.sessions.values().any(|entry| match &entry.exclusive {
             Some(Exclusive::Arrange { into }) => into.as_deref() == Some(id),
-            Some(Exclusive::Archive | Exclusive::Start | Exclusive::Move | Exclusive::Other)
+            Some(
+                Exclusive::Archive | Exclusive::Start | Exclusive::Move { .. } | Exclusive::Other,
+            )
             | None => false,
         })
     }
@@ -1484,7 +1492,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
         Command::Move { session, from, to } => move_refusal(state, session, from, to)
             .unwrap_or_else(|| {
                 if let Some(entry) = state.sessions.get_mut(session) {
-                    entry.exclusive = Some(Exclusive::Move);
+                    entry.exclusive = Some(Exclusive::Move { to: to.clone() });
                 }
                 Outcome::Admitted(Operation::Move(session.clone()))
             }),
@@ -1494,7 +1502,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             };
             // A move under way changes the record the delete deletes: the
             // delete waits for it (FLOW-RESUME-SESSION-R42).
-            if entry.exclusive == Some(Exclusive::Move) {
+            if matches!(entry.exclusive, Some(Exclusive::Move { .. })) {
                 return Outcome::Held;
             }
             let workspace = entry.workspace.clone();
@@ -1653,7 +1661,7 @@ fn decide(state: &mut State, command: &Command) -> Outcome {
             };
             // A move under way changes the record the fork copies: the fork
             // waits for it (FLOW-RESUME-SESSION-R42).
-            if entry.exclusive == Some(Exclusive::Move) {
+            if matches!(entry.exclusive, Some(Exclusive::Move { .. })) {
                 return Outcome::Held;
             }
             // In the order a fork has always been told them: its own
@@ -2160,7 +2168,7 @@ fn note(state: &mut State, report: Report) -> Outcome {
                 matches!(exclusive, Exclusive::Arrange { .. })
             }),
             Operation::Move(session) => end_exclusive(state, &session, |exclusive| {
-                matches!(exclusive, Exclusive::Move)
+                matches!(exclusive, Exclusive::Move { .. })
             }),
             // Its last holder let go: the fork has started, or never will.
             Operation::Fork(session) => match state.sessions.get_mut(&session) {
