@@ -183,7 +183,7 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
             if RECORD_FORKS.contains(&(stream.name.as_str(), uuid.as_str())) {
                 assert!(
                     !from_record.contains_key(&uuid),
-                    "{}: {uuid}: the record now reads this result; drop it from RECORD_FORKS",
+                    "{}: the record now reads a result RECORD_FORKS names; drop it from the list",
                     stream.name
                 );
                 continue;
@@ -1306,7 +1306,7 @@ fn live_message_ids_are_the_record_uuids_of_the_same_messages() {
         for id in live.iter().filter(|id| forked(id)) {
             assert!(
                 !recorded.contains(id),
-                "{}: {id}: the record now reads this result; drop it from RECORD_FORKS",
+                "{}: the record now reads a result RECORD_FORKS names; drop it from the list",
                 stream.name
             );
         }

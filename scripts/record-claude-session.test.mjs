@@ -175,7 +175,8 @@ test("refuses a message to a session outside the pair, stops, and writes nothing
     assert.equal(r.code, 2);
     assert.match(r.stderr, /outside the scratch pair/);
     assert.deepEqual(fakeLog(t).filter((e) => e.delivered), []);
-    assert.deepEqual(fakeLog(t).filter((e) => e.blocked).map((e) => e.blocked), ["SendMessage"]);
+    // Which layer stops it first, the hook or the watch on the stream, is a
+    // race; either way nothing is delivered or written.
     assert.deepEqual(written(t), {});
     assert.deepEqual(leftBehind(t), []);
   } finally {
@@ -214,6 +215,8 @@ test("refuses a tool call that reaches the CLI's own folder, and writes nothing"
     const r = await run(t, ["claude-folder", "PLAY bash cat ~/.claude/sessions/1.json"]);
     assert.equal(r.code, 2);
     assert.deepEqual(fakeLog(t).filter((e) => e.ran), []);
+    // The hook refused it: no other layer watches a Bash call's input.
+    assert.deepEqual(fakeLog(t).filter((e) => e.blocked).map((e) => e.blocked), ["Bash"]);
     assert.deepEqual(written(t), {});
   } finally {
     t.done();
