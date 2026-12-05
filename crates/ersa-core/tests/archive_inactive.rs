@@ -186,6 +186,44 @@ async fn a_turn_taken_outside_ersa_counts_as_activity() {
     );
 }
 
+/// A session whose conversation the backend's own tools carried on under a
+/// newer record is judged by that record: the pass moves it there first,
+/// as `session.list` would, and finds it active.
+// verifies: FLOW-CLEAN-UP-R10
+// verifies: FLOW-RESUME-SESSION-R41
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_whose_conversation_went_on_elsewhere_is_judged_by_the_newer_record() {
+    let records = Records::default();
+    let fake = FakeAdapter::with_records(Arc::clone(&records));
+    let (filed, earlier) = (Arc::clone(&fake.filed), Arc::clone(&fake.earlier));
+    let (mut s, clock) = swept_with(fake, |_| {}).await;
+    let (workspace, session, backend_id) = left_alone(&mut s).await;
+    let now = time::OffsetDateTime::now_utc();
+    let month_ago = now - 30 * DAY;
+    recorded(&records, &backend_id, month_ago, month_ago);
+    // Carried on today in the backend's own tools, in the same folder.
+    recorded(&records, "rec-next", month_ago, now);
+    let folder = workspace["path"].as_str().unwrap().to_string();
+    let filing = fake::FiledRecord {
+        under: folder.clone(),
+        cwd: folder,
+    };
+    filed.lock().unwrap().insert("rec-next".into(), filing);
+    earlier
+        .lock()
+        .unwrap()
+        .insert("rec-next".into(), vec![backend_id]);
+    archive_after(&mut s, json!(7)).await;
+
+    later(&clock, Duration::ZERO).await;
+
+    // Read in process: `session.list` would move it itself.
+    let rows = s.core.core().store.sessions().await.unwrap();
+    let row = rows.iter().find(|row| row.id == session).unwrap();
+    assert_eq!(row.backend_session_id.as_deref(), Some("rec-next"));
+    assert!(!row.archived, "judged by the earlier record");
+}
+
 /// The archive judges the session again once it holds the session's turn:
 /// one pinned since the sweep listed it is refused and left.
 // verifies: FLOW-CLEAN-UP-R10
