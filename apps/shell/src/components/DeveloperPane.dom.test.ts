@@ -397,11 +397,18 @@ describe("what resizes and moves in the pane", () => {
     expect(count()?.getAttribute("style")).toBeNull();
   });
 
-  it("eases the detail's height in from the foot, its stylesheet letting that height rule while it does", async () => {
+  it("eases the detail's height in from the foot and back, its stylesheet letting that height rule while it does", async () => {
     show(viewOf(entries(0, 3)));
     fireEvent.click(within(list()).getAllByRole("option")[1]!);
     const detail = document.querySelector<HTMLElement>(".raw-log-detail")!;
     expect(on(detail)).toEqual([[[{ height: "0px" }, { height: "120px" }], settle]]);
+    expect(detail.dataset.easing).toBe("");
+    runs.at(-1)!.animation.finish();
+    await act(ended);
+    expect([detail.getAttribute("style"), detail.dataset.easing]).toEqual([null, undefined]);
+    // Closing, it is marked too, so the eased height rules over the stylesheet's closed size until it ends.
+    fireEvent.click(screen.getByRole("button", { name: "Close line" }));
+    expect(on(detail).at(-1)).toEqual([[{ height: "120px" }, { height: "0px" }], settle]);
     expect(detail.dataset.easing).toBe("");
     runs.at(-1)!.animation.finish();
     await act(ended);

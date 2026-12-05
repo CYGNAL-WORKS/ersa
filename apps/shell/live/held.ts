@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
-// Holding an exit part-way in the running window, for its screenshot: what leaves through the motion module's presence
-// (DESIGN.md, Motion: Exit) is held half-way the moment presence starts it, checked, shot, then let go.
+// Holding a motion part-way in the running window, for its screenshot, then letting it go: an exit through the motion
+// module's presence (DESIGN.md, Motion: Exit), held half-way the moment presence starts it; and a size ease (Motion:
+// Resize), held where its caller asks in the first frame after size ease starts it.
 
 /**
  * Holds the next exit of an element matching `selector` half-way, the moment presence starts it: a Web Animation on
@@ -54,7 +55,7 @@ export async function letGo(page: Page) {
  * in the first frame after size ease starts it: a Web Animation the module started, not a CSS one. The held element is
  * `window.held`.
  */
-export async function holdNextEase(page: Page, selector: string, share = 1 / 2) {
+export async function holdNextEase(page: Page, selector: string, share: number) {
   await page.evaluate(([selector, share]) => {
     const w = window as unknown as { held?: Element };
     w.held = undefined;
