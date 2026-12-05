@@ -574,9 +574,9 @@ const fromPeerMidTurn: Event[] = [
   { type: "user.message", origin: "human", text: "Run the tests." },
   { type: "tool.requested", tool_use_id: "p1", name: "Bash", input: { command: "pnpm test" }, target_kind: "command", target: "pnpm test" },
   { type: "tool.result", tool_use_id: "p1", content: "All tests passed.", is_error: false },
-  { type: "user.message", origin: "peer_session", peer: peer("orchestrator-for-the-co-work-milestone-its-follow-ups-and-the-review-of-every-pull-request-it-opens"), text: "Hold the merge until #850 lands." },
+  { type: "user.message", origin: "peer_session", peer: peer("orchestrator-for-the-co-work-milestone-its-follow-ups-and-the-review-of-every-pull-request-it-opens"), text: "Hold the merge until the harness tools land." },
   { type: "user.message", origin: "peer_session", text: "Done." },
-  { type: "assistant.text", block_id: "m1/0", text: "Tests pass. Holding the merge until #850 lands.", final: true },
+  { type: "assistant.text", block_id: "m1/0", text: "Tests pass. Holding the merge until the harness tools land.", final: true },
 ];
 const streaming: Event[] = [
   { type: "session.state", state: "running" },
