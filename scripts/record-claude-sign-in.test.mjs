@@ -427,6 +427,20 @@ test("no-account runs the six endings that need no account, in turn, none by the
   }
 });
 
+test("a permission prompt is denied and stops the run, which writes nothing, runs no ending after it, and leaves no scratch folder", async () => {
+  const t = setup();
+  try {
+    const { code, stderr } = await run(t, ["--ending", "finished,stopped"], { input: "\nn\n\n", play: "permission-prompt" }).exited;
+    assert.equal(code, 1);
+    assert.match(stderr, /finished: stopped: a permission prompt: a permission prompt for Bash, in a recording that runs no tool, was refused\. Nothing was written\./);
+    assert.doesNotMatch(stderr, /stopped:.*\n[\s\S]*stopped:/);
+    assert.deepEqual(written(t), []);
+    assert.deepEqual(scratchLeft(t), []);
+  } finally {
+    t.done();
+  }
+});
+
 test("a session record the CLI leaves in the scratch folder is noted for the process whose session it is", async () => {
   const t = setup();
   try {

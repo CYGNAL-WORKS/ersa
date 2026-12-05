@@ -30,6 +30,8 @@
 //                    what it adds `resumedHere`
 //   resume-refused   a session started with --resume writes an error line and exits 1
 //   resume-new-session  a session started with --resume reports another session id
+//   permission-prompt   a session asks permission for a Bash call at each message, and
+//                    goes on only when it is answered
 // A session reports its id in a `system` `init` line at the start of each turn,
 // as the real CLI does: its --session-id, else its --resume id.
 // FAKE_CLAUDE_VERSION, when set, is the version --version prints.
@@ -126,6 +128,10 @@ if (args[0] === "--version") {
       personSignsIn().then(() => answer({ account: ACCOUNT }));
     } else if (msg.type === "user") {
       say({ type: "system", subtype: "init", session_id: sessionId });
+      if (PLAY.has("permission-prompt")) {
+        say({ type: "control_request", request_id: "perm-1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "echo hi" }, tool_use_id: "toolu_1" } });
+        return;
+      }
       record({ type: "user", message: { role: "user", content: msg.message.content } });
       record({ type: "system", subtype: "informational", content: `settings of ${EMAIL}` });
       record({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: signedIn() ? `ok, ${EMAIL.split("@")[0]}` : "Not logged in" }] } });
