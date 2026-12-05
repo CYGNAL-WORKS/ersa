@@ -113,6 +113,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Inbox**: the committed file where implementing sessions record findings that need a planning pass.
 - **Merge review**: the review Docket posts on a pull request's head once CI passes, and the only review a change gets. A clean merge review lets the pull request merge (ADR 0030).
 - **Docket**: the review service on the owner's machine that runs the merge review on each pull request whose CI passed, gates the merge, and answers an implementing session's question about its pull request's state (ADR 0030).
+- **Call**: a decision a session made that nothing written settled, listed under its pull request's Calls.
 - **Assumption check**: what an implementing session runs on its plan before writing code: a fresh read-only agent tries to disprove each assumption the plan rests on.
 - **Merge queue**: GitHub's queue that merges a pull request onto `main` and runs CI on that merge before `main` moves.
 - **Manifest**: the generated index of briefs, their status, requirement coverage, and problems.

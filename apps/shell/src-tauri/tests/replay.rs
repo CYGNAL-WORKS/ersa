@@ -192,6 +192,11 @@ async fn received(name: &str, program: &Path) -> Value {
                 // is in the session's raw log (Core projects a line as it
                 // takes it in) and Core lists no event past the last one
                 // received. Silence alone never ends it.
+                //
+                // A known gap, #808: Core puts a batch's lines in the raw
+                // log before it publishes the batch's events, and lists only
+                // published ones, so a check that lands between the two
+                // ends the capture without that batch. Closing it is #808's.
                 Err(_) => {
                     let after = link
                         .request("session.list", None)

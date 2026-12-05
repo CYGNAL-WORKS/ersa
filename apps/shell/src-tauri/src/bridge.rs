@@ -152,6 +152,18 @@ struct Shared {
     tasks: Mutex<Vec<AbortHandle>>,
 }
 
+/// Locks one of the link's mutexes, carrying on if a thread that held it
+/// panicked, as Core does. A panic poisons a std mutex, and `expect` on it
+/// would then panic every later request and close, leaving a bridge that
+/// never answers again. Each lock here guards a map or list that every
+/// change leaves whole (an insert, a remove, a drain), so what a panicking
+/// holder left is still right to use.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// One open, handshaken connection to Core. Dropping it closes the
 /// connection; Core keeps running (ADR 0011).
 pub struct CoreLink {
@@ -208,11 +220,7 @@ impl CoreLink {
             };
             close(&reader_shared, Some(reason));
         });
-        shared
-            .tasks
-            .lock()
-            .expect("tasks lock")
-            .extend([writer.abort_handle(), reader.abort_handle()]);
+        lock(&shared.tasks).extend([writer.abort_handle(), reader.abort_handle()]);
 
         let mut link = CoreLink {
             shared,
@@ -240,11 +248,7 @@ impl CoreLink {
     pub async fn request(&self, method: &str, params: Option<Value>) -> Result<Value, BridgeError> {
         let id = self.shared.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
-        self.shared
-            .pending
-            .lock()
-            .expect("pending lock")
-            .insert(id, tx);
+        lock(&self.shared.pending).insert(id, tx);
         // Checked after registering, so a close that races this request
         // either sees the entry and fails it, or is seen here.
         if self.is_closed() {
@@ -335,7 +339,7 @@ impl CoreLink {
             // Looked at only when the silence runs out, so a report costs
             // the waiting send nothing.
             let heard = session.and_then(|session| {
-                let progress = self.shared.progress.lock().expect("progress lock");
+                let progress = lock(&self.shared.progress);
                 progress.get(session).copied()
             });
             match heard {
@@ -346,11 +350,7 @@ impl CoreLink {
     }
 
     fn forget(&self, id: i64) {
-        self.shared
-            .pending
-            .lock()
-            .expect("pending lock")
-            .remove(&id);
+        lock(&self.shared.pending).remove(&id);
     }
 }
 
@@ -380,11 +380,11 @@ pub async fn alive(endpoint: &str) -> bool {
 /// drop (no reason) tells nobody, since the Shell itself let go.
 fn close(shared: &Shared, reason: Option<String>) {
     let was_closed = shared.closed.swap(true, Ordering::SeqCst);
-    for task in shared.tasks.lock().expect("tasks lock").drain(..) {
+    for task in lock(&shared.tasks).drain(..) {
         task.abort();
     }
     // Dropping the senders wakes each waiter with "connection closed".
-    shared.pending.lock().expect("pending lock").clear();
+    lock(&shared.pending).clear();
     if let (false, Some(reason)) = (was_closed, reason) {
         (shared.on_event)(LinkEvent::Closed { reason });
     }
@@ -411,7 +411,7 @@ fn dispatch(shared: &Shared, line: &str) {
     match (message.remove("id"), message.remove("method")) {
         (Some(id), None) => {
             let Some(id) = id.as_i64() else { return };
-            let Some(waiter) = shared.pending.lock().expect("pending lock").remove(&id) else {
+            let Some(waiter) = lock(&shared.pending).remove(&id) else {
                 return;
             };
             let outcome = match (message.remove("result"), message.remove("error")) {
@@ -436,11 +436,7 @@ fn dispatch(shared: &Shared, line: &str) {
             if method == SEND_PROGRESS
                 && let Some(session) = params.get("session_id").and_then(Value::as_str)
             {
-                shared
-                    .progress
-                    .lock()
-                    .expect("progress lock")
-                    .insert(session.to_owned(), tokio::time::Instant::now());
+                lock(&shared.progress).insert(session.to_owned(), tokio::time::Instant::now());
             }
             (shared.on_event)(LinkEvent::Notification { method, params });
         }
@@ -710,6 +706,59 @@ mod link_tests {
             "{result:?}"
         );
         assert!(!link.is_closed());
+    }
+
+    /// A panic on a thread that held one of the link's locks poisons it; the
+    /// bridge carries on past that, as Core does, and keeps answering.
+    #[tokio::test]
+    async fn a_poisoned_lock_leaves_the_link_answering() {
+        let (link, mut core, mut events) = open_fake(short()).await;
+        let shared = Arc::clone(&link.shared);
+        let poisoned = std::thread::spawn(move || {
+            let _pending = shared.pending.lock();
+            let _progress = shared.progress.lock();
+            let _tasks = shared.tasks.lock();
+            panic!("a holder of the link's locks panics");
+        })
+        .join();
+        assert!(poisoned.is_err(), "the holder panicked");
+        assert!(link.shared.pending.is_poisoned());
+        assert!(link.shared.progress.is_poisoned());
+        assert!(link.shared.tasks.is_poisoned());
+
+        // A request still reaches Core and gets its answer.
+        let answer = async {
+            let mut request = String::new();
+            core.read_line(&mut request).await.expect("the request");
+            reply_to(&mut core, &request, json!([])).await;
+        };
+        let (got, ()) = tokio::join!(link.request("project.list", None), answer);
+        assert_eq!(got, Ok(json!([])));
+
+        // A send's silence reads the progress lock when it runs out.
+        let send = link
+            .request("session.send", Some(json!({ "id": "s1" })))
+            .await;
+        assert_eq!(send, Err(BridgeError::unanswered(NO_ANSWER)));
+
+        // A notification of progress takes the progress lock as it arrives,
+        // and reaches the callback.
+        let progress =
+            json!({ "jsonrpc": "2.0", "method": SEND_PROGRESS, "params": { "session_id": "s1" } });
+        core.get_mut()
+            .write_all(format!("{progress}\n").as_bytes())
+            .await
+            .expect("progress");
+        assert_eq!(
+            events.recv().await,
+            Some(LinkEvent::Notification {
+                method: SEND_PROGRESS.into(),
+                params: json!({ "session_id": "s1" }),
+            })
+        );
+
+        // Closing takes the tasks and pending locks.
+        drop(link);
     }
 
     #[tokio::test]

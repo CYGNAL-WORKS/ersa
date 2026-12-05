@@ -248,10 +248,11 @@ fn nobody_serving(e: &io::Error) -> bool {
     )
 }
 
-/// Waits for the launched Core on a thread of its own, so that when it exits
-/// (long after the Shell has attached) it leaves no zombie behind on Unix.
-/// Waiting neither stops Core nor ties its lifetime to the Shell's.
-fn reap(mut child: std::process::Child) {
+/// Waits for `child` on a thread of its own, so that when it exits (for
+/// Core, long after the Shell has attached) it leaves no zombie behind on
+/// Unix. Waiting neither stops the child nor ties its lifetime to the
+/// Shell's. The opener uses it too, for the program that opens a link.
+pub(crate) fn reap(mut child: std::process::Child) {
     std::thread::spawn(move || {
         let _ = child.wait();
     });
