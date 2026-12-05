@@ -49,7 +49,7 @@ Images from tools
 
 ## Open questions
 
-- How a message between two sessions in different permission modes reaches them. The CLI holds it for the person's approval instead of delivering it, and tells the sender, while the receiver starts no turn (#823's recording, PR #831, 2026-12-04: a session in `bypassPermissions` to one in `default`); approving or letting one expire is not recorded, and Ersa shows nothing of a held message yet. So a session started in a mode other than its starting session's may not hear back, which `start_session`'s description tells the agent (PROTO-HARNESS-TOOLS).
+- How a message between two sessions in different permission modes reaches them. The CLI holds it for the person's approval instead of delivering it, and tells the sender, while the receiver starts no turn (PROTO-CLAUDE-CODE-STREAM, `user`: 2.1.330 fixtures `08-pair-held-message-a` and `-b`, a session in `bypassPermissions` to one in `default`); approving or letting one expire is not recorded, and Ersa shows nothing of a held message yet. So a session started in a mode other than its starting session's may not hear back, which `start_session`'s description tells the agent (PROTO-HARNESS-TOOLS).
 - Video a tool returns (PRD-ERSA-R20): no recording shows one.
 - Whether Ersa offers `message_person` to a session whose backend offers its own tool for messaging the person, and how that tool's messages show. No recording shows the CLI's tool present.
 - Which engine and project the first co-worker test runs on (PRD-ERSA, Open questions): the owner's, when the test is planned.
