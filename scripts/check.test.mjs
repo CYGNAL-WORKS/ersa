@@ -13,22 +13,23 @@ import { runBounded } from "./check.mjs";
 const dir = mkdtempSync(join(tmpdir(), "ersa-check-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-// A check that hangs the way a test run does: it starts a process of its own,
-// and both record their pids, and neither ever ends.
+// Checks that never end. `hangs.cjs` starts a process of its own, the way a
+// test run does. Each records its pids under another name and renames the
+// file, so a reader never sees it half written.
+const RECORD = 'const fs = require("node:fs");\nconst record = (name, text) => { fs.writeFileSync(name + ".part", text); fs.renameSync(name + ".part", name); };\n';
 writeFileSync(
-  join(dir, "hangs.mjs"),
-  `import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
-const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
-writeFileSync("pids", process.pid + " " + child.pid);
-setInterval(() => {}, 1000);
-`,
+  join(dir, "hangs.cjs"),
+  RECORD +
+    'const child = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });\n' +
+    'record("pids", process.pid + " " + child.pid);\nsetInterval(() => {}, 1000);\n',
 );
-writeFileSync(join(dir, "sleeps.cjs"), 'require("node:fs").writeFileSync("sleeps.pid", String(process.pid));\nsetInterval(() => {}, 1000);\n');
-writeFileSync(join(dir, "passes.mjs"), "process.exit(0);\n");
-writeFileSync(join(dir, "fails.mjs"), "process.exit(3);\n");
+writeFileSync(join(dir, "sleeps.cjs"), RECORD + 'record("sleeps.pid", String(process.pid));\nsetInterval(() => {}, 1000);\n');
+writeFileSync(join(dir, "passes.cjs"), "process.exit(0);\n");
+writeFileSync(join(dir, "fails.cjs"), "process.exit(3);\n");
 
+// Only a real pid: on POSIX `process.kill(0, …)` reaches this test's own process group.
 function alive(pid) {
+  if (!(pid > 0)) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -37,38 +38,44 @@ function alive(pid) {
   }
 }
 
+// Waits for the processes to go, then ends any left, since one left would hold
+// this test's output open and hang the run. Returns those that were left.
+async function leftRunning(pids) {
+  for (let i = 0; i < 50 && pids.some(alive); i++) await sleep(100);
+  const left = pids.filter(alive);
+  for (const pid of left) process.kill(pid);
+  return left;
+}
+
 test("a check that ends in time passes or fails by its exit code", async () => {
-  assert.equal(await runBounded("node", ["passes.mjs"], { cwd: dir, limit: 30_000 }), "pass");
-  assert.equal(await runBounded("node", ["fails.mjs"], { cwd: dir, limit: 30_000 }), "FAIL");
+  assert.equal(await runBounded("node", ["passes.cjs"], { cwd: dir, limit: 30_000 }), "pass");
+  assert.equal(await runBounded("node", ["fails.cjs"], { cwd: dir, limit: 30_000 }), "FAIL");
 });
 
 test("a check past its limit is ended and reported HUNG", async () => {
   // HUNG comes only from the limit: the check never ends on its own, however slowly it starts.
   assert.equal(await runBounded("node", ["sleeps.cjs"], { cwd: dir, limit: 500 }), "HUNG");
-  // The check may have been ended before it wrote its pid; one that did must be gone.
+  // The check may have been ended before it recorded its pid; one that did must be gone.
   const pidFile = join(dir, "sleeps.pid");
-  const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-  for (let i = 0; i < 50 && pid && alive(pid); i++) await sleep(100);
-  const left = pid > 0 && alive(pid);
-  // Whatever is left would hold this test's output open and hang the run.
-  if (left) process.kill(pid);
-  assert.equal(left, false, "the check was ended");
+  const pids = existsSync(pidFile) ? [Number(readFileSync(pidFile, "utf8"))] : [];
+  assert.deepEqual(await leftRunning(pids), [], "the check was ended");
 });
 
 test("ending a check ends everything it started", async () => {
   // The limit ends a check the same way; here the test ends it once both processes are up.
   const pidFile = join(dir, "pids");
   let end;
-  const finished = runBounded("node", ["hangs.mjs"], { cwd: dir, limit: 600_000, onStart: (e) => (end = e) });
-  for (let i = 0; i < 600 && !existsSync(pidFile); i++) await sleep(100);
-  assert.ok(existsSync(pidFile), "the check started its own process");
-  const pids = readFileSync(pidFile, "utf8").split(" ").map(Number);
-  end();
+  const finished = runBounded("node", ["hangs.cjs"], { cwd: dir, limit: 600_000, onStart: (e) => (end = e) });
+  let pids = [];
+  try {
+    for (let i = 0; i < 600 && !existsSync(pidFile); i++) await sleep(100);
+    assert.ok(existsSync(pidFile), "the check started its own process");
+    pids = readFileSync(pidFile, "utf8").split(" ").map(Number);
+    assert.ok(pids.length === 2 && pids.every((pid) => pid > 0), `two pids: ${pids}`);
+  } finally {
+    // Ended whatever the asserts found, so a failure is reported at once.
+    end();
+  }
   assert.equal(await finished, "FAIL", "a check ended before its limit is no hang");
-  // The tree is ended before the result; allow the system a moment to reap it.
-  for (let i = 0; i < 50 && pids.some(alive); i++) await sleep(100);
-  const left = pids.filter(alive);
-  // Whatever is left would hold this test's output open and hang the run.
-  for (const pid of left) process.kill(pid);
-  assert.deepEqual(left, [], "the check and the process it started were ended");
+  assert.deepEqual(await leftRunning(pids), [], "the check and the process it started were ended");
 });
