@@ -169,17 +169,6 @@
   border-top: var(--line-hairline) solid var(--color-line);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .menu-item {
-    transition: none;
-  }
-
-  .menu,
-  .menu[data-closing] {
-    animation: none;
-  }
-}
-
 /* An item that turns something on and off shows a check at its trailing edge while it is on, size-icon-sm in ink. */
 .menu-on {
   display: inline-flex;

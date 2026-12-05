@@ -232,13 +232,3 @@
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-leading);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .clean-up-body,
-  .clean-up-body > *,
-  .clean-up-row,
-  .clean-up-box {
-    animation: none;
-    transition: none;
-  }
-}

@@ -33,5 +33,6 @@ export const components = [
   "Composer",
   "Icon",
   "Button",
+  "Motion",
   "MotionPrimitives",
 ];

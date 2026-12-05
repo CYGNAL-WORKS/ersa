@@ -83,9 +83,3 @@
     visibility: visible;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .attachment.attachment-path {
-    transition: none;
-  }
-}

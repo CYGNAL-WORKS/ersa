@@ -189,8 +189,6 @@ describe("the shelf moving to the next request", () => {
 
     const css = readFileSync(join(import.meta.dirname, "Shelf.css"), "utf8");
     expect(css).toMatch(/\.shelf-contents\[data-next\] \{\s+animation: shelf-next var\(--motion-quick\) var\(--motion-ease-out\);/);
-    // With reduced motion on, the next request replaces the last at once.
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.shelf-contents\[data-next\] \{\s+animation: none;/);
+    // With reduced motion on, the theme's one rule replaces the last at once (ARCH-CORE-R27; gallery.spec.ts).
   });
 });

@@ -134,11 +134,3 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-
-/* With reduced motion on, the search field appears at once; the page and its tabs are Page.css's. */
-@media (prefers-reduced-motion: reduce) {
-  .sessions-page-search {
-    animation: none;
-    transition: none;
-  }
-}
