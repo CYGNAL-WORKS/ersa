@@ -17,11 +17,9 @@ pub const SERVER_NAME: &str = "ersa";
 /// The MCP version answered to a client that names none.
 const PROTOCOL_VERSION: &str = "2025-11-25";
 
-/// JSON-RPC's codes for a request that is not one, a method the server does
-/// not have, and parameters it cannot take (an unknown tool, in MCP).
-const INVALID_REQUEST: i64 = -32600;
-const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
+// JSON-RPC's codes for a request that is not one, a method the server does
+// not have, and parameters it cannot take (an unknown tool, in MCP).
+use ersa_protocol::core_api::rpc::code::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND};
 
 /// What `start_session`'s description tells the agent (PROTO-HARNESS-TOOLS,
 /// Messages, and R01): the title is the name the backend's own messaging

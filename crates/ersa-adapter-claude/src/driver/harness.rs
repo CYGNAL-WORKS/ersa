@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use ersa_adapter::HarnessTools;
+use ersa_protocol::core_api::rpc::code;
 use serde_json::{Value, json};
 use tokio::task::AbortHandle;
 
@@ -103,7 +104,8 @@ impl Shared {
                 // A request always has an answer; a server that gave none
                 // is told so rather than leaving the CLI waiting.
                 json!({ "jsonrpc": "2.0", "id": id,
-                        "error": { "code": -32603, "message": "the server gave no answer" } })
+                        "error": { "code": code::INTERNAL_ERROR,
+                                   "message": "the server gave no answer" } })
             });
             if shared.calls.finish(&task_key) {
                 let _ = shared
