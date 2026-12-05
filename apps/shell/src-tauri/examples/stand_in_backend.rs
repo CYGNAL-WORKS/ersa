@@ -255,10 +255,10 @@ fn answer_initialize() {
         // The host's answer to a permission request: allowed, the file is written where the answer says.
         if message["type"] == "control_response" {
             let answer = &message["response"]["response"];
-            if answer["behavior"] == "allow" {
-                if let Some(path) = answer["updatedInput"]["file_path"].as_str() {
-                    let _ = std::fs::write(path, "probe");
-                }
+            if answer["behavior"] == "allow"
+                && let Some(path) = answer["updatedInput"]["file_path"].as_str()
+            {
+                let _ = std::fs::write(path, "probe");
             }
             continue;
         }
