@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use ersa_adapter::recording::Recording;
-use ersa_adapter::{AdapterSink, Direction, ProcessExit, Projected, Projector, RawLine};
+use ersa_adapter::{
+    AdapterSink, Direction, HarnessTools, ProcessExit, Projected, Projector, RawLine,
+};
 use ersa_adapter_claude::ClaudeProjector;
 use serde_json::Value;
 use tokio::sync::watch;
@@ -160,6 +162,9 @@ pub struct RecordingSink {
     stderr: Mutex<Vec<String>>,
     /// Bumped on every record and exit, so waiters wake to re-check.
     changed: watch::Sender<u64>,
+    /// The harness tools server it offers the adapter, as Core's sink
+    /// offers every session one; none unless a test gives one.
+    harness: Option<Arc<dyn HarnessTools>>,
 }
 
 impl RecordingSink {
@@ -169,6 +174,16 @@ impl RecordingSink {
             exits: Mutex::default(),
             stderr: Mutex::default(),
             changed: watch::channel(0).0,
+            harness: None,
+        }
+    }
+
+    /// A sink that offers the adapter `server` as the session's harness
+    /// tools server.
+    pub fn serving(server: Arc<dyn HarnessTools>) -> Self {
+        RecordingSink {
+            harness: Some(server),
+            ..RecordingSink::new()
         }
     }
 
@@ -249,6 +264,10 @@ impl AdapterSink for RecordingSink {
     fn process_exited(&self, exit: io::Result<ProcessExit>) {
         self.exits.lock().unwrap().push(exit);
         self.changed.send_modify(|n| *n += 1);
+    }
+
+    fn harness_tools(&self) -> Option<Arc<dyn HarnessTools>> {
+        self.harness.clone()
     }
 }
 

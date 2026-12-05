@@ -522,31 +522,16 @@ fn host_messages_serialise_to_the_recorded_stdin_lines() {
                 );
                 continue;
             }
-            // No host message models the answer to the CLI's `mcp_message`
-            // yet: the ticket that builds the harness tools server adds one.
-            // Until then the recorded line must keep the shape the
-            // recordings settled (fixtures 2.1.330/09 to 11).
+            // The answer to the CLI's `mcp_message`: the in-process
+            // server's JSON-RPC answer under the CLI's own request id
+            // (fixtures 2.1.330/09 to 11).
             (Some("control_response"), _)
                 if line.pointer("/response/response/mcp_response").is_some() =>
             {
-                assert_eq!(
-                    line,
-                    json!({
-                        "type": "control_response",
-                        "response": {
-                            "subtype": "success",
-                            "request_id": line["response"]["request_id"],
-                            "response": { "mcp_response": line["response"]["response"]["mcp_response"] },
-                        },
-                    }),
-                    "{at}"
-                );
-                assert_eq!(
-                    line.pointer("/response/response/mcp_response/jsonrpc"),
-                    Some(&json!("2.0")),
-                    "{at}"
-                );
-                continue;
+                HostMessage::mcp_response(
+                    line["response"]["request_id"].as_str().unwrap(),
+                    line["response"]["response"]["mcp_response"].clone(),
+                )
             }
             (Some("control_response"), _) => HostMessage::permission_decision(
                 line.pointer("/response/request_id")

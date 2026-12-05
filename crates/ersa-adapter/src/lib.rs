@@ -45,7 +45,7 @@ pub mod fake;
 // rather than reaching into private module paths.
 pub use adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, CallOffOnDrop,
-    ConversationEnd, ForkOf, ImageLimits, ListedRecord, ModelReport, OpenElsewhere,
+    ConversationEnd, ForkOf, HarnessTools, ImageLimits, ListedRecord, ModelReport, OpenElsewhere,
     OutgoingAttachment, OutgoingMessage, PermissionDecision, Projected, Projector, QuestionReply,
     RecordDeletion, RecordEvent, RecordSummary, Recorded, RecordedSettings, RelaunchSettings,
     Requested, SessionConfig, SessionControl, SignIn, SignInEnd, SignInStartError, StartedSignIn,

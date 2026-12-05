@@ -24,10 +24,10 @@ use std::time::Duration;
 use ersa_adapter::recording::Recording;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, ConversationEnd,
-    Direction, ImageLimits, LineReader, LineWriter, ListedRecord, ModelReport, OpenElsewhere,
-    OutgoingMessage, PermissionDecision, Process, ProcessExit, ProcessSpec, Projector,
-    QuestionReply, RecordDeletion, RecordEvent, RecordSummary, RelaunchSettings, Removal,
-    Requested, SessionConfig, SessionControl, SignInStartError, StartedSignIn, TitleRules,
+    Direction, HarnessTools, ImageLimits, LineReader, LineWriter, ListedRecord, ModelReport,
+    OpenElsewhere, OutgoingMessage, PermissionDecision, Process, ProcessExit, ProcessSpec,
+    Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary, RelaunchSettings,
+    Removal, Requested, SessionConfig, SessionControl, SignInStartError, StartedSignIn, TitleRules,
     Transport, async_trait,
 };
 use ersa_protocol::core_api::{Choice, ModelChoice};
@@ -35,6 +35,7 @@ use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
 
+mod harness;
 mod sign_in;
 
 use crate::lock;
@@ -975,6 +976,7 @@ impl ClaudeAdapter {
         let stdout = process.take_stdout().ok_or_else(not_running)?;
 
         let (exited_tx, exited_rx) = watch::channel(false);
+        let harness_tools = sink.harness_tools();
         let shared = Arc::new(Shared {
             sink,
             stdin: tokio::sync::Mutex::new(Some(stdin)),
@@ -985,6 +987,8 @@ impl ClaudeAdapter {
             deciding: Mutex::default(),
             stderr_tail: Mutex::default(),
             next_id: AtomicU64::new(1),
+            harness: harness_tools,
+            calls: harness::Calls::default(),
         });
         let stderr = process
             .take_stderr()
@@ -1017,6 +1021,12 @@ impl ClaudeAdapter {
         let attested = trust.is_some();
         let request = HostRequest::Initialize(Box::new(InitializeRequest {
             workspace_trust: trust,
+            // The server is declared by name alone, which routes it over
+            // the control channel (fixture 2.1.330/09).
+            sdk_mcp_servers: shared
+                .harness
+                .is_some()
+                .then(|| vec![harness::SERVER.to_string()]),
             ..InitializeRequest::default()
         }));
         // Set once the CLI has answered, so a time-out after it says what
@@ -1150,6 +1160,11 @@ struct Shared {
     /// The CLI's last few stderr lines, for a failed start's error.
     stderr_tail: Mutex<VecDeque<String>>,
     next_id: AtomicU64,
+    /// The harness tools server Core serves this session, declared to the
+    /// CLI in `initialize`; none for the model probe and a sign-in.
+    harness: Option<Arc<dyn HarnessTools>>,
+    /// The server's calls the CLI is waiting on.
+    calls: harness::Calls,
 }
 
 impl Shared {
@@ -1205,7 +1220,7 @@ impl Shared {
 
     /// Handles one stdout line: records it, and keeps the driver's view of
     /// pending requests in step with it.
-    async fn on_backend_line(&self, line: String) {
+    async fn on_backend_line(self: &Arc<Self>, line: String) {
         // Read as raw JSON: the driver needs a handful of fields, and reading
         // them directly keeps working when the CLI's shapes drift. A line that
         // is not JSON is still recorded; the projector reports it.
@@ -1215,10 +1230,23 @@ impl Shared {
         // Pending permission requests change before the line is recorded, so a
         // decision Core makes as soon as it sees the line finds the request.
         let mut unsupported = None;
+        let mut for_server = None;
         match (field("/type"), field("/request_id")) {
             (Some("control_request"), Some(id)) => match field("/request/subtype") {
                 Some("can_use_tool") => {
                     lock(&self.permissions).insert(id.to_string(), message["request"].clone());
+                }
+                // Traffic for the harness tools server, when this session
+                // declared it (PROTO-CLAUDE-CODE-STREAM-R98).
+                Some("mcp_message")
+                    if field("/request/server_name") == Some(harness::SERVER)
+                        && let Some(server) = &self.harness =>
+                {
+                    for_server = Some((
+                        Arc::clone(server),
+                        id.to_string(),
+                        message["request"]["message"].clone(),
+                    ));
                 }
                 subtype => {
                     unsupported = Some((id.to_string(), subtype.unwrap_or("").to_string()));
@@ -1266,6 +1294,11 @@ impl Shared {
             });
             // A failed write means the process is going away; the exit says so.
             let _ = self.write(&refusal).await;
+        }
+        // Handed over once the line is recorded, so the answer follows it
+        // in the log.
+        if let Some((server, request_id, message)) = for_server {
+            self.relay(server, request_id, message).await;
         }
         // Written after the line is recorded, so the request follows the
         // boundary in the log.
@@ -1375,6 +1408,8 @@ async fn read_loop(
     // (the handshake) at once, and no prompt is pending any more.
     lock(&shared.awaiting).clear();
     lock(&shared.permissions).clear();
+    // The server's calls can answer no one now: drop them where they are.
+    shared.calls.drop_all();
     shared.sink.process_exited(exit);
     let _ = exited.send(true);
 }

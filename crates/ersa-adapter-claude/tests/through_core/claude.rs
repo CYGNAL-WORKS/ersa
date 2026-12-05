@@ -247,8 +247,9 @@ pub fn is_context_request(line: &str) -> bool {
 }
 
 /// What a stub CLI was sent, but the requests to name the session and for
-/// its context (PROTO-CLAUDE-CODE-STREAM-R72), to compare with a recording
-/// made before Ersa asked; asserts each was there once.
+/// its context (PROTO-CLAUDE-CODE-STREAM-R72) and the harness tools server
+/// its `initialize` declares (R98), to compare with a recording made before
+/// Ersa asked and declared; asserts each was there once.
 pub fn sent_but_title(transport: &FakeTransport) -> Vec<String> {
     let lines = transport.stdin_lines();
     for asked in [is_title_request, is_context_request] {
@@ -257,7 +258,23 @@ pub fn sent_but_title(transport: &FakeTransport) -> Vec<String> {
     lines
         .into_iter()
         .filter(|l| !is_title_request(l) && !is_context_request(l))
+        .map(|l| without_declared_server(&l))
         .collect()
+}
+
+/// The harness tools server as a session's `initialize` declares it,
+/// written right after `hooks`, as the request's fields go.
+const DECLARED_SERVER: &str = r#","sdkMcpServers":["ersa"]"#;
+
+/// A host line with the server its `initialize` declares taken out, having
+/// asserted it was declared: recordings made before Ersa declared it do not
+/// hold it. Any other line as it is.
+pub fn without_declared_server(line: &str) -> String {
+    if parse(line)["request"]["subtype"] != "initialize" {
+        return line.to_string();
+    }
+    assert_eq!(line.matches(DECLARED_SERVER).count(), 1, "{line}");
+    line.replace(DECLARED_SERVER, "")
 }
 
 /// A stub CLI that answers each of Ersa's lines with the recording's next
