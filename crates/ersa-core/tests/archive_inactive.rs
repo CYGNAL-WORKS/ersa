@@ -278,6 +278,62 @@ async fn a_pass_beside_a_listing_judges_the_record_the_listing_moved_to() {
     assert!(!row.archived, "judged by the record it left");
 }
 
+/// A pass that gives up waiting for the turn of a workspace a window's list
+/// is following judges none of that workspace's sessions: their records
+/// may be ones their conversations have left. A later pass judges them.
+// verifies: FLOW-CLEAN-UP-R34
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_that_could_not_follow_a_workspace_judges_none_of_its_sessions() {
+    let records = Records::default();
+    let fake = FakeAdapter::with_records(Arc::clone(&records));
+    let (filed, earlier) = (Arc::clone(&fake.filed), Arc::clone(&fake.earlier));
+    let (gate, stats) = (Arc::clone(&fake.summary_gate), Arc::clone(&fake.stats));
+    let (mut s, clock) = swept_with(fake, |config| {
+        config.follow_turn_limit = Duration::from_millis(200);
+    })
+    .await;
+    let (workspace, session, backend_id) = left_alone(&mut s).await;
+    let now = time::OffsetDateTime::now_utc();
+    let month_ago = now - 30 * DAY;
+    recorded(&records, &backend_id, month_ago, month_ago);
+    recorded(&records, "rec-next", month_ago, now);
+    let folder = workspace["path"].as_str().unwrap().to_string();
+    let filing = fake::FiledRecord {
+        under: folder.clone(),
+        cwd: folder,
+    };
+    filed.lock().unwrap().insert("rec-next".into(), filing);
+    earlier
+        .lock()
+        .unwrap()
+        .insert("rec-next".into(), vec![backend_id]);
+    archive_after(&mut s, json!(7)).await;
+
+    // A window's list has the workspace's turn and waits on a read for
+    // longer than the pass waits for the turn.
+    let held = gate.lock().await;
+    let read = stats.summaries.load(Ordering::SeqCst);
+    let mut window = s.core.client().await;
+    let listing = window.request("session.list", json!({})).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while stats.summaries.load(Ordering::SeqCst) == read {
+        assert!(std::time::Instant::now() < deadline, "never read");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let passes_before = clock.ended();
+    clock.sweep_again();
+    passes(&clock, passes_before + 1).await;
+
+    // The window's run may have moved it meanwhile; either way the pass
+    // did not judge it.
+    let rows = s.core.core().store.sessions().await.unwrap();
+    let row = rows.iter().find(|row| row.id == session).unwrap();
+    assert!(!row.archived, "judged by the record its conversation left");
+
+    drop(held);
+    window.response(listing).await;
+}
+
 /// The archive judges the session again once it holds the session's turn:
 /// one pinned since the sweep listed it is refused and left.
 // verifies: FLOW-CLEAN-UP-R10

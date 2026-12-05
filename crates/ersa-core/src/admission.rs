@@ -2831,9 +2831,7 @@ impl Admission {
         let command = Command::Worktrees {
             project: project.to_string(),
         };
-        let (outcome, waiter) = self.apply(Input::Command(command));
-        let outcome = self.answer_within(limit, outcome, waiter).await;
-        self.answered(outcome)
+        self.turn(command, limit).await
     }
 
     /// Asks for `workspace`'s turn to have its sessions follow their
@@ -2849,6 +2847,17 @@ impl Admission {
         let command = Command::Follow {
             workspace: workspace.to_string(),
         };
+        self.turn(command, limit).await
+    }
+
+    /// Asks for a turn `command` names, one held while another holds it,
+    /// waiting at most `limit`: then it gives up ([`Report::GaveUp`]) and is
+    /// refused so.
+    async fn turn(
+        self: &Arc<Self>,
+        command: Command,
+        limit: Duration,
+    ) -> Result<UnderWay, Refusal> {
         let (outcome, waiter) = self.apply(Input::Command(command));
         let outcome = self.answer_within(limit, outcome, waiter).await;
         self.answered(outcome)

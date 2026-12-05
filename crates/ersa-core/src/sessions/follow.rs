@@ -12,7 +12,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
 
 use ersa_adapter::Transport;
 use ersa_protocol::core_api::WorkspaceState;
@@ -23,12 +22,6 @@ use super::backend_only::{Folder, list_folders, summarize};
 use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
 use crate::persistence::SessionRow;
-
-/// How long a run waits for a workspace's turn while another run has it
-/// ([`Command::Follow`]): the other's listing (5 s), its reads of when
-/// records were last active (5 s) and its moves, with room to spare. A run
-/// that gives up leaves the workspace's sessions where they are this time.
-const TURN_WAIT: Duration = Duration::from_secs(15);
 
 /// What reading when a record was last active found.
 #[derive(Clone)]
@@ -62,17 +55,23 @@ impl SessionManager {
     /// bound, a folder that fails or does not answer moving nothing. Its
     /// listings and reads are its own, so they never make the Resume list
     /// incomplete or turn a bring-in away.
+    ///
+    /// Answers the workspaces whose sessions could not follow this time,
+    /// because their turn did not come in time or their folder could not be
+    /// listed, so the sweep judges none of their sessions
+    /// (FLOW-CLEAN-UP-R34); `None` when the sessions could not be read, and
+    /// so none followed.
     pub async fn follow_conversations(
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
-    ) {
+    ) -> Option<HashSet<String>> {
         // Every session Core holds, in the order it stored them: which ones
         // a record carries on, and which wins when several do.
         let rows = match self.store.sessions().await {
             Ok(rows) => rows,
             Err(e) => {
                 tracing::warn!(error = %e, "could not read the sessions to follow their conversations");
-                return;
+                return None;
             }
         };
 
@@ -121,8 +120,9 @@ impl SessionManager {
                 host_id: row.host_id.clone(),
             });
         }
+        let mut unfollowed = HashSet::new();
         if folders.is_empty() {
-            return;
+            return Some(unfollowed);
         }
 
         // Each workspace's turn, from admission (FLOW-RESUME-SESSION-R41,
@@ -135,22 +135,27 @@ impl SessionManager {
         workspaces.dedup();
         let mut turns = Vec::with_capacity(workspaces.len());
         for workspace in workspaces {
-            match self.admission.follow(&workspace, TURN_WAIT).await {
+            match self
+                .admission
+                .follow(&workspace, self.limits.follow_turn)
+                .await
+            {
                 Ok(turn) => turns.push(turn),
                 Err(refusal) => {
                     tracing::warn!(%workspace, ?refusal, "the workspace's sessions did not follow their conversation this time");
                     folders.retain(|folder| folder.workspace.id != workspace);
+                    unfollowed.insert(workspace);
                 }
             }
         }
         if folders.is_empty() {
-            return;
+            return Some(unfollowed);
         }
         let rows = match self.store.sessions().await {
             Ok(rows) => rows,
             Err(e) => {
                 tracing::warn!(error = %e, "could not read the sessions to follow their conversations");
-                return;
+                return None;
             }
         };
         // A listing that outlived its bound in an earlier run is not begun
@@ -167,6 +172,7 @@ impl SessionManager {
         for (folder, listed) in folders.iter().zip(listings) {
             // A folder that could not be listed says nothing of its sessions.
             let Some(listed) = listed else {
+                unfollowed.insert(folder.workspace.id.clone());
                 continue;
             };
             let backend = folder.adapter.backend().to_string();
@@ -210,6 +216,7 @@ impl SessionManager {
                 self.move_to(found).await;
             }
         }
+        Some(unfollowed)
     }
 
     /// Of `targets`, records that each carry one conversation on, the one
