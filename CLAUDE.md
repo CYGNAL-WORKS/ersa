@@ -27,7 +27,7 @@ A call is the owner's when it:
 
 Every other call is the session's, technical ones included, however large: decide it as Claude Desktop does, and where it is silent, as serves the people `PRD-ERSA` names best. Record it once, under the pull request's **Calls**: one line each, saying what it rested on (Claude Desktop, `PRD-ERSA` or judgment), marked `(may overrule)` where he might; a planning session also writes it in the brief's Changes line. End the body with **Told at the start**: up to three lines on what you should have been told before you began, each naming the document that should change, or none. A skill that says to ask the user means this test, unless the owner invoked it himself.
 
-Bring him an owner's call in plain English first: what goes wrong, for whom, why it matters, what to decide, and what you recommend. Technical detail follows it. Carry on with what does not wait on his answer.
+Bring him an owner's call in plain English first: what goes wrong, for whom, why it matters, what to decide, and what you recommend. Technical detail follows it. Carry on with what does not wait on his answer, and take no step that does until he answers.
 
 ## Design
 
@@ -47,7 +47,7 @@ Every word Ersa shows and every document here follows the rules `docs/design/CON
 
 Rust core running as its own process; Tauri 2 shell; TypeScript interface speaking two schema-defined protocols to the core. Ersa drives each backend's CLI through its structured-event protocol, never holds a model API key and never parses terminal output. Windows first, with nothing in the core that would block macOS. The architecture is `docs/briefs/ARCH-CORE.md`; the reasons are in the ADRs.
 
-Commands run on the owner's machine, and a hook refuses the Windows shell's launchers, `npx` and online installs. Check a path variable is non-empty before a command uses it, and leave a run that holds the machine for long, beyond the checks `implement-ticket` names, to CI.
+Commands run on the owner's machine, and a hook refuses the Windows shell's launchers, `npx` and online installs. His real accounts run only on his word and within his limits: a scratch folder, the cheapest model, no sign-in step, and nothing of his own records, his running Ersa or its data. A step that would use his accounts, money or machine in a way no document you have read allows is his call: stop before it. Check a path variable is non-empty before a command uses it, and leave a run that holds the machine for long, beyond the checks `implement-ticket` names, to CI.
 
 ## Writing for agents
 

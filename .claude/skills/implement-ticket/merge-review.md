@@ -19,6 +19,7 @@ Docket holds the request until your head reaches a state in the table below, or 
 | `dequeued` | The merge queue's own run on the merge with `main` failed twice. Read that run on the pull request, fix what is yours and push. When it is a test your change does not reach, add the run's link to that test's issue, report and stop. |
 | `findings` | Fix every high and medium finding, push, and wait again (below). |
 | `merged` | Done. |
+| `merging` | Ask again. When the same head is still `merging` 20 minutes after it first was, send the session that started you one message naming the pull request, and keep asking. |
 | `waits-on-owner` | When the `reason` is review rounds spent and the state lists findings, treat it as `findings` (see the last bullet of Fixing findings). Otherwise report the `reason` and stop. |
 | `waits-on-planning` | Send one message with `SendMessage` to the session that started you (`get_session` on `self` gives its id as `parentSessionId`): the pull request, the `reason`, and your inbox lines verbatim. It runs the planning pass. Then report and stop. When no session started you, report and stop. |
 | `error`, twice in a row on the same head | Report the `reason` and stop. |
@@ -36,4 +37,4 @@ Docket holds the request until your head reaches a state in the table below, or 
 
 - Never force-push: a re-review reads the commits since the last reviewed head. Bring `main` in with `git merge origin/main`. A tidy-up that would rewrite pushed commits goes on a new branch from `origin/main`, in a new pull request that replaces this one.
 - While your head is `queued` or `reviewing`, push nothing: a new head cancels the running review, and the next one restates the same findings. Hold the commit (an inbox line closed, baselines, a merge of main) and push it with the fixes. A push that is not meant to be reviewed goes behind `gh pr ready --undo` first, since Docket skips a draft; `gh pr ready` does not rerun CI. A turn ends on a draft only when it waits on its ticket's planning (step 4).
-- Always put the head you just pushed in the request's `head=`: Docket syncs about once a minute, and until then it still describes the old head.
+- A clean merge of `main` keeps the last review's verdict and starts no round. For a fresh round with nothing of yours to push (the issue or a brief changed under you), push an empty commit (`git commit --allow-empty`).
