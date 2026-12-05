@@ -55,10 +55,3 @@
     opacity: 0;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .rail-foot,
-  .problem.rail-foot-trying::before {
-    animation: none;
-  }
-}

@@ -108,15 +108,3 @@
     transform: rotate(1turn);
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .context-ring-used,
-  .context-ring[data-limits] {
-    transition: none;
-  }
-
-  /* Held still, at full tone. */
-  .context-ring[data-turning] .context-ring-gauge {
-    animation: none;
-  }
-}

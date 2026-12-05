@@ -192,12 +192,3 @@
 .shelf-failed > :not(.problem) {
   margin-inline-start: calc(var(--size-glyph) + var(--space-sm));
 }
-
-/* With reduced motion on, the shelf appears at once. */
-@media (prefers-reduced-motion: reduce) {
-  .shelf,
-  .shelf-layer[inert] > .shelf,
-  .shelf-contents[data-next] {
-    animation: none;
-  }
-}

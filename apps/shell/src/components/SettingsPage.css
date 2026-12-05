@@ -85,9 +85,3 @@
 .setting-problem > .rail-note {
   padding-inline: 0;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .setting-problem {
-    animation: none;
-  }
-}

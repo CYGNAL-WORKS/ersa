@@ -4,7 +4,7 @@
 // A component built for the window gets an entry here in the same change.
 
 import { ChevronDown, ChevronRight, Plus, ShieldAlert, X } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../catalog";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -1232,6 +1232,59 @@ interface Entry {
   rail?: boolean;
 }
 
+/**
+ * A named motion from the theme's motion module (docs/design/DESIGN.md, Motion), on a card. With `held`, its motion
+ * is held that share of the way as inline styles, so a screenshot shows it part-way; with `hide`, the card is hidden
+ * as it is drawn, so `motion-hides` plays its way out, and that is what is held.
+ */
+function MotionCard({ motion, held, hide, from, children }: { motion: string; held?: number; hide?: boolean; from?: string; children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    if (hide) {
+      // Shown first, its way in ended, then hidden: its way out is what plays.
+      for (const going of el.getAnimations()) going.finish();
+      el.dataset.hidden = "";
+    }
+    if (held === undefined) return;
+    // Reading a style starts what the stylesheet gives it.
+    getComputedStyle(el).opacity;
+    const going = el.getAnimations();
+    for (const motion of going) {
+      const length = Number(motion.effect?.getComputedTiming().duration) || 0;
+      motion.pause();
+      motion.currentTime = length * held;
+      // Kept as inline styles, so nothing is left for a screenshot to play to its end.
+      motion.commitStyles();
+    }
+    // A display held while hiding isn't kept by commitStyles, so it is kept as it now is before the motions end.
+    el.style.display = getComputedStyle(el).display;
+    for (const motion of going) motion.cancel();
+  }, [held, hide]);
+  return (
+    <div ref={card} className={`gallery-motion-card ${motion}`} data-arrive-from={from}>
+      {children}
+    </div>
+  );
+}
+
+/** Each named motion, as the Motion section shows it. */
+const motions: [string, ReactNode][] = [
+  ["Fade in, a quarter of the way", <MotionCard motion="motion-fade" held={0.25}>A page</MotionCard>],
+  ["Fade out, a quarter of the way", <MotionCard motion="motion-fade-out" held={0.25}>A page</MotionCard>],
+  ["Arrive from below, a quarter of the way", <MotionCard motion="motion-arrive" held={0.25}>A note</MotionCard>],
+  ["Arrive from above, a quarter of the way", <MotionCard motion="motion-arrive" from="above" held={0.25}>A menu</MotionCard>],
+  ["Arrive from the start, a quarter of the way", <MotionCard motion="motion-arrive" from="start" held={0.25}>A note</MotionCard>],
+  ["Arrive from the end, a quarter of the way", <MotionCard motion="motion-arrive" from="end" held={0.25}>A note</MotionCard>],
+  ["Leave toward below, a quarter of the way", <MotionCard motion="motion-arrive-out" held={0.25}>A note</MotionCard>],
+  ["Kept in the page, showing, a quarter of the way", <MotionCard motion="motion-hides" held={0.25}>A rail note</MotionCard>],
+  ["Kept in the page, hiding, a quarter of the way", <MotionCard motion="motion-hides" hide held={0.25}>A rail note</MotionCard>],
+  ["Turn", <span className="gallery-motion-ring motion-turn" />],
+  ["Breath", <span className="glyph motion-breath" data-tone="accent" />],
+  ["Breathe once", <span className="gallery-motion-cue motion-breathe-once"><Icon icon={ChevronRight} size="icon-xs" /></span>],
+];
+
 const entries: Entry[] = [
   {
     name: "Menu",
@@ -2195,6 +2248,12 @@ const entries: Entry[] = [
       ["Primary pressed", <Button variant="primary" force="pressed">Allow</Button>],
       ["Primary disabled", <Button variant="primary" disabled>Allow</Button>],
     ],
+  },
+  {
+    // The motion module's named motions (docs/design/DESIGN.md, Motion): each enter and exit held part-way, the CSS
+    // exit of what stays in the page, the loops and the cue.
+    name: "Motion",
+    states: motions,
   },
 ];
 

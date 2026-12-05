@@ -275,11 +275,3 @@
   color: var(--color-ink-muted);
   font-variant-numeric: tabular-nums;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .raw-log-problem,
-  .raw-log-jump-place,
-  .raw-log-jump {
-    transition: none;
-  }
-}
