@@ -214,10 +214,11 @@ pub enum SessionError {
     /// `not_found` with this message whole.
     #[error("{0}")]
     Missing(String),
-    /// A session Core holds already has the record a `session.bring_in`
-    /// named: answered `invalid_state` with `detail` its id, so the
-    /// Interface can open it (PROTO-CORE-API-R171).
-    #[error("session {session} already has that record")]
+    /// A session Core holds already has the conversation of the record a
+    /// `session.bring_in` named, on that record or on one of its earlier
+    /// records: answered `invalid_state` with `detail` its id, so the
+    /// Interface can open it (PROTO-CORE-API-R171, R186).
+    #[error("session {session} already has that conversation")]
     RecordHeld { session: String },
     /// A folder's listing did not answer in time, failed, or is still under
     /// way for an earlier call: answered `permission` (PROTO-CORE-API-R171).

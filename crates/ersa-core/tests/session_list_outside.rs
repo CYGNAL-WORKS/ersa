@@ -53,6 +53,11 @@ fn ids(answer: &Value) -> Vec<String> {
     ids
 }
 
+/// Every record of a ready folder is offered in its workspace, apart from
+/// those of a conversation Core holds a session in: a record of a session
+/// it holds, idle, dormant or marked deleting, and a record among whose
+/// earlier records is such a session's (ADR 0042).
+// verifies: FLOW-RESUME-SESSION-R40
 #[tokio::test(flavor = "multi_thread")]
 async fn every_record_of_a_ready_folder_core_holds_no_session_for_is_offered_in_its_workspace() {
     let backend = Backend::default();
@@ -145,6 +150,41 @@ async fn every_record_of_a_ready_folder_core_holds_no_session_for_is_offered_in_
         assert_eq!(error["data"]["kind"], "internal", "{error:#}");
     }
 
+    // Conversations the backend carried on under newer records (ADR 0042):
+    // one of the idle session's, one of the session marked deleting's, one
+    // of a record no session holds, and one whose earlier record is the
+    // dormant session's id in another backend, which names no record of
+    // this one. The backend lists none of their earlier records.
+    backend.record(
+        "rec-after-idle",
+        "idle, carried on",
+        &path(&root),
+        &path(&root),
+    );
+    backend.carry_on("rec-after-idle", &[&idle_id]);
+    backend.record(
+        "rec-after-deleting",
+        "deleting, carried on",
+        &path(&root),
+        &path(&root),
+    );
+    backend.carry_on("rec-after-deleting", &[&deleting_id]);
+    backend.record("rec-old", "an old conversation", &path(&root), &path(&root));
+    backend.record(
+        "rec-after-old",
+        "the old one, carried on",
+        &path(&root),
+        &path(&root),
+    );
+    backend.carry_on("rec-after-old", &["rec-old"]);
+    backend.record(
+        "rec-after-other",
+        "another backend's id",
+        &path(&root),
+        &path(&root),
+    );
+    backend.carry_on("rec-after-other", &[&dormant_id]);
+
     let before = held(&core).await;
     assert!(
         before.0.iter().any(|row| row.deleting.is_some()),
@@ -156,7 +196,14 @@ async fn every_record_of_a_ready_folder_core_holds_no_session_for_is_offered_in_
 
     assert_eq!(
         ids(&answer),
-        ["rec-bare", "rec-isolated", "rec-odd-time", "rec-root"],
+        [
+            "rec-after-old",
+            "rec-after-other",
+            "rec-bare",
+            "rec-isolated",
+            "rec-odd-time",
+            "rec-root"
+        ],
         "{answer:#}"
     );
     assert!(answer.get("incomplete").is_none(), "{answer:#}");
@@ -304,6 +351,7 @@ async fn folders_are_listed_at_once_each_within_5_seconds_and_one_still_listed_i
 /// `session.list` would list it once brought in: untitled and undated. Its
 /// folder was listed, so the answer is whole. A summary still being read is
 /// not read again.
+// verifies: FLOW-RESUME-SESSION-R40
 #[tokio::test]
 async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
     let (backend, _core, mut client, workspaces) = paused_setup().await;
@@ -350,6 +398,7 @@ async fn a_record_whose_summary_does_not_answer_is_offered_untitled() {
 /// A record gone between its folder's listing and the read of its summary
 /// is no longer offered, and says nothing is missing: the backend no longer
 /// holds it (FLOW-RESUME-SESSION, Variations).
+// verifies: FLOW-RESUME-SESSION-R40
 #[tokio::test(flavor = "multi_thread")]
 async fn a_record_gone_once_listed_is_not_offered() {
     let backend = Backend::default();

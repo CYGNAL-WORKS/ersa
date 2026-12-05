@@ -690,7 +690,7 @@ pub struct Session {
 
 /// `session.list_outside` result: the backend-only sessions, the conversations a
 /// backend holds for the folders of the user's projects that Core has no
-/// session for (FLOW-RESUME-SESSION-R25, ADR 0041). Params are [`Empty`].
+/// session for (FLOW-RESUME-SESSION-R40, ADR 0041). Params are [`Empty`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutsideSessions {

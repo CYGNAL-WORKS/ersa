@@ -152,7 +152,7 @@ impl From<SessionError> for ApiError {
             e @ SessionError::NoSection(_) => ApiError::not_found(e.to_string()),
             SessionError::Missing(message) => ApiError::not_found(message),
             SessionError::RecordHeld { session } => {
-                ApiError::invalid_state(format!("session {session} already has that record"))
+                ApiError::invalid_state(format!("session {session} already has that conversation"))
                     .with_detail(session)
             }
             SessionError::Unlisted(message) => ApiError::new(ErrorKind::Permission, message),

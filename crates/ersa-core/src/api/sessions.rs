@@ -49,7 +49,7 @@ pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError
     Ok(core.sessions.list())
 }
 
-/// The backend-only sessions (FLOW-RESUME-SESSION-R25, PROTO-CORE-API-R172).
+/// The backend-only sessions (FLOW-RESUME-SESSION-R40, PROTO-CORE-API-R172).
 /// A replay server's backend lists no records (`replay::Recordless`), so it
 /// answers none.
 pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSessions, ApiError> {
