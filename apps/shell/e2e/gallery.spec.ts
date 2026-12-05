@@ -634,10 +634,10 @@ test("the rail's foot holds still with reduced motion on", async ({ page }) => {
       return { ring: of(getComputedStyle(el.querySelector(".rail-foot-trying")!, "::before")), fade: of(getComputedStyle(el)) };
     });
   };
-  expect(await animations()).toEqual({ ring: "rail-foot-turn", fade: "rail-foot-in" });
+  expect(await animations()).toEqual({ ring: "motion-turn", fade: "motion-fade" });
   // With reduced motion on, the theme's one rule ends each at once: no time, one run (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await animations()).toEqual({ ring: "rail-foot-turn", fade: "rail-foot-in" });
+  expect(await animations()).toEqual({ ring: "motion-turn", fade: "motion-fade" });
   expect(await stillness()).toEqual({ ring: "0s 1", fade: "0s 1" });
 });
 
@@ -685,16 +685,16 @@ test("a working glyph breathes, a new chevron breathes once, and both hold still
     });
   };
   expect(await animations()).toEqual({
-    glyph: "session-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite",
-    chevron: "session-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    mark: "session-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    glyph: "motion-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite",
+    chevron: "motion-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    mark: "motion-breath 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1",
   });
   // With reduced motion on, the theme's one rule ends each at once: no time and one run, so nothing loops (ARCH-CORE-R27).
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await animations()).toEqual({
-    glyph: "session-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    chevron: "session-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
-    mark: "session-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    glyph: "motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    chevron: "motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
+    mark: "motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1",
   });
 });
 
@@ -1007,4 +1007,56 @@ test("the Motion section shows each named motion on its tokens", async ({ page }
   expect(read.actual).toEqual(read.expected);
   expect(read.hides).toContain(`opacity ${parseFloat(read.settle) / 1000}s`);
   expect(read.hides).toContain("allow-discrete");
+});
+
+// DESIGN.md, Motion: each enter is the module's arrive, from the side and as far as its design page says. Its first
+// frame is read by playing it again from its start.
+const arrivalOf = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    const name = style.animationName;
+    (el as HTMLElement).style.animation = "none";
+    void (el as HTMLElement).offsetWidth;
+    (el as HTMLElement).style.animation = "";
+    const [arrive] = el.getAnimations();
+    arrive!.pause();
+    arrive!.currentTime = 0;
+    const from = getComputedStyle(el).translate;
+    const space = (token: string) => {
+      const probe = document.createElement("div");
+      probe.style.width = `var(${token})`;
+      document.body.append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+    };
+    return { name, from, xs: space("--space-xs"), md: space("--space-md") };
+  });
+
+test("the shelf and the trust questions arrive from their own side, by the module's arrive", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/gallery.html?component=Shelf&theme=light");
+  const shelf = await arrivalOf(page, ".shelf");
+  // RAIL.md, The shelf: it slides out space-md from under the tile's trailing edge.
+  expect(shelf.name).toBe("motion-arrive");
+  expect(shelf.from).toBe(`${-shelf.md}px`);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/gallery.html?component=NewSessionScreen&theme=light");
+  // COMPOSER.md: the trust question above the box opens upward, from below; the rail's unfolds from the control above it.
+  const rising = await arrivalOf(page, '.trust-question[data-place="composer"]');
+  expect(rising).toMatchObject({ name: "motion-arrive", from: `0px ${rising.xs}px` });
+  await page.goto("/gallery.html?component=RailTree&theme=light");
+  const unfolding = await arrivalOf(page, '.trust-question:not([data-place="composer"])');
+  expect(unfolding).toMatchObject({ name: "motion-arrive", from: `0px ${-unfolding.xs}px` });
+});
+
+// DESIGN.md, Motion (Change): a chevron turns over motion-quick, the tool card's as every other.
+test("a tool card's chevron turns over motion-quick", async ({ page }) => {
+  await page.goto("/gallery.html?component=ToolCard&theme=light");
+  const read = await page.locator(".tool-chevron").first().evaluate((el) => ({
+    transition: getComputedStyle(el).transition,
+    quick: getComputedStyle(document.documentElement).getPropertyValue("--motion-quick").trim(),
+  }));
+  expect(read.transition).toBe(`transform ${parseFloat(read.quick) / 1000}s cubic-bezier(0.2, 0.8, 0.2, 1)`);
 });

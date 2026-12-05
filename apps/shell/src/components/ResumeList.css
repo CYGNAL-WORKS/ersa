@@ -143,13 +143,7 @@
 
 .resume-list-ring[data-shown] {
   opacity: 1;
-  animation: resume-list-turn var(--motion-loop-ring) var(--motion-linear) infinite;
-}
-
-@keyframes resume-list-turn {
-  to {
-    transform: rotate(1turn);
-  }
+  animation: motion-turn var(--motion-loop-ring) var(--motion-linear) infinite;
 }
 
 /* A refusal beneath its row, as a refused archive beneath a tile. */

@@ -79,7 +79,7 @@
    heading's padding; here it starts with the setting's words. */
 .setting-problem {
   margin-top: var(--space-sm);
-  animation: page-in var(--motion-quick) var(--motion-ease-out);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 .setting-problem > .rail-note {

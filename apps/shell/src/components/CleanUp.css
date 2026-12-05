@@ -8,7 +8,7 @@
   flex-direction: column;
   gap: var(--space-md);
   margin-top: var(--space-md);
-  animation: page-in var(--motion-quick) var(--motion-ease-out);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 .clean-up-body[data-easing] {
@@ -16,7 +16,7 @@
 }
 
 .clean-up-body > * {
-  animation: page-in var(--motion-quick) var(--motion-ease-out);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* A problem starts where the setting's words do, as a setting's problem does. */

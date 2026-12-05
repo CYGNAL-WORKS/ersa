@@ -1,6 +1,7 @@
 /* The motion module's stylesheet (docs/design/DESIGN.md, Motion; ADR 0049): every named motion, and the one rule for
-   reduced motion. A component names the motion it wants with one of these classes; the only motion it writes itself
-   is a change of its own paint. Every value is a token from tokens.gen.css. */
+   reduced motion. A component names the motion it wants: in its own stylesheet by the module's keyframes, such as
+   `animation: motion-fade var(--motion-quick) var(--motion-ease-out)`, or in its markup by one of these classes. The
+   only motion it writes itself is a change of its own paint. Every value is a token from tokens.gen.css. */
 
 /* ---- Enter: fade, alpha only; and arrive, a fade while it moves from the side it comes from. ---- */
 
@@ -23,7 +24,6 @@
 .motion-arrive,
 .motion-arrive-out {
   --motion-arrive-distance: var(--space-xs);
-  --motion-arrive-x: 0;
   --motion-arrive-y: var(--motion-arrive-distance);
   animation: motion-arrive var(--motion-length) var(--motion-ease-out);
 }
@@ -51,10 +51,22 @@
   }
 }
 
+/* Where arrive starts, set on the element that arrives: unset, it rises space-xs from below. Not inherited, so a side
+   set on one element never moves a child that arrives too. */
+@property --motion-arrive-x {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --motion-arrive-y {
+  syntax: "*";
+  inherits: false;
+}
+
 @keyframes motion-arrive {
   from {
     opacity: 0;
-    translate: var(--motion-arrive-x) var(--motion-arrive-y);
+    translate: var(--motion-arrive-x, 0) var(--motion-arrive-y, var(--space-xs));
   }
 }
 

@@ -100,11 +100,6 @@
 
 /* Turning: the gauge spins once per motion-loop-ring at constant speed while the work lasts. */
 .context-ring[data-turning] .context-ring-gauge {
-  animation: context-ring-turn var(--motion-loop-ring) var(--motion-linear) infinite;
+  animation: motion-turn var(--motion-loop-ring) var(--motion-linear) infinite;
 }
 
-@keyframes context-ring-turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
