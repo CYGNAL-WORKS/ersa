@@ -65,6 +65,36 @@
   border-radius: var(--radius-lg);
 }
 
+/* A message from another session (FLOW-CO-WORK-R02): the bubble's place and shape, on surface rather than
+   surface-raised, headed by the session that sent it, so it reads apart from the person's own in both themes. */
+.transcript-peer {
+  background: var(--color-surface);
+}
+
+.transcript-peer-from {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-xs);
+  color: var(--color-ink-muted);
+  font-family: var(--type-ui-small-family);
+  font-size: var(--type-ui-small-size);
+  line-height: var(--type-ui-small-leading);
+}
+
+.transcript-peer-from .icon {
+  flex: none;
+  color: var(--color-ink-faint);
+}
+
+/* A long name keeps one line, cut at its end; the bubble's accessible name gives it whole. */
+.transcript-peer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* What came with the message, above its words (FLOW-SEND-MESSAGE-R11): as the composer shows attachments, wrapping,
    space-sm apart; an image as itself, up to size-attachment-image either way. */
 .transcript-attachments {

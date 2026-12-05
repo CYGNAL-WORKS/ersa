@@ -1,0 +1,4277 @@
+{
+  "ersa_commit": "754c8755c308d342f2e34b99370c8425fb301f24-dirty",
+  "notifications": [
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "state": "starting",
+            "type": "session.state"
+          },
+          "seq": 0,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "core"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "control_request/initialize",
+            "payload": {
+              "request": {
+                "hooks": {},
+                "subtype": "initialize"
+              },
+              "request_id": "ersa-init-1",
+              "type": "control_request"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 1,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "code": "backend_version_untested",
+            "level": "warning",
+            "message": "Claude Code 2.1.330 is newer than the newest version Ersa was tested with (2.1.316).",
+            "type": "session.notice"
+          },
+          "seq": 2,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "control_request/rename_session",
+            "payload": {
+              "request": {
+                "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+                "source": "host",
+                "subtype": "rename_session",
+                "title": "scratch-b-d31320"
+              },
+              "request_id": "ersa-rename_session-1",
+              "type": "control_request"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 3,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/session_title_changed",
+            "payload": {
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "subtype": "session_title_changed",
+              "title": "scratch-b-d31320",
+              "type": "system",
+              "uuid": "44ce100c-dca1-45a7-8504-4fd95aae6d4c"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 4,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "control_response/success",
+            "payload": {
+              "response": {
+                "request_id": "ersa-rename_session-1",
+                "subtype": "success"
+              },
+              "type": "control_response"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 5,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "command_lifecycle",
+            "payload": {
+              "command_uuid": "afafd251-60d9-459e-9436-bf813c58a482",
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "state": "started",
+              "type": "command_lifecycle",
+              "uuid": "88e86e57-4fb5-4237-863b-765267cc9dd6"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 6,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "backend_session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+            "backend_version": "2.1.330",
+            "capabilities": [
+              "interrupt_receipt_v1",
+              "interrupt_cancel_queued_v1",
+              "interrupt_send_now_v1",
+              "interrupt_requeue_taken_v1",
+              "msg_lifecycle_v1",
+              "request_marker_lists_v1",
+              "ask_user_question_unanswered_v1",
+              "lifecycle_wakeup_source_v1",
+              "sdk_mcp_tools_list_changed",
+              "sdk_mcp_manifests",
+              "mcp_read_resource_v1",
+              "mcp_tool_ui_meta_v1",
+              "ui_surface_v1",
+              "mcp_call_result_not_for_model_v1",
+              "mcp_call_check_permissions_v1",
+              "voice_call_talk_line_v1",
+              "withdrawn_files_note_v2",
+              "withdrawn_tools_v1",
+              "ui_pane_widget_v1",
+              "reload_plugins_refuse_if_busy_v1",
+              "get_usage_detached_v1",
+              "silent_resend_files_v1"
+            ],
+            "cwd": "/replay",
+            "model": "claude-haiku-5-5",
+            "type": "session.started"
+          },
+          "seq": 7,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "trigger": "user",
+            "turn": 1,
+            "type": "turn.started"
+          },
+          "seq": 8,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "state": "running",
+            "type": "session.state"
+          },
+          "seq": 9,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/status",
+            "payload": {
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "status": "requesting",
+              "subtype": "status",
+              "type": "system",
+              "uuid": "44cd784c-da27-4604-bf00-78dfdb5ec8e1"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 10,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "origin": "peer_session",
+            "peer": {
+              "name": "scratch-a-542672",
+              "session_id": "uds:\\\\.\\pipe\\LOCAL\\cc-msg-24266b86a4bf7b0e86b812113d5800d5"
+            },
+            "text": "Hello from A",
+            "type": "user.message"
+          },
+          "seq": 11,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "afafd251-60d9-459e-9436-bf813c58a482"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "message": {
+                  "container": null,
+                  "content": [],
+                  "context_management": null,
+                  "diagnostics": null,
+                  "id": "msg_011ChhivDpeBBnHG35hFeQJM",
+                  "input_transformations": [],
+                  "model": "claude-haiku-5-5",
+                  "role": "assistant",
+                  "stop_details": null,
+                  "stop_reason": null,
+                  "stop_sequence": null,
+                  "type": "message",
+                  "usage": {
+                    "cache_creation": {
+                      "ephemeral_1h_input_tokens": 16511,
+                      "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 16511,
+                    "cache_read_input_tokens": 31510,
+                    "inference_geo": "global",
+                    "input_tokens": 2,
+                    "output_tokens": 6,
+                    "service_tier": "standard",
+                    "speed": "standard"
+                  }
+                },
+                "type": "message_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "ttft_ms": 993,
+              "type": "stream_event",
+              "uuid": "d11e38c0-6052-4b9e-a813-1400462d33a0"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 12,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "content_block": {
+                  "signature": "",
+                  "thinking": "",
+                  "type": "thinking"
+                },
+                "index": 0,
+                "type": "content_block_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "type": "stream_event",
+              "uuid": "05820fa0-5837-4dc8-9d53-6af8cf10e2be"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 13,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/thinking_tokens",
+            "payload": {
+              "estimated_tokens": 50,
+              "estimated_tokens_delta": 50,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "subtype": "thinking_tokens",
+              "type": "system",
+              "uuid": "0cadbe43-02be-4b4b-9170-87d6d8f1852f"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 14,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "delta": {
+                  "estimated_tokens": 50,
+                  "thinking": "",
+                  "type": "thinking_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "type": "stream_event",
+              "uuid": "18c0b8c8-f514-4452-892f-73d3d13c8942"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 15,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "delta": {
+                  "estimated_tokens": null,
+                  "thinking": "",
+                  "type": "thinking_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "type": "stream_event",
+              "uuid": "d270903a-4799-4131-b0b6-65963891b91b"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 16,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/thinking_tokens",
+            "payload": {
+              "estimated_tokens": 261,
+              "estimated_tokens_delta": 211,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "subtype": "thinking_tokens",
+              "type": "system",
+              "uuid": "142041a4-7c12-44dc-942f-76b2b4fb74cf"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 17,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "delta": {
+                  "signature": "CAQSjQgKEAgUGAI4AUIIdGhpbmtpbmcSDGXk59i/7BSoVcS5sBoMVwzMODHk0cFJR3nLIjBIQ3RY8+9nc49EgkEjkdvZflvLjNBKLJg4noZ66ClI/SGXTaTBNlaw8y+bFpYeNoUqqgfFqj89rja2RxagNtw1zM//SnwiV3Vzwb0uluognht10Lg164tkOFIp7hTNCfXg9ZKhLE59tAhlpqAEfGKV9rq+GeaGUi7bUAqB54jtdm5TJ0H2eZq3D2IEwbU+pbZ5/8WoJQEsw+9/ORlg1Q7sU71m8+MrNRm8PmU27PplUwsEKUmk8xmNlR00bX7yneTvldm266kEL65p41J/dCWmGEvZHSkTyDUS9efYILMNuZRZ5DtvHnTvOOimk2IczSSH8j1oxbNADGaqRCVaJRrMLcnIoHenfBdj+wKBq5vWj0c2CCRE/yiIn0z16IzIyXEkTGHq54lw2NRYatvlOnpzXRrz496s4eRvVI0DsOBirL1Vrb1m8uJG08Jbpl9Uxc5bW8f2YDCQuibGTRGYKkLNIIjkeUwY44Im7GvSRYMRaqU31Cg3TavwPAhUTs8m9O7NGJOHD8Fc9RwRPLXZVQkbumO3gwTclV12hHDFsIvBWDEJRfKPb1EKi+FXZ8P9EO5Ri14f3/Yj8WM0M7O4XFh14kHsamMGUEGgNV7Kay03FNvnxAAqVAVHWCKBUAK9xRtExjAB1zxOY1spr77t1ZH8PBlyEsk128Z9fofR3ZgZWtu4bcophjjOYggP388Sx3jsVuFR5Qj5gVIu+AEXqq4vpveLtQMclqaam+wA8rIQet5p5KlugQJ4e328atV6rcJTpqXOvJaxVCa7YcQu+t5W0HP2vZcun+uEYyTYJ+3O0ckVgbQSQ3QrHGUbBpP4iJPEeUAYl/bpSombMC1qAeUd+cBuM24S0eAzl6Z3YMcxrXQjUKOsHxpjtMqh/ZuW3/XjD2m9gctw4TpgaGD3rLUMsj29YyPCXwz7m7j+TO6Tguo7SDjNQaqT0xHSpFnGm4W8jI4mFnqdWoFzKsM8NxoWczYA/vhVf/SsrTCMUwC0amiZNQPdBlwQtp0rJinPxjtmlRhE09LO77I1dZ8jeqffIrq1wQyRyBuB6Tw1aO6oPJZrh7iiyxC7MvRn0l5X/UwtBXO8aj1EZLrxMtF6I1o+Wog5wgYX9LVfhxL/Ipy9Sal7FpG/qqXlLw7w92X7JnbdYwQdlFDY5NratUmjlGwqu9CuvRVRxhvTGxzWb83gL5U/vwJpFcbZueDk3PIo2Ghhzpkz4VwwRg9CtcpyO+g6CD7kv5Nbt95bEtG8aiQknF0BQ8PJpg9S5vXLmclCypCEmfAw08fbUscPhOnir+Twlx/noK0FPNlj2neVOhgB",
+                  "type": "signature_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "babaee8e-efec-4f20-9e13-b0b9b002e73c"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 18,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/0",
+            "final": true,
+            "type": "assistant.thinking"
+          },
+          "seq": 19,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "66cccd4e-39b8-4f4a-8067-728cc09a932f"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 48029,
+            "turn_output_tokens": 6,
+            "type": "usage.updated"
+          },
+          "seq": 20,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "index": 0,
+                "type": "content_block_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "89ff6984-927f-46d8-8650-cc81c8bd12d8"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 21,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "content_block": {
+                  "text": "",
+                  "type": "text"
+                },
+                "index": 1,
+                "type": "content_block_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "85383d2c-b217-4837-8d9e-d02848a197a6"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 22,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session",
+            "type": "assistant.text"
+          },
+          "seq": 23,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named",
+            "type": "assistant.text"
+          },
+          "seq": 24,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `",
+            "type": "assistant.text"
+          },
+          "seq": 25,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672",
+            "type": "assistant.text"
+          },
+          "seq": 26,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a gre",
+            "type": "assistant.text"
+          },
+          "seq": 27,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting ",
+            "type": "assistant.text"
+          },
+          "seq": 28,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and",
+            "type": "assistant.text"
+          },
+          "seq": 29,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and did",
+            "type": "assistant.text"
+          },
+          "seq": 30,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for an",
+            "type": "assistant.text"
+          },
+          "seq": 31,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything,",
+            "type": "assistant.text"
+          },
+          "seq": 32,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there",
+            "type": "assistant.text"
+          },
+          "seq": 33,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action",
+            "type": "assistant.text"
+          },
+          "seq": 34,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I ha",
+            "type": "assistant.text"
+          },
+          "seq": 35,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't repl",
+            "type": "assistant.text"
+          },
+          "seq": 36,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it.",
+            "type": "assistant.text"
+          },
+          "seq": 37,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a re",
+            "type": "assistant.text"
+          },
+          "seq": 38,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply s",
+            "type": "assistant.text"
+          },
+          "seq": 39,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back",
+            "type": "assistant.text"
+          },
+          "seq": 40,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back to",
+            "type": "assistant.text"
+          },
+          "seq": 41,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back to that session, tell me what",
+            "type": "assistant.text"
+          },
+          "seq": 42,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back to that session, tell me what to",
+            "type": "assistant.text"
+          },
+          "seq": 43,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": false,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back to that session, tell me what to say.",
+            "type": "assistant.text"
+          },
+          "seq": 44,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/1",
+            "final": true,
+            "text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back to that session, tell me what to say.",
+            "type": "assistant.text"
+          },
+          "seq": 45,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "408d470c-f156-4874-85ec-ec45d5d72d80"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 48029,
+            "turn_output_tokens": 6,
+            "type": "usage.updated"
+          },
+          "seq": 46,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "index": 1,
+                "type": "content_block_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "a05a873b-788a-4afb-84ea-8a0863c36b7f"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 47,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "turn_output_tokens": 214,
+            "type": "usage.updated"
+          },
+          "seq": 48,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
+              "event": {
+                "type": "message_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "f13f627f-8152-4882-b87f-1bec4720602e"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 49,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "rate_limit": {
+              "detail": "seven_day",
+              "resets_at": "2026-12-09T20:00:00Z",
+              "status": "allowed",
+              "windows": [
+                {
+                  "id": "seven_day",
+                  "label": "Weekly · all models",
+                  "resets_at": "2026-12-09T20:00:00Z",
+                  "used": 0.5
+                }
+              ]
+            },
+            "type": "usage.updated"
+          },
+          "seq": 50,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "duration_ms": 2310,
+            "final_text": "A session named `scratch-a-542672` sent a greeting (\"Hello from A\") and didn't ask for anything, so there's no action to take. I haven't replied to it. If you want a reply sent back to that session, tell me what to say.",
+            "is_error": false,
+            "outcome": "success",
+            "turn": 1,
+            "type": "turn.completed"
+          },
+          "seq": 51,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 48237,
+            "context_window": 1000000,
+            "cost_usd_total": 0.0037245000000000004,
+            "turns": 1,
+            "type": "usage.updated"
+          },
+          "seq": 52,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "state": "idle",
+            "type": "session.state"
+          },
+          "seq": 53,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "command_lifecycle",
+            "payload": {
+              "command_uuid": "afafd251-60d9-459e-9436-bf813c58a482",
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "state": "completed",
+              "type": "command_lifecycle",
+              "uuid": "6324b168-1e7e-457d-ba9b-0432d2f53bda"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 54,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "trigger": "user",
+            "turn": 2,
+            "type": "turn.started"
+          },
+          "seq": 55,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "state": "running",
+            "type": "session.state"
+          },
+          "seq": 56,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "origin": "human",
+            "text": "Call the SendMessage tool exactly once, with to set to exactly scratch-a-542672 and message set to \"Reply from B\". Never message any other session. Then end your turn.",
+            "type": "user.message"
+          },
+          "seq": 57,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/init",
+            "payload": {
+              "additional_directories": [],
+              "agents": [
+                "claude",
+                "claude-code-guide",
+                "code-review:architecture-reviewer",
+                "code-review:conventions-reviewer",
+                "code-review:correctness-reviewer",
+                "code-review:performance-reviewer",
+                "code-review:security-reviewer",
+                "code-review:testing-reviewer",
+                "Explore",
+                "general-purpose",
+                "Plan",
+                "statusline-setup",
+                "web-fetch"
+              ],
+              "analytics_disabled": false,
+              "apiKeySource": "none",
+              "capabilities": [
+                "interrupt_receipt_v1",
+                "interrupt_cancel_queued_v1",
+                "interrupt_send_now_v1",
+                "interrupt_requeue_taken_v1",
+                "msg_lifecycle_v1",
+                "request_marker_lists_v1",
+                "ask_user_question_unanswered_v1",
+                "lifecycle_wakeup_source_v1",
+                "sdk_mcp_tools_list_changed",
+                "sdk_mcp_manifests",
+                "mcp_read_resource_v1",
+                "mcp_tool_ui_meta_v1",
+                "ui_surface_v1",
+                "mcp_call_result_not_for_model_v1",
+                "mcp_call_check_permissions_v1",
+                "voice_call_talk_line_v1",
+                "withdrawn_files_note_v2",
+                "withdrawn_tools_v1",
+                "ui_pane_widget_v1",
+                "reload_plugins_refuse_if_busy_v1",
+                "get_usage_detached_v1",
+                "silent_resend_files_v1"
+              ],
+              "claude_code_version": "2.1.330",
+              "cwd": "/replay",
+              "fast_mode_disabled_reason": "sdk_opt_in_required",
+              "fast_mode_state": "off",
+              "mcp_servers": [
+                {
+                  "name": "claude.ai Claude Docs",
+                  "source": "claudeai",
+                  "status": "connected"
+                },
+                {
+                  "name": "claude.ai Google Docs",
+                  "source": "claudeai",
+                  "status": "connected"
+                },
+                {
+                  "name": "claude.ai Google Drive",
+                  "source": "claudeai",
+                  "status": "connected"
+                }
+              ],
+              "memory_paths": {
+                "auto": "C:/Users/user\\.claude\\projects\\C--Users-user-AppData-Local-Temp-ersa-rec-xZ921b\\memory\\"
+              },
+              "messaging_socket_path": "\\\\.\\pipe\\LOCAL\\cc-msg-a5733040c88c8ecf9e0ff4f59a07bd7a",
+              "model": "claude-haiku-5-5",
+              "original_cwd": "C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-xZ921b",
+              "output_style": "default",
+              "per_turn_effort_active": true,
+              "permissionMode": "default",
+              "plugins": [
+                {
+                  "name": "code-review",
+                  "path": "C:/Users/user\\.claude\\plugins\\synced\\00000000-0000-0000-0000-000000000000_00000000-0000-0000-0000-000000000000\\code-review",
+                  "source": "code-review@synced",
+                  "version": "2.4.0"
+                },
+                {
+                  "name": "cc-plugin-agents-md",
+                  "path": "builtin",
+                  "source": "cc-plugin-agents-md@builtin"
+                },
+                {
+                  "name": "cc-plugin-telemetry",
+                  "path": "builtin",
+                  "source": "cc-plugin-telemetry@builtin"
+                },
+                {
+                  "name": "cc-plugin-privacy",
+                  "path": "builtin",
+                  "source": "cc-plugin-privacy@builtin"
+                },
+                {
+                  "name": "cc-plugin-plugin-authoring",
+                  "path": "builtin",
+                  "source": "cc-plugin-plugin-authoring@builtin"
+                }
+              ],
+              "powershell_path": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+              "product_feedback_disabled": false,
+              "scratchpad_path": "C:/Users/user\\AppData\\Local\\Temp\\claude\\69861bb40e9ddab4\\10be9dbf-9a59-4639-9d04-aa2daae18eed\\scratchpad",
+              "served_by_anthropic": true,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "skills": [
+                "deep-research",
+                "code-review:architecture-analysis",
+                "code-review:conventions-analysis",
+                "code-review:correctness-analysis",
+                "code-review:performance-analysis",
+                "code-review:review-triage",
+                "code-review:reviewer-protocol",
+                "code-review:security-analysis",
+                "code-review:testing-analysis",
+                "design",
+                "slides",
+                "design-sync",
+                "dataviz",
+                "artifact-diagramming",
+                "whiteboard",
+                "artifact-capabilities",
+                "update-config",
+                "verify",
+                "debug",
+                "code-review",
+                "simplify",
+                "ship-local",
+                "steward",
+                "batch",
+                "fewer-permission-prompts",
+                "doctor",
+                "loop",
+                "schedule",
+                "send-to-project",
+                "claude-api",
+                "workflow-authoring",
+                "run",
+                "run-skill-generator",
+                "plugin-authoring",
+                "anthropic-skills:artifact-emulator",
+                "anthropic-skills:built-in-browser",
+                "anthropic-skills:chrome-browser",
+                "anthropic-skills:computer-use",
+                "anthropic-skills:deep-research",
+                "anthropic-skills:docs",
+                "anthropic-skills:docx",
+                "anthropic-skills:google-workspace",
+                "anthropic-skills:import-memory",
+                "anthropic-skills:morning",
+                "anthropic-skills:pdf",
+                "anthropic-skills:pptx",
+                "anthropic-skills:skill-creator",
+                "anthropic-skills:xlsx"
+              ],
+              "slash_commands": [
+                "deep-research",
+                "code-review:review",
+                "code-review:architecture-analysis",
+                "code-review:conventions-analysis",
+                "code-review:correctness-analysis",
+                "code-review:performance-analysis",
+                "code-review:review-triage",
+                "code-review:reviewer-protocol",
+                "code-review:security-analysis",
+                "code-review:testing-analysis",
+                "design",
+                "slides",
+                "design-sync",
+                "dataviz",
+                "artifact-diagramming",
+                "whiteboard",
+                "artifact-capabilities",
+                "update-config",
+                "verify",
+                "debug",
+                "code-review",
+                "simplify",
+                "ship-local",
+                "steward",
+                "batch",
+                "fewer-permission-prompts",
+                "doctor",
+                "loop",
+                "schedule",
+                "send-to-project",
+                "claude-api",
+                "workflow-authoring",
+                "run",
+                "run-skill-generator",
+                "plugin-authoring",
+                "advisor",
+                "agents",
+                "auto-mode-setup",
+                "autocompact",
+                "clear",
+                "color",
+                "compact",
+                "config",
+                "output-style",
+                "context",
+                "effort",
+                "fast",
+                "focus",
+                "heapdump",
+                "init",
+                "mcp",
+                "import",
+                "model",
+                "__remote-workflow",
+                "workflow-launch-exec",
+                "reload-plugins",
+                "reload-skills",
+                "rename",
+                "ultrareview",
+                "security-review",
+                "usage-credits",
+                "extra-usage",
+                "usage",
+                "insights",
+                "recap",
+                "skill-doctor",
+                "goal",
+                "design-consent",
+                "design-revoke",
+                "list-agents",
+                "team-onboarding",
+                "anthropic-skills:artifact-emulator",
+                "anthropic-skills:built-in-browser",
+                "anthropic-skills:chrome-browser",
+                "anthropic-skills:computer-use",
+                "anthropic-skills:deep-research",
+                "anthropic-skills:docs",
+                "anthropic-skills:docx",
+                "anthropic-skills:google-workspace",
+                "anthropic-skills:import-memory",
+                "anthropic-skills:morning",
+                "anthropic-skills:pdf",
+                "anthropic-skills:pptx",
+                "anthropic-skills:skill-creator",
+                "anthropic-skills:xlsx"
+              ],
+              "subtype": "init",
+              "terminal_slash_commands": [
+                "doctor",
+                "send-to-project",
+                "color",
+                "focus",
+                "reload-plugins"
+              ],
+              "tools": [
+                "Task",
+                "Artifact",
+                "ArtifactComments",
+                "ArtifactData",
+                "AskUserQuestion",
+                "Bash",
+                "CronCreate",
+                "CronDelete",
+                "CronList",
+                "DesignSync",
+                "Edit",
+                "EnterPlanMode",
+                "EnterWorktree",
+                "ExitPlanMode",
+                "ExitWorktree",
+                "Glob",
+                "Grep",
+                "ListAgents",
+                "ListMcpResourcesTool",
+                "Monitor",
+                "NotebookEdit",
+                "PowerShell",
+                "PushNotification",
+                "Read",
+                "ReadMcpResourceDirTool",
+                "ReadMcpResourceTool",
+                "RemoteTrigger",
+                "ReportFindings",
+                "ScheduleWakeup",
+                "SendMessage",
+                "SendToProject",
+                "SendToProjectContext",
+                "Skill",
+                "TaskStop",
+                "ToolSearch",
+                "WebSearch",
+                "Workflow",
+                "Write",
+                "mcp__claude_ai_Claude_Docs__batch",
+                "mcp__claude_ai_Claude_Docs__create",
+                "mcp__claude_ai_Claude_Docs__delete",
+                "mcp__claude_ai_Claude_Docs__export",
+                "mcp__claude_ai_Claude_Docs__guide",
+                "mcp__claude_ai_Claude_Docs__query",
+                "mcp__claude_ai_Claude_Docs__read",
+                "mcp__claude_ai_Claude_Docs__update",
+                "mcp__claude_ai_Google_Docs__read_doc",
+                "mcp__claude_ai_Google_Docs__update_doc",
+                "mcp__claude_ai_Google_Drive__copy_file",
+                "mcp__claude_ai_Google_Drive__create_file",
+                "mcp__claude_ai_Google_Drive__download_file_content",
+                "mcp__claude_ai_Google_Drive__get_file_metadata",
+                "mcp__claude_ai_Google_Drive__get_file_permissions",
+                "mcp__claude_ai_Google_Drive__get_shared_drive_metadata",
+                "mcp__claude_ai_Google_Drive__list_file_revisions",
+                "mcp__claude_ai_Google_Drive__list_recent_files",
+                "mcp__claude_ai_Google_Drive__list_shared_drives",
+                "mcp__claude_ai_Google_Drive__read_file_content",
+                "mcp__claude_ai_Google_Drive__request_access",
+                "mcp__claude_ai_Google_Drive__search_files",
+                "mcp__claude_ai_Google_Drive__share_file",
+                "mcp__claude_ai_Google_Drive__trash_file",
+                "mcp__claude_ai_Google_Drive__update_file"
+              ],
+              "type": "system",
+              "ultrathink_available": false,
+              "ultrathink_typed_raises": false,
+              "uuid": "89561412-0182-411b-8721-0c703569d19b",
+              "view_mode": "default"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 58,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/status",
+            "payload": {
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "status": "requesting",
+              "subtype": "status",
+              "type": "system",
+              "uuid": "4f324f61-ee17-4b89-bf77-ed5684c95b6c"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 59,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "user",
+            "payload": {
+              "isReplay": true,
+              "message": {
+                "content": [
+                  {
+                    "text": "Call the SendMessage tool exactly once, with to set to exactly scratch-a-542672 and message set to \"Reply from B\". Never message any other session. Then end your turn.",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "timestamp": "2026-12-05T01:37:50.892Z",
+              "type": "user",
+              "uuid": "eb9ba1b3-de88-4b99-98d9-539fce20335c"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 60,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "message": {
+                  "container": null,
+                  "content": [],
+                  "context_management": null,
+                  "diagnostics": null,
+                  "id": "msg_011ChhivSmFw99M1dXuUSjvU",
+                  "input_transformations": [],
+                  "model": "claude-haiku-5-5",
+                  "role": "assistant",
+                  "stop_details": null,
+                  "stop_reason": null,
+                  "stop_sequence": null,
+                  "type": "message",
+                  "usage": {
+                    "cache_creation": {
+                      "ephemeral_1h_input_tokens": 297,
+                      "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 297,
+                    "cache_read_input_tokens": 48021,
+                    "inference_geo": "global",
+                    "input_tokens": 2,
+                    "output_tokens": 2,
+                    "service_tier": "standard",
+                    "speed": "standard"
+                  }
+                },
+                "type": "message_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "ttft_ms": 733,
+              "type": "stream_event",
+              "uuid": "054d77bb-13b4-46dd-9524-556f3d0a5557"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 61,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "content_block": {
+                  "signature": "",
+                  "thinking": "",
+                  "type": "thinking"
+                },
+                "index": 0,
+                "type": "content_block_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "type": "stream_event",
+              "uuid": "b2095b8e-bcd5-44e0-9e46-83e8a473194d"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 62,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/thinking_tokens",
+            "payload": {
+              "estimated_tokens": 50,
+              "estimated_tokens_delta": 50,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "subtype": "thinking_tokens",
+              "type": "system",
+              "uuid": "877b4fee-466e-4bf5-9c44-b23e3704f9e9"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 63,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "estimated_tokens": 50,
+                  "thinking": "",
+                  "type": "thinking_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "type": "stream_event",
+              "uuid": "5d0a5809-0955-4240-bda2-2581eb7177f8"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 64,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "estimated_tokens": null,
+                  "thinking": "",
+                  "type": "thinking_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "type": "stream_event",
+              "uuid": "c0d5c6b3-abb9-46a7-8958-b6e3b7b170e4"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 65,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/thinking_tokens",
+            "payload": {
+              "estimated_tokens": 201,
+              "estimated_tokens_delta": 151,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "subtype": "thinking_tokens",
+              "type": "system",
+              "uuid": "55b24f56-ee3b-4262-8c01-ae377bdcc430"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 66,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "signature": "CAQSmgYKEAgUGAI4AUIIdGhpbmtpbmcSDJOmU2CseL5b4L+vBhoMmTSkWYSwTyBdWll4IjASJxHTuMKVEw7zg0XkU5mJ3zFuN6qPbKsAfcVitqGxyNb0Zjry56bMoRk12lxMTkUqtwXpZZlWuBmqL7Z5/PtfhSEB1QdSG7OZRBiHEln5JsjTA6aswszaDrNEajL+EyvAaP+McTszoD00R6iOZB/IgGT7zKauMleZXvTlraPp0eyimfMl4VQVsoiG5p2v8LEmzp+dT6d3wXCuvEGuYyNXCr9usY0hmykdPo7dFO46Y+YnrsS5jRmhRNjLG9+mXBQ9jwNS1wHMIKtp8I0ErLy+47312MevXv0aIjRHrvSPIesb+bWHTqsZNVDW4vZSWcsN2ZqUcD3UUqbpSXjOohegEJOf5b9vylF6gzrEeDVxvQCD5bO53AGH/AmdVZ40UISEqv58TZ1YhrkOeC5McFieKoZ0bZMoCtb0sGvcjO10zKHArNm0EhP5jhanDEELKFW/DexMRDAtEsLVVt20tFMke1056AgCC2/hjSFxIvNjqVWuZ2yaCmtdSUHxNei7rssRyGI2+s0AkX8f7TOF1pdI/z1qVkNlZjWGUbdYyDaCGOHS7CETglYsSg4cxYgGdyfWVLd+29Xlvthhdo1i67cwnQSckdng9TBZHI6GYbZPrjNl8Ek/r0DTT4eSFBT4a9yJl3FqTAOMGEnf/7elDlQkMxwL9DbqvwH4AlVV14KPJpDD/jgwmEwWkFJusUIUW8CXwdpK3zGDL6kivdZTQmIsOzi8jGeKDoiIZ8/4pJ0lCNjzIulWmH1ki2DuqDQ4Rz+At9fjiFlUoZ44k1qKnr58Upy/QCvO9XfYXGOo2FfXBOIrsbmSrMYs5eQWoW9frOcFlopafdOirAbtQEY7qcZHlfAUQecf3RQ0SEbzk+aCQXoHSjgnTi07DDTgcOfWAepJL2Wkk0E0a4sKyMQOE9xNoxRfgbDqOG4kwKXUnXGW4V/FflDrc+GJahBG1dkItiF0ZmAjL+xThjwXAJgSPrQyJWLPKb+7EfZk3BgB",
+                  "type": "signature_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "0cef5c38-12f1-4c9f-924e-cff12813d81c"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 67,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhivSmFw99M1dXuUSjvU/0",
+            "final": true,
+            "type": "assistant.thinking"
+          },
+          "seq": 68,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "b9aff0af-f2b7-4119-8e29-00b2921888ec"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 48322,
+            "turn_output_tokens": 2,
+            "type": "usage.updated"
+          },
+          "seq": 69,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "index": 0,
+                "type": "content_block_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "e655f995-0db8-4168-b8d6-5e43ddd50ab4"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 70,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "content_block": {
+                  "caller": {
+                    "type": "direct"
+                  },
+                  "id": "toolu_01QXA3Lt2Ba5dhZ8MJNwD2jx",
+                  "input": {},
+                  "name": "ToolSearch",
+                  "type": "tool_use"
+                },
+                "index": 1,
+                "type": "content_block_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "53e0711d-b202-45c3-af7a-2474d747da7a"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 71,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "partial_json": "",
+                  "type": "input_json_delta"
+                },
+                "index": 1,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "40ae432e-1369-4ba0-aef2-2c092a53cde1"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 72,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "partial_json": "{\"query\": \"select:SendMessage",
+                  "type": "input_json_delta"
+                },
+                "index": 1,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "4880647f-085b-4960-9065-b84db81d77ba"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 73,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "partial_json": "\", \"max_results\": 1",
+                  "type": "input_json_delta"
+                },
+                "index": 1,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "3892d6fc-8e26-455a-8e4d-8fa8dd66bfad"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 74,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "delta": {
+                  "partial_json": "}",
+                  "type": "input_json_delta"
+                },
+                "index": 1,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "ed636234-5091-4a12-b04f-63b27b2ebf26"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 75,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "input": {
+              "max_results": 1,
+              "query": "select:SendMessage"
+            },
+            "name": "ToolSearch",
+            "target": "select:SendMessage",
+            "target_kind": "search",
+            "tool_use_id": "toolu_01QXA3Lt2Ba5dhZ8MJNwD2jx",
+            "type": "tool.requested"
+          },
+          "seq": 76,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "1f574777-69ce-4360-b811-6ec903702c63"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 48322,
+            "turn_output_tokens": 2,
+            "type": "usage.updated"
+          },
+          "seq": 77,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "index": 1,
+                "type": "content_block_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "28a97df1-3582-4102-9c7b-80ca53762b40"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 78,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "turn_output_tokens": 136,
+            "type": "usage.updated"
+          },
+          "seq": 79,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
+              "event": {
+                "type": "message_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "8cc2c9da-dcce-41d5-a899-b7b51fc03b06"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 80,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "content": [
+              {
+                "tool_name": "SendMessage",
+                "type": "tool_reference"
+              }
+            ],
+            "is_error": false,
+            "tool_use_id": "toolu_01QXA3Lt2Ba5dhZ8MJNwD2jx",
+            "type": "tool.result"
+          },
+          "seq": 81,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "2619ff7b-c7f6-4d5c-bf51-0f1f06f2802f"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/status",
+            "payload": {
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "status": "requesting",
+              "subtype": "status",
+              "type": "system",
+              "uuid": "3b23bd76-c935-426b-9184-e633ab62f7cc"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 82,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "message": {
+                  "container": null,
+                  "content": [],
+                  "context_management": null,
+                  "diagnostics": null,
+                  "id": "msg_011ChhivZLeMNmECumxu7Ehe",
+                  "input_transformations": [],
+                  "model": "claude-haiku-5-5",
+                  "role": "assistant",
+                  "stop_details": null,
+                  "stop_reason": null,
+                  "stop_sequence": null,
+                  "type": "message",
+                  "usage": {
+                    "cache_creation": {
+                      "ephemeral_1h_input_tokens": 2323,
+                      "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 2323,
+                    "cache_read_input_tokens": 48318,
+                    "inference_geo": "global",
+                    "input_tokens": 2,
+                    "output_tokens": 24,
+                    "service_tier": "standard",
+                    "speed": "standard"
+                  }
+                },
+                "type": "message_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "ttft_ms": 758,
+              "type": "stream_event",
+              "uuid": "bbd3e05d-044b-47d3-993b-745c2863bdef"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 83,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_start",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "content_block": {
+                  "caller": {
+                    "type": "direct"
+                  },
+                  "id": "toolu_019Qen49behGrRkLJcoWDWRy",
+                  "input": {},
+                  "name": "SendMessage",
+                  "type": "tool_use"
+                },
+                "index": 0,
+                "type": "content_block_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "12acf4f2-906f-4bc8-8e3d-9e56f9c28bae"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 84,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "ad10bfcd-adcd-4404-956d-de5dd9e789a0"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 85,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "{\"to\": \"scratch",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "8e13a72a-4a68-49d2-b438-51be066846ba"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 86,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "-a-542672",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "7b08dff6-975c-4ae9-bb5e-d15aba9c9207"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 87,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "\", \"message\": \"Reply from",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "5403ea72-6e35-4224-8f8e-40e331aeb1d7"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 88,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": " B",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "17857293-a1fd-4a08-9505-ac82979a1bf4"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 89,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "\", \"summary\": \"Re",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "44c9d24c-7412-483e-aff4-2f5c6f6aafa4"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 90,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "ply to scratch-a-",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "3fded06a-435f-457f-a655-a482f299e0f7"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 91,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "542672 as requested by",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "c2097f80-684b-45a4-be3e-94dd61e0ab1e"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 92,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": " user",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "7eaa3445-73e2-4312-bc95-8d5f2a3251b9"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 93,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_delta",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "delta": {
+                  "partial_json": "\"}",
+                  "type": "input_json_delta"
+                },
+                "index": 0,
+                "type": "content_block_delta"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "c0b31e85-e2ab-4a31-a129-0327077667e3"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 94,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "input": {
+              "content": "Reply from B",
+              "message": "Reply from B",
+              "recipient": "scratch-a-542672",
+              "recipient_kind": "name",
+              "summary": "Reply to scratch-a-542672 as requested by user",
+              "to": "scratch-a-542672",
+              "type": "message"
+            },
+            "name": "SendMessage",
+            "tool_use_id": "toolu_019Qen49behGrRkLJcoWDWRy",
+            "type": "tool.requested"
+          },
+          "seq": 95,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "1f7a5ce5-eff6-4eea-ae2e-c72eec46afb6"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 50667,
+            "turn_output_tokens": 160,
+            "type": "usage.updated"
+          },
+          "seq": 96,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "index": 0,
+                "type": "content_block_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "92413538-7657-4a5e-aff3-bd5d2b94a277"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 97,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "turn_output_tokens": 256,
+            "type": "usage.updated"
+          },
+          "seq": 98,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhivZLeMNmECumxu7Ehe",
+              "event": {
+                "type": "message_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "84a53bdb-cd66-4c20-8c32-045873dbbb1d"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 99,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "content": "{\"success\":false,\"message\":\"No agent named 'scratch-a-542672' is reachable.\\nUse ListAgents to see everyone you can message.\"}",
+            "is_error": false,
+            "tool_use_id": "toolu_019Qen49behGrRkLJcoWDWRy",
+            "type": "tool.result"
+          },
+          "seq": 100,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "f97127cc-0010-4bae-bd97-992f106e9701"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "system/status",
+            "payload": {
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "status": "requesting",
+              "subtype": "status",
+              "type": "system",
+              "uuid": "563eb3a2-1abe-4609-971c-32f309932c84"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 101,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_start",
+            "payload": {
+              "api_message_id": "msg_011ChhiveedTFnE68twHmRhn",
+              "event": {
+                "message": {
+                  "container": null,
+                  "content": [],
+                  "context_management": null,
+                  "diagnostics": null,
+                  "id": "msg_011ChhiveedTFnE68twHmRhn",
+                  "input_transformations": [],
+                  "model": "claude-haiku-5-5",
+                  "role": "assistant",
+                  "stop_details": null,
+                  "stop_reason": null,
+                  "stop_sequence": null,
+                  "type": "message",
+                  "usage": {
+                    "cache_creation": {
+                      "ephemeral_1h_input_tokens": 198,
+                      "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 198,
+                    "cache_read_input_tokens": 50641,
+                    "inference_geo": "global",
+                    "input_tokens": 2,
+                    "output_tokens": 1,
+                    "service_tier": "standard",
+                    "speed": "standard"
+                  }
+                },
+                "type": "message_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "thinking_display": "updates",
+              "ttft_ms": 698,
+              "type": "stream_event",
+              "uuid": "0e6a3197-7537-4827-a65e-7522c41506fb"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 102,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_start",
+            "payload": {
+              "api_message_id": "msg_011ChhiveedTFnE68twHmRhn",
+              "event": {
+                "content_block": {
+                  "text": "",
+                  "type": "text"
+                },
+                "index": 0,
+                "type": "content_block_start"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "597cfb7f-e1ca-4bc0-979f-5f18061cc04a"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 103,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The",
+            "type": "assistant.text"
+          },
+          "seq": 104,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a",
+            "type": "assistant.text"
+          },
+          "seq": 105,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not del",
+            "type": "assistant.text"
+          },
+          "seq": 106,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send fail",
+            "type": "assistant.text"
+          },
+          "seq": 107,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named ",
+            "type": "assistant.text"
+          },
+          "seq": 108,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542",
+            "type": "assistant.text"
+          },
+          "seq": 109,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so",
+            "type": "assistant.text"
+          },
+          "seq": 110,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is",
+            "type": "assistant.text"
+          },
+          "seq": 111,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is prob",
+            "type": "assistant.text"
+          },
+          "seq": 112,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running",
+            "type": "assistant.text"
+          },
+          "seq": 113,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once",
+            "type": "assistant.text"
+          },
+          "seq": 114,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as",
+            "type": "assistant.text"
+          },
+          "seq": 115,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you",
+            "type": "assistant.text"
+          },
+          "seq": 116,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message",
+            "type": "assistant.text"
+          },
+          "seq": 117,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message any other session or retry. I",
+            "type": "assistant.text"
+          },
+          "seq": 118,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message any other session or retry. I'",
+            "type": "assistant.text"
+          },
+          "seq": 119,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message any other session or retry. I'm ending the",
+            "type": "assistant.text"
+          },
+          "seq": 120,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": false,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message any other session or retry. I'm ending the turn here.",
+            "type": "assistant.text"
+          },
+          "seq": 121,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "block_id": "msg_011ChhiveedTFnE68twHmRhn/0",
+            "final": true,
+            "text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message any other session or retry. I'm ending the turn here.",
+            "type": "assistant.text"
+          },
+          "seq": 122,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live",
+            "message_id": "dcc848eb-5339-43b6-9ca6-238e3bd1cf9f"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 50842,
+            "turn_output_tokens": 257,
+            "type": "usage.updated"
+          },
+          "seq": 123,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/content_block_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhiveedTFnE68twHmRhn",
+              "event": {
+                "index": 0,
+                "type": "content_block_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "d16ff133-06ef-41f8-bc7b-05263af97460"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 124,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "turn_output_tokens": 346,
+            "type": "usage.updated"
+          },
+          "seq": 125,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "backend": "claude-code",
+            "kind": "stream_event/message_stop",
+            "payload": {
+              "api_message_id": "msg_011ChhiveedTFnE68twHmRhn",
+              "event": {
+                "type": "message_stop"
+              },
+              "parent_tool_use_id": null,
+              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+              "type": "stream_event",
+              "uuid": "d2ec6c39-4f1b-4d5b-bd55-5c525f9be9d4"
+            },
+            "type": "backend.passthrough"
+          },
+          "seq": 126,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "duration_ms": 3909,
+            "final_text": "The message to `scratch-a-542672` was not delivered. The send failed with \"No agent named 'scratch-a-542672' is reachable\", so that session is probably no longer running. I sent it once, as you asked, and did not message any other session or retry. I'm ending the turn here.",
+            "is_error": false,
+            "outcome": "success",
+            "turn": 2,
+            "type": "turn.completed"
+          },
+          "seq": 127,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "context_tokens": 50931,
+            "context_window": 1000000,
+            "cost_usd_total": 0.005931500000000001,
+            "turns": 2,
+            "type": "usage.updated"
+          },
+          "seq": 128,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    },
+    {
+      "kind": "notification",
+      "method": "session.event",
+      "params": {
+        "event": {
+          "event": {
+            "state": "idle",
+            "type": "session.state"
+          },
+          "seq": 129,
+          "session_id": "s-replay",
+          "source": {
+            "backend": "claude-code",
+            "backend_version": "2.1.330",
+            "input": "live"
+          },
+          "ts": "2026-01-01T00:00:00Z",
+          "v": 8
+        },
+        "session_id": "s-replay"
+      }
+    }
+  ],
+  "sessions": [
+    {
+      "archived": false,
+      "backend": "claude-code",
+      "created_at": "2026-01-01T00:00:00Z",
+      "host_id": "local",
+      "id": "s-replay",
+      "last_event_seq": 0,
+      "permission_mode": "default",
+      "pinned": false,
+      "state": "starting",
+      "tile": {
+        "pending": [],
+        "state": "starting"
+      },
+      "title": "06-pair-messaging-b",
+      "unseen": false,
+      "workspace_id": "w-replay"
+    }
+  ],
+  "sessions_after": [
+    {
+      "archived": false,
+      "backend": "claude-code",
+      "backend_session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
+      "created_at": "2026-01-01T00:00:00Z",
+      "host_id": "local",
+      "id": "s-replay",
+      "last_activity_at": "2026-01-01T00:00:00Z",
+      "last_event_seq": 129,
+      "model": "claude-haiku-5-5",
+      "permission_mode": "default",
+      "pinned": false,
+      "state": "idle",
+      "tile": {
+        "context_tokens": 50931,
+        "context_window": 1000000,
+        "cost_usd_total": 0.005931500000000001,
+        "pending": [],
+        "state": "idle"
+      },
+      "title": "scratch-b-d31320",
+      "unseen": false,
+      "workspace_id": "w-replay"
+    }
+  ]
+}

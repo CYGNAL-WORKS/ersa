@@ -2011,3 +2011,57 @@ fn listing_a_directory_leaves_out_the_runs_the_clis_own_list_hides() {
         .collect();
     assert_eq!(listed, [SESSION_A, SESSION_B]);
 }
+
+// verifies: FLOW-CO-WORK-R02
+// verifies: PROTO-CLAUDE-CODE-STREAM-R100
+#[test]
+fn a_message_from_another_session_is_from_that_session_read_back() {
+    // As a prompt entry, when it started a turn (06-b), and as the `queued_command` attachment read at its `remove`,
+    // when a turn took it in after a tool (07-a): under the id the live stream gave it, so it shows once.
+    let records = record_fixtures();
+    for (name, uuid, sender, body) in [
+        (
+            "2.1.330/06-pair-messaging-b",
+            "afafd251-60d9-459e-9436-bf813c58a482",
+            "scratch-a-542672",
+            "Hello from A",
+        ),
+        (
+            "2.1.330/07-pair-message-mid-turn-a",
+            "93742f3d-dcee-4dd5-b08f-c08ddb1c653a",
+            "scratch-b-270e89",
+            "Hello from B",
+        ),
+    ] {
+        let record = records.iter().find(|r| r.name == name).unwrap();
+        let read = project_record(&record.text);
+        let messages: Vec<_> = read
+            .iter()
+            .filter_map(|e| match &e.event {
+                Event::UserMessage(m)
+                    if m.text.contains("Hello from") || m.text.contains("cross-session") =>
+                {
+                    Some((e.message_id.clone(), m.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(messages.len(), 1, "{name}: {messages:?}");
+        let (id, message) = &messages[0];
+        assert_eq!(id.as_deref(), Some(uuid), "{name}");
+        assert_eq!(message.origin, MessageOrigin::PeerSession, "{name}");
+        assert_eq!(message.text, body, "{name}");
+        assert_eq!(
+            message.peer.as_ref().map(|p| p.name.as_str()),
+            Some(sender),
+            "{name}"
+        );
+        assert!(
+            message
+                .peer
+                .as_ref()
+                .is_some_and(|p| p.session_id.starts_with(r"uds:\\.\pipe\LOCAL\cc-msg-")),
+            "{name}"
+        );
+    }
+}

@@ -385,6 +385,12 @@ async fn attachments_capture_is_current() {
     check("2.1.316/07-attachments").await;
 }
 
+// verifies: ARCH-CORE-R11
+#[tokio::test]
+async fn message_from_another_session_capture_is_current() {
+    check("2.1.330/06-pair-messaging-b").await;
+}
+
 #[test]
 fn picks_the_ersa_core_executable_from_cargo_messages() {
     let stdout = [

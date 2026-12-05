@@ -561,6 +561,23 @@ const longPath: Event[] = [
     text: "Read C:\\Users\\me\\Projects\\ersa\\target\\debug\\build\\ersa-core-5f3c2a9e1b7d4c08\\out\\generated_protocol_bindings_for_the_session_stream.rs and summarize it.",
   },
 ];
+// FLOW-CO-WORK-R02: messages from other sessions. One starts a turn beside the person's own; one a turn takes in after
+// a tool; one from a session with a long name; one from a session the backend doesn't name.
+const peer = (name: string) => ({ session_id: `uds:${name}`, name });
+const fromPeers: Event[] = [
+  { type: "user.message", origin: "human", text: "Ask the reviewer session to check the composer." },
+  { type: "assistant.text", block_id: "m1/0", text: "Sent. I'll go on when it answers.", final: true },
+  { type: "user.message", origin: "peer_session", peer: peer("composer-review"), text: "Checked: the composer's focus edge is right in both themes. One nit in COMPOSER.md, line 40." },
+  { type: "assistant.text", block_id: "m2/0", text: "The reviewer found one nit. Fixing it now.", final: true },
+];
+const fromPeerMidTurn: Event[] = [
+  { type: "user.message", origin: "human", text: "Run the tests." },
+  { type: "tool.requested", tool_use_id: "p1", name: "Bash", input: { command: "pnpm test" }, target_kind: "command", target: "pnpm test" },
+  { type: "tool.result", tool_use_id: "p1", content: "All tests passed.", is_error: false },
+  { type: "user.message", origin: "peer_session", peer: peer("orchestrator-for-the-co-work-milestone-its-follow-ups-and-the-review-of-every-pull-request-it-opens"), text: "Hold the merge until the harness tools land." },
+  { type: "user.message", origin: "peer_session", text: "Done." },
+  { type: "assistant.text", block_id: "m1/0", text: "Tests pass. Holding the merge until the harness tools land.", final: true },
+];
 const streaming: Event[] = [
   { type: "session.state", state: "running" },
   { type: "user.message", origin: "human", text: "Say ready." },
@@ -674,6 +691,8 @@ const transcriptStates: [string, SessionView, answers?: Record<string, Answer>][
   ["Two turns", sessionView(twoTurns)],
   ["Long path", sessionView(longPath)],
   ["Attachments", sessionView(withAttachments)],
+  ["Message from another session", sessionView(fromPeers)],
+  ["Messages from other sessions mid-turn", sessionView(fromPeerMidTurn)],
   ["Failed", sessionView(failing)],
   ["Not receiving events", sessionView([], { stream: { state: "failed", message: "Core closed the connection" } })],
 ];

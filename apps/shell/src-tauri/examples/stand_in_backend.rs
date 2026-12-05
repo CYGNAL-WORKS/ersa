@@ -32,7 +32,9 @@
 //!   host's permission to use its Write tool on `<name>` in its working
 //!   folder, offering one rule to allow it from then on, as the CLI asks
 //!   (`can_use_tool`); allowed, it writes the word `probe` to the path the
-//!   answer gives, so a check sees the answer reached it.
+//!   answer gives, so a check sees the answer reached it. Sent `peer`, it
+//!   delivers a message from another session named `scratch-a`, as the
+//!   CLI delivers one with a `peer` origin (2.1.330/06-pair-messaging-b).
 //!   With `ERSA_STAND_IN_SIGNED_OUT` naming a file too, while that file is
 //!   there its `initialize` answer carries the account a signed-out CLI
 //!   reports, so Core lists it as signed out (PROTO-CLAUDE-CODE-STREAM-R83);
@@ -236,6 +238,29 @@ fn report_limits() {
 
 /// Writes one call of the Read tool and its result, as the CLI's
 /// `assistant` and `user` lines carry them, so a tool card shows it done.
+/// Writes a message from another session as the CLI delivers one: an echoed
+/// `user` line whose `origin` names the sender and holds its words, its text
+/// wrapping them in the CLI's element (PROTO-CLAUDE-CODE-STREAM, `user`).
+fn deliver_peer_message() {
+    let from = r"uds:\\.\pipe\LOCAL\cc-msg-stand-in";
+    let line = serde_json::json!({
+        "type": "user",
+        "message": {
+            "role": "user",
+            "content": format!("<cross-session-message from=\"{from}\" from-name=\"scratch-a\" from-mode=\"prompting\">\nHello from A\n</cross-session-message>"),
+        },
+        "session_id": "stand-in",
+        "parent_tool_use_id": null,
+        "uuid": "stand-in-peer-message",
+        "isReplay": true,
+        "isSynthetic": true,
+        "origin": { "kind": "peer", "from": from, "msg_id": "stand-in-peer", "name": "scratch-a", "fromMode": "prompting", "body": "Hello from A", "verifiedLocal": true },
+    });
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
 fn report_tool_call() {
     let call = serde_json::json!({
         "type": "assistant",
@@ -287,6 +312,9 @@ fn answer_initialize() {
             }
             if said(&message, "tool") {
                 report_tool_call();
+            }
+            if said(&message, "peer") {
+                deliver_peer_message();
             }
             if let Some(name) =
                 text_of(&message).and_then(|t| t.strip_prefix("write ").map(String::from))

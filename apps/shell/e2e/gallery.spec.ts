@@ -189,6 +189,52 @@ test("the user's messages are bubbles, in both themes", async ({ page }) => {
   }
 });
 
+// FLOW-CO-WORK-R02: a message from another session sits where the person's bubble sits but is not theirs: on surface
+// rather than surface-raised, with the bubble's line edge and radius-lg, headed by the sending session's name in
+// ui-small and ink-muted, a long name cut on one line.
+// verifies: FLOW-CO-WORK-R02
+test("a message from another session is its own bubble, naming the session, in both themes", async ({ page }) => {
+  await page.goto("/gallery.html?component=Transcript");
+  for (const theme of ["light", "dark"]) {
+    const transcript = page.locator(`[data-theme="${theme}"] [data-component="Transcript"]`);
+    const tokens = await transcript.evaluate((el) => {
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "background: var(--color-surface); border: var(--line-hairline) solid var(--color-line); border-radius: var(--radius-lg);" +
+        "color: var(--color-ink-muted); font-size: var(--type-ui-small-size);";
+      el.appendChild(probe);
+      const s = getComputedStyle(probe);
+      const t = { fill: s.backgroundColor, edge: s.borderTopColor, radius: s.borderTopLeftRadius, ink: s.color, size: s.fontSize };
+      probe.style.background = "var(--color-surface-raised)";
+      const own = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { ...t, own };
+    });
+    expect(tokens.fill, `${theme}: surface is not the person's surface-raised`).not.toBe(tokens.own);
+
+    const scene = transcript.locator("figure").filter({ hasText: "Message from another session" });
+    const message = scene.getByRole("group", { name: "Message from composer-review" });
+    await expect(message).toBeVisible();
+    const got = await message.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const from = el.querySelector(".transcript-peer-from")!;
+      const f = getComputedStyle(from);
+      return { fill: s.backgroundColor, edge: s.borderTopColor, radius: s.borderTopLeftRadius, ink: f.color, size: f.fontSize, from: from.textContent };
+    });
+    expect(got.fill, theme).toBe(tokens.fill);
+    expect(got.edge, theme).toBe(tokens.edge);
+    expect(got.radius, theme).toBe(tokens.radius);
+    expect(got.ink, theme).toBe(tokens.ink);
+    expect(got.size, theme).toBe(tokens.size);
+    expect(got.from, theme).toBe("From composer-review");
+
+    // A long name keeps one line, cut at its end, inside the bubble.
+    const long = transcript.locator(".transcript-peer-name").filter({ hasText: "orchestrator-for-the-co-work" });
+    const cut = await long.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, overflow: getComputedStyle(el).textOverflow }));
+    expect(cut, theme).toEqual({ cut: true, overflow: "ellipsis" });
+  }
+});
+
 // The gap between turns stays space-xxxl after the label is gone (DESIGN.md, Layout).
 test("a new turn starts space-xxxl below the last", async ({ page }) => {
   await page.goto("/gallery.html?component=Transcript&theme=light");
