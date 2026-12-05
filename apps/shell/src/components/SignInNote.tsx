@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { t } from "../catalog";
 import type { NoteState, SignInWords } from "../session/signIn";
-import { fades } from "../theme/motion";
+import { reducedMotion } from "../theme/motion";
 import { Button, ButtonLabels } from "./Button";
 import { ContextRing } from "./ContextRing";
 import "./SignInNote.css";
@@ -62,7 +62,7 @@ export function SignInNote({
   // The words crossfade over motion-quick: the ones going fade out in the same cell as the ones coming fade in, so
   // the row keeps its place (docs/design/COMPOSER.md).
   const [shown, setShown] = useState({ now: words, was: undefined as string | undefined, turn: 0 });
-  if (shown.now !== words) setShown({ now: words, was: fades() ? shown.now : undefined, turn: shown.turn + 1 });
+  if (shown.now !== words) setShown({ now: words, was: !reducedMotion() ? shown.now : undefined, turn: shown.turn + 1 });
 
   // Starting… while Core answers a Sign in; Sign in held while it answers a Cancel.
   const busy = state.kind === "starting";

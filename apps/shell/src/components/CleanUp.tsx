@@ -6,7 +6,7 @@ import type { CleanupInspectResult, Project, Session } from "../protocol/core-ap
 import { CLEAN_UP_DAYS, GROUPS, type ItemView, itemName, losesWork, lostCounts, lostParts, unfinished } from "../session/cleanup";
 import type { CleanUpActions, CleanUpView } from "../session/cleanupList";
 import { lastActive } from "../session/sessionsPage";
-import { HeightEase } from "../theme/motion";
+import { SizeEase } from "../theme/motion";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
 import { ContextRing } from "./ContextRing";
@@ -62,7 +62,7 @@ export function CleanUp({
 
   // What the list holds arrives late and changes its height: it eases to the new one, so nothing pops in (DESIGN.md).
   const body = useRef<HTMLDivElement>(null);
-  const ease = useRef(new HeightEase()).current;
+  const ease = useRef(new SizeEase()).current;
   useLayoutEffect(() => {
     if (body.current) ease.change(body.current, true, { clipGrowth: true });
   });

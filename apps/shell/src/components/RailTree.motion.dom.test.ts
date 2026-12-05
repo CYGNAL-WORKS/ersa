@@ -56,6 +56,9 @@ describe("a working session's glyph", () => {
 });
 
 describe("a session that comes to need the user", () => {
+  // Motion on: with reduced motion, or where the window can't say, the chevron never breathes.
+  beforeEach(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
+  afterEach(() => vi.unstubAllGlobals());
   const chevron = (container: HTMLElement) => container.querySelector<HTMLElement>(".session-chevron-button > *, .session-chevron");
 
   it("breathes its chevron once, where the tile is", () => {

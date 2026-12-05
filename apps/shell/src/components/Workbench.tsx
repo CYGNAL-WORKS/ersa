@@ -3,7 +3,7 @@ import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNo
 import { t } from "../catalog";
 import { type WidthLimits, clampWidth, limitsOf } from "../session/workbench";
 import { tokenLength } from "../theme/measure";
-import { milliseconds, reducedMotion } from "../theme/motion";
+import { SizeEase } from "../theme/motion";
 import { IconButton } from "./Icon";
 import "./Workbench.css";
 
@@ -64,40 +64,24 @@ export function Workbench({
   // Drawn while open, and while it runs back after closing.
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
-  const running = useRef<Animation | undefined>(undefined);
+  // Its width eases as it opens and closes (DESIGN.md, Motion: Resize); closed, it is let go.
+  const ease = useRef(new SizeEase("width")).current;
   // The limits and the drawn width, for assistive technology, measured as it opens and as the edge moves.
   const [measured, setMeasured] = useState<{ width: number; limits: WidthLimits }>();
 
   useLayoutEffect(() => {
     const el = aside.current;
     if (!el || !shown) return;
-    // Measured with no motion running, so the width is the one it rests at.
-    const from = running.current ? el.getBoundingClientRect().width : open ? 0 : el.getBoundingClientRect().width;
-    running.current?.cancel();
-    running.current = undefined;
-    if (pane.current) pane.current.style.minWidth = "";
-    if (!open) {
-      // Focus inside never falls to the window: it goes to the arrange button before the workbench is out of reach.
-      if (el.contains(document.activeElement)) focusAfterClose()?.focus({ preventScroll: true });
-    } else setMeasured(shownWidth(el, width));
-    const to = open ? el.getBoundingClientRect().width : 0;
-    const style = getComputedStyle(el);
-    const duration = milliseconds(style.getPropertyValue("--motion-settle"));
-    const easing = style.getPropertyValue("--motion-ease-out").trim();
-    if (!eases || reducedMotion() || typeof el.animate !== "function" || !duration || !easing || from === to) {
-      if (!open) setShown(false);
+    if (open) {
+      setMeasured(shownWidth(el, width));
+      // It grows from nothing, or from where a closing ease has got to.
+      ease.change(el, eases, { from: 0, steady: pane.current ?? undefined });
       return;
     }
-    // The pane keeps its full width while the region grows or shrinks over it, so its head doesn't reflow.
-    if (pane.current) pane.current.style.minWidth = `${Math.max(from, to)}px`;
-    const animation = el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration, easing, fill: open ? "none" : "forwards" });
-    running.current = animation;
-    animation.onfinish = () => {
-      if (running.current !== animation) return;
-      running.current = undefined;
-      if (pane.current) pane.current.style.minWidth = "";
-      if (!open) setShown(false);
-    };
+    // Focus inside never falls to the window: it goes to the arrange button before the workbench is out of reach.
+    if (el.contains(document.activeElement)) focusAfterClose()?.focus({ preventScroll: true });
+    // The edge and the window move its width with no ease, so it closes from the width it is drawn at now.
+    ease.change(el, eases, { from: el.getBoundingClientRect().width, to: 0, steady: pane.current ?? undefined, onClosed: () => setShown(false) });
     // Runs as it opens or closes; a change of width while open is the edge's, which moves with no easing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, shown]);

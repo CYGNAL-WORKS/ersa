@@ -168,6 +168,8 @@ describe("the delete question's buttons", () => {
       height = 171;
       natural = 171;
       cancelled = 0;
+      // Motion on: with reduced motion, or where the window can't say, nothing eases.
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
       const animate = vi.fn(
         () =>
           ({

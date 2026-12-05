@@ -438,7 +438,7 @@
   }
 }
 
-/* The notes beneath a tile or row: the room they take eases (HeightEase), clipped while it does, and a note fades
+/* The notes beneath a tile or row: the room they take eases (SizeEase), clipped while it does, and a note fades
    in as it opens (docs/design/RAIL.md, notes). */
 .rail-refusals {
   overflow: clip;

@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
-import { HeightEase } from "../theme/motion";
+import { SizeEase } from "../theme/motion";
 import "./Dialog.css";
 
 interface DialogProps {
@@ -54,7 +54,7 @@ export function Dialog({ title, children, detail, actions, busy = false, onCance
   // What arrives late, counts or a failure's reason, changes the dialog's height. It eases to the new height over
   // motion-settle and stays centered (DESIGN.md); its body takes up the difference, so the title stays at its top and
   // the buttons at its foot, growing or shrinking.
-  const ease = useRef(new HeightEase()).current;
+  const ease = useRef(new SizeEase()).current;
   useLayoutEffect(() => {
     if (!inline && root.current) ease.change(root.current);
   }, [ease, inline, focusKey]);

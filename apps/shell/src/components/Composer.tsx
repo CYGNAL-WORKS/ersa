@@ -7,7 +7,7 @@ import { type Draft, type DraftHandle, answered, localDraft } from "../session/d
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
 import { AttachmentChip } from "./AttachmentChip";
-import { fades } from "../theme/motion";
+import { reducedMotion } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon, IconButton } from "./Icon";
 import { useNoteRoom } from "./noteRoom";
@@ -170,7 +170,7 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
     // Focus goes to the remove of the attachment that takes its place among those staying.
     focusAfter.current = live.indexOf(gone);
     // With reduced motion, or where nothing animates, it goes at once; else it fades out, then goes.
-    if (!fades()) return drop(gone);
+    if (reducedMotion()) return drop(gone);
     setLeaving((now) => new Set(now).add(gone));
   };
 
