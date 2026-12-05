@@ -547,3 +547,208 @@ async fn a_listing_that_fails_or_does_not_answer_moves_nothing() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+/// Deleting a session that followed its conversation deletes the record it
+/// is on, the conversation's current record, and no earlier one; the
+/// earlier record, no longer carried on by any record, is offered on the
+/// Resume list again with the conversation as it stood there.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R16
+#[tokio::test(flavor = "multi_thread")]
+async fn delete_deletes_the_current_record_alone() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (id, first) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&first]);
+    assert_eq!(on_after_list(&core, &mut client, &id).await, "rec-next");
+
+    client.result("session.delete", json!({ "id": id })).await;
+
+    let records = backend.records.lock().unwrap().clone();
+    assert!(
+        !records.contains_key("rec-next"),
+        "the current record stays"
+    );
+    assert!(records.contains_key(&first), "the earlier record went");
+    assert_eq!(backend.stats.record_deletes.load(Ordering::SeqCst), 1);
+    let outside = client.result("session.list_outside", json!({})).await;
+    let offered: Vec<&Value> = outside["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["backend_session_id"])
+        .collect();
+    assert_eq!(offered, [&json!(first)], "{outside:#}");
+}
+
+/// `session.list` says whether anything of a session's conversation stays
+/// with the backend once the session is deleted: whether the adapter, in
+/// Core's latest listing of its folder, reported earlier records with the
+/// session's record. False when it reported none, true once it reports
+/// some, and absent while Core does not know: for a folder not listed yet,
+/// after a listing that failed, and for a session whose record the listing
+/// holds only as another's earlier record.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
+#[tokio::test(flavor = "multi_thread")]
+async fn session_list_says_whether_earlier_records_stay() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (id, first) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    // Running, no session there is listed: nothing is known yet.
+    let running = client
+        .result(
+            "session.create",
+            json!({ "workspace_id": root["id"], "backend": fake::BACKEND }),
+        )
+        .await;
+    let running = running["id"].as_str().unwrap().to_string();
+    client
+        .result("session.send", json!({ "id": running, "text": "busy" }))
+        .await;
+    // Read in process, before any listing of the folder.
+    let unlisted = serde_json::to_value(core.core().sessions.list()).unwrap();
+    let before = unlisted
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id.as_str())
+        .unwrap();
+    assert!(before.get("has_earlier_records").is_none(), "{before:#}");
+
+    // Listed, with no earlier records.
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["has_earlier_records"], false, "{session:#}");
+
+    // The backend carried it on: the session moves, and its new record has
+    // the old one as an earlier record.
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&first]);
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["backend_session_id"], "rec-next", "{session:#}");
+    assert_eq!(session["has_earlier_records"], true, "{session:#}");
+
+    // A listing that fails leaves it not known, until one answers again.
+    backend
+        .folders
+        .lock()
+        .unwrap()
+        .insert(folder.clone(), FolderListing::Fails);
+    let session = listed(&mut client, &id).await;
+    assert!(session.get("has_earlier_records").is_none(), "{session:#}");
+    backend.folders.lock().unwrap().remove(&folder);
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["has_earlier_records"], true, "{session:#}");
+}
+
+/// Of two sessions in one conversation, the one on the earlier record stays
+/// there while the other holds the current record: the listing holds its
+/// record only as the other's earlier record, so whether it has earlier
+/// records of its own is not known, and the other's are.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_on_an_earlier_record_another_holds_is_not_known() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let (earlier, first) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    let (current, second) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-02T09:00:00.000Z",
+    )
+    .await;
+    backend.carry_on(&second, &[&first]);
+
+    let session = listed(&mut client, &earlier).await;
+    assert_eq!(session["backend_session_id"], first.as_str(), "{session:#}");
+    assert!(session.get("has_earlier_records").is_none(), "{session:#}");
+    let session = listed(&mut client, &current).await;
+    assert_eq!(session["has_earlier_records"], true, "{session:#}");
+}
+
+/// When a list can't have its folder's turn in time, because another list
+/// is following that folder's sessions, what Core knew of their earlier
+/// records is no longer known: it says nothing of them rather than what an
+/// earlier listing said.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_that_could_not_have_the_folders_turn_says_nothing_of_earlier_records() {
+    let backend = Backend::default();
+    let core = start_with_adapters(
+        tempdir(),
+        |config| config.follow_turn_limit = Duration::from_millis(200),
+        vec![backend.adapter(fake::BACKEND)],
+    )
+    .await;
+    let mut client = core.client().await;
+    let project = project(&mut client, core.dir.path()).await;
+    let root = workspaces(&mut client, &project["id"]).await.remove(0);
+    let folder = path(&root);
+    let (id, first) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&first]);
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["has_earlier_records"], true, "{session:#}");
+
+    // A window's list has the folder's turn, and its listing waits.
+    let gate = backend.hold(&folder);
+    let listings = backend.listings_of(&folder).len();
+    let mut window = core.client().await;
+    let holding = window.request("session.list", json!({})).await;
+    listed_times(&backend, &folder, listings + 1).await;
+
+    let session = listed(&mut client, &id).await;
+    assert!(session.get("has_earlier_records").is_none(), "{session:#}");
+
+    drop(gate);
+    window.response(holding).await;
+}

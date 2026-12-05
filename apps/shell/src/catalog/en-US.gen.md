@@ -510,6 +510,14 @@ Delete {title}?
 
 The conversation is permanently deleted.
 
+### `rail.delete.conversationLatestDetail`
+
+The latest part of the conversation is permanently deleted. Its earlier parts aren't deleted.
+
+### `rail.delete.conversationUnknownDetail`
+
+This session's part of the conversation is permanently deleted. Any other parts aren't deleted.
+
 ### `rail.delete.folderAndBranchDetail`
 
 The session's folder and branch {branch} are deleted too.

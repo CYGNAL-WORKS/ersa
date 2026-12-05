@@ -139,6 +139,23 @@ describe("Delete on a tile", () => {
     expect(document.activeElement).toBe(tile("Fix the build"));
   });
 
+  // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
+  it("says what stays of the conversation as Core lists the session when the question opens", async () => {
+    // The window first listed it with no earlier records; Core's list when the question opens says it has some.
+    let lists = 0;
+    await open({
+      "session.list": () => {
+        lists += 1;
+        return listed.map((s) => (s.id === "s3" ? { ...s, has_earlier_records: lists > 1 } : s));
+      },
+    });
+    fireEvent.click(deleteItem("Tidy the docs"));
+    await settle();
+    const said = screen.getByRole("dialog").textContent;
+    expect(said).toContain("The latest part of the conversation is permanently deleted. Its earlier parts aren't deleted.");
+    expect(said).not.toContain("The conversation is permanently deleted");
+  });
+
   it("deletes with the token shown, and focus goes to the next tile, else the previous", async () => {
     const core = await open();
     fireEvent.click(deleteItem("Tidy the docs"));

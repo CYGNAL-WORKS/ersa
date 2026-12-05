@@ -1200,18 +1200,21 @@ const deleteRoot: Workspace = { ...deleteWorkspace, kind: "root", path: "C:\\Use
 const counted = (changes: Partial<WorkspaceChanges>, workspace = deleteWorkspace) =>
   whatGoes(workspace, { uncommitted: 0, ignored: 0, unshared: 0, stranded: 0, sessions: 1, unrecorded: false, token: "t", ...changes });
 const deleteStates: [string, Exclude<DeletePhase, { kind: "deleted" }>][] = [
-  ["Folder and branch go, with work lost", { kind: "asking", changed: false, goes: counted({ uncommitted: 3, ignored: 12, unshared: 1, stranded: 1 }) }],
-  ["Branch kept, nothing lost", { kind: "asking", changed: false, goes: counted({ unshared: 4 }) }],
-  ["Files stay", { kind: "asking", changed: false, goes: whatGoes(deleteRoot, undefined) }],
+  ["Folder and branch go, with work lost", { kind: "asking", changed: false, earlier: false, goes: counted({ uncommitted: 3, ignored: 12, unshared: 1, stranded: 1 }) }],
+  ["Branch kept, nothing lost", { kind: "asking", changed: false, earlier: false, goes: counted({ unshared: 4 }) }],
+  ["Files stay", { kind: "asking", changed: false, earlier: false, goes: whatGoes(deleteRoot, undefined) }],
+  // FLOW-ARCHIVE-DELETE-SESSION-R16: the backend carried the conversation on, so only its latest part goes.
+  ["Earlier parts stay", { kind: "asking", changed: false, earlier: true, goes: whatGoes(deleteRoot, undefined) }],
+  ["Not known whether earlier parts stay", { kind: "asking", changed: false, goes: whatGoes(deleteRoot, undefined) }],
   // FLOW-ARCHIVE-DELETE-SESSION-R13: a session whose workspace is put away has no folder left to delete.
-  ["Folder put away, branch goes", { kind: "asking", changed: false, goes: counted({}, { ...deleteWorkspace, state: "put_away" }) }],
-  ["Folder put away, branch kept", { kind: "asking", changed: false, goes: counted({ unshared: 2 }, { ...deleteWorkspace, state: "put_away" }) }],
-  ["Folder put away, another session there", { kind: "asking", changed: false, goes: counted({ unshared: 2, sessions: 2 }, { ...deleteWorkspace, state: "put_away" }) }],
-  ["Git lost the workspace's record", { kind: "asking", changed: false, goes: counted({ uncommitted: 2, unshared: 1, unrecorded: true }) }],
-  ["Asked again", { kind: "asking", changed: true, goes: counted({ uncommitted: 4 }) }],
+  ["Folder put away, branch goes", { kind: "asking", changed: false, earlier: false, goes: counted({}, { ...deleteWorkspace, state: "put_away" }) }],
+  ["Folder put away, branch kept", { kind: "asking", changed: false, earlier: false, goes: counted({ unshared: 2 }, { ...deleteWorkspace, state: "put_away" }) }],
+  ["Folder put away, another session there", { kind: "asking", changed: false, earlier: false, goes: counted({ unshared: 2, sessions: 2 }, { ...deleteWorkspace, state: "put_away" }) }],
+  ["Git lost the workspace's record", { kind: "asking", changed: false, earlier: false, goes: counted({ uncommitted: 2, unshared: 1, unrecorded: true }) }],
+  ["Asked again", { kind: "asking", changed: true, earlier: false, goes: counted({ uncommitted: 4 }) }],
   ["Reading what would be lost", { kind: "reading" }],
-  ["Deleting", { kind: "deleting", goes: counted({ uncommitted: 3 }) }],
-  ["Deletion failed", { kind: "failed", reason: "The folder is in use by another program: C:\\Users\\me\\.ersa\\workspaces\\ersa-7" }],
+  ["Deleting", { kind: "deleting", earlier: false, goes: counted({ uncommitted: 3 }) }],
+  ["Deletion failed", { kind: "failed", earlier: false, reason: "The folder is in use by another program: C:\\Users\\me\\.ersa\\workspaces\\ersa-7" }],
 ];
 
 /** Throws while rendering, as a component given data it cannot read would. */

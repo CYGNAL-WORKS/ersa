@@ -35,6 +35,11 @@ export function DeleteQuestion({ title, phase, onConfirm, onTryAgain, onCancel, 
   const focusTo = deleting ? undefined : failed ? confirm : cancel;
 
   const goes = phase.kind === "asking" || phase.kind === "deleting" ? phase.goes : undefined;
+  // Whether the conversation has earlier parts the delete leaves (FLOW-ARCHIVE-DELETE-SESSION-R16). Until Core says,
+  // the question never says the whole conversation goes for good.
+  const earlier = phase.kind === "reading" ? undefined : phase.earlier;
+  const conversation =
+    earlier === true ? t("rail.delete.conversationLatestDetail") : earlier === false ? t("rail.delete.conversationDetail") : t("rail.delete.conversationUnknownDetail");
   // Every label the confirming button can take, and the one it shows now. All of them hold its width, so it keeps one
   // width from phase to phase and Cancel, beside it, never moves under the pointer.
   const labels = {
@@ -58,7 +63,7 @@ export function DeleteQuestion({ title, phase, onConfirm, onTryAgain, onCancel, 
       detail={
         <>
           {phase.kind === "asking" && phase.changed && <p>{t("rail.delete.changedDetail")}</p>}
-          <p>{t("rail.delete.conversationDetail")}</p>
+          <p>{conversation}</p>
           {goes && <Goes goes={goes} />}
           {phase.kind === "reading" && <p role="status">{t("rail.delete.readingProgress")}</p>}
         </>
