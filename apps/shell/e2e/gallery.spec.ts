@@ -34,6 +34,26 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
+// TEMPORARY (#829): the Motion section's screenshot, 20 times in each theme, to show it holds still in CI.
+for (let run = 1; run <= 20; run++) {
+  for (const theme of ["light", "dark"]) {
+    test(`Motion in ${theme}, run ${run}`, async ({ page }) => {
+      const url = `/gallery.html?component=Motion&theme=${theme}`;
+      await page.goto(url);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      const { width, height } = page.viewportSize()!;
+      const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+      if (tall > height && tall <= TALLEST) {
+        await page.setViewportSize({ width, height: tall });
+        await page.goto(url);
+      }
+      await expect(page.locator(`[data-theme="${theme}"] [data-component="Motion"]`)).toHaveScreenshot(`Motion-${theme}.png`);
+    });
+  }
+}
+
 // The screenshots above depend on this: a section photographed alone cannot be moved by its neighbours. Every check
 // below opens only the sections it reads, too. The whole gallery is a page over 100,000 pixels tall, and each of its
 // open shelves and menus lays all of it out again as it takes focus or shows, so it takes 20 seconds to draw on a
