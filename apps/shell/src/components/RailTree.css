@@ -44,11 +44,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  transition: margin var(--motion-settle) var(--motion-ease-in-out);
 }
 
-/* Holding only the closed Pinned group, the list takes no room, its gap to what follows included. */
-.rail-projects:has(> .rail-pinned[data-empty]:only-child) {
+/* Holding only the Pinned group, the list gives back its gap to what follows, which the group holds inside itself:
+   so closed, the list takes no room. */
+.rail-projects:has(> .rail-pinned:only-child) {
   margin-bottom: calc(-1 * var(--space-sm));
 }
 
@@ -91,28 +91,24 @@
 
 /* What changing trust says beneath the heading (RAIL.md, A project heading): ui-small in ink-muted, starting where
    the project's name does (past the hairline edge, the space-sm padding, the chevron and the space-sm gap), wrapping
-   as it needs. It opens growing and fading in, pushing the tiles down, as the group's tiles do. Empty, it stays in
-   the document, so a screen reader announces the text when it appears, but takes no room, its gap included. */
+   as it needs. It opens growing and fading in, pushing the tiles down, as the group's tiles do: the motion module's
+   size ease moves its height (DESIGN.md, Motion: Resize). Its gap above lies inside it, so it closes with it. Empty, it
+   stays in the document, so a screen reader announces the text when it appears, but takes no room. */
 .rail-project-note {
-  display: grid;
-  grid-template-rows: 1fr;
+  margin-top: calc(-1 * var(--space-xs));
+  overflow: hidden;
   opacity: 1;
-  transition:
-    grid-template-rows var(--motion-settle) var(--motion-ease-out),
-    opacity var(--motion-settle) var(--motion-ease-out),
-    margin var(--motion-settle) var(--motion-ease-out);
+  transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
 
 .rail-project-note:not([data-open]) {
-  grid-template-rows: 0fr;
+  height: 0;
   opacity: 0;
-  margin-top: calc(-1 * var(--space-xs));
 }
 
 .rail-project-note-text {
-  min-height: 0;
-  overflow: hidden;
   margin: 0;
+  padding-top: var(--space-xs);
   padding-inline: calc(var(--space-sm) + var(--line-hairline) + var(--size-icon-sm) + var(--space-sm)) calc(var(--space-sm) + var(--line-hairline));
   color: var(--color-ink-muted);
   font-size: var(--type-ui-small-size);
@@ -293,57 +289,52 @@
   visibility: visible;
 }
 
-/* The tiles under a heading slide closed or open, and fade, as it collapses and expands (RAIL.md, A project heading).
-   The frame's one row eases between the tiles' height and none; it sits in the group's gap while open and takes
-   that gap back while closed, so a collapsed heading is spaced like any other. */
+/* The tiles under a heading slide closed or open, and fade, as it collapses and expands (RAIL.md, A project heading):
+   the motion module's size ease moves the frame's height between the tiles' and none (DESIGN.md, Motion: Resize). The
+   group's gap above the tiles lies inside the frame, so it closes with them and a collapsed heading is spaced like
+   any other. */
 .rail-group-tiles {
-  display: grid;
-  grid-template-rows: 1fr;
+  margin-top: calc(-1 * var(--space-xs));
+  overflow: hidden;
   opacity: 1;
-  transition:
-    grid-template-rows var(--motion-settle) var(--motion-ease-out),
-    opacity var(--motion-settle) var(--motion-ease-out),
-    margin var(--motion-settle) var(--motion-ease-out);
+  transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
 
 .rail-group-tiles-inner {
-  min-height: 0;
-  overflow: hidden;
+  padding-top: var(--space-xs);
 }
 
 /* The Pinned group opens and fades in as the first session is pinned, and closes and fades out as the last is
-   unpinned; empty, it takes no room, its gap to the next group included. */
+   unpinned, its height eased as the tiles' frame is. Its gap to the next group lies inside it, so empty, it takes no
+   room. */
 .rail-pinned {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-rows var(--motion-settle) var(--motion-ease-in-out),
-    opacity var(--motion-settle) var(--motion-ease-in-out),
-    margin var(--motion-settle) var(--motion-ease-in-out);
-}
-
-.rail-pinned > .rail-project {
-  min-height: 0;
   overflow: hidden;
+  opacity: 1;
+  transition: opacity var(--motion-settle) var(--motion-ease-in-out);
 }
 
-.rail-pinned[data-empty] {
-  grid-template-rows: 0fr;
-  opacity: 0;
+.rail-pinned:not(:only-child) {
   margin-bottom: calc(-1 * var(--space-sm));
 }
 
+.rail-pinned > .rail-project {
+  padding-bottom: var(--space-sm);
+}
+
+.rail-pinned[data-empty] {
+  height: 0;
+  opacity: 0;
+}
+
 /* A tile pinned or unpinned slides from its old group into this frame, so the frame shows it while it slides. */
-.rail-tree[data-sliding] .rail-project:not([data-collapsed]) .rail-group-tiles-inner,
-.rail-tree[data-sliding] .rail-pinned:not([data-empty]) > .rail-project {
+.rail-tree[data-sliding] .rail-project:not([data-collapsed]) .rail-group-tiles,
+.rail-tree[data-sliding] .rail-pinned:not([data-empty]) {
   overflow: visible;
 }
 
 .rail-project[data-collapsed] .rail-group-tiles {
-  grid-template-rows: 0fr;
+  height: 0;
   opacity: 0;
-  margin-top: calc(-1 * var(--space-xs));
 }
 
 /* A section's name, renamed in place (RAIL.md, A group heading): a field size-control-sm high, so the heading keeps

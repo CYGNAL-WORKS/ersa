@@ -1,0 +1,42 @@
+Claude Code 2.1.330 (Windows, winget install): an in-process MCP server declared in `initialize`, its traffic over the control channel, a call of each of its tools, an image one returns, and a slow call. Recorded 2026-12-05 (UTC; 2026-12-04 on the owner's clock) with `scripts/record-claude-session.mjs --mcp` (#824), every run with Ersa's command line plus `--model haiku`, each session in a scratch git repository the recorder made and deleted afterward. Times are milliseconds from the start of the run, as each `.meta.json` gives them.
+
+How these were made
+- `initialize` was `{"subtype":"initialize","hooks":{},"sdkMcpServers":["ersa"]}`: the server declared by name alone, with no `sdkMcpServerConfigs`, no `sdkMcpServerManifests` and no `--mcp-config`.
+- The recorder answered every `mcp_message` for `ersa` from canned tools (`scripts/mcp-canned.mjs`): `echo` (text), `picture` (MCP image content, an 8x8 blue PNG), `fail` (a result with `isError: true`) and `slow` (text, after a delay the run set). Its answers are the host's lines in each meta file's `sent`.
+- Every run also passed `--settings` holding the recorder's PreToolUse guard hook, as in `messaging-notes-2026-12-04.txt`; it refuses any MCP tool of a server the run did not declare, so the recording login's own connectors (listed in `system/init`) were never called. No call was refused. The recorder allowed every permission prompt as asked.
+- The record keeps the entries the adapter reads; every other entry is cut to its kind and chain links, as for every session-record fixture.
+
+09-mcp-server-start: the server's start
+- The CLI started the server before answering `initialize`: its first line (2033) is a `control_request` `{subtype: "mcp_message", server_name: "ersa", message: {method: "initialize", params: {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "claude-code", title, description, websiteUrl, version: "2.1.330"}}, jsonrpc: "2.0", id: 0}}` with a `request_id` the CLI chose (a UUID); the `initialize` answer followed (2065).
+- The host answers each with `{type: "control_response", response: {subtype: "success", request_id: <the CLI's>, response: {mcp_response: <the JSON-RPC answer>}}}`.
+- Then `notifications/initialized` (no `id`), which the recorder answered `{jsonrpc: "2.0", id: 0, result: {}}`, then `tools/list` (`id: 1`). The CLI waited for each answer before sending the next. Three `mcp_message` round trips in all, before the first `system/init`.
+- `system/init`'s `mcp_servers` holds `{name: "ersa", status: "connected", source: "sdk"}` beside the login's own servers (`status: "pending"`, `source: "claudeai"`), and its `tools` names `mcp__ersa__echo`, `mcp__ersa__fail`, `mcp__ersa__picture` and `mcp__ersa__slow`.
+
+10-mcp-tool-calls: a call of echo, picture and fail, one per turn
+- The tools are deferred: each turn the model first called `ToolSearch` with `select:mcp__ersa__<tool>` (result: a `tool_reference`; `tool_use_result.total_deferred_tools: 48`), then the tool.
+- The stream's `tool_use` names the tool `mcp__ersa__<tool>`.
+- Each call raised a permission request before it ran: `can_use_tool` with `tool_name: "mcp__ersa__echo"`, `mcp_server: {name: "ersa", source: "sdk"}`, `display_name: "Echo"` (the tool's name capitalised), `input`, `permission_suggestions: [{type: "addRules", rules: [{toolName: "mcp__ersa__echo"}], behavior: "allow", destination: "localSettings"}]`, `server_policy_ask_only: true` and `tool_use_id`. No `description`.
+- After the allow, the call: `mcp_message` `{method: "tools/call", params: {name: "echo", arguments: {text: "hello"}, _meta: {"claudecode/toolUseId": <the tool_use id>, progressToken: 2}}, jsonrpc: "2.0", id: 2}`. JSON-RPC ids run on from the handshake's (2, 3, 4), and each `progressToken` equals its call's id.
+- Text: the stream's `tool_result` content is the MCP content as given, `[{type: "text", text: "hello"}]`, and `tool_use_result` the same array.
+- Image: the MCP content `[{type: "image", data, mimeType: "image/png"}]` reached the stream as two blocks: `{type: "image", source: {type: "base64", media_type: "image/png", data}}`, the same bytes, then `{type: "text", text: "[Image: source: <the CLI's copy, under the session's folder in the CLI's projects folder>\\tool-results\\mcp-ersa-blob-<number>-<suffix>.png]"}`. `tool_use_result` holds the same two blocks. The model described the picture (a blue square).
+- Error: the `isError: true` result reached the stream as `{type: "tool_result", content: "The recording's fail tool always fails.", is_error: true}`, the text alone as a string, and `tool_use_result` as `"Error: The recording's fail tool always fails."`.
+- The record's `assistant` and `user` entries hold the same `tool_use` and `tool_result` blocks as the stream, the image's two blocks included, and its `toolUseResult` the same value as `tool_use_result`. No `mcp_message` traffic and no permission request is in the record.
+- In the first turn's answer the model said the ToolSearch result also carried instructions to make a document in one of the login's own connectors, which it ignored: the connectors' own instructions reach the model; nothing of them is on the stream.
+
+11-mcp-slow-call: one call answered after 60 s, one after 5 min, one interrupted
+- The CLI waited for both answers and timed neither out. While a call waited it wrote a `tool_progress` line every 30 s: `{type: "tool_progress", tool_use_id: "<the tool_use id>-heartbeat-<n>", tool_name: "mcp__ersa__slow", parent_tool_use_id: <the tool_use id>, elapsed_time_seconds: 30, heartbeat: true, session_id, uuid}`, n counting from 0 and the seconds by 30: two for the 60 s call, ten for the 5 min one (the tenth, at 300 s, a millisecond before the answer).
+- Each answer reached the stream as an ordinary `tool_result` within 20 ms, and each turn ended `success`.
+- Third call: the recorder sent `interrupt` 5 s after the `tools/call` (`id: 4`). Within 16 ms the CLI sent an `mcp_message` holding the MCP notification `{jsonrpc: "2.0", method: "notifications/cancelled", params: {requestId: 4, reason: "AbortError: remote-cancel"}}`, answered the interrupt (`{still_queued: []}`), and wrote the call's `tool_result` with `is_error: true` and the CLI's text for a call stopped while running ("this call was stopped while running, not refused before it ran ..."), `tool_use_result: "User rejected tool use"`, then a `user` line "[Request interrupted by user for tool use]" and a `result` with `subtype: "error_during_execution"`, `stop_reason: "tool_use"`, `terminal_reason: "aborted_tools"`. It sent no `control_cancel_request`.
+- The recorder never answered call 4: its 600 s delay was still running when the run ended. (The recorder now also drops such an answer at the notification.)
+- The CLI exited with code 1 when stdin closed after the interrupted turn, with nothing on stderr.
+
+Not observed
+- A slow call beyond 5 minutes, and so whether the CLI has a limit at all; an answer that arrives after `notifications/cancelled`.
+- A tool answered with a JSON-RPC error rather than an `isError` result.
+- `sdkMcpServerConfigs` (a per-tool policy), `sdkMcpServerManifests` (answers the handshake in `initialize` itself), `mcp_set_servers`, and a server the CLI could not start.
+- An always-allow of an MCP tool (`permission_suggestions` offered one to `localSettings`; the recorder answered each request with a plain allow).
+- macOS and Linux.
+
+Runs: 3 real runs of the CLI on 2026-12-05 (UTC): 09, 10 and 11, none repeated. Their `result` lines give $0.009, $0.020 and $0.017.
+
+Privacy: every file passed the redactor's checks, and a search of these files for the machine's user name, the owner's name and email, the repository's and its worktrees' folders, the names and ids of every other session the machine was running, and any email or Windows user folder but the placeholders (`user@example.com`, `C:/Users/user`) found none of them.

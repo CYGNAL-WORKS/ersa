@@ -9,6 +9,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RawLogEntry } from "../protocol/core-api.gen";
 import type { RawLogView } from "../session/rawLog";
+import { type FakeRun, dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { DeveloperPane } from "./DeveloperPane";
 
 const ROW = 24;
@@ -352,5 +353,76 @@ describe("the toolbar's rows", () => {
     expect(toolbar.hasAttribute("data-narrow")).toBe(true);
     type("");
     expect(toolbar.hasAttribute("data-narrow")).toBe(true);
+  });
+});
+
+describe("what resizes and moves in the pane", () => {
+  let runs: FakeRun[];
+  beforeEach(() => {
+    motionSetting(false);
+    runs = fakeAnimations();
+    const tokens: [string, string][] = [
+      ["--motion-settle", "260ms"],
+      ["--motion-quick", "150ms"],
+      ["--motion-ease-out", "ease-out"],
+    ];
+    for (const [token, value] of tokens) document.documentElement.style.setProperty(token, value);
+    // Shown, the count is as wide as its words and the detail as tall as half the pane; gone, each has no size. The
+    // second problem line sits one line down while beneath the first.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { width: this.matches(".developer-count[data-shown]") ? 90 : 0, height: this.matches(".raw-log-detail[data-shown]") ? 120 : 0 } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".raw-log-problem[data-below]") ? 25 : 0;
+    });
+  });
+  afterEach(() => {
+    document.documentElement.removeAttribute("style");
+    dropAnimations();
+    vi.unstubAllGlobals();
+  });
+  const settle = { duration: 260, easing: "ease-out" };
+  const on = (el: Element | null) => runs.filter((r) => r.el === el).map((r) => [r.keyframes, r.options]);
+
+  it("eases the count's width in as the field takes text and out as it empties, letting go once each ends", async () => {
+    show(viewOf(entries(0, 12)));
+    type("error");
+    expect(on(count())).toEqual([[[{ width: "0px" }, { width: "90px" }], settle]]);
+    runs[0]!.animation.finish();
+    await act(ended);
+    type("");
+    expect(on(count()).at(-1)).toEqual([[{ width: "90px" }, { width: "0px" }], settle]);
+    runs.at(-1)!.animation.finish();
+    await act(ended);
+    expect(count()?.getAttribute("style")).toBeNull();
+  });
+
+  it("eases the detail's height in from the foot and back, its stylesheet letting that height rule while it does", async () => {
+    show(viewOf(entries(0, 3)));
+    fireEvent.click(within(list()).getAllByRole("option")[1]!);
+    const detail = document.querySelector<HTMLElement>(".raw-log-detail")!;
+    expect(on(detail)).toEqual([[[{ height: "0px" }, { height: "120px" }], settle]]);
+    expect(detail.dataset.easing).toBe("");
+    runs.at(-1)!.animation.finish();
+    await act(ended);
+    expect([detail.getAttribute("style"), detail.dataset.easing]).toEqual([null, undefined]);
+    // Closing, it is marked too, so the eased height rules over the stylesheet's closed size until it ends.
+    fireEvent.click(screen.getByRole("button", { name: "Close line" }));
+    expect(on(detail).at(-1)).toEqual([[{ height: "120px" }, { height: "0px" }], settle]);
+    expect(detail.dataset.easing).toBe("");
+    runs.at(-1)!.animation.finish();
+    await act(ended);
+    expect([detail.getAttribute("style"), detail.dataset.easing]).toEqual([null, undefined]);
+  });
+
+  it("slides the open's problem line to its place beneath the read's over motion-quick as the read starts failing", async () => {
+    const props = { session: "s1", view: viewOf(entries(0, 3)), backend: "Claude Code", onOpenDiagnosticLog: () => Promise.reject("No log.") };
+    const shown = render(createElement(DeveloperPane, props));
+    fireEvent.click(screen.getByRole("button", { name: "Open diagnostic log" }));
+    await act(ended);
+    shown.rerender(createElement(DeveloperPane, { ...props, view: viewOf(entries(0, 3), { failure: "Core isn't running." }) }));
+    const [read, open] = document.querySelectorAll(".raw-log-problem");
+    expect(on(read!)).toEqual([]);
+    expect(on(open!)).toEqual([[[{ transform: "translateY(-25px)" }, { transform: "none" }], { duration: 150, easing: "ease-out" }]]);
   });
 });

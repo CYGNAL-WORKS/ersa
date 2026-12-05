@@ -4,8 +4,10 @@
 // from where it has got to; growth is marked for clipping and shrinking is not; a region that closes to nothing is let
 // go once it has closed, however its ease ends; and with reduced motion the new size is taken at once.
 
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SizeEase } from "./sizeEase";
+import { SizeEase, useSizeEase } from "./sizeEase";
 import { dropAnimations, ended, fakeAnimations, motionSetting } from "./testing";
 
 /** An element whose size reads `size.now` on both axes. */
@@ -188,5 +190,44 @@ describe("a region that closes to nothing", () => {
     expect(runs[1]!.keyframes).toEqual([{ width: "120px" }, { width: "320px" }]);
     expect(runs[1]!.options).toEqual(timing);
     expect(closed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a region kept in the page whose stylesheet gives its size", () => {
+  /** A region whose size is 58 while open and nothing while closed, as its stylesheet would give it. */
+  function Folding({ open }: { open: boolean }) {
+    const ref = useSizeEase<HTMLDivElement>(open);
+    return createElement("div", { ref, "data-open": open || undefined });
+  }
+  const sized = () => {
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return { height: this.hasAttribute("data-open") ? 58 : 0, width: 0 } as DOMRect;
+    };
+  };
+  const plain = HTMLElement.prototype.getBoundingClientRect;
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = plain;
+    cleanup();
+  });
+
+  it("draws itself first at its size, then eases each way as it opens and closes, letting go once each ends", async () => {
+    motionSetting(false);
+    sized();
+    const runs = fakeAnimations();
+    const { rerender, container } = render(createElement(Folding, { open: false }));
+    expect(runs).toHaveLength(0);
+    rerender(createElement(Folding, { open: true }));
+    expect(runs.map((r) => [r.keyframes, r.options])).toEqual([[[{ height: "0px" }, { height: "58px" }], timing]]);
+    runs[0]!.animation.finish();
+    await ended();
+    rerender(createElement(Folding, { open: true }));
+    expect(runs).toHaveLength(1);
+    rerender(createElement(Folding, { open: false }));
+    expect(runs[1]!.keyframes).toEqual([{ height: "58px" }, { height: "0px" }]);
+    runs[1]!.animation.finish();
+    await ended();
+    const el = container.firstElementChild as HTMLElement;
+    // Nothing of the ease is left: the stylesheet's size rules again.
+    expect([el.getAttribute("style"), el.dataset.easing]).toEqual([null, undefined]);
   });
 });

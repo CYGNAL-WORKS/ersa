@@ -1,6 +1,6 @@
 # 0051: Ersa is for co-work, and what it refuses along the way
 
-- Status: accepted
+- Status: accepted; its message to the person waiting in the rail superseded by 0052
 - Date: 2026-12-04
 - Related briefs: PRD-ERSA, ARCH-CORE
 

@@ -5,6 +5,7 @@ import type { RawLogEntry } from "../protocol/core-api.gen";
 import type { RawLogView } from "../session/rawLog";
 import { lineText, rawLogTime } from "../session/rawLogText";
 import { tokenLength } from "../theme/measure";
+import { placesOf, rearrange } from "../theme/motion";
 import { Icon } from "./Icon";
 import { RawLogDetail } from "./RawLogDetail";
 import "./RawLogList.css";
@@ -382,9 +383,24 @@ function Problem({ problem, below = false }: { problem: { message: string; reaso
   const [said, setSaid] = useState(problem);
   if (problem !== undefined && (problem.message !== said?.message || problem.reason !== said.reason)) setSaid(problem);
   const whole = (p: { message: string; reason: string }) => `${p.message} ${p.reason}`;
+  // Beneath the first or not, it slides to its place through the motion module's reorder (DESIGN.md, Motion: Move).
+  const line = useRef<HTMLDivElement>(null);
+  const mark = useId();
+  const wasBelow = useRef(below);
+  useLayoutEffect(() => {
+    const el = line.current;
+    const area = el?.parentElement;
+    if (!el || !area || wasBelow.current === below) return;
+    wasBelow.current = below;
+    // Where it sat: put back there for a moment and measured, so its place and where it is now are read alike.
+    el.toggleAttribute("data-below", !below);
+    const before = placesOf(area);
+    el.toggleAttribute("data-below", below);
+    rearrange(area, before, "line");
+  }, [below]);
   return (
     <>
-      <div className="raw-log-problem" data-shown={problem !== undefined || undefined} data-below={below || undefined} aria-hidden="true" title={said && whole(said)}>
+      <div ref={line} data-slide={mark} className="raw-log-problem" data-shown={problem !== undefined || undefined} data-below={below || undefined} aria-hidden="true" title={said && whole(said)}>
         <span className="raw-log-problem-message">{said?.message}</span>
         <span className="raw-log-problem-reason">{said?.reason}</span>
       </div>
