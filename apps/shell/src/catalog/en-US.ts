@@ -291,6 +291,12 @@ export const enUS = {
     // Heard, not shown: the transcript's name, and a user's bubble's.
     name: "Transcript",
     userLabel: "You",
+    // A message another session sent this one: heard as the bubble's name, and shown above its words. {name} is the
+    // sending session's name (FLOW-CO-WORK-R02); the unnamed forms are for a backend that doesn't name it.
+    peerLabel: "Message from {name}",
+    peerFrom: "From {name}",
+    peerUnnamedLabel: "Message from another session",
+    peerUnnamedFrom: "From another session",
     // Followed by the reason the subscription failed.
     streamFailedLabel: "Not receiving this session's events: {message}",
     retryButton: "Retry",

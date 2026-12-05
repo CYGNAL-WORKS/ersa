@@ -1,4 +1,4 @@
-import { Image } from "lucide-react";
+import { Image, MessagesSquare } from "lucide-react";
 import { type CSSProperties, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
@@ -283,13 +283,31 @@ function UserBubble({ item }: { item: Extract<Item, { kind: "user" }> }) {
 }
 
 /**
+ * A message another session sent this one (FLOW-CO-WORK-R02): where the person's own sits, since it is a message to
+ * the agent as theirs is, but its own bubble, headed by the session that sent it, so it is never read as theirs.
+ */
+function PeerBubble({ item }: { item: Extract<Item, { kind: "user" }> }) {
+  const label = item.peer === undefined ? t("transcript.peerUnnamedLabel") : t("transcript.peerLabel", { name: item.peer });
+  const from = item.peer === undefined ? t("transcript.peerUnnamedFrom") : t("transcript.peerFrom", { name: item.peer });
+  return (
+    <div className="transcript-user transcript-peer" role="group" aria-label={label}>
+      <p className="transcript-peer-from" aria-hidden="true">
+        <Icon icon={MessagesSquare} size="icon-xs" />
+        <span className="transcript-peer-name">{from}</span>
+      </p>
+      {item.text !== "" && <p className="transcript-text">{item.text}</p>}
+    </div>
+  );
+}
+
+/**
  * One block. Memoised: items keep their identity until their own event
  * changes them, so a streamed delta re-renders one block, not the page.
  */
 const Block = memo(function Block({ item, answer, tools, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
   switch (item.kind) {
     case "user":
-      return <UserBubble item={item} />;
+      return item.origin === "peer_session" ? <PeerBubble item={item} /> : <UserBubble item={item} />;
     case "assistant":
       // Formatted text, never HTML (FLOW-READ-TRANSCRIPT-R01).
       return <AgentText text={item.text} onOpenLink={onOpenLink} />;

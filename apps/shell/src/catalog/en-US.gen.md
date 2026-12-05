@@ -714,6 +714,22 @@ Transcript
 
 You
 
+### `transcript.peerLabel`
+
+Message from {name}
+
+### `transcript.peerFrom`
+
+From {name}
+
+### `transcript.peerUnnamedLabel`
+
+Message from another session
+
+### `transcript.peerUnnamedFrom`
+
+From another session
+
 ### `transcript.streamFailedLabel`
 
 Not receiving this session's events: {message}
