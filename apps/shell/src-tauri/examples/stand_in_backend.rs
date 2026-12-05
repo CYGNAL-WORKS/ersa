@@ -122,12 +122,9 @@ fn said(message: &serde_json::Value, text: &str) -> bool {
 /// first text block.
 fn text_of(message: &serde_json::Value) -> Option<&str> {
     let content = &message["message"]["content"];
-    content.as_str().or_else(|| {
-        content
-            .as_array()?
-            .iter()
-            .find_map(|b| b["text"].as_str())
-    })
+    content
+        .as_str()
+        .or_else(|| content.as_array()?.iter().find_map(|b| b["text"].as_str()))
 }
 
 /// Asks the host's permission to write `name` in the working folder, as the
@@ -247,7 +244,9 @@ fn answer_initialize() {
             if said(&message, "limits") {
                 report_limits();
             }
-            if let Some(name) = text_of(&message).and_then(|t| t.strip_prefix("write ").map(String::from)) {
+            if let Some(name) =
+                text_of(&message).and_then(|t| t.strip_prefix("write ").map(String::from))
+            {
                 asked += 1;
                 ask_to_write(&format!("stand-in-write-{asked}"), &name);
             }
