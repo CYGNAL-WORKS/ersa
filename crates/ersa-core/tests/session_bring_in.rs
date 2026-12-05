@@ -126,7 +126,12 @@ async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_star
 
     // As `session.list` lists it, and no longer offered as a backend-only one.
     assert_eq!(offered_ids(&mut client).await, ["rec-2"]);
-    assert_eq!(listed(&mut client, &id).await.as_ref(), Some(&session));
+    // But for what the listing that `session.list` makes first learns of the
+    // record's earlier records, which the bring-in's answer could not know.
+    let mut again = listed(&mut client, &id).await.expect("listed");
+    assert_eq!(again["has_earlier_records"], false, "{again:#}");
+    again.as_object_mut().unwrap().remove("has_earlier_records");
+    assert_eq!(again, session);
 
     // Closed and opened again, Core has it under the same id.
     let dir = shut_down(core).await;
