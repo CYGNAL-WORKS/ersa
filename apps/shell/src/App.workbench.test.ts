@@ -113,8 +113,10 @@ describe("opening and closing the workbench", () => {
     expect(workbench()).not.toBeNull();
     expect(within(workbench()!).getByRole("heading", { name: "Developer" })).toBeTruthy();
 
-    expect(developerPane().getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(developerPane());
+    // Opened once: a second press of the arrange button would close it again.
+    const again = developerPane();
+    expect(again.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(again);
     expect(workbench()).toBeNull();
     expect(developerPane().getAttribute("aria-checked")).toBe("false");
   });

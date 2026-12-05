@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { motionSetting } from "./theme/motion/testing";
+import { dropAnimations, fakeAnimations, motionSetting } from "./theme/motion/testing";
 import { App } from "./App";
 import { mergePatch } from "./session/arrangement";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
@@ -1173,6 +1173,11 @@ describe("a tile's menu, and renaming on the tile", () => {
   });
 
   it("opens the same menu by right-click, the context-menu key and Shift+F10, and gives focus back to the tile", async () => {
+    // Motion on, so the closed menu is still there, fading out, to be read.
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    motionSetting(false);
+    fakeAnimations();
     await open();
     const menu = () => screen.queryByRole("menu", { name: "More for Fix the build" });
     fireEvent.contextMenu(tile("Fix the build"), { clientX: 40, clientY: 80 });
@@ -1181,8 +1186,8 @@ describe("a tile's menu, and renaming on the tile", () => {
     expect(document.activeElement).toBe(menu());
     fireEvent.keyDown(menu() as HTMLElement, { key: "Escape" });
     expect(document.activeElement).toBe(tile("Fix the build"));
-    // It fades out where it was, not under More.
-    expect(menu()?.getAttribute("data-place")).toBe("point");
+    // It fades out where it was, not under More, hidden from assistive technology meanwhile.
+    expect(document.querySelector('.menu[aria-label="More for Fix the build"]')?.getAttribute("data-place")).toBe("point");
     await settle();
 
     for (const press of [{ key: "ContextMenu" }, { key: "F10", shiftKey: true }]) {
@@ -1195,6 +1200,9 @@ describe("a tile's menu, and renaming on the tile", () => {
       fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
       expect(document.activeElement).toBe(tile("Fix the build"));
     }
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
   });
 
   it("keeps the field while a rename is on its way, even on Escape, so a refusal still shows its reason", async () => {
