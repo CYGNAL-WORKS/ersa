@@ -50,7 +50,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Attachment**: a file, image or folder that goes with a message. An image goes to the backend as an image; a file or folder goes as its path.
 - **Permission request**: the agent asking the user to approve an action before it runs.
 - **Question**: the agent asking the user to choose or answer something that is not a permission.
-- **Message to the person**: what an agent tells the person through its backend's tool for messaging them, outside the turn's own text. It waits on its session's tile and in the shelf, behind any request, until the person reads it. The protocol's `person.message` is the event.
+- **Message to the person**: what an agent tells the person through Ersa's tool for messaging them, or its backend's own where it has one, outside the turn's own text. It waits on its session's tile and in the shelf, behind any request, until the person reads it. The protocol's `person.message` is the event.
 - **Replay capture**: what the replay server sent for one fixture, kept as a file the Interface's tests replay without running Core.
 - **Replay server**: a stand-in Core that serves recorded fixtures over the Interface protocols, used for interface development and tests. It is read-only: it refuses every request that would create or change a session, project, workspace or setting.
 
@@ -67,7 +67,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Data folder**: the folder where one build of Ersa keeps what is its own for one person on one host, among it Core's database, the app log, the diagnostic log and, unless the user chose another place, the isolated workspaces it makes. It is never in a project's folder (ADR 0043). A development build's is Ersa's application data folder itself, the place the platform gives an application for its data (`%LOCALAPPDATA%\Ersa` on Windows); the daily build's is the `daily` folder inside that (ADR 0035).
 - **App log**: Core's log of its own operational records (process started, exited, failed to start, Core restarted). Not part of any session record; Core reads it back at startup for each session's first and last facts.
 - **Diagnostic log**: what Core writes for a person to read when something goes wrong: warnings and errors with their reasons, kept in a file in Ersa's data folder. Not the app log: Core never reads it back.
-- **Harness tools server**: the MCP tools Core exposes to every session's backend: starting sessions, and messages to the person and between sessions where the backend's own tools don't reach, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
+- **Harness tools server**: the MCP tools Core exposes to every session's backend: starting sessions, messaging the person, and messages between sessions where the backend's own tools don't reach, session metadata, user-defined tools, and interface-driving tools. Never permission prompting.
 - **Orchestrator**: an agent session that hands work to other sessions: it lists, messages and starts them.
 
 ## Interface

@@ -11,7 +11,7 @@ adrs: [0014, 0037, 0051]
 
 ## Intent
 
-The MCP tools Ersa exposes to every session's backend. This slice serves one: starting a session in its own isolated workspace. Later ones are named here so nothing is built beside them: where the backend's own tools don't reach, listing sessions and messaging them and the person, which come with a second backend, since Claude Code's own tools reach the person and other Claude Code sessions; session metadata; user-defined tools the owner adds; and the interface-driving tools for show-me (focus a pane, highlight a control, explain), which require visible per-invocation consent and can never operate permission controls. Permission requests do not go through this server: for Claude Code they arrive over the CLI's control channel (ADR 0014, `FLOW-APPROVE-PERMISSION`).
+The MCP tools Ersa exposes to every session's backend. This slice serves two: starting a session in its own isolated workspace, and messaging the person. Claude Code's own tool for messaging the user exists only for some logins: started with `--brief` on the owner's login, 2.1.330 listed no such tool and the agent could not message the person (#823's recording, 2026-12-04), and Ersa uses the vendor's program as its person signed in to it, never turning on what their login does not (ADR 0047). So the person is messaged through Ersa's tool, whatever the backend; where a backend does offer its own, Ersa shows its messages the same way (PROTO-AGENT-EVENTS, Person). Later ones are named here so nothing is built beside them: where the backend's own tools don't reach, listing sessions and messaging them, which come with a second backend, since Claude Code's own tools reach other Claude Code sessions; session metadata; user-defined tools the owner adds; and the interface-driving tools for show-me (focus a pane, highlight a control, explain), which require visible per-invocation consent and can never operate permission controls. Permission requests do not go through this server: for Claude Code they arrive over the CLI's control channel (ADR 0014, `FLOW-APPROVE-PERMISSION`).
 
 ## Parties
 
@@ -20,6 +20,15 @@ The backend of a session calls; Core serves. For Claude Code the server is decla
 ## Messages
 
 The server speaks MCP: it answers `initialize`, lists its tools for `tools/list`, and runs them for `tools/call`. Each tool's description says what it does in words an agent acts on; `start_session`'s says that the title becomes the new session's name, by which the backend's own tool for messaging sessions reaches it, and that a message sent that way carries the sender's address for the reply. A tool's answer is MCP tool-result content: text for the agent, plus `structuredContent` where a tool says so. A refusal is a result with `isError` true whose text says why in plain words, for the agent to read and pass on.
+
+### message_person
+
+Sends the person a message, which waits on the session's tile and in its shelf until they read it; their answer, if they give one, reaches the session as a message from them. Input:
+
+- `text` (string, required, not empty): the message, as Markdown, as the agent writes its text.
+- `images` (array of strings, optional): paths of image files to show with it, each absolute or relative to the session's workspace, on the session's host.
+
+Core reads each image as it reads an image attached to a message by path (PROTO-CORE-API, Turns and attachments), with the same limits, and answers at once, without waiting for the person: the text "Sent to the person." followed by each image as MCP image content, in the order given, so the session's own record holds what the person was shown. A refusal sends nothing: an empty `text`, or an image Core cannot read or the backend does not take, naming it.
 
 ### start_session
 
@@ -37,7 +46,7 @@ A permission mode asks less than another when the backend's adapter ranks it aft
 
 ## Requirements
 
-- **PROTO-HARNESS-TOOLS-R01**: Core shall serve the harness tools server to every session it starts, resumes or forks, and for a `tools/list` shall list `start_session` with its input as this brief gives it.
+- **PROTO-HARNESS-TOOLS-R01**: Core shall serve the harness tools server to every session it starts, resumes or forks, and for a `tools/list` shall list `message_person` and `start_session` with their input as this brief gives it.
 - **PROTO-HARNESS-TOOLS-R02**: For `start_session`, Core shall create a new isolated workspace in the calling session's project on its host, made as `workspace.create` without a `base` makes one, start a session there with the caller's backend, name it the given `title`, and send it the given `message` as its first turn.
 - **PROTO-HARNESS-TOOLS-R03**: For `start_session`, Core shall start the session with the given `model`, `effort` and `permission_mode`; for a `model` left out, with what PROTO-CORE-API-R104 gives a fork of the calling session; for an `effort` or `permission_mode` left out, with the calling session's own as `session.list` reports it when the call arrives, when `backend.list` lists it, and otherwise with nothing for an effort and the backend's default permission mode.
 - **PROTO-HARNESS-TOOLS-R04**: When `start_session` names a `permission_mode` that asks less than the calling session's, Core shall refuse the call and start nothing.
@@ -45,10 +54,12 @@ A permission mode asks less than another when the backend's adapter ranks it aft
 - **PROTO-HARNESS-TOOLS-R06**: When the calling session's project has no isolated workspaces to give, Core shall refuse `start_session` and start nothing.
 - **PROTO-HARNESS-TOOLS-R07**: `start_session` shall go through admission as the same requests from the Interface would; when admission or a step refuses or fails, Core shall answer with `isError` true, saying in words which step and why, and, when the new session's backend is not running, shall remove the session and the workspace it made for the call; when the first message is refused once the backend runs, Core shall leave the session and name it in the answer.
 - **PROTO-HARNESS-TOOLS-R08**: When the started session has accepted its first message, Core shall answer `start_session` with text naming the session by its title and `structuredContent` `{ session_id, title }`, where `title` is the name its backend announced.
+- **PROTO-HARNESS-TOOLS-R09**: For `message_person`, Core shall read each of `images` as it reads an image attached to a message by path, and answer at once with the text "Sent to the person." followed by each image as MCP image content, in the order given.
+- **PROTO-HARNESS-TOOLS-R10**: When `message_person`'s `text` is empty, or one of its `images` cannot be read or is an image the backend does not take, Core shall refuse the call with `isError` true, naming the image, and nothing shall reach the person.
 
 ## Out of scope
 
-- Ersa's own tools for listing and messaging sessions and the person: with a second backend.
+- Ersa's own tools for listing and messaging sessions: with a second backend.
 - Starting a session on another host or in another project.
 
 ## Open questions
@@ -60,7 +71,7 @@ A permission mode asks less than another when the backend's adapter ranks it aft
 
 ## Changes
 
-- 2026-12-04: ready for the Orchestration slice (ADR 0051): the server serves `start_session`, as Claude Desktop's sessions start one (`claude-desktop/session-tools-2026-12-04.txt`): a title and a first message, the caller's model, effort and permission mode unless given, never a mode that asks less than the caller's; a start that fails before the new session's backend runs is cleaned up by Core, since nobody else is there to; Ersa keeps no record of which session started which. Listing and messaging sessions and the person wait for a second backend. The open question on whether tool calls show in the calling session's transcript is answered: they are tool calls like any other. PROTO-HARNESS-TOOLS-R01 to R08 added.
+- 2026-12-04: ready for the Orchestration slice (ADR 0051): the server serves `message_person`, since Claude Code offers its own tool for messaging the user only to some logins (#823's recording: none on the owner's login with `--brief`), so Ersa's is the one every session has; and `start_session`, as Claude Desktop's sessions start one (`claude-desktop/session-tools-2026-12-04.txt`): a title and a first message, the caller's model, effort and permission mode unless given, never a mode that asks less than the caller's; a start that fails before the new session's backend runs is cleaned up by Core, since nobody else is there to; Ersa keeps no record of which session started which. Listing and messaging sessions wait for a second backend. The open question on whether tool calls show in the calling session's transcript is answered: they are tool calls like any other. PROTO-HARNESS-TOOLS-R01 to R10 added.
 - 2026-12-04: for co-work (ADR 0051): the tools add starting a session; messaging the person and listing and messaging sessions are the backend's own where they have them.
 - 2026-12-03: planning pass for #584: Intent follows ADR 0014, which superseded ADR 0012: permission requests come over Claude Code's control channel, not through this server, and the server rides each session's control channel with no socket, token or reverse tunnel. The transport note it replaces is folded into Intent.
 - 2026-10-31: permission-prompt tool moved to milestone 0; user-defined tools added; permission controls forbidden; remote tunnel noted.
