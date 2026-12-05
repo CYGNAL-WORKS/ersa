@@ -92,18 +92,15 @@ impl Server {
 #[async_trait]
 impl HarnessTools for Server {
     async fn message(&self, message: Value) -> Option<Value> {
-        let method = message["method"].as_str();
-        match message.get("id").filter(|id| !id.is_null()).cloned() {
-            Some(id) => Some(match method {
-                Some(method) => self.answer(id, method, &message["params"]),
-                None => error(id, INVALID_REQUEST, "a request names a method"),
-            }),
-            // A notification gets no answer, and none needs anything
-            // done: `notifications/initialized` says the client is ready,
-            // and a cancelled call never gets here, since the adapter drops
-            // the call itself ([`HarnessTools::message`]).
-            None => None,
-        }
+        // A notification (no `id`) gets no answer, and none needs anything
+        // done: `notifications/initialized` says the client is ready, and
+        // a cancelled call never gets here, since the adapter drops the
+        // call itself ([`HarnessTools::message`]).
+        let id = message.get("id").filter(|id| !id.is_null()).cloned()?;
+        Some(match message["method"].as_str() {
+            Some(method) => self.answer(id, method, &message["params"]),
+            None => error(id, INVALID_REQUEST, "a request names a method"),
+        })
     }
 }
 
