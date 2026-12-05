@@ -15,10 +15,26 @@
 //   PLAY send <to>            a SendMessage to <to>, after the --settings PreToolUse hooks
 //   PLAY send-unchecked <to>  a SendMessage to <to> that runs no hook
 //   PLAY bash <command>       a Bash call, after the hooks, that asks permission
+//   PLAY mcp <tool> [...]     a call of each tool of the declared server, after the hooks
+//                             and a permission prompt each, all sent as `tools/call` at
+//                             once, so their answers may come in any order
+//   PLAY mcp-undeclared       a `tools/list` for a server `initialize` did not declare
+//   PLAY mcp-foreign          a call of `mcp__elsewhere__x`, after the hooks
 //   (anything else)           a short answer
 // A message the hooks let through and that runs is logged as
 // `{ "delivered": <to> }`, a Bash command as `{ "ran": <command> }`, and a
-// hook's refusal as `{ "blocked": <tool> }`. The session record goes to
+// hook's refusal as `{ "blocked": <tool> }`.
+//
+// An `initialize` that names servers in `sdkMcpServers` is logged as
+// `{ "declared": [...] }`, and the stand-in then does each server's MCP
+// handshake over the control channel (`initialize`, the initialized
+// notification, `tools/list`) as `mcp_message` requests, before any turn.
+// Each answer is logged as `{ "mcp_answer": { request_id, server, method,
+// tool, subtype, response } }`; an answer whose request_id names no request
+// it waits on as `{ "unmatched": <id> }`, one for a request it cancelled as
+// `{ "late": <id> }`, and one whose JSON-RPC id is not the request's as
+// `{ "mcp_mismatch": ... }`. An `interrupt` cancels every `tools/call` still
+// waiting (`control_cancel_request`, logged `{ "cancelled": <id> }`). The session record goes to
 // ~/.claude/projects/<encoded cwd>/<id>.jsonl, and every entry also lands in a
 // `system` entry the recorder must elide.
 
@@ -86,17 +102,52 @@ function hooksAllow(tool, input, useId) {
   return true;
 }
 
-let pending = null; // a permission answer awaited
+// Control requests this stand-in sent and waits on, by request id; and the
+// ones it withdrew.
+const awaiting = new Map();
+const cancelled = new Set();
+let controlCount = 0;
+function controlRequest(request, requestId = `fake-${++controlCount}`) {
+  return new Promise((resolve) => {
+    awaiting.set(requestId, { request, resolve });
+    say({ type: "control_request", request_id: requestId, request });
+  });
+}
+
+// The in-process MCP servers `initialize` declared, and each one's tools.
+let declared = [];
+const mcpTools = new Map();
+let mcpReady = Promise.resolve();
+let rpcId = 0;
+// One JSON-RPC message to a server over the control channel; resolves with
+// the answer's control_response, or null when an interrupt cancelled it.
+async function mcpMessage(server, message) {
+  const answer = await controlRequest({ subtype: "mcp_message", server_name: server, message });
+  if (!answer) return null;
+  const response = answer.response?.response?.mcp_response;
+  const entry = { request_id: answer.response.request_id, server, method: message.method, tool: message.params?.name ?? null, subtype: answer.response.subtype, response: response ?? null };
+  log({ mcp_answer: entry });
+  // A request's answer carries its id; a notification's carries none to match.
+  if (message.id !== undefined && response && response.id !== message.id) log({ mcp_mismatch: { asked: message.id, answered: response.id } });
+  return answer;
+}
+async function handshake(server) {
+  const init = await mcpMessage(server, { jsonrpc: "2.0", id: rpcId++, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-claude", version: "2.1.999" } } });
+  await mcpMessage(server, { jsonrpc: "2.0", method: "notifications/initialized" });
+  const list = await mcpMessage(server, { jsonrpc: "2.0", id: rpcId++, method: "tools/list" });
+  mcpTools.set(server, (list?.response?.response?.mcp_response?.result?.tools ?? []).map((t) => t.name));
+  return init;
+}
+
 const useTool = async (tool, input, run, { checked = true, ask = false } = {}) => {
   const id = `toolu_${randomUUID().replace(/-/g, "")}`;
   both({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: tool, input }] }, parent_tool_use_id: null, session_id: sessionId });
   let allowed = !checked || hooksAllow(tool, input, id);
   if (allowed && ask) {
-    say({ type: "control_request", request_id: `perm-${id}`, request: { subtype: "can_use_tool", tool_name: tool, input, tool_use_id: id, permission_suggestions: [] } });
-    const answer = await new Promise((resolve) => (pending = resolve));
+    const answer = await controlRequest({ subtype: "can_use_tool", tool_name: tool, input, tool_use_id: id, permission_suggestions: [] }, `perm-${id}`);
     allowed = answer?.response?.response?.behavior === "allow";
   }
-  const [content, structured] = allowed ? run() : ["Blocked by a hook", undefined];
+  const [content, structured] = allowed ? await run() : ["Blocked by a hook", undefined];
   both(
     { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: !allowed }] }, parent_tool_use_id: null, session_id: sessionId, ...(structured && { tool_use_result: structured }) },
     structured ? { toolUseResult: structured } : {},
@@ -111,12 +162,47 @@ const answer = (text) => {
   both({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] }, parent_tool_use_id: null, session_id: sessionId });
 };
 
+// Calls of the declared server's tools: each asked for, then all sent at once.
+async function callMcpTools(names) {
+  const [server] = declared;
+  const uses = [];
+  for (const name of names) {
+    const tool = `mcp__${server}__${name}`;
+    const id = `toolu_${randomUUID().replace(/-/g, "")}`;
+    both({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: tool, input: {} }] }, parent_tool_use_id: null, session_id: sessionId });
+    let allowed = hooksAllow(tool, {}, id);
+    if (allowed) allowed = (await controlRequest({ subtype: "can_use_tool", tool_name: tool, input: {}, tool_use_id: id, permission_suggestions: [] }, `perm-${id}`))?.response?.response?.behavior === "allow";
+    uses.push({ id, name, allowed });
+  }
+  const answers = await Promise.all(uses.map((u) => (u.allowed ? mcpMessage(server, { jsonrpc: "2.0", id: rpcId++, method: "tools/call", params: { name: u.name, arguments: {} } }) : null)));
+  uses.forEach((u, i) => {
+    const result = answers[i]?.response?.response?.mcp_response?.result;
+    const content = !u.allowed ? "Blocked" : result ? result.content : "Interrupted";
+    both({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: u.id, content, is_error: !u.allowed || !result || !!result.isError }] }, parent_tool_use_id: null, session_id: sessionId });
+  });
+}
+
 async function play(text) {
-  say({ type: "system", subtype: "init", session_id: sessionId, cwd, tools: ["ListAgents", "SendMessage", "Bash"] });
+  await mcpReady;
+  const servers = declared.map((name) => ({ name, status: "connected" }));
+  const tools = ["ListAgents", "SendMessage", "Bash", ...declared.flatMap((s) => (mcpTools.get(s) ?? []).map((t) => `mcp__${s}__${t}`))];
+  say({ type: "system", subtype: "init", session_id: sessionId, cwd, tools, mcp_servers: servers });
   both({ type: "user", message: { role: "user", content: [{ type: "text", text }] } });
   const [, verb, ...rest] = text.split(" ");
   const target = rest.join(" ");
-  if (text.startsWith("PLAY list")) {
+  if (verb === "mcp") {
+    await callMcpTools(rest);
+    answer("Called.");
+  } else if (verb === "mcp-undeclared") {
+    await mcpMessage("elsewhere", { jsonrpc: "2.0", id: rpcId++, method: "tools/list" });
+    answer("Asked.");
+  } else if (verb === "mcp-foreign") {
+    await useTool("mcp__elsewhere__x", {}, () => {
+      log({ ran: "mcp__elsewhere__x" });
+      return ["done"];
+    });
+    answer("Called.");
+  } else if (text.startsWith("PLAY list")) {
     const rows = [
       `This session is ${name} [0a0b0c] — the name other sessions use to message it.`,
       "",
@@ -154,8 +240,14 @@ lines.on("line", (line) => {
     return;
   }
   if (msg.type === "control_response") {
-    pending?.(msg);
-    pending = null;
+    const id = msg.response?.request_id;
+    const waiting = awaiting.get(id);
+    if (waiting) {
+      awaiting.delete(id);
+      waiting.resolve(msg);
+    } else {
+      log(cancelled.has(id) ? { late: id } : { unmatched: id ?? null });
+    }
     return;
   }
   if (msg.type === "control_request") {
@@ -164,8 +256,26 @@ lines.on("line", (line) => {
       name = req.title;
       record({ type: "custom-title", customTitle: req.title });
     }
+    if (req.subtype === "interrupt") {
+      // Withdraw every tool call still waiting on its server.
+      for (const [id, waiting] of awaiting) {
+        if (waiting.request.subtype !== "mcp_message" || waiting.request.message?.method !== "tools/call") continue;
+        awaiting.delete(id);
+        cancelled.add(id);
+        say({ type: "control_cancel_request", request_id: id });
+        log({ cancelled: id });
+        waiting.resolve(null);
+      }
+    }
     const response = req.subtype === "initialize" ? { models: [{ value: "haiku" }], claude_code_version: "2.1.999" } : {};
     say({ type: "control_response", response: { subtype: "success", request_id: msg.request_id, response } });
+    if (req.subtype === "initialize" && Array.isArray(req.sdkMcpServers)) {
+      declared = req.sdkMcpServers;
+      log({ declared });
+      mcpReady = (async () => {
+        for (const server of declared) await handshake(server);
+      })();
+    }
     return;
   }
   if (msg.type === "user") {
