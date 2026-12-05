@@ -142,6 +142,20 @@ test("a brief that cites a fixture nobody recorded fails the check", () => {
   assert.equal(real.status, 0, real.problems);
 });
 
+test("a brief that cites a recording by a path that is not on disk fails the check", () => {
+  // A recording with no number is cited by its path under the fixtures folder, on any line.
+  const cited = withSection(
+    "## Spare\n\nClaude Desktop keeps its own store (`claude-desktop/sessions-never-recorded.txt`, `claude-code/9.9.9/help.txt`).\n\n```\n`claude-desktop/in-a-fence.txt`\n```",
+  );
+  assert.equal(cited.status, 1);
+  assert.match(cited.problems, /LAY-SHELL cites fixture claude-desktop\/sessions-never-recorded\.txt, which is not under/);
+  assert.match(cited.problems, /LAY-SHELL cites fixture claude-code\/9\.9\.9\/help\.txt, which is not under/);
+  assert.doesNotMatch(cited.problems, /in-a-fence/);
+  // A recording on disk passes, and a path whose first part is no fixtures folder is no citation.
+  const real = withSection("## Spare\n\nAs `claude-desktop/fork-2026-11-08.txt` and `claude-code/2.1.302/help.txt` show; see `apps/shell/src/App.tsx`.");
+  assert.equal(real.status, 0, real.problems);
+});
+
 
 test("a requirement is defined by its line's leading bold; its brief's IDs elsewhere on a line refer to one", () => {
   // A requirement that names another in full, and a prose bullet that names one, define nothing more.

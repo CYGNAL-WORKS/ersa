@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
+import { encodeCwd } from "./real-claude";
 
 // Ersa lists only its own sessions (#706; FLOW-RESUME-SESSION-R24, R34, R35): a folder that holds a conversation had in
 // the CLI is added as a project, and no tile comes with it; the new-session screen stays, and the Resume list offers
@@ -10,7 +11,7 @@ import { expect, test } from "./harness";
 
 /** A record of a conversation had in the CLI at the keyboard, filed for `cwd` under `home` as the CLI files it. */
 function writeTerminalRecord(home: string, cwd: string, sessionId: string) {
-  const dir = path.join(home, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  const dir = path.join(home, "projects", encodeCwd(cwd));
   mkdirSync(dir, { recursive: true });
   const entry = (type: string, uuid: string, timestamp: string, message: object) =>
     JSON.stringify({ type, uuid, sessionId, cwd, entrypoint: "cli", timestamp, message });

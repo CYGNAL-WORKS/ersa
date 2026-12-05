@@ -104,17 +104,24 @@ const problems = [];
 // The recorded fixtures by base name ("22-message-during-turn"), whatever their
 // version folder and extension. A brief cites one as `fixture 22-…` or as
 // `2.1.316/22-…` anywhere, and as a code span on a line that speaks of fixtures
-// or recordings, which is how a list of several is written. A citation of a
+// or recordings, which is how a list of several is written. A recording with no
+// number is cited by its path under the fixtures folder, as a code span whose
+// first part is one of that folder's own folders
+// (`claude-desktop/fork-2026-11-08.txt`), and that file must exist. A citation of a
 // recording nobody made is a claim about a vendor's behavior with nothing behind it.
 const FIXTURES_DIR = join(BRIEFS_DIR, "protocol", "fixtures");
 const fixtures = new Set(existsSync(FIXTURES_DIR) ? walk(FIXTURES_DIR).map((f) => basename(f).replace(/\..*$/, "")) : []);
 const FIXTURE_NAME = "(\\d{2,}-[a-z][a-z0-9]*(?:-[a-z0-9]+)*)";
 const FIXTURE_NAMED = new RegExp(`(?:fixtures?\\s+|\\d+\\.\\d+\\.\\d+/(?:record/)?)${FIXTURE_NAME}`, "g");
 const FIXTURE_SPAN = new RegExp("`" + FIXTURE_NAME + "(?:\\.[a-z.]+)?`", "g");
+const FIXTURE_FOLDERS = new Set(existsSync(FIXTURES_DIR) ? readdirSync(FIXTURES_DIR).filter((d) => statSync(join(FIXTURES_DIR, d)).isDirectory()) : []);
+const FIXTURE_PATH = /`([\w.-]+(?:\/[\w.-]+)+)`/g;
 const citedFixtures = (line) => [
   ...[...line.matchAll(FIXTURE_NAMED)].map((m) => m[1]),
   ...(/fixture|record/i.test(line) ? [...line.matchAll(FIXTURE_SPAN)].map((m) => m[1]) : []),
 ];
+const missingFixturePaths = (line) =>
+  [...line.matchAll(FIXTURE_PATH)].map((m) => m[1]).filter((p) => FIXTURE_FOLDERS.has(p.split("/")[0]) && !existsSync(join(FIXTURES_DIR, p)));
 
 const briefs = [];
 for (const file of walk(BRIEFS_DIR)) {
@@ -176,6 +183,7 @@ for (const file of walk(BRIEFS_DIR)) {
       labels.add(key);
     }
     if (!fenced) for (const name of citedFixtures(line)) if (!fixtures.has(name)) missing.add(name);
+    if (!fenced) for (const path of missingFixturePaths(line)) missing.add(path);
     const def = DEFINITION.exec(line);
     if (def && def[2].startsWith(fm.id + "-R")) {
       seen.set(def[2], (seen.get(def[2]) ?? 0) + 1);
