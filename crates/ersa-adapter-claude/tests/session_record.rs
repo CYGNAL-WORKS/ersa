@@ -105,6 +105,7 @@ fn events_read_from_a_session_record_carry_no_turn_output_tokens() {
 
 // verifies: PROTO-CLAUDE-CODE-STREAM-R15
 // verifies: PROTO-CLAUDE-CODE-STREAM-R23
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn record_messages_project_to_the_same_events_as_the_stream_messages() {
     let records = record_fixtures();
@@ -178,14 +179,6 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
                 .unwrap_or_else(|| panic!("{}: {uuid} is not in the record", stream.name));
             // An older fixture trimmed its local command's entry to its links.
             if elided.contains(&uuid) {
-                continue;
-            }
-            if RECORD_FORKS.contains(&(stream.name.as_str(), uuid.as_str())) {
-                assert!(
-                    !from_record.contains_key(&uuid),
-                    "{}: the record now reads a result RECORD_FORKS names; drop it from the list",
-                    stream.name
-                );
                 continue;
             }
             let recorded = from_record
@@ -398,6 +391,7 @@ fn texts(events: &[Event]) -> Vec<String> {
         .collect()
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn only_the_branch_that_ends_the_record_is_projected() {
     // A prompt, a reply, a rewind to the first prompt with an edited second
@@ -433,6 +427,7 @@ fn only_the_branch_that_ends_the_record_is_projected() {
     );
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn a_damaged_line_mid_record_loses_no_history_silently() {
     // The CLI crashed mid-write once; later entries chain through the entry
@@ -462,6 +457,7 @@ fn a_damaged_line_mid_record_loses_no_history_silently() {
     assert_eq!(errors, 2, "{events:?}");
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn entries_that_form_no_chain_are_shown_in_file_order_with_an_error() {
     // Two entries naming each other: a cycle, no leaf. A subagent's and a
@@ -495,6 +491,7 @@ fn an_entry_written_twice_is_projected_once() {
 }
 
 // verifies: PROTO-CLAUDE-CODE-STREAM-R15
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn parallel_tool_calls_all_stay_in_the_conversation() {
     // Two Read calls in one model message: 2.1.316 chains them one after the
@@ -533,6 +530,81 @@ fn parallel_tool_calls_all_stay_in_the_conversation() {
     assert_eq!(recorded, live);
 }
 
+/// An assistant entry that calls one tool, as the record writes each tool
+/// call of a model message in an entry of its own.
+fn tool_call(uuid: &str, parent: &str, message_id: &str, tool_use_id: &str) -> Value {
+    json!({"type": "assistant", "uuid": uuid, "parentUuid": parent, "isSidechain": false,
+        "message": {"id": message_id, "model": "m", "role": "assistant",
+            "content": [{"type": "tool_use", "id": tool_use_id, "name": "Read", "input": {}}]}})
+}
+
+/// A `user` entry carrying one tool's result.
+fn tool_answer(uuid: &str, parent: &str, tool_use_id: &str) -> Value {
+    json!({"type": "user", "uuid": uuid, "parentUuid": parent, "isSidechain": false,
+        "message": {"role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": tool_use_id, "content": "ok"}]}})
+}
+
+/// The tool calls and results a record projects, in order.
+fn tool_events(events: &[Event]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::ToolRequested(t) => Some(format!("requested {}", t.tool_use_id)),
+            Event::ToolResult(t) => Some(format!("result {}", t.tool_use_id)),
+            _ => None,
+        })
+        .collect()
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
+#[test]
+fn a_result_the_chain_passes_over_is_projected_and_an_abandoned_one_is_not() {
+    // As 2.1.330 writes two tool calls in one message (fixtures
+    // 06-pair-messaging-a, 07-pair-message-mid-turn-b): both calls first,
+    // then each result hung on its own call, and the conversation goes on
+    // from the second result. The chain back from the end passes r2, c2
+    // and c1 but not r1.
+    let entries = [
+        prompt("u1", None, "Read both"),
+        tool_call("c1", "u1", "msg_1", "toolu_1"),
+        tool_call("c2", "c1", "msg_1", "toolu_2"),
+        tool_answer("r1", "c1", "toolu_1"),
+        tool_answer("r2", "c2", "toolu_2"),
+        reply("a1", "r2", "msg_2", "Read them"),
+        // A branch the person rewound away from: a call and its result,
+        // both off the chain.
+        prompt("u2", Some("a1"), "Abandoned"),
+        tool_call("c3", "u2", "msg_3", "toolu_3"),
+        tool_answer("r3", "c3", "toolu_3"),
+        // A result hung on a chain entry whose call is on that abandoned
+        // branch: it answers no call on the chain.
+        tool_answer("r4", "a1", "toolu_3"),
+        prompt("u3", Some("a1"), "Edited"),
+        reply("a3", "u3", "msg_4", "Done"),
+    ];
+    let events = events_of(&entries);
+    assert_eq!(
+        tool_events(&events),
+        [
+            "requested toolu_1",
+            "requested toolu_2",
+            "result toolu_1",
+            "result toolu_2"
+        ]
+    );
+    assert_eq!(
+        texts(&events),
+        [
+            "user: Read both",
+            "assistant: Read them",
+            "user: Edited",
+            "assistant: Done"
+        ]
+    );
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn a_compaction_keeps_the_history_before_it() {
     let entries = [
@@ -564,6 +636,7 @@ fn a_compaction_keeps_the_history_before_it() {
     ));
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn a_compaction_that_keeps_a_segment_shows_its_summary_once() {
     // As fixture 2.1.316/44 records it: the entries after the compaction
@@ -605,6 +678,7 @@ fn a_compaction_that_keeps_a_segment_shows_its_summary_once() {
     ));
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn an_edit_inside_a_kept_segment_leaves_the_old_entry_out() {
     // After the compaction, the person rewound into the kept segment and
@@ -633,6 +707,7 @@ fn an_edit_inside_a_kept_segment_leaves_the_old_entry_out() {
     );
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R97
 #[test]
 fn a_kept_segment_whose_summary_is_missing_still_keeps_its_history() {
     let entries = [
@@ -1213,24 +1288,6 @@ fn a_session_with_no_record_has_no_history_and_a_bad_id_is_refused() {
     assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
 }
 
-/// Tool results the CLI wrote on a branch of its record, named one by one so a
-/// new one still fails. On 2.1.330 two tool calls in one message write both
-/// calls first and hang each result on its own call, so the chain back from
-/// the latest entry (PROTO-CLAUDE-CODE-STREAM-R97) passes through only the
-/// second result (`claude-code/2.1.330/messaging-notes-2026-12-04.txt`).
-/// PROTO-CLAUDE-CODE-STREAM-R97 has the adapter take such a result too; until
-/// that is built, these results stay out of the record's projection.
-const RECORD_FORKS: [(&str, &str); 2] = [
-    (
-        "2.1.330/06-pair-messaging-a",
-        "6058e6f1-1532-4bc1-a25a-efb6e13a3188",
-    ),
-    (
-        "2.1.330/07-pair-message-mid-turn-b",
-        "c335dae2-8059-4b6b-9eaf-eaeb65840332",
-    ),
-];
-
 /// Whether a stream line is a subagent's own message. Its entries are a
 /// sidechain, kept outside the conversation's record (PROTO-CLAUDE-CODE-STREAM-R97), so the record has
 /// no match for it.
@@ -1302,17 +1359,9 @@ fn live_message_ids_are_the_record_uuids_of_the_same_messages() {
             "{}: no message ids on the stream",
             stream.name
         );
-        let forked = |id: &String| RECORD_FORKS.contains(&(stream.name.as_str(), id.as_str()));
-        for id in live.iter().filter(|id| forked(id)) {
-            assert!(
-                !recorded.contains(id),
-                "{}: the record now reads a result RECORD_FORKS names; drop it from the list",
-                stream.name
-            );
-        }
         let unmatched: Vec<&String> = live
             .iter()
-            .filter(|id| !recorded.contains(*id) && !elided.contains(*id) && !forked(id))
+            .filter(|id| !recorded.contains(*id) && !elided.contains(*id))
             .collect();
         assert!(unmatched.is_empty(), "{}: {unmatched:?}", stream.name);
         matched += 1;
