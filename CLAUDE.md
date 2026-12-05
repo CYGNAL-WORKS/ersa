@@ -47,7 +47,7 @@ Every word Ersa shows and every document here follows the rules `docs/design/CON
 
 Rust core running as its own process; Tauri 2 shell; TypeScript interface speaking two schema-defined protocols to the core. Ersa drives each backend's CLI through its structured-event protocol, never holds a model API key and never parses terminal output. Windows first, with nothing in the core that would block macOS. The architecture is `docs/briefs/ARCH-CORE.md`; the reasons are in the ADRs.
 
-Commands run on the owner's machine, and a hook refuses the Windows shell's launchers, `npx`, online installs and the variable that lets a live check run his real Claude Code. His real accounts run only on his word and within his limits: a scratch folder, the cheapest model, no sign-in step, and nothing of his own records, his running Ersa or its data. A step that would use his accounts, money or machine in a way no document you have read allows is his call: stop before it. Check a path variable is non-empty before a command uses it, and leave a run that holds the machine for long, beyond the checks `implement-ticket` names, to CI.
+Commands run on the owner's machine, and a hook refuses the Windows shell's launchers, `npx` and online installs. His real accounts run only on his word and within his limits: a scratch folder, the cheapest model, no sign-in step, and nothing of his own records, his running Ersa or its data. A step that would use his accounts, money or machine in a way no document you have read allows is his call: stop before it. Check a path variable is non-empty before a command uses it, and leave a run that holds the machine for long, beyond the checks `implement-ticket` names, to CI.
 
 ## Writing for agents
 
