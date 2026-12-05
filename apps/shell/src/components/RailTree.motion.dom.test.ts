@@ -513,7 +513,7 @@ describe("a region of the rail that opens and closes", () => {
     document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
     // Open, a region is as tall as what it holds; closed, its stylesheet gives it no height.
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const closed = this.matches(".rail-project[data-collapsed] > .rail-group-tiles, .rail-pinned[data-empty]");
+      const closed = this.matches(".rail-project[data-collapsed] > .rail-group-tiles, .rail-pinned[data-empty], .rail-project-note:not([data-open])");
       return { height: closed ? 0 : 64, width: 0 } as DOMRect;
     };
   });
@@ -542,6 +542,21 @@ describe("a region of the rail that opens and closes", () => {
     runs.at(-1)!.animation.finish();
     await ended();
     expect(letGo(tiles)).toEqual([null, undefined]);
+  });
+
+  it("eases a project's note open as it has something to say, and closed as it stops", async () => {
+    const fix = [session("a", "Fix", "2026-11-01T09:00:00Z")];
+    const { container, rerender } = render(rail(fix));
+    const note = container.querySelector<HTMLElement>(".rail-project-note")!;
+    rerender(rail(fix, undefined, { backendTrusts: ["p"] }));
+    expect(eases(note)).toEqual([[[{ height: "0px" }, { height: "64px" }], settle]]);
+    runs.at(-1)!.animation.finish();
+    await ended();
+    rerender(rail(fix));
+    expect(eases(note).at(-1)).toEqual([[{ height: "64px" }, { height: "0px" }], settle]);
+    runs.at(-1)!.animation.finish();
+    await ended();
+    expect(letGo(note)).toEqual([null, undefined]);
   });
 
   it("eases the Pinned group open as the first session is pinned and closed as the last is unpinned", async () => {
