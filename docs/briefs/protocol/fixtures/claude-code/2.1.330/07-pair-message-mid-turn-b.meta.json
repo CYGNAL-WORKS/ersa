@@ -1,0 +1,177 @@
+{
+  "recorded_at": "2026-12-05T01:42:13.819Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--session-id",
+    "1dc5365f-768f-4b21-97a8-7787678647ca",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "1dc5365f-768f-4b21-97a8-7787678647ca",
+  "pair": {
+    "this_session": "b",
+    "names": {
+      "a": "scratch-a-cb220e",
+      "b": "scratch-b-270e89"
+    }
+  },
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [
+      "scratch-a-cb220e",
+      "scratch-b-270e89"
+    ],
+    "calls_checked": 3
+  },
+  "session_record": "record/07-pair-message-mid-turn-b.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 38126,
+  "stderr": "",
+  "stdout_lines": 65,
+  "stdout_timing_ms": [
+    4687,
+    4701,
+    4701,
+    6579,
+    6586,
+    7525,
+    7525,
+    7525,
+    7526,
+    7562,
+    7586,
+    7654,
+    7741,
+    7743,
+    7750,
+    7750,
+    7750,
+    7784,
+    7787,
+    7798,
+    7799,
+    7800,
+    7905,
+    7958,
+    7965,
+    8730,
+    8730,
+    8890,
+    8890,
+    9554,
+    9554,
+    9554,
+    9555,
+    9555,
+    9555,
+    9555,
+    9597,
+    9619,
+    9684,
+    9748,
+    9770,
+    9792,
+    9835,
+    9838,
+    9842,
+    9846,
+    9846,
+    9974,
+    9978,
+    10786,
+    10786,
+    10786,
+    10806,
+    10828,
+    10849,
+    10868,
+    10886,
+    10904,
+    10925,
+    10949,
+    10950,
+    10951,
+    10958,
+    10958,
+    10969
+  ],
+  "sent": [
+    {
+      "t": 4109,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 4699,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-rename_session-1\",\"request\":{\"subtype\":\"rename_session\",\"title\":\"scratch-b-270e89\",\"source\":\"host\",\"session_id\":\"1dc5365f-768f-4b21-97a8-7787678647ca\"}}"
+    },
+    {
+      "t": 6418,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Call the ListAgents tool once. Then call the SendMessage tool exactly once, with to set to exactly scratch-a-cb220e and message set to \\\"Hello from B\\\". Never message any other session, and do not repeat any name from the listing in your reply except scratch-a-cb220e. Then end your turn.\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 0,
+      "control": "rename_session",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 3,
+      "text": "Call the ListAgents tool once. Then call the SendMessage tool exactly once, with to set to exactly scratch-a-cb220e and message set to \"Hello from B\". Never message any other session, and do not repeat any name from the listing in your reply except scratch-a-cb220e. Then end your turn.",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}

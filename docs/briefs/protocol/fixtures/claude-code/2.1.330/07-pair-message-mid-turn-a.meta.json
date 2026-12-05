@@ -1,0 +1,188 @@
+{
+  "recorded_at": "2026-12-05T01:42:13.819Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--session-id",
+    "f7019ed6-ce54-4a25-bdce-bef2dfee47ba",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "f7019ed6-ce54-4a25-bdce-bef2dfee47ba",
+  "pair": {
+    "this_session": "a",
+    "names": {
+      "a": "scratch-a-cb220e",
+      "b": "scratch-b-270e89"
+    }
+  },
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [
+      "scratch-a-cb220e",
+      "scratch-b-270e89"
+    ],
+    "calls_checked": 1
+  },
+  "session_record": "record/07-pair-message-mid-turn-a.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 38126,
+  "stderr": "",
+  "stdout_lines": 64,
+  "stdout_timing_ms": [
+    4108,
+    4697,
+    4698,
+    5161,
+    5178,
+    6052,
+    6052,
+    6052,
+    6235,
+    6235,
+    6413,
+    6414,
+    6414,
+    6417,
+    6417,
+    6418,
+    6418,
+    6435,
+    6457,
+    6478,
+    6500,
+    6565,
+    6585,
+    6607,
+    6629,
+    6693,
+    6704,
+    6720,
+    6723,
+    6724,
+    6726,
+    6924,
+    6928,
+    10505,
+    27667,
+    27675,
+    27687,
+    27691,
+    27692,
+    28373,
+    28374,
+    28594,
+    28594,
+    29537,
+    29537,
+    29537,
+    29538,
+    29538,
+    29538,
+    29539,
+    29558,
+    29579,
+    29601,
+    29622,
+    29644,
+    29666,
+    29687,
+    29709,
+    29710,
+    29711,
+    29718,
+    29719,
+    29724,
+    29727
+  ],
+  "sent": [
+    {
+      "t": 3157,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 4687,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-rename_session-1\",\"request\":{\"subtype\":\"rename_session\",\"title\":\"scratch-a-cb220e\",\"source\":\"host\",\"session_id\":\"f7019ed6-ce54-4a25-bdce-bef2dfee47ba\"}}"
+    },
+    {
+      "t": 4701,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run this Bash command once: node -e \\\"setTimeout(() => {}, 20000)\\\" and then say done in one word.\"}]}}"
+    },
+    {
+      "t": 6925,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"3df6a583-d6db-480b-9985-4d07c69b9562\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{\"command\":\"node -e \\\"setTimeout(() => {}, 20000)\\\"\",\"description\":\"Run node script that waits 20 seconds\"}}}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 0,
+      "control": "rename_session",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 1,
+      "text": "Run this Bash command once: node -e \"setTimeout(() => {}, 20000)\" and then say done in one word.",
+      "waited": false
+    },
+    {
+      "turn": 2,
+      "until": "\"name\":\"Bash\"",
+      "seen": true
+    },
+    {
+      "turn": 4,
+      "until": "\"type\":\"result\"",
+      "seen": true
+    }
+  ]
+}
