@@ -1213,15 +1213,13 @@ fn a_session_with_no_record_has_no_history_and_a_bad_id_is_refused() {
     assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
 }
 
-/// Whether a stream line is a subagent's own message. Its entries are a
-/// sidechain, kept outside the conversation's record (PROTO-CLAUDE-CODE-STREAM-R97), so the record has
-/// no match for it.
 /// Tool results the CLI wrote on a branch of its record, named one by one so a
 /// new one still fails. On 2.1.330 two tool calls in one message write both
 /// calls first and hang each result on its own call, so the chain back from
 /// the latest entry (PROTO-CLAUDE-CODE-STREAM-R97) passes through only the
 /// second result (`claude-code/2.1.330/messaging-notes-2026-12-04.txt`).
-/// Whether the adapter should follow such a branch is open (inbox, #823).
+/// PROTO-CLAUDE-CODE-STREAM-R97 has the adapter take such a result too; until
+/// that is built, these results stay out of the record's projection.
 const RECORD_FORKS: [(&str, &str); 2] = [
     (
         "2.1.330/06-pair-messaging-a",
@@ -1233,6 +1231,9 @@ const RECORD_FORKS: [(&str, &str); 2] = [
     ),
 ];
 
+/// Whether a stream line is a subagent's own message. Its entries are a
+/// sidechain, kept outside the conversation's record (PROTO-CLAUDE-CODE-STREAM-R97), so the record has
+/// no match for it.
 fn from_a_subagent(line: &Value) -> bool {
     line["parent_tool_use_id"].is_string()
 }
