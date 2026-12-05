@@ -73,24 +73,33 @@
 //   7. after a finished sign-in, runs `claude auth logout` against the scratch folder,
 //      so the credential is withdrawn before the folder is deleted;
 //   8. notes, before the folder is deleted, which processes left a session record in it.
+// The running session's record, as it stood when that session stopped (before
+// any resume added to it), is kept beside its recording.
 //
-// Nothing captured reaches disk until all of it has passed the check below.
-// Every line is redacted (scripts/redact.mjs; the account's own email,
-// organization and name are learned from what the CLI reports and replaced
-// wherever they appear). Then, if any line still carries something shaped like
-// a token, a key or an authorization code, or an account detail, the run fails
-// and writes nothing: it names the file, line and kind, never the line. The
-// recorder never prints a captured line or address.
+// Every CLI runs through the recorders' driver (scripts/claude-invocation.mjs),
+// each session under its guard; this recorder runs no tool, so a permission
+// prompt is denied and stops the run, which then writes nothing and runs no
+// further ending.
+//
+// Nothing captured reaches disk until all of it has passed the shared
+// redaction and its checks (scripts/redact.mjs, writeRecording; the account's
+// own email, organization and name are learned from what the CLI reports and
+// replaced wherever they appear). If any line still carries something shaped
+// like a token, a key or an authorization code, or an account detail, the run
+// fails and writes nothing: it names the file, line and kind, never the line.
+// The recorder never prints a captured line or address.
 //
 // Writes, under docs/briefs/protocol/fixtures/claude-code/<version>/sign-in/
 // (a folder of its own: the adapter's tests read every recording beside it),
 // a `.jsonl` (stdout, one line per line; a text line is written as a JSON
 // string) and a `.meta.json` per process: `<NN>-sign-in-<ending>`, the sign-in;
 // `-running`, for `finished` `-resumed`, `-probe`, after a finished sign-in `-sign-out`, and a refused
-// control route's process `-refused`.
+// control route's process `-refused`. And `record/<NN>-sign-in-<ending>-running.jsonl`,
+// the running session's record, keeping verbatim only the entries the adapter
+// reads, which its meta names as `session_record` (null when it left none).
 //
 // The scratch folder is deleted when the run ends, however it ends: the CLIs are
-// killed first, so none holds its files. A run killed outright (Task Manager)
+// stopped first, so none holds its files. A run killed outright (Task Manager)
 // leaves it; the next run of this recorder deletes it first.
 //
 // Set ERSA_CLAUDE to the claude executable if it is not on PATH (a `.mjs` file

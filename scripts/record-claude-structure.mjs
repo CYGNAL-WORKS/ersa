@@ -20,6 +20,9 @@
 // script reaches it. Signed out, it answers every message with its own
 // "Not logged in" reply, which it still writes to the record. The cases are
 // in signedOutCases below; what could not be made is written into the fixture.
+// Every CLI runs through the recorders' driver (scripts/claude-invocation.mjs),
+// each session under its guard; this recorder runs no tool, so a permission
+// prompt is denied and stops the run, which writes nothing.
 //
 // --scratch --signed-in makes the signed-in cases (signedInCases: forks of
 // conversations the CLI compacted) with the configuration of whoever runs it,
