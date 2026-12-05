@@ -57,17 +57,6 @@
   display: none;
 }
 
-/* The note leaves the way it came: it fades out as its room closes. */
-.composer-note[data-leaving] {
-  animation: composer-note-out var(--motion-settle) var(--motion-ease-out) forwards;
-}
-
-@keyframes composer-note-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* One line, size-control high at least, padded space-sm at the sides, in ui-small and ink-muted. */
 .composer-status-line {
   display: flex;

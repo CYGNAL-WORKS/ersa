@@ -1,5 +1,6 @@
 import { Check, ChevronRight } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type Exit, usePresence } from "../theme/motion";
 import { Icon } from "./Icon";
 import "./Menu.css";
 
@@ -63,6 +64,9 @@ interface MenuProps {
 // A DOM without popovers (the tests') hides an element marked as one, so it is marked only where they exist.
 const POPOVERS = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
 
+/** A menu fades out as it faded in, over motion-quick (RAIL.md, Menus). */
+const CLOSES: Exit = { motion: "fade", duration: "--motion-quick" };
+
 const takes = (entry: MenuEntry) => entry.kind !== "rule" && entry.unavailable === undefined;
 
 /**
@@ -72,23 +76,22 @@ const takes = (entry: MenuEntry) => entry.kind !== "rule" && entry.unavailable =
  */
 export function Menu({ label, entries, open, place, focus = "item", onClose, inside, initialSubmenu, nested }: MenuProps) {
   const list = useRef<HTMLUListElement>(null);
-  // Drawn while open, and while it fades out after; it goes at once with no animation, as with reduced motion.
-  const [shown, setShown] = useState(open);
-  if (open && !shown) setShown(true);
+  // Drawn while open, and while it fades out after, out of reach: it leaves through the motion module's presence.
+  const presence = usePresence(open || undefined, CLOSES);
+  const shown = presence.shown !== undefined;
+  const drawn = useCallback(
+    (el: HTMLUListElement | null) => {
+      list.current = el;
+      presence.ref(el);
+    },
+    [presence.ref],
+  );
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el) return;
     // As a popover it sits in the top layer, above the rail's scrolling. A submenu rides in its menu's layer, where
     // the item it opens beside can place it. A DOM without popovers (the tests') shows it where it is.
-    if (!nested && !isOpenPopover(el)) el.showPopover?.();
-    if (open) return;
-    let live = true;
-    const done = () => live && setShown(false);
-    Promise.all((el.getAnimations?.() ?? []).map((a) => a.finished)).then(done, done);
-    return () => {
-      live = false;
-    };
-  }, [open, shown]);
+    if (el && !nested && !isOpenPopover(el)) el.showPopover?.();
+  }, [shown, nested]);
 
   // A menu at the pointer is measured once it is laid out, before it is painted, and moved so all of it is inside the
   // window: the other way from the press where there is no room, as a desktop's menus do, then held inside the edge.
@@ -184,16 +187,13 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
   const position = "anchor" in place ? ({ positionAnchor: place.anchor } as CSSProperties) : (at ?? { left: place.x, top: place.y });
   return (
     <ul
-      ref={list}
+      ref={drawn}
       className="menu"
       role="menu"
       aria-label={label}
       popover={nested || !POPOVERS ? undefined : "manual"}
       tabIndex={-1}
       data-place={"anchor" in place ? (nested ? "beside" : "below") : "point"}
-      data-closing={!open || undefined}
-      // While it fades out it takes no input.
-      inert={!open}
       style={position}
       onKeyDown={move}
       onBlur={(event) => {
