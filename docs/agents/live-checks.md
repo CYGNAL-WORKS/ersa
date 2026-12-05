@@ -12,6 +12,15 @@ Each run first builds what it drives from this checkout: the Interface (`pnpm bu
 
 Each test gets its own Core (`ersa-core serve` on a random endpoint label, with a data folder in a new temporary folder) and its own window attached to that label. Your own Ersa and Core keep running and are never touched. The window is kept out of sight for its whole life: cloaked, beside every monitor, with no taskbar button, and never in the foreground, so a run draws nothing over what the owner is doing; `live/out-of-sight.live.ts` checks this. Its tray icon still appears in the notification area. When the test ends, passed or failed, the harness ends both process trees, removes the temporary folder, and fails the test if anything is left. `live/cleanup.live.ts` checks this. It waits for every process in the trees to end and let go of its files, the window's WebView2 processes and Core's backends included, and `restart()` does the same before it opens the window again: on a busy machine the first window's WebView2 can hold its folder for seconds after it ends, and a second window started then can't create its WebView.
 
+## Checks on the real Claude Code
+
+A check that asks for the real backend runs the owner's own Claude Code and spends his usage, so it keeps his limits: it runs only on his word, in a scratch folder, on the cheapest model, with no sign-in step, and it touches nothing of his own records, his running Ersa or its data.
+
+- His word is `ERSA_OWNER_ALLOWS_REAL_CLAUDE=1`, set by him for one run. It is never in his user environment, and a session never sets it. Without it the harness skips the check before it writes or starts anything, and reports it skipped with a reason that names the variable and this page. Say so in the pull request's **Evidence** and leave the run to him.
+- With it, every session runs on Haiku: the harness starts Core with `ANTHROPIC_MODEL=haiku`, and fails the check when a session asked for another model or reported one. A check that picks a model picks Haiku, and a check that runs the CLI itself passes `--model haiku` and runs it in a folder under the test's `dir`.
+- When the check ends, the harness removes the records its sessions left in his Claude folder: the record folder of each folder under `dir`, and the registry file of each CLI it ended that names one of them. It lists nothing else there.
+- Its screenshots are never published (Put the screenshots in the pull request).
+
 ## Write one
 
 Put it in `apps/shell/live/<name>.live.ts`, and import `test` and `expect` from `./harness`. The `ersa` fixture gives you:
@@ -26,7 +35,7 @@ Put it in `apps/shell/live/<name>.live.ts`, and import `test` and `expect` from 
 - `installBackend()`: with `test.use({ installedLater: true })`, Core finds no backend until this puts the stand-in where it looks, as installing one while Ersa runs would.
 - `closeWindow()`: closes the window as its close button does. `windowShown()` says whether Windows shows it, read from Windows' own window list, since a hidden window's page still reports itself visible; `placement()` reads where Windows has the shown windows of the Shell's process tree. `running()` says whether the Shell and Core both still run.
 
-Core starts the stand-in backend for sessions by default: it starts and takes messages without calling a model. For the real Claude Code, signed in as you on this machine, add `test.use({ backend: "claude" })` to the file; its screenshots can't be published (below). Every turn of such a check spends the owner's usage, so run it once per head, never in a loop.
+Core starts the stand-in backend for sessions by default: it starts and takes messages without calling a model, and a message `write <name>` makes it ask permission to write that file and write it once allowed, as `shelf.live.ts` uses. Write the check on the stand-in whenever it can show what you need. A check on the real Claude Code adds `test.use({ backend: "claude" })` to the file and runs only as Checks on the real Claude Code says.
 
 `smoke.live.ts` is the smallest example, and `native.live.ts` shows a dialog and a drop.
 
