@@ -2261,6 +2261,10 @@
             "failed"
           ],
           "description": "Absent unless the session is marked deleting: running while Core works on its delete, failed after a step failed, until a new session.delete finishes it. session.resume, session.send, session.set_archived, session.arrange and session.remove answer invalid_state while it is set."
+        },
+        "has_earlier_records": {
+          "type": "boolean",
+          "description": "Whether the backend carried the session's conversation on from earlier records, which stay with the backend when the session is deleted: as the adapter reported them with the session's record in Core's latest listing of its folder. Absent while Core does not know: before it has listed the folder, after a listing that failed or did not answer in time, and while the adapter lists the session's record in no folder Core read."
         }
       }
     },
