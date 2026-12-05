@@ -41,6 +41,9 @@ interface Move {
  */
 const REARRANGE: Move = { duration: "--motion-settle", easing: "--motion-ease-in-out", enters: "fade", leaves: true };
 
+/** How a line slides to its place when another comes or goes, such as the raw log's second problem (DESIGN.md, Motion: Move). */
+const LINE: Move = { duration: "--motion-quick", easing: "--motion-ease-out", enters: "fade", leaves: false };
+
 /** How a new session's tile slides in, and the others make room (DESIGN.md, Motion: "A new session's tile"). */
 const ARRIVE: Move = { duration: "--motion-slow", easing: "--motion-ease-out", enters: "slide", leaves: false };
 
@@ -73,9 +76,10 @@ function fadeOut(root: HTMLElement, el: HTMLElement, top: number, timing: Keyfra
  * Slides each element marked `data-slide` from where `before` had it to where it is now, over `motion-settle` with
  * `motion-ease-in-out` (DESIGN.md, Motion: "each tile slides to its new position"). One that is new fades in where it
  * is, and one that has gone fades out where it sat. `before` is taken just before the commit that rearranged the rail.
+ * A `line` slides over `motion-quick` with `motion-ease-out` instead, and one that has gone simply goes.
  */
-export function rearrange(root: HTMLElement, before: ReadonlyMap<string, Place>): void {
-  slide(root, before, REARRANGE);
+export function rearrange(root: HTMLElement, before: ReadonlyMap<string, Place>, pace: "tile" | "line" = "tile"): void {
+  slide(root, before, pace === "line" ? LINE : REARRANGE);
 }
 
 /**

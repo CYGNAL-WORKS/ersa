@@ -2,6 +2,7 @@
 // the size it had to the size it has, over motion-settle with motion-ease-out, starting again from where it has got to
 // when the size changes mid-way. A region that closes to nothing is let go once it has closed. CSS never resizes.
 
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { type Run, play, timingOf } from "./play";
 
 /** What a change asks of the ease beyond the new size. */
@@ -89,4 +90,26 @@ export class SizeEase {
   private get minimum(): "minHeight" | "minWidth" {
     return this.axis === "height" ? "minHeight" : "minWidth";
   }
+}
+
+/**
+ * Size ease for a region kept in the page whose stylesheet gives its size, such as one that closes to nothing while
+ * folded: give the returned ref to the region, and `shown` the value that decides its size (open or not, the words it
+ * holds). Each render with the same `shown` holds the size it is drawn at, so the next change eases from there, rewraps
+ * meanwhile included; a new `shown` eases to the size the stylesheet now gives. Once an ease ends, nothing it set is
+ * left on the region, and the stylesheet's size rules again.
+ */
+export function useSizeEase<T extends HTMLElement>(shown: unknown, axis: "height" | "width" = "height", options?: SizeChange): RefObject<T | null> {
+  const region = useRef<T>(null);
+  const ease = useRef<SizeEase>(null);
+  ease.current ??= new SizeEase(axis);
+  const last = useRef(shown);
+  useLayoutEffect(() => {
+    const el = region.current;
+    if (!el || !ease.current) return;
+    if (Object.is(last.current, shown)) ease.current.hold(el);
+    else ease.current.change(el, true, options);
+    last.current = shown;
+  });
+  return region;
 }

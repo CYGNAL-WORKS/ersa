@@ -52,6 +52,6 @@ The repository is public, and so is every screenshot you publish, for good. The 
 
 Then, from the repository root:
 
-- `node scripts/live-shots.mjs` pushes the screenshots under `apps/shell/live-results` to the branch `live-shots/<your branch>`, on top of the ones published before, and prints one Markdown image per screenshot. Paste them into the pull request's **Evidence**.
+- `node scripts/live-shots.mjs` pushes the screenshots under `apps/shell/live-results` to the ref `refs/live-shots/<your branch>`, on top of the ones published before, and prints one Markdown image per screenshot. The ref is not a branch, so GitHub's branch list doesn't show it; each image link names the commit it was pushed in. Paste them into the pull request's **Evidence**.
 
 Run the live checks whose screenshots you want last, since the script publishes what the latest run left. When a check fails, read `core.log` and `shell.log` beside its screenshots in `apps/shell/live-results`, and the report in `apps/shell/live-report`.

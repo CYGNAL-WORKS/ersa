@@ -1,0 +1,303 @@
+{
+  "recorded_at": "2026-12-05T04:34:58.323Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "e27cfffc-7b32-432a-b806-22deace8df72",
+  "mcp": {
+    "servers": [
+      "ersa"
+    ],
+    "tools": [
+      "echo",
+      "picture",
+      "fail",
+      "slow"
+    ],
+    "delays_ms": [
+      60000,
+      300000,
+      600000
+    ]
+  },
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 4
+  },
+  "session_record": "record/11-mcp-slow-call.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 1,
+  "signal": null,
+  "elapsed_ms": 374983,
+  "stderr": "",
+  "stdout_lines": 126,
+  "stdout_timing_ms": [
+    1535,
+    1563,
+    1602,
+    1607,
+    1640,
+    1642,
+    1660,
+    1866,
+    1877,
+    2777,
+    2777,
+    2777,
+    2777,
+    2784,
+    2806,
+    2828,
+    2973,
+    2974,
+    3217,
+    3264,
+    3267,
+    3267,
+    3274,
+    3438,
+    3448,
+    4171,
+    4172,
+    4360,
+    4360,
+    4962,
+    4962,
+    4962,
+    4965,
+    4965,
+    4965,
+    4966,
+    4985,
+    4997,
+    4999,
+    5000,
+    5284,
+    5287,
+    5302,
+    35299,
+    65297,
+    65305,
+    65322,
+    65328,
+    66064,
+    66064,
+    66064,
+    66157,
+    66157,
+    66158,
+    66163,
+    66185,
+    66207,
+    66227,
+    66248,
+    66271,
+    66291,
+    66293,
+    66293,
+    66298,
+    66299,
+    66308,
+    66338,
+    66341,
+    67113,
+    67113,
+    67113,
+    67113,
+    67250,
+    67254,
+    67260,
+    67260,
+    67462,
+    67463,
+    67466,
+    97468,
+    127468,
+    157468,
+    187472,
+    217470,
+    247475,
+    277472,
+    307476,
+    337473,
+    367476,
+    367477,
+    367481,
+    367484,
+    368347,
+    368347,
+    368347,
+    368356,
+    368399,
+    368419,
+    368437,
+    368461,
+    368482,
+    368505,
+    368507,
+    368507,
+    368519,
+    368519,
+    368524,
+    368540,
+    368541,
+    369300,
+    369300,
+    369300,
+    369300,
+    369433,
+    369436,
+    369443,
+    369443,
+    369541,
+    369541,
+    369543,
+    374569,
+    374569,
+    374577,
+    374579,
+    374581,
+    374582
+  ],
+  "sent": [
+    {
+      "t": 429,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{},\"sdkMcpServers\":[\"ersa\"]}}"
+    },
+    {
+      "t": 1536,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"3af6f045-40b7-46fb-82fa-fe9a1548bf51\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"ersa\",\"version\":\"0.0.0\"}}}}}}"
+    },
+    {
+      "t": 1564,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Call the mcp__ersa__slow tool once and wait for its answer, then reply with what it returned.\"}]}}"
+    },
+    {
+      "t": 1607,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"6708d5d4-88f6-4f80-9072-6bc334724146\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{}}}}}"
+    },
+    {
+      "t": 1642,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"19b696bd-48ca-45d5-b0c1-38d511608c58\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"echo\",\"description\":\"Returns the text it is given, or a fixed line.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}},{\"name\":\"picture\",\"description\":\"Returns a small PNG picture.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"fail\",\"description\":\"Always fails, with a short reason.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"slow\",\"description\":\"Answers after a delay the recording sets.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}}}}}"
+    },
+    {
+      "t": 5285,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"485bae8e-f6ee-4db1-abaa-d4b6cfd5946c\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{}}}}"
+    },
+    {
+      "t": 65303,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"a279c113-eb00-4759-9844-027c21a96ddd\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"slow answered after 60000 ms\"}]}}}}}"
+    },
+    {
+      "t": 66308,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Call the mcp__ersa__slow tool once more and wait for its answer, then reply with what it returned.\"}]}}"
+    },
+    {
+      "t": 67462,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"34342c65-6f83-47e1-bf5a-08dcd49d0011\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{}}}}"
+    },
+    {
+      "t": 367476,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"3d2eb703-051b-4da2-be27-46ad188e9e83\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"slow answered after 300000 ms\"}]}}}}}"
+    },
+    {
+      "t": 368525,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Call the mcp__ersa__slow tool once more and wait for its answer.\"}]}}"
+    },
+    {
+      "t": 369541,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c5649d05-c266-4f7a-9e59-132bbc8ba59d\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{}}}}"
+    },
+    {
+      "t": 374553,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-interrupt-1\",\"request\":{\"subtype\":\"interrupt\"}}"
+    },
+    {
+      "t": 374569,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"88cf546b-47ec-4469-a5b6-9b8bc173db32\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{}}}}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Call the mcp__ersa__slow tool once and wait for its answer, then reply with what it returned.",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 2,
+      "text": "Call the mcp__ersa__slow tool once more and wait for its answer, then reply with what it returned.",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 3,
+      "text": "Call the mcp__ersa__slow tool once more and wait for its answer.",
+      "waited": false
+    },
+    {
+      "turn": 4,
+      "until": "\"method\":\"tools/call\"",
+      "seen": true
+    },
+    {
+      "turn": 6,
+      "control": "interrupt",
+      "got_response": true,
+      "subtype": "success"
+    }
+  ]
+}

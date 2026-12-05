@@ -1,7 +1,8 @@
 /* The detail beneath the developer pane's list (docs/design/WORKBENCH.md, The detail): the lower half of the pane
    beneath the toolbar, divided from the list by a line hairline. Shown, it grows as the list's area does from no
    height, so each takes half; it grows in from the foot over motion-settle with motion-ease-out, and runs back the
-   same way. With reduced motion it comes and goes at once. */
+   same way, as the motion module's size ease moves its height (DESIGN.md, Motion: Resize). With reduced motion it
+   comes and goes at once. */
 .raw-log-detail {
   display: flex;
   flex: 0 0 0;
@@ -10,14 +11,18 @@
   overflow: hidden;
   border-top: var(--line-hairline) solid var(--color-line);
   visibility: hidden;
-  transition:
-    flex-grow var(--motion-settle) var(--motion-ease-out),
-    visibility var(--motion-settle) var(--motion-ease-out);
+  transition: visibility var(--motion-settle) var(--motion-ease-out);
 }
 
 .raw-log-detail[data-shown] {
   flex-grow: 1;
   visibility: visible;
+}
+
+/* While its height eases, that height rules rather than the even split, and counts its hairline as size ease does. */
+.raw-log-detail[data-easing] {
+  flex: none;
+  box-sizing: border-box;
 }
 
 /* Its head: size-control high, padded space-xs by space-md; the direction, the time and the size in ui-small and

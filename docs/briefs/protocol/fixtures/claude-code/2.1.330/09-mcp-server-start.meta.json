@@ -1,0 +1,133 @@
+{
+  "recorded_at": "2026-12-05T04:32:44.733Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "c97cb49c-c500-41c8-815a-86810426848d",
+  "mcp": {
+    "servers": [
+      "ersa"
+    ],
+    "tools": [
+      "echo",
+      "picture",
+      "fail",
+      "slow"
+    ],
+    "delays_ms": []
+  },
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "session_record": "record/09-mcp-server-start.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 4168,
+  "stderr": "",
+  "stdout_lines": 19,
+  "stdout_timing_ms": [
+    2033,
+    2065,
+    2105,
+    2110,
+    2133,
+    2134,
+    2151,
+    2353,
+    2372,
+    3476,
+    3476,
+    3476,
+    3477,
+    3483,
+    3483,
+    3486,
+    3486,
+    3489,
+    3514
+  ],
+  "sent": [
+    {
+      "t": 678,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{},\"sdkMcpServers\":[\"ersa\"]}}"
+    },
+    {
+      "t": 2034,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"d5d0f2c5-3ffe-4121-9c6e-08217ef8cf2f\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"ersa\",\"version\":\"0.0.0\"}}}}}}"
+    },
+    {
+      "t": 2066,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: ready.\"}]}}"
+    },
+    {
+      "t": 2111,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"4471d4e7-6476-42ad-8064-239b72e8783b\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{}}}}}"
+    },
+    {
+      "t": 2134,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"0127aeac-df9e-4b02-a7af-bb2846dc76a9\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"echo\",\"description\":\"Returns the text it is given, or a fixed line.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}},{\"name\":\"picture\",\"description\":\"Returns a small PNG picture.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"fail\",\"description\":\"Always fails, with a short reason.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"slow\",\"description\":\"Answers after a delay the recording sets.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}}}}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Reply with the single word: ready.",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}

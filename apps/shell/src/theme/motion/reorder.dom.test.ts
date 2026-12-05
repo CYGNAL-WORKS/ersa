@@ -2,7 +2,7 @@
 // What moves when the rail rearranges (DESIGN.md: nothing pops in; FLOW-ORGANIZE-SESSIONS, step 4).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { motionSetting } from "./testing";
+import { dropAnimations, fakeAnimations, motionSetting } from "./testing";
 import { placesOf, rearrange } from ".";
 
 /** Records each animation on `el`; its `finish` ends the animation as the browser would. */
@@ -129,5 +129,37 @@ describe("what the rail does as it rearranges", () => {
     expect(el.isConnected).toBe(false);
     expect(runs).toEqual([]);
     expect(added.runs).toEqual([]);
+  });
+});
+
+describe("a line that slides to its place when another comes or goes", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    dropAnimations();
+    vi.unstubAllGlobals();
+  });
+
+  it("slides from where it was over motion-quick with motion-ease-out, and lets one that has gone simply go", () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const root = document.createElement("div");
+    root.style.setProperty("--motion-quick", "150ms");
+    root.style.setProperty("--motion-ease-out", "ease-out");
+    document.body.append(root);
+    const line = document.createElement("div");
+    line.dataset.slide = "second";
+    const gone = document.createElement("div");
+    gone.dataset.slide = "first";
+    root.append(gone, line);
+    let top = 0;
+    Object.defineProperty(line, "offsetTop", { get: () => top });
+    const before = placesOf(root);
+    gone.remove();
+    top = 25;
+    rearrange(root, before, "line");
+    expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([
+      [line, [{ transform: "translateY(-25px)" }, { transform: "none" }], { duration: 150, easing: "ease-out" }],
+    ]);
+    expect(gone.isConnected).toBe(false);
   });
 });
