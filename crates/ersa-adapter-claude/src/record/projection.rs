@@ -12,8 +12,9 @@
 //! branch from an earlier entry while the old branch stays in the file. Entries
 //! of subagents (`isSidechain`) can sit in it too. The conversation is the
 //! chain that ends at the latest main-thread entry, followed back through
-//! `parentUuid`, as the Agent SDK's reader does; only its messages are
-//! projected.
+//! `parentUuid`, as the Agent SDK's reader does, together with the tool
+//! results the chain passes over where one message made two tool calls;
+//! only its messages are projected.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, Read, Seek, SeekFrom};
@@ -411,7 +412,37 @@ fn chain_fields(value: &Value) -> Value {
             kept.insert(key.to_string(), field.clone());
         }
     }
+    // The ids of the tool calls an entry makes and of the calls whose results
+    // it carries: a result the chain passes over joins the conversation when
+    // its call is on the chain (PROTO-CLAUDE-CODE-STREAM-R97). Only the ids
+    // are kept, never the blocks.
+    for (block_type, id_key, key) in [
+        ("tool_use", "id", "toolUses"),
+        ("tool_result", "tool_use_id", "toolResults"),
+    ] {
+        let ids: Vec<Value> = value
+            .pointer("/message/content")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|block| block.get("type").and_then(Value::as_str) == Some(block_type))
+            .filter_map(|block| block.get(id_key).filter(|id| id.is_string()).cloned())
+            .collect();
+        if !ids.is_empty() {
+            kept.insert(key.to_string(), Value::Array(ids));
+        }
+    }
     Value::Object(kept)
+}
+
+/// The tool-call ids an entry's chain fields list under `key`.
+fn tool_ids<'a>(fields: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
+    fields
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
 }
 
 fn uuid(value: &Value) -> Option<&str> {
@@ -602,10 +633,40 @@ fn conversation(entries: &[&Value]) -> Conversation {
             "the record's chain names entry {parent}, which it does not have; the entries before the break are shown in file order"
         )
     });
+    take_results_passed_over(entries, &mut chain);
     Conversation {
         chain: Some(chain),
         trailing,
         problem,
+    }
+}
+
+/// Adds to the chain each main-thread `user` entry off it that carries the
+/// result of a tool call on it (PROTO-CLAUDE-CODE-STREAM-R97).
+///
+/// Where one assistant message makes two tool calls, 2.1.330 writes both
+/// calls first, then hangs each result on its own call and goes on from the
+/// last result (fixtures 2.1.330/06-pair-messaging-a and
+/// 07-pair-message-mid-turn-b), so the chain passes over every result but
+/// the last. A result whose call is not on the chain (one on a branch the
+/// person rewound away from) stays out, and so does whatever hangs off a
+/// result taken this way: the result alone is the conversation's.
+fn take_results_passed_over(entries: &[&Value], chain: &mut HashSet<String>) {
+    let calls: HashSet<&str> = entries
+        .iter()
+        .filter(|e| uuid(e).is_some_and(|id| chain.contains(id)))
+        .flat_map(|e| tool_ids(e, "toolUses"))
+        .collect();
+    for entry in entries {
+        let Some(id) = uuid(entry) else {
+            continue;
+        };
+        let answers_the_chain = entry.get("type").and_then(Value::as_str) == Some("user")
+            && is_main_thread(entry)
+            && tool_ids(entry, "toolResults").any(|call| calls.contains(call));
+        if answers_the_chain {
+            chain.insert(id.to_string());
+        }
     }
 }
 
