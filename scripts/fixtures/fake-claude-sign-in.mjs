@@ -23,9 +23,15 @@
 //                    to stderr when the sign-in finishes
 //   stale-session    a session whose message failed as signed out keeps failing,
 //                    whatever the credential says afterward
-//   writes-record    a stream-json session writes its session record on initialize
+//   writes-record    a stream-json session starts its session record on initialize and
+//                    adds to it at each message: the message, the answer (which
+//                    names the account's email once signed in) and a `system`
+//                    entry carrying the account's email; a resumed session marks
+//                    what it adds `resumedHere`
 //   resume-refused   a session started with --resume writes an error line and exits 1
 //   resume-new-session  a session started with --resume reports another session id
+//   permission-prompt   a session asks permission for a Bash call at each message, and
+//                    goes on only when it is answered
 // A session reports its id in a `system` `init` line at the start of each turn,
 // as the real CLI does: its --session-id, else its --resume id.
 // FAKE_CLAUDE_VERSION, when set, is the version --version prints.
@@ -33,7 +39,7 @@
 // CLI shows one (2.1.330/01-probe-key-in-environment).
 
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -98,6 +104,8 @@ if (args[0] === "--version") {
   // Under stale-session, once a message has failed as signed out, the session
   // holds on to that.
   let failedSignedOut = false;
+  const recordFile = CONFIG && join(CONFIG, "projects", "C--fake-cwd", `${sessionId}.jsonl`);
+  const record = (entry) => PLAY.has("writes-record") && appendFileSync(recordFile, JSON.stringify({ sessionId, ...(resumed && { resumedHere: true }), ...entry }) + "\n");
   const lines = createInterface({ input: process.stdin });
   lines.on("line", (line) => {
     const msg = JSON.parse(line);
@@ -107,7 +115,7 @@ if (args[0] === "--version") {
     if (msg.type === "control_request" && request.subtype === "initialize") {
       if (PLAY.has("writes-record")) {
         mkdirSync(join(CONFIG, "projects", "C--fake-cwd"), { recursive: true });
-        writeFileSync(join(CONFIG, "projects", "C--fake-cwd", `${sessionId}.jsonl`), "");
+        appendFileSync(recordFile, "");
       }
       answer({ commands: [], models: [{ value: "default", displayName: "Default" }], account: signedIn() ? ACCOUNT : SIGNED_OUT });
     } else if (msg.type === "control_request" && request.subtype === "get_settings") {
@@ -120,6 +128,13 @@ if (args[0] === "--version") {
       personSignsIn().then(() => answer({ account: ACCOUNT }));
     } else if (msg.type === "user") {
       say({ type: "system", subtype: "init", session_id: sessionId });
+      if (PLAY.has("permission-prompt")) {
+        say({ type: "control_request", request_id: "perm-1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "echo hi" }, tool_use_id: "toolu_1" } });
+        return;
+      }
+      record({ type: "user", message: { role: "user", content: msg.message.content } });
+      record({ type: "system", subtype: "informational", content: `settings of ${EMAIL}` });
+      record({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: signedIn() ? `ok, ${EMAIL.split("@")[0]}` : "Not logged in" }] } });
       if (signedIn() && !failedSignedOut) {
         say({ type: "assistant", message: { model: "claude-fake", content: [{ type: "text", text: "ok" }] } });
         say({ type: "result", subtype: "success", is_error: false, result: "ok" });

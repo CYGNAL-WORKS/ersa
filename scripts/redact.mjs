@@ -13,10 +13,12 @@
 // carry no token, key or code, which `secretsIn` finds so nothing is written.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { redactPeers } from "./scratch-pair.mjs";
 
 export const PLACEHOLDER_EMAIL = "user@example.com";
 export const PLACEHOLDER_ORG = "Example Org";
@@ -226,6 +228,201 @@ export function expandMcpConfig(args) {
   const expanded = join(mkdtempSync(join(tmpdir(), "ersa-rec-mcp-")), "mcp-config.json");
   writeFileSync(expanded, expandRepo(readFileSync(args[i + 1], "utf8")));
   return [...args.slice(0, i + 1), expanded, ...args.slice(i + 2)];
+}
+
+// --- Writing a recording -----------------------------------------------------
+
+// The session record entries the adapter reads (PROTO-CLAUDE-CODE-STREAM, Session record).
+// A `system` entry is read only for the subtypes named here, as "system/<subtype>",
+// and an `attachment` only for the types named, as "attachment/<type>": a
+// message a turn takes in part way is read from its `queue-operation` and its
+// `queued_command` attachment, which holds only the message the recording sent.
+export const READ_ENTRIES = new Set([
+  "user",
+  "assistant",
+  "custom-title",
+  "ai-title",
+  "last-prompt",
+  "system/local_command",
+  "queue-operation",
+  "attachment/queued_command",
+]);
+// Entries the adapter does not read yet but a recording is made to show, kept
+// verbatim too: a compaction's boundary. It carries neither the CLI's system
+// prompt nor the machine's configuration.
+export const SHOWN_ENTRIES = new Set(["system/compact_boundary"]);
+const VERBATIM = (entry) =>
+  [READ_ENTRIES, SHOWN_ENTRIES].some(
+    (set) =>
+      set.has(entry.type) ||
+      set.has(`${entry.type}/${entry.subtype}`) ||
+      set.has(`${entry.type}/${entry.attachment?.type}`),
+  );
+
+// A session record with every line that is not an entry the adapter reads
+// made a marker: its kind and its chain links (`uuid`, `parentUuid`,
+// `logicalParentUuid`, `isSidechain`), marked `"ersa_elided": true`, since
+// those bodies are internal to the CLI and carry its system prompt and the
+// recording machine's configuration. Nothing else passes through, not even a
+// line that does not parse.
+export function elide(recordText) {
+  return recordText
+    .split("\n")
+    .map((line) => {
+      if (!line.trim()) return line;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        return JSON.stringify({ type: "unparsable", ersa_elided: true });
+      }
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+        return JSON.stringify({ type: "not-an-object", ersa_elided: true });
+      }
+      if (VERBATIM(entry)) return line;
+      const kept = { type: entry.type };
+      if (entry.subtype !== undefined) kept.subtype = entry.subtype;
+      // The links that make the conversation's chain, which runs through
+      // these entries too.
+      for (const key of ["uuid", "parentUuid", "logicalParentUuid", "isSidechain"]) {
+        if (entry[key] !== undefined) kept[key] = entry[key];
+      }
+      if (entry.attachment?.type !== undefined) kept.attachment = { type: entry.attachment.type };
+      kept.ersa_elided = true;
+      return JSON.stringify(kept);
+    })
+    .join("\n");
+}
+
+// A `get_context_usage` answer also lists the recording machine's own setup:
+// its agents, skills, MCP tools, memory files and the context grid drawn from
+// them. Keep the figures and the per-category totals; every other field
+// becomes `"ersa_elided"`, so the answer's shape still shows.
+const CONTEXT_USAGE_KEPT = new Set([
+  "totalTokens",
+  "maxTokens",
+  "rawMaxTokens",
+  "model",
+  "percentage",
+  "autocompactSource",
+  "autoCompactThreshold",
+  "isAutoCompactEnabled",
+  "apiUsage",
+  "categories",
+]);
+export function elideStdoutLine(line) {
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    return line;
+  }
+  const answer = message?.type === "control_response" ? message.response?.response : undefined;
+  if (!String(message?.response?.request_id ?? "").startsWith("ersa-get_context_usage-") || !answer) return line;
+  for (const key of Object.keys(answer)) {
+    if (!CONTEXT_USAGE_KEPT.has(key)) answer[key] = "ersa_elided";
+  }
+  return JSON.stringify(message);
+}
+
+// The account's own words, from every `account` object a stream reported:
+// the email and its local part, the organization, any name. The plan's name
+// has its own rule and is short, so it is not learned.
+export function learnedValues(lines) {
+  const values = new Set();
+  const visit = (node, inAccount) => {
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (inAccount && typeof value === "string" && !/^(tokenSource|apiProvider|apiKeySource|subscriptionType)$/.test(key)) {
+        values.add(value);
+        if (value.includes("@")) values.add(value.split("@")[0]);
+        if (/name/i.test(key)) for (const word of value.split(/\s+/)) values.add(word);
+      }
+      visit(value, inAccount || /^(account|oauthAccount|organization|profile)$/.test(key));
+    }
+  };
+  for (const line of lines) {
+    try {
+      visit(JSON.parse(line), false);
+    } catch {
+      // Not JSON: nothing to learn from.
+    }
+  }
+  // Long enough to be the account's own (a short word would rewrite others),
+  // and never a placeholder.
+  const placeholders = new Set([PLACEHOLDER_EMAIL, PLACEHOLDER_ORG, PLACEHOLDER_PLAN, "user", "redacted"]);
+  return [...values].filter((v) => v.length >= 4 && !placeholders.has(v));
+}
+
+// The checkout's own path first: a worktree sits inside the repository,
+// whose rule would leave the worktree's folder name (the guard hook's path
+// names it). This Node's own path, in the guard hook's command, is written
+// as `node`. Then the redactor's rules, which put each field's own
+// placeholder in place; then the account's words wherever else they appear,
+// as whole words; then the machine's user name.
+const NODE = process.execPath.replace(/\\/g, "/");
+function scrub(text, learned, user) {
+  text = redact(text.split(CHECKOUT).join(PLACEHOLDER_REPO).split(NODE).join("node"));
+  for (const value of learned) {
+    text = text.replace(new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(value)}(?![A-Za-z0-9])`, "gi"), "redacted");
+  }
+  return scrubUserName(text, user);
+}
+
+// Writes a recording's files, each made safe first, or none of them:
+// `streams` ({ path, lines }, the CLI's stdout lines), `records` ({ path,
+// text }, a session record) and `others` ({ path, text }, a meta file or a
+// fixture of its own). In order:
+//   - a stream line that is not JSON is written as a JSON string;
+//   - a `get_context_usage` answer keeps only its figures (elideStdoutLine);
+//   - a record keeps only the entries the adapter reads (elide);
+//   - every name, id and path of a session outside `pair` is replaced, and a
+//     run where one survives writes nothing (scratch-pair.mjs, redactPeers);
+//   - this checkout's path, this Node's, the account's details and words,
+//     and the machine's user name are replaced (scrub);
+//   - a file that still carries something shaped like a token, a key or a
+//     code, or an account detail, writes nothing;
+// then a warning for a user name that survives inside a word, and the
+// redactor's check of what was written. Answers the paths written, or why
+// nothing was (`refused`, with `findings` as `<file>:<line>: <kind>`).
+export function writeRecording({ streams = [], records = [], others = [] }, { pair = { names: [], ids: [] }, user = userInfo().username } = {}) {
+  const asJson = (line) => {
+    try {
+      JSON.parse(line);
+      return line;
+    } catch {
+      return JSON.stringify(line);
+    }
+  };
+  const lines = streams.map((s) => s.lines.map(asJson).map(elideStdoutLine));
+  const learned = learnedValues(lines.flat());
+  let peers;
+  try {
+    peers = redactPeers({ streams: lines, records: records.map((r) => elide(r.text)), others: others.map((o) => o.text) }, pair);
+  } catch (error) {
+    return { written: [], refused: error.message, findings: [] };
+  }
+  const files = [
+    ...streams.map((s, i) => ({ path: s.path, text: peers.streams[i].join("\n") + "\n" })),
+    ...records.map((r, i) => ({ path: r.path, text: peers.records[i] })),
+    ...others.map((o, i) => ({ path: o.path, text: peers.others[i] })),
+  ].map((f) => ({ ...f, text: scrub(f.text, learned, user) }));
+  const findings = files.flatMap((f) => [
+    ...secretsIn(f.text).map(({ line, kind }) => `${basename(f.path)}:${line}: ${kind}`),
+    ...accountDetails(f.text).map(({ line, field }) => `${basename(f.path)}:${line}: ${field} as recorded`),
+  ]);
+  if (findings.length) return { written: [], refused: "a line carries what looks like a token, a key, a code or an account detail", findings };
+  for (const f of files) {
+    mkdirSync(dirname(f.path), { recursive: true });
+    writeFileSync(f.path, f.text);
+    // The scrub matches the user name as a word; say so if it survives elsewhere.
+    if (user.length >= 3 && f.text.toLowerCase().includes(user.toLowerCase())) {
+      console.error(`WARNING: ${f.path} still contains the user name; redact it before committing`);
+    }
+  }
+  const written = files.map((f) => f.path);
+  checkWritten(written);
+  return { written, refused: null, findings: [], peers };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
