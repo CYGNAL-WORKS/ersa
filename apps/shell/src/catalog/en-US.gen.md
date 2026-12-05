@@ -516,7 +516,7 @@ The latest part of the conversation is permanently deleted. Its earlier parts ar
 
 ### `rail.delete.conversationUnknownDetail`
 
-The conversation is permanently deleted, but not any earlier parts of it.
+This session's part of the conversation is permanently deleted. Any other parts aren't deleted.
 
 ### `rail.delete.folderAndBranchDetail`
 

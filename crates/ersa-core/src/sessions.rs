@@ -919,7 +919,7 @@ impl Handle {
                 reported: Default::default(),
                 last_activity_at: None,
                 record_found: false,
-            earlier_records: None,
+                earlier_records: None,
                 titles_taken: 0,
             }),
             hub: Mutex::default(),

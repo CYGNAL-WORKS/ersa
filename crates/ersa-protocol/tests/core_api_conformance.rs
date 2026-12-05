@@ -113,6 +113,7 @@ fn session() -> Session {
         unseen: true,
         last_activity_at: Some("2026-10-31T12:05:00.250Z".into()),
         deleting: Some(Deleting::Failed),
+        has_earlier_records: Some(true),
         tile: tile(),
     }
 }

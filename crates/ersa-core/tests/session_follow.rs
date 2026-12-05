@@ -579,7 +579,10 @@ async fn delete_deletes_the_current_record_alone() {
     client.result("session.delete", json!({ "id": id })).await;
 
     let records = backend.records.lock().unwrap().clone();
-    assert!(!records.contains_key("rec-next"), "the current record stays");
+    assert!(
+        !records.contains_key("rec-next"),
+        "the current record stays"
+    );
     assert!(records.contains_key(&first), "the earlier record went");
     assert_eq!(backend.stats.record_deletes.load(Ordering::SeqCst), 1);
     let outside = client.result("session.list_outside", json!({})).await;

@@ -53,14 +53,14 @@ describe("what the delete question says of the conversation", () => {
 
   it("promises nothing of earlier parts while Ersa doesn't know whether there are any", () => {
     const said = conversation();
-    expect(said).toContain("The conversation is permanently deleted, but not any earlier parts of it.");
-    expect(said).not.toContain("The conversation is permanently deleted.");
+    expect(said).toContain("This session's part of the conversation is permanently deleted. Any other parts aren't deleted.");
+    expect(said).not.toContain("The conversation is permanently deleted");
   });
 
   it("keeps what it said while deleting, and says nothing of the whole going while it reads", () => {
     expect(show({ kind: "deleting", goes: whatGoes(root, undefined), earlier: true }).textContent).toContain("Its earlier parts aren't deleted.");
     cleanup();
-    expect(show({ kind: "reading" }).textContent).toContain("but not any earlier parts of it.");
+    expect(show({ kind: "reading" }).textContent).toContain("This session's part of the conversation is permanently deleted.");
   });
 });
 

@@ -213,10 +213,11 @@ export const enUS = {
       deletingReason: "Ersa is deleting this session",
       title: "Delete {title}?",
       // What happens to the conversation. When the backend carried it on from earlier records, only its current record
-      // goes and the earlier ones stay (FLOW-ARCHIVE-DELETE-SESSION-R16); until Ersa knows, it promises neither.
+      // goes and the earlier ones stay (FLOW-ARCHIVE-DELETE-SESSION-R16). Until Ersa knows, it says only the session's
+      // own part goes, which is true too of a session on an earlier part another session carries on.
       conversationDetail: "The conversation is permanently deleted.",
       conversationLatestDetail: "The latest part of the conversation is permanently deleted. Its earlier parts aren't deleted.",
-      conversationUnknownDetail: "The conversation is permanently deleted, but not any earlier parts of it.",
+      conversationUnknownDetail: "This session's part of the conversation is permanently deleted. Any other parts aren't deleted.",
       folderAndBranchDetail: "The session's folder and branch {branch} are deleted too.",
       folderDetail: "The session's folder is deleted too.",
       // A branch that holds commits no other branch or remote holds is kept; the next line says why.
