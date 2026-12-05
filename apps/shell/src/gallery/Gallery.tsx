@@ -1266,7 +1266,7 @@ function MotionCard({ motion, held, hide, from, children }: { motion: string; he
   }, [held, hide]);
   // Each card sits in a slot of its own height, so the section is as tall whether or not a card shows at a given moment:
   // the screenshot test sizes the window to the page as first drawn, before the hold, and a card hidden then would
-  // leave the window short and the section's last row past it (#829).
+  // leave the window short and the section's last row past it.
   return (
     <div className="gallery-motion-slot">
       <div ref={card} className={`gallery-motion-card ${motion}`} data-arrive-from={from}>
