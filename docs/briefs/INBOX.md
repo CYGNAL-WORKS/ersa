@@ -17,4 +17,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 
 
-- [ ] 2026-12-05 FLOW-CO-WORK: no design page says how a message from another session looks (R02). Built meanwhile (#852): where the person's bubble sits, with its line edge, radius-lg and padding, but filled surface rather than surface-raised, headed by a MessagesSquare icon at size-icon-xs in ink-faint and "From {name}" in ui-small and ink-muted, `space-xs` above the words, a long name cut on one line with an ellipsis; heard as "Message from {name}", or "From another session" / "Message from another session" when the backend names none; no link back to the sending session, which Claude Desktop has (the peer's session id is the CLI's address, not an Ersa session). The turn gap before it is the person's bubble's, mid-turn too. TRANSCRIPT.md or DESIGN.md (Layout) should say it.
