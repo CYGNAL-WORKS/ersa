@@ -1214,7 +1214,7 @@ const deleteStates: [string, Exclude<DeletePhase, { kind: "deleted" }>][] = [
   ["Asked again", { kind: "asking", changed: true, earlier: false, goes: counted({ uncommitted: 4 }) }],
   ["Reading what would be lost", { kind: "reading" }],
   ["Deleting", { kind: "deleting", earlier: false, goes: counted({ uncommitted: 3 }) }],
-  ["Deletion failed", { kind: "failed", reason: "The folder is in use by another program: C:\\Users\\me\\.ersa\\workspaces\\ersa-7" }],
+  ["Deletion failed", { kind: "failed", earlier: false, reason: "The folder is in use by another program: C:\\Users\\me\\.ersa\\workspaces\\ersa-7" }],
 ];
 
 /** Throws while rendering, as a component given data it cannot read would. */

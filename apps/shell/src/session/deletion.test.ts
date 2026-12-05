@@ -177,6 +177,21 @@ describe("the delete question against Core", () => {
     const three = run(fakeCore({ "session.list": [listing()] }).client, root);
     await three.deletion.start();
     expect(three.last()).not.toHaveProperty("earlier");
+    // A deletion that fails keeps what the question said.
+    const failing = run(
+      fakeCore({
+        "session.list": [listing(true)],
+        "session.delete": [
+          () => {
+            throw refusal("internal", "The folder is in use.");
+          },
+        ],
+      }).client,
+      root,
+    );
+    await failing.deletion.start();
+    await failing.deletion.confirm();
+    expect(failing.last()).toMatchObject({ kind: "failed", earlier: true });
     // A list that could not be read says nothing either.
     const four = run(fakeCore({}).client, root);
     await four.deletion.start();

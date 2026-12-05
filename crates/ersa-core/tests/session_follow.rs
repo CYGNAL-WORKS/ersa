@@ -701,3 +701,54 @@ async fn a_session_on_an_earlier_record_another_holds_is_not_known() {
     let session = listed(&mut client, &current).await;
     assert_eq!(session["has_earlier_records"], true, "{session:#}");
 }
+
+/// When a list can't have its folder's turn in time, because another list
+/// is following that folder's sessions, what Core knew of their earlier
+/// records is no longer known: it says nothing of them rather than what an
+/// earlier listing said.
+// verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_that_could_not_have_the_folders_turn_says_nothing_of_earlier_records() {
+    let backend = Backend::default();
+    let core = start_with_adapters(
+        tempdir(),
+        |config| config.follow_turn_limit = Duration::from_millis(200),
+        vec![backend.adapter(fake::BACKEND)],
+    )
+    .await;
+    let mut client = core.client().await;
+    let project = project(&mut client, core.dir.path()).await;
+    let root = workspaces(&mut client, &project["id"]).await.remove(0);
+    let folder = path(&root);
+    let (id, first) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&first]);
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["has_earlier_records"], true, "{session:#}");
+
+    // A window's list has the folder's turn, and its listing waits.
+    let gate = backend.hold(&folder);
+    let listings = backend.listings_of(&folder).len();
+    let mut window = core.client().await;
+    let holding = window.request("session.list", json!({})).await;
+    listed_times(&backend, &folder, listings + 1).await;
+
+    let session = listed(&mut client, &id).await;
+    assert!(session.get("has_earlier_records").is_none(), "{session:#}");
+
+    drop(gate);
+    window.response(holding).await;
+}

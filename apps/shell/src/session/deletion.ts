@@ -93,7 +93,7 @@ export type DeletePhase =
   /** Confirmed, and deleting. */
   | { kind: "deleting"; goes: WhatGoes; earlier?: boolean }
   /** Reading or deleting failed, for this reason; Try again reads what is left and asks again (R07). */
-  | { kind: "failed"; reason: string }
+  | { kind: "failed"; reason: string; earlier?: boolean }
   /** Deleted: the session is gone. */
   | { kind: "deleted" };
 
@@ -147,7 +147,7 @@ export class Deletion {
       this.learn(listed);
       this.ask(changes, false);
     } catch (error) {
-      this.set({ kind: "failed", reason: describeError(error) });
+      this.set({ kind: "failed", reason: describeError(error), ...this.said() });
     }
   }
 
@@ -162,7 +162,8 @@ export class Deletion {
       // What would be lost changed since the question: Core answers with what it is now, and Ersa asks again (R08).
       const changes = staleChanges(error);
       if (changes) this.ask(changes, true);
-      else this.set({ kind: "failed", reason: reasonOf(error) });
+      // It keeps saying what it said of the conversation, which a failure does not change.
+      else this.set({ kind: "failed", reason: reasonOf(error), ...this.said() });
     }
   }
 

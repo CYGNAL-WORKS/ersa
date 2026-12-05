@@ -61,10 +61,13 @@ describe("what the delete question says of the conversation", () => {
   });
 
   // verifies: FLOW-ARCHIVE-DELETE-SESSION-R17
-  it("keeps what it said while deleting, and says nothing of the whole going while it reads", () => {
+  it("keeps what it said while deleting and after a failure, and says nothing of the whole going while it reads", () => {
     expect(show({ kind: "deleting", goes: whatGoes(root, undefined), earlier: true }).textContent).toContain("Its earlier parts aren't deleted.");
     cleanup();
     expect(show({ kind: "reading" }).textContent).toContain("This session's part of the conversation is permanently deleted.");
+    // A failed deletion goes on saying what the question said.
+    cleanup();
+    expect(show({ kind: "failed", reason: "The folder is in use.", earlier: false }).textContent).toContain("The conversation is permanently deleted.");
   });
 });
 
