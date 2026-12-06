@@ -907,7 +907,10 @@ async fn detaching_a_started_session_leaves_it_none_and_keeps_its_own() {
     let now = listed(&mut client, &middle).await;
     assert_eq!(now.get("started_by"), None, "{now:#}");
     // What it started still names it (FLOW-ORGANIZE-SESSIONS-R47).
-    assert_eq!(listed(&mut client, &last).await["started_by"], middle.as_str());
+    assert_eq!(
+        listed(&mut client, &last).await["started_by"],
+        middle.as_str()
+    );
 
     // A session with none is left as it is.
     let unchanged = client
@@ -928,5 +931,8 @@ async fn detaching_a_started_session_leaves_it_none_and_keeps_its_own() {
     let (_core, mut client) = support::restarted(core, FakeAdapter::with_records(records)).await;
     let again = listed(&mut client, &middle).await;
     assert_eq!(again.get("started_by"), None, "{again:#}");
-    assert_eq!(listed(&mut client, &last).await["started_by"], middle.as_str());
+    assert_eq!(
+        listed(&mut client, &last).await["started_by"],
+        middle.as_str()
+    );
 }
