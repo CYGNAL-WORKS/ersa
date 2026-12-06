@@ -17,4 +17,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 
 
-- [ ] 2026-12-05 FLOW-CO-WORK (docs/design/TRANSCRIPT.md, Tool cards): where a tool result's images sit in the open card is unsaid. Built meanwhile: under the "Output" label ("Error" for a failed call), first the images, wrapping from the leading edge `space-sm` apart, then the text output when there is any; a result with images and no text never reads "No output"; and the open part eases its height when a result arrives while the card is open, as opening does.
