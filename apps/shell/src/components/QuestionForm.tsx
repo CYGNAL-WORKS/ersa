@@ -1,14 +1,14 @@
-import { Check, LoaderCircle } from "lucide-react";
-import { type MouseEvent, type ReactNode, useId } from "react";
+import { Check } from "lucide-react";
+import { type ReactNode, useId } from "react";
 import { t } from "../catalog";
 import type { QuestionAsked } from "../protocol/agent-events.gen";
 import type { Answer, Reply } from "../session/answers";
 import { type Draft, answersOf, choose, chosenOf, hasOptions, takesWords, wordsOf, write } from "../session/questionForm";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+// The answers' block, row and ring are the ones a permission request's answers use.
+import { AnswerRing, AnswersBlock, handOff } from "./PermissionAnswers";
 import { Revealed } from "./Revealed";
-// The answers' row, notes and ring are the ones a permission request's answers use.
-import "./PermissionAnswers.css";
 import "./QuestionForm.css";
 
 interface QuestionFormProps {
@@ -40,21 +40,9 @@ export function QuestionForm({ questions, answer, live, reconnectingNote = true,
   // One answer at a time, and none while Core can't be reached (R18, R20).
   const unavailable = sending !== undefined || !live;
   const answers = answersOf(questions, draft);
-  // Choosing an answer makes every answer unavailable, so focus moves to the surface around them (the shelf, or the
-  // transcript's card, each focusable outside the tab order) rather than fall to the page with the button.
-  const send = (reply: Reply) => (event: MouseEvent<HTMLButtonElement>) => {
-    const holder = event.currentTarget.closest<HTMLElement>('[tabindex="-1"]');
-    onAnswer(reply);
-    holder?.focus();
-  };
+  const send = (reply: Reply) => handOff(() => onAnswer(reply));
   // The answer on its way leads its label with a ring.
-  const ring = (declined: boolean) =>
-    sending !== undefined &&
-    (sending === "decline") === declined && (
-      <span className="answers-ring" aria-hidden="true">
-        <Icon icon={LoaderCircle} size="icon-xs" />
-      </span>
-    );
+  const ring = (declined: boolean) => sending !== undefined && (sending === "decline") === declined && <AnswerRing />;
   return (
     <>
       {questions.map((q, i) => {
@@ -120,25 +108,7 @@ export function QuestionForm({ questions, answer, live, reconnectingNote = true,
         );
       })}
       {between}
-      <div className="answers" aria-busy={sending !== undefined || undefined}>
-        {!live && reconnectingNote && (
-          <p className="answers-note" role="status">
-            {t("rail.shelf.reconnectingNote")}
-          </p>
-        )}
-        {live && answer?.state === "unknown" && (
-          // No failure: a caution glyph, as the composer's note for a message (FLOW-APPROVE-PERMISSION-R31).
-          <p className="answers-note answers-unknown" role="status">
-            <span className="glyph" data-tone="caution" aria-hidden="true" />
-            <span>{t("rail.shelf.answerUnknownNote")}</span>
-          </p>
-        )}
-        {live && answer?.state === "failed" && (
-          <div className="answers-refused" role="alert">
-            <p className="problem">{t("rail.shelf.answerRefusedError")}</p>
-            <p className="answers-reason">{answer.message}</p>
-          </div>
-        )}
+      <AnswersBlock answer={answer} live={live} reconnectingNote={reconnectingNote}>
         <div className="answers-row">
           <Button variant="quiet" disabled={unavailable} onClick={send("decline")}>
             {ring(true)}
@@ -149,7 +119,7 @@ export function QuestionForm({ questions, answer, live, reconnectingNote = true,
             {t("rail.shelf.answerButton")}
           </Button>
         </div>
-      </div>
+      </AnswersBlock>
     </>
   );
 }

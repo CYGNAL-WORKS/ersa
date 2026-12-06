@@ -1668,7 +1668,7 @@ describe("archiving a session from its tile, and an archived session read-only",
     expect(callsOf(core, "session.resume")).toEqual([{ id: "s2" }]);
     // Focus comes back to Resume once it can be pressed again.
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Resume" }));
-    const alert = screen.getAllByRole("alert").find((a) => a.classList.contains("archived-problem"));
+    const alert = screen.getAllByRole("alert").find((a) => a.classList.contains("composer-status-problem"));
     expect(alert?.textContent).toContain("Ersa can't resume this session.");
     expect(alert?.textContent).toContain("milestone M1");
     expect(composerBox()).toBeNull();
@@ -1684,7 +1684,7 @@ describe("archiving a session from its tile, and an archived session read-only",
     });
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     await settle();
-    const alert = screen.getAllByRole("alert").find((a) => a.classList.contains("archived-problem"));
+    const alert = screen.getAllByRole("alert").find((a) => a.classList.contains("composer-status-problem"));
     expect(alert?.textContent).toBe("Ersa can't resume this session. This session's folder no longer exists. Put the folder back, then try again.");
     expect(composerBox()).toBeNull();
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
@@ -1702,7 +1702,7 @@ describe("archiving a session from its tile, and an archived session read-only",
     });
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     await settle();
-    const alert = screen.getAllByRole("alert").find((a) => a.classList.contains("archived-problem"));
+    const alert = screen.getAllByRole("alert").find((a) => a.classList.contains("composer-status-problem"));
     expect(alert?.textContent).toBe(`Ersa can't resume this session. ${said}`);
     expect(alert?.textContent).not.toContain("core's own words");
     expect(composerBox()).toBeNull();
@@ -1714,7 +1714,7 @@ describe("archiving a session from its tile, and an archived session read-only",
   const puttingBack = "Putting the session's folder back…";
   // The note's words as shown: the line not shown is faded out and hidden from assistive technology.
   const noteWords = () => document.querySelector(".archived-words [data-shown]")?.textContent;
-  const heard = () => document.querySelector(".archived [role='status']")?.textContent;
+  const heard = () => document.querySelector(".archived-note [role='status']")?.textContent;
   const reportPuttingBack = (core: ReturnType<typeof fakeCore>, session = "s2") =>
     act(() => core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: session, phase: "putting_back" } }));
 
@@ -1761,7 +1761,7 @@ describe("archiving a session from its tile, and an archived session read-only",
 
     fireEvent.click(tileNamed("Fix the build") as HTMLElement);
     await settle();
-    expect(document.querySelector(".archived")).toBeNull();
+    expect(document.querySelector(".archived-note")).toBeNull();
     fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /^Show/ }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "All" }));

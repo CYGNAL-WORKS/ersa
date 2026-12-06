@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
 import type { Answer, Decision, Reply } from "../session/answers";
@@ -31,23 +31,39 @@ export function PermissionAnswers({ request, answer, live, reconnectingNote = tr
   const sending = answer?.state === "sending" ? answer.decision : undefined;
   // One answer at a time, and none while Core can't be reached (R18, R20).
   const unavailable = sending !== undefined || !live;
-  // Choosing an answer makes every answer unavailable, so focus moves to the surface around them (the shelf, or
-  // the transcript's card, each focusable outside the tab order) rather than fall to the page with the button.
-  const choose = (decision: Decision) => (event: MouseEvent<HTMLButtonElement>) => {
-    const holder = event.currentTarget.closest<HTMLElement>('[tabindex="-1"]');
-    onDecide(decision);
-    holder?.focus();
-  };
+  const choose = (decision: Decision) => handOff(() => onDecide(decision));
   // The answer on its way leads its label with a ring.
-  const ring = (decision: Decision) =>
-    sending !== undefined &&
-    same(sending, decision) && (
-      <span className="answers-ring" aria-hidden="true">
-        <Icon icon={LoaderCircle} size="icon-xs" />
-      </span>
-    );
+  const ring = (decision: Decision) => sending !== undefined && same(sending, decision) && <AnswerRing />;
   return (
-    <div className="answers" aria-busy={sending !== undefined || undefined}>
+    <AnswersBlock answer={answer} live={live} reconnectingNote={reconnectingNote}>
+      {suggestions.map((s, i) => (
+        <Button key={i} className="answers-suggestion" disabled={unavailable} onClick={choose({ suggestion: i })}>
+          {ring({ suggestion: i })}
+          <Revealed text={s.label} />
+        </Button>
+      ))}
+      <div className="answers-row">
+        <Button variant={denyFirst ? "primary" : "quiet"} disabled={unavailable} onClick={choose("deny")}>
+          {ring("deny")}
+          {t("rail.shelf.denyButton")}
+        </Button>
+        <Button variant={denyFirst ? "quiet" : "primary"} disabled={unavailable} onClick={choose("allow")}>
+          {ring("allow")}
+          {t("rail.shelf.allowButton")}
+        </Button>
+      </div>
+    </AnswersBlock>
+  );
+}
+
+/**
+ * The answers' block, which a permission request's answers and a question's form share (docs/design/RAIL.md, The
+ * shelf): above the answers it holds, it says Ersa is reconnecting (unless the surface around it already does), that
+ * Ersa can't tell an answer reached the agent (FLOW-APPROVE-PERMISSION-R31), or that one was not taken, with why (R19).
+ */
+export function AnswersBlock({ answer, live, reconnectingNote, children }: { answer?: Answer; live: boolean; reconnectingNote: boolean; children: ReactNode }) {
+  return (
+    <div className="answers" aria-busy={answer?.state === "sending" || undefined}>
       {!live && reconnectingNote && (
         <p className="answers-note" role="status">
           {t("rail.shelf.reconnectingNote")}
@@ -66,24 +82,31 @@ export function PermissionAnswers({ request, answer, live, reconnectingNote = tr
           <p className="answers-reason">{answer.message}</p>
         </div>
       )}
-      {suggestions.map((s, i) => (
-        <Button key={i} className="answers-suggestion" disabled={unavailable} onClick={choose({ suggestion: i })}>
-          {ring({ suggestion: i })}
-          <Revealed text={s.label} />
-        </Button>
-      ))}
-      <div className="answers-row">
-        <Button variant={denyFirst ? "primary" : "quiet"} disabled={unavailable} onClick={choose("deny")}>
-          {ring("deny")}
-          {t("rail.shelf.denyButton")}
-        </Button>
-        <Button variant={denyFirst ? "quiet" : "primary"} disabled={unavailable} onClick={choose("allow")}>
-          {ring("allow")}
-          {t("rail.shelf.allowButton")}
-        </Button>
-      </div>
+      {children}
     </div>
   );
+}
+
+/** The ring that leads the label of the answer on its way. */
+export function AnswerRing() {
+  return (
+    <span className="answers-ring" aria-hidden="true">
+      <Icon icon={LoaderCircle} size="icon-xs" />
+    </span>
+  );
+}
+
+/**
+ * A click handler that answers, then moves focus to the surface around the answers (the shelf, or the transcript's
+ * card, each focusable outside the tab order): answering makes every answer unavailable, so focus would otherwise
+ * fall to the page with the button.
+ */
+export function handOff(answer: () => void) {
+  return (event: MouseEvent<HTMLButtonElement>) => {
+    const holder = event.currentTarget.closest<HTMLElement>('[tabindex="-1"]');
+    answer();
+    holder?.focus();
+  };
 }
 
 function same(a: Decision | Reply, b: Decision): boolean {

@@ -461,7 +461,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
               </p>
             )}
             {asking === undefined && addFailed && (
-              <p className="problem new-session-problem" role="alert">
+              <p className="problem composer-status-problem new-session-problem" role="alert">
                 {addFailed.message}
               </p>
             )}

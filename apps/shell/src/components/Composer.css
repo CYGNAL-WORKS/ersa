@@ -58,16 +58,22 @@
   display: none;
 }
 
-/* One line, size-control high at least, padded space-sm at the sides, in ui-small and ink-muted. */
+/* The status line's place and type: size-control high at least, padded space-sm at the sides, in ui-small. A problem
+   said in its place, above the archived note or on the new-session screen, reads this one rule. */
+.composer-status-line,
+.composer-status-problem {
+  min-height: var(--size-control);
+  padding: 0 var(--space-sm);
+  font-size: var(--type-ui-small-size);
+  line-height: var(--type-ui-small-leading);
+}
+
+/* One line in ink-muted. */
 .composer-status-line {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  min-height: var(--size-control);
   margin: 0;
-  padding: 0 var(--space-sm);
-  font-size: var(--type-ui-small-size);
-  line-height: var(--type-ui-small-leading);
   color: var(--color-ink-muted);
   overflow-wrap: anywhere;
   animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
