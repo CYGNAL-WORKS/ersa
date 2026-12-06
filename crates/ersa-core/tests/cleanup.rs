@@ -223,8 +223,10 @@ async fn a_workspace_whose_conversation_went_on_elsewhere_is_not_inactive() {
 
 /// A workspace whose sessions could not follow their conversations this
 /// time, because its folder could not be listed, is not judged inactive:
-/// its sessions' records may be ones their conversations have left.
+/// its sessions' records may be ones their conversations have left. One
+/// whose sessions are all archived is listed all the same.
 // verifies: FLOW-CLEAN-UP-R35
+// verifies: FLOW-CLEAN-UP-R36
 #[tokio::test(flavor = "multi_thread")]
 async fn a_workspace_whose_sessions_could_not_follow_is_not_judged_inactive() {
     let fake = FakeAdapter::new(1);
@@ -234,17 +236,31 @@ async fn a_workspace_whose_sessions_could_not_follow_is_not_judged_inactive() {
     session_in(&mut s, &unlisted).await;
     let left = s.workspace().await;
     session_in(&mut s, &left).await;
-    let folder = unlisted["path"].as_str().unwrap().to_string();
-    adapter
-        .folder_listings
-        .lock()
-        .unwrap()
-        .insert(folder, fake::FolderListing::Fails);
+    // Kept by the sweep for its uncommitted file once archived.
+    let archived = s.workspace().await;
+    let session = session_in(&mut s, &archived).await;
+    std::fs::write(
+        folder(&archived).join("notes.txt"),
+        "mine
+",
+    )
+    .unwrap();
+    archive(&mut s, &clock, &session).await;
+    for workspace in [&unlisted, &archived] {
+        let folder = workspace["path"].as_str().unwrap().to_string();
+        adapter
+            .folder_listings
+            .lock()
+            .unwrap()
+            .insert(folder, fake::FolderListing::Fails);
+    }
     clock.time_passed(31 * DAY);
 
     let listed = list(&mut s, 30).await;
 
-    assert_eq!(ids(&listed, "workspace"), vec![ws_id(&left)], "{listed}");
+    let mut expected = vec![ws_id(&left), ws_id(&archived)];
+    expected.sort();
+    assert_eq!(ids(&listed, "workspace"), expected, "{listed}");
 }
 
 /// `inactive_days` is 30, 60 or 90; anything else is `invalid_params`.
