@@ -235,7 +235,6 @@ describe("Move to section on a starting session", () => {
     await settle();
   }
 
-  // verifies: FLOW-ORGANIZE-SESSIONS-R45
   it("moves the sessions whose tiles are beneath it to that section, so the line is not split", async () => {
     const core = await start({}, { groupBy: "section" });
     expect(groups()).toEqual([
@@ -267,7 +266,6 @@ describe("Move to section on a starting session", () => {
     expect(beneath("Check the installer")).toBe("Plan the release");
   });
 
-  // verifies: FLOW-ORGANIZE-SESSIONS-R45
   // verifies: FLOW-ORGANIZE-SESSIONS-R22
   it("unpins each session it moves into a section, the line following a pinned starting session", async () => {
     const pinned = line.map((s) => (s.id === "lead" || s.id === "middle" ? { ...s, pinned: true } : s));
@@ -282,6 +280,7 @@ describe("Move to section on a starting session", () => {
   });
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R15
+  // verifies: FLOW-ORGANIZE-SESSIONS-R51
   it("asks for none of theirs when Core refuses the starting session's move", async () => {
     const core = await start(
       {
