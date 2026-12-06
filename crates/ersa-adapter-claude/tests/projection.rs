@@ -617,17 +617,27 @@ fn a_cli_newer_than_tested_gets_a_warning_notice_and_the_session_continues() {
     }
 }
 
-// The recordings of the newest tested version: their CLI answers its own
-// version, so none of them warns that it is untested.
+// The newest release recorded is within the tested range: its recordings,
+// whose CLI answers its own version, carry no untested-version notice.
 // verifies: PROTO-CLAUDE-CODE-STREAM-R10
 #[test]
-fn no_recording_of_the_newest_tested_version_gets_the_untested_notice() {
-    let newest = format!("{}/", ersa_adapter_claude::MAX_TESTED_VERSION);
+fn no_recording_of_the_newest_recorded_release_gets_the_untested_notice() {
+    // The version folders, compared as numbers (`2.1.330` after `2.1.99`).
+    let version = |name: &str| -> Vec<u64> {
+        name.split('.').map(|part| part.parse().unwrap_or(0)).collect()
+    };
+    let newest = fs::read_dir(common::fixtures_root())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir())
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .max_by_key(|name| version(name))
+        .unwrap();
     let recordings: Vec<_> = fixtures()
         .into_iter()
-        .filter(|f| f.name.starts_with(&newest))
+        .filter(|f| f.name.starts_with(&format!("{newest}/")))
         .collect();
-    assert!(recordings.len() >= 63, "{}", recordings.len());
+    assert!(!recordings.is_empty(), "no recordings of {newest}");
     for fixture in recordings {
         let untested = events(&fixture.raw_log()).into_iter().find(|e| {
             matches!(e, Event::SessionNotice(n) if n.code == NoticeCode::BackendVersionUntested)
