@@ -104,8 +104,10 @@ test("two start_session calls from one session sit beneath its tile, which count
 
   await count.click();
   await expect(count).toHaveAttribute("aria-expanded", "false");
-  await expect(beneath.locator("[data-session-id]", { hasText: "Helper" })).toBeHidden();
-  await expect(beneath.locator("[data-session-id]", { hasText: "Reviewer" })).toBeHidden();
+  // Folded away: closed to no height and faded out, out of reach and not read.
+  await expect(beneath).toHaveAttribute("inert", "");
+  await expect(beneath).toHaveCSS("opacity", "0");
+  expect((await beneath.boundingBox())?.height).toBe(0);
   await ersa.shot("beneath-collapsed-dark");
   await page.emulateMedia({ colorScheme: "light" });
   await ersa.shot("beneath-collapsed-light");
