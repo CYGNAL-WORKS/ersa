@@ -98,9 +98,3 @@
 .new-session[data-noted] .new-session-above {
   height: auto;
 }
-
-/* Why choosing or adding a folder failed, in the status line's place and type (Composer.css), but only as tall as its
-   words: COMPOSER.md has it shown as a refused message is, size-control high, which is a change of its own. */
-.problem.new-session-problem {
-  min-height: auto;
-}

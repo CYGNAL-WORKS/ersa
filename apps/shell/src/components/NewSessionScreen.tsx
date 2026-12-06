@@ -14,7 +14,7 @@ import { type Attached, pathName } from "../session/attachments";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
-import { Composer, StatusLine, type Unavailable } from "./Composer";
+import { Composer, StatusLine, StatusProblem, type Unavailable } from "./Composer";
 import { ContextRing } from "./ContextRing";
 import { type ControlKey, DEFAULT_EFFORT, type Host, SessionControls } from "./SessionControls";
 import { SignInNote } from "./SignInNote";
@@ -461,9 +461,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
               </p>
             )}
             {asking === undefined && addFailed && (
-              <p className="problem composer-status-problem new-session-problem" role="alert">
-                {addFailed.message}
-              </p>
+              <StatusProblem>{addFailed.message}</StatusProblem>
             )}
             {noteHere && !aboveTaken && <StatusLine unavailable={unavailable} sending={starting} dialogFailed={false} marked={false} />}
           </div>

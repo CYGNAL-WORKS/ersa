@@ -540,6 +540,9 @@ describe("adding a project from the new-session screen", () => {
     });
     await addFromChip();
     expect(screen.getByRole("alert").textContent).toBe("D:/clones/stranger is not a folder");
+    // Said as a refused message is: the status line, led by a glyph in danger.
+    expect(screen.getByRole("alert").classList.contains("composer-status-line")).toBe(true);
+    expect(screen.getByRole("alert").querySelector(".glyph")?.getAttribute("data-tone")).toBe("danger");
     fireEvent.click(screen.getByRole("button", { name: /^Project:/ }));
     fireEvent.click(screen.getByRole("option", { name: /beta/ }));
     expect(chipValue()).toBe("Project: beta");

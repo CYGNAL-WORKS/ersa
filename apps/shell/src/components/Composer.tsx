@@ -390,6 +390,19 @@ function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Atta
 }
 
 /**
+ * A problem in the status line, as a refused message says it: led by a glyph in danger, announced as an alert. The
+ * new-session screen says why a folder could not be added with it too (docs/design/COMPOSER.md).
+ */
+export function StatusProblem({ children }: { children: ReactNode }) {
+  return (
+    <p className="composer-status-line" role="alert">
+      <span className="glyph" data-tone="danger" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
+
+/**
  * One message at a time, first that Ersa can't reach the sessions, then, while the box is available, a system dialog
  * for attachments that failed to open, then a send whose outcome Ersa can't tell, then a
  * refused message, then a refused change to the session, then detecting backends, then a host with no backend or
@@ -405,12 +418,7 @@ export function StatusLine({ unavailable, sending, refusedChange, dialogFailed, 
   // A dialog the user just tried to open answers what they did, so it shows in place of a line already there, which
   // shows again once it goes (R23); only while the box is available. A newer refusal ends it in the composer (R24).
   if (dialogFailed && unavailable === undefined) {
-    return (
-      <p className="composer-status-line" role="alert">
-        <span className="glyph" data-tone="danger" aria-hidden="true" />
-        {t("composer.attach.dialogFailedError")}
-      </p>
-    );
+    return <StatusProblem>{t("composer.attach.dialogFailedError")}</StatusProblem>;
   }
   if (sending?.state === "unknown") {
     // Never that it failed: it may have arrived (FLOW-SEND-MESSAGE-R15).
@@ -423,20 +431,10 @@ export function StatusLine({ unavailable, sending, refusedChange, dialogFailed, 
   }
   // A refusal naming an attachment is said beside it; when that one is gone, as removed while the send was on its way, it is said here.
   if (sending?.state === "failed" && (sending.index === undefined || !marked)) {
-    return (
-      <p className="composer-status-line" role="alert">
-        <span className="glyph" data-tone="danger" aria-hidden="true" />
-        {sending.message}
-      </p>
-    );
+    return <StatusProblem>{sending.message}</StatusProblem>;
   }
   if (refusedChange !== undefined) {
-    return (
-      <p className="composer-status-line" role="alert">
-        <span className="glyph" data-tone="danger" aria-hidden="true" />
-        {refusedChange}
-      </p>
-    );
+    return <StatusProblem>{refusedChange}</StatusProblem>;
   }
   if (unavailable === "detecting") return <p className="composer-status-line">{t("composer.detectingProgress")}</p>;
   if (typeof unavailable === "object" && "cantFind" in unavailable) {

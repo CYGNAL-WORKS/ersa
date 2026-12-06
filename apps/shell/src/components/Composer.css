@@ -58,8 +58,8 @@
   display: none;
 }
 
-/* The status line's place and type: size-control high at least, padded space-sm at the sides, in ui-small. A problem
-   said in its place, above the archived note or on the new-session screen, reads this one rule. */
+/* The status line's place and type: size-control high at least, padded space-sm at the sides, in ui-small. A refused
+   resume, said above the archived note in the status line's place, reads this one rule. */
 .composer-status-line,
 .composer-status-problem {
   min-height: var(--size-control);
