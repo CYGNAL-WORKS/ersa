@@ -38,6 +38,7 @@ import { type Attached, attached, sendable, unreadable, waitingName } from "./se
 import { answered, sessionDrafts } from "./session/draft";
 import { type Follower, type Kept, type SendProgress, type SessionView, type Sending, follow, keptAfter, progressOf, progressed, waitingOf } from "./session/follow";
 import { type Moving, sectionsUnavailable, useSections } from "./session/sections";
+import { beneathOf } from "./session/tree";
 import { initialStage, showsScreen, stage } from "./session/stage";
 import { RESET_PATCH, choicePatch, collapsePatch, collapseStartedPatch, useLocalDay, useRailArrangement } from "./session/arrangement";
 import { useSessionNote, useSignIns } from "./session/signIn";
@@ -251,16 +252,23 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   type Arrange = Omit<SessionArrangeParams, "id">;
   const arrangeSession = async <T extends object>(track: Dispatch<SetStateAction<Record<string, Sending & T>>>, id: string, fields: Arrange, tag: T): Promise<boolean> => {
     track((t) => ({ ...t, [id]: { state: "sending", ...tag } }));
+    const answer = await sendArrange(id, fields);
+    if (answer.taken) {
+      track(({ [id]: _, ...rest }) => rest);
+      answer.show();
+    } else track((t) => ({ ...t, [id]: { state: "failed", message: answer.message, ...tag } }));
+    return answer.taken;
+  };
+  // Asks Core for the change and answers whether it took it: `show` puts the fields Core answered with in the rail.
+  const sendArrange = async (id: string, fields: Arrange): Promise<{ taken: true; show: () => void } | { taken: false; message: string }> => {
     try {
       const arranged = await client.call("session.arrange", { id, ...fields });
-      track(({ [id]: _, ...rest }) => rest);
-      // In no section, Core lists the session with no `section_id`, so the field is taken out.
+      // In no section, Core lists the session with no `section_id`, and detached with no `started_by`, so the field is
+      // taken out.
       const keys = Object.keys(fields) as (keyof Arrange & keyof Session)[];
-      connection.current?.changed(id, Object.fromEntries(keys.map((k) => [k, arranged[k]])));
-      return true;
+      return { taken: true, show: () => connection.current?.changed(id, Object.fromEntries(keys.map((k) => [k, arranged[k]]))) };
     } catch (error) {
-      track((t) => ({ ...t, [id]: { state: "failed", message: describeError(error), ...tag } }));
-      return false;
+      return { taken: false, message: describeError(error) };
     }
   };
 
@@ -698,11 +706,47 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   // Moving a pinned session to a section unpins it in the same change, so the move shows; to no section, the pin
   // stays (R22). A move into a section being made reads the pin as listed when its name was entered: the session's
   // Pin and Unpin wait while Core makes it (`movingShown`), so the pin can't change in this window meanwhile.
+  //
+  // A session whose tile has tiles beneath it takes them with it, so they stay beneath it (FLOW-ORGANIZE-SESSIONS-R50).
+  // Core changes one session at a time, so Ersa asks for the session's move first and, once Core has it, for each of
+  // theirs, and shows them all at once when every answer is in, so the line moves as one. A refusal leaves that
+  // session where Core has it and says why beneath its tile (R15); a refused first move asks for none of theirs (R51).
   const moveToSection = (id: string, sectionId: string | null) => {
-    const pinned = sessions.state === "ready" && sessions.sessions.some((s) => s.id === id && s.pinned);
-    const fields = sectionId !== null && pinned ? { section_id: sectionId, pinned: false } : { section_id: sectionId };
-    void arrangeSession<Pick<Moving, "change">>(setMoving, id, fields, { change: "section" });
+    const listed = sessions.state === "ready" ? sessions.sessions : [];
+    const fieldsOf = (s: Session | undefined): Arrange =>
+      sectionId !== null && s?.pinned ? { section_id: sectionId, pinned: false } : { section_id: sectionId };
+    // The tiles beneath it as the rail places them, those already where the move takes them left out.
+    const grouped = arrangement.groupBy === "section" && sections.view.state === "ready" ? sections.view.sections : undefined;
+    const line = beneathOf(listed, id, arrangement.show, grouped).filter((s) => (s.section_id ?? null) !== sectionId || (sectionId !== null && s.pinned));
+    const session = listed.find((s) => s.id === id);
+    if (line.length === 0) {
+      void arrangeSession<Pick<Moving, "change">>(setMoving, id, fieldsOf(session), { change: "section" });
+      return;
+    }
+    void moveLine(id, fieldsOf(session), line.map((s) => [s.id, fieldsOf(s)] as const));
   };
+  const moveLine = async (id: string, fields: Arrange, beneath: readonly (readonly [string, Arrange])[]) => {
+    const ids = [id, ...beneath.map(([b]) => b)];
+    setMoving((m) => ({ ...m, ...Object.fromEntries(ids.map((i) => [i, { state: "sending", change: "section" } as Moving])) }));
+    const first = await sendArrange(id, fields);
+    const rest = first.taken ? await Promise.all(beneath.map(([b, f]) => sendArrange(b, f))) : [];
+    const answers = [first, ...rest];
+    for (const answer of answers) if (answer.taken) answer.show();
+    setMoving((m) => {
+      const next = { ...m };
+      ids.forEach((i, at) => {
+        const answer = answers[at];
+        if (answer && !answer.taken) next[i] = { state: "failed", message: answer.message, change: "section" };
+        else delete next[i];
+      });
+      return next;
+    });
+  };
+
+  // Detach to top level (FLOW-ORGANIZE-SESSIONS-R46): Core stores that the session has no starting session, and its
+  // tile takes its own place once Core has it. The sessions it started keep it as theirs, so their tiles come beneath
+  // it (R47). A refusal leaves the tile where it was and says why beneath it (R15).
+  const detach = (id: string) => void arrangeSession<Pick<Moving, "change">>(setMoving, id, { started_by: null }, { change: "detach" });
   // A new section's heading, while it is shown with its name field: from the arrange menu, or from a session's Move
   // to section, which moves that session into it once named (FLOW-ORGANIZE-SESSIONS, steps 3 and 5). Sections are
   // seen only grouped by section, so choosing it under another grouping switches to grouping by section (R36).
@@ -1182,6 +1226,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               onToggleStarted={toggleStarted}
               onPin={pin}
               onMove={moveToSection}
+              onDetach={detach}
               moving={movingShown}
               sections={sections.view}
               onNewSection={startNewSection}
@@ -1280,6 +1325,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               onNewSession={() => dispatch({ type: "newSession" })}
               onPin={pin}
               onMove={moveToSection}
+              onDetach={detach}
               moving={movingShown}
               sections={sections.view}
               onNewSection={startNewSection}

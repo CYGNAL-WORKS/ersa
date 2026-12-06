@@ -177,9 +177,17 @@ export function RailTree(props: RailTreeProps) {
     if (inRail()) followTile(id);
   };
   const actionsOf = (s: Session): TileActions => {
-    const { pin, move, ...actions } = tileActions(s, props);
+    const { pin, move, detach, ...actions } = tileActions(s, props);
     return {
       ...actions,
+      // Detach moves the tile as Pin does, and focus follows it to its own place (docs/design/RAIL.md, The count).
+      detach: detach && {
+        ...detach,
+        onChoose: () => {
+          noteFocus(s.id);
+          detach.onChoose();
+        },
+      },
       pin: pin && {
         ...pin,
         onChoose: () => {
@@ -605,7 +613,15 @@ export function Refusals({
       {archive?.state === "failed" && <Problem lead={session.archived ? t("rail.tile.unarchiveError") : t("rail.tile.archiveError")} reason={archive.message} />}
       {pin?.state === "failed" && (
         <Problem
-          lead={pin.change === "section" ? t("rail.tile.moveError") : session.pinned ? t("rail.tile.unpinError") : t("rail.tile.pinError")}
+          lead={
+            pin.change === "section"
+              ? t("rail.tile.moveError")
+              : pin.change === "detach"
+                ? t("rail.tile.detachError")
+                : session.pinned
+                  ? t("rail.tile.unpinError")
+                  : t("rail.tile.pinError")
+          }
           reason={pin.message}
         />
       )}

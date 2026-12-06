@@ -767,6 +767,7 @@ fn writes(_session: &str) -> Vec<RowChange> {
             pinned: Some(true),
             section: Some(Some(SECTION.into())),
             unseen: None,
+            detach: false,
         },
         RowChange::Deleting(Deleting::Running),
         RowChange::Mode("plan".into()),
@@ -843,6 +844,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: Some(true),
         section: None,
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", pin);
     expected.pinned = true;
@@ -851,6 +853,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: None,
         section: Some(Some(SECTION.into())),
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", into_section);
     expected.section_id = Some(SECTION.into());
@@ -859,6 +862,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: Some(false),
         section: None,
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", unpin);
     expected.pinned = false;
@@ -867,6 +871,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: Some(true),
         section: Some(None),
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", out_of_it);
     (expected.pinned, expected.section_id) = (true, None);
@@ -875,6 +880,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: None,
         section: None,
         unseen: Some(true),
+        detach: false,
     };
     wrote(&mut state, "s1", mark_unseen);
     expected.unseen = true;
@@ -883,6 +889,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: None,
         section: None,
         unseen: Some(false),
+        detach: false,
     };
     wrote(&mut state, "s1", mark_seen);
     expected.unseen = false;
@@ -1718,6 +1725,7 @@ fn a_section_s_removal_and_an_arrangement_into_it_land_in_one_order() {
         pinned: None,
         section: Some(Some(SECTION.into())),
         unseen: None,
+        detach: false,
     };
     let removed = || Report::SectionRemoved {
         section: SECTION.into(),
