@@ -99,6 +99,18 @@ test("refuses a flag it does not know, rather than send it as a message, and sta
   }
 });
 
+test("refuses a line count for --cut-original, which names no fixed point in another version's record", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["cut", "--cwd", t.root, "--resume", "11111111-2222-4333-8444-555555555555", "--fork-session", "--cut-original", "4", "Say hello"]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /^usage: .*--cut-original tool-use\|prompt/);
+    assert.deepEqual(fakeLog(t), []);
+  } finally {
+    t.done();
+  }
+});
+
 // A fork's original, planted where the CLI keeps it: a prompt, an entry
 // the CLI writes beside it, a tool call, its result and the answer.
 function plantOriginal(t) {
@@ -119,7 +131,7 @@ function plantOriginal(t) {
   return { cwd, id, file };
 }
 
-for (const [cut, kept, uuids] of [["tool-use", 3, ["u1", "a1", "a2"]], ["prompt", 2, ["u1", "a1"]], ["4", 4, ["u1", "a1", "a2", "u2"]]]) {
+for (const [cut, kept, uuids] of [["tool-use", 3, ["u1", "a1", "a2"]], ["prompt", 2, ["u1", "a1"]]]) {
   test(`--cut-original ${cut} cuts the fork's original to ${kept} entries before the fork starts`, async () => {
     const t = setup();
     try {

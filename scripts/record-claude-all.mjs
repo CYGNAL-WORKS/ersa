@@ -34,12 +34,12 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CASES, SESSION_MODEL } from "./claude-cases.mjs";
-import { cliVersion, encodeCwd, removeAtExit } from "./claude-invocation.mjs";
+import { cliVersion, encodeCwd, isScratchFolder, removeAtExit } from "./claude-invocation.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const FIXTURES = join(HERE, "..", "docs", "briefs", "protocol", "fixtures", "claude-code");
@@ -102,9 +102,6 @@ function recorderArgv(c, { group, i, out, kept }) {
     ...args,
   ];
 }
-
-// Only a scratch folder a recorder made, under the temp folder, is ever removed.
-const isScratch = (dir) => typeof dir === "string" && basename(dir).startsWith("ersa-rec-") && resolve(dirname(dir)) === resolve(tmpdir());
 
 // A kept folder goes when the run ends, with the CLI's record folder for it.
 function removeKeptAtExit(dir) {
@@ -173,7 +170,7 @@ export async function recordAll(cases, { out, version, list = false, env = proce
           // The recorder names the folder it kept and the session it ran.
           const cwd = /^recorded \S+ \(\S+\) in (.+) \(kept\)$/m.exec(stdout)?.[1];
           const id = /^ {2}session ([0-9a-f-]{36}):/m.exec(stdout)?.[1];
-          if (!isScratch(cwd) || !id) throw new Error("the recorder named no scratch folder or session it kept");
+          if (!isScratchFolder(cwd) || !id) throw new Error("the recorder named no scratch folder or session it kept");
           removeKeptAtExit(cwd);
           kept.set(c.name, { cwd, id });
         }
@@ -221,9 +218,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(0);
   }
   // The real CLI runs on the owner's word alone, as the live checks do
-  // (docs/agents/live-checks.md); a stand-in a test names needs none.
-  if (!process.env.ERSA_CLAUDE && process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE !== "1") {
-    console.error("not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run (docs/agents/live-checks.md). A stand-in named in ERSA_CLAUDE needs no word.");
+  // (docs/agents/live-checks.md). A stand-in, a script the recorders run
+  // under Node (claude-invocation.mjs, commandFor), needs none; ERSA_CLAUDE
+  // naming a program, the real CLI among them, still does.
+  const standIn = /\.[cm]?js$/.test(process.env.ERSA_CLAUDE ?? "");
+  if (!standIn && process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE !== "1") {
+    console.error("not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run (docs/agents/live-checks.md). A stand-in script named in ERSA_CLAUDE needs no word.");
     process.exit(1);
   }
   const claude = process.env.ERSA_CLAUDE || "claude";

@@ -225,8 +225,14 @@ test("without a stand-in named, runs nothing unless the owner's word is set for 
   delete env.ERSA_OWNER_ALLOWS_REAL_CLAUDE;
   const run = spawnSync(process.execPath, [join(HERE, "record-claude-all.mjs"), "--out", s.out], { env, encoding: "utf8" });
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /^not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run \(docs\/agents\/live-checks\.md\)\. A stand-in named in ERSA_CLAUDE needs no word\.$/m);
+  assert.match(run.stderr, /^not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run \(docs\/agents\/live-checks\.md\)\. A stand-in script named in ERSA_CLAUDE needs no word.$/m);
   assert.doesNotMatch(run.stderr, /could not run/);
+  assert.deepEqual(readdirSync(s.out), []);
+  // ERSA_CLAUDE naming a program, as the recorders say to name the real CLI
+  // when it is not on PATH, is no stand-in: the word is still needed.
+  const named = spawnSync(process.execPath, [join(HERE, "record-claude-all.mjs"), "--out", s.out], { env: { ...env, ERSA_CLAUDE: join(s.temp, "claude.exe") }, encoding: "utf8" });
+  assert.equal(named.status, 1);
+  assert.match(named.stderr, /^not run: this records with the real Claude Code/m);
   assert.deepEqual(readdirSync(s.out), []);
   // Listing the commands starts nothing, so it needs no word.
   const list = spawnSync(process.execPath, [join(HERE, "record-claude-all.mjs"), "--list"], { env, encoding: "utf8" });

@@ -2,7 +2,7 @@
 // Records a Claude Code session the way Ersa runs one, as a protocol fixture
 // pair: the live stream and the CLI's own session record for the same run.
 //
-//   node scripts/record-claude-session.mjs <name> [--keep] [--bare] [--signed-out] [--settings <json>] [--model <model>] [--brief] [--out <dir>] [--cwd <dir>] [--resume <session id> [--fork-session [--cut-original <lines>|tool-use|prompt] [--original-cwd <dir>]]] [--session-id] "<message 1>" ["<message 2>" ...]
+//   node scripts/record-claude-session.mjs <name> [--keep] [--bare] [--signed-out] [--settings <json>] [--model <model>] [--brief] [--out <dir>] [--cwd <dir>] [--resume <session id> [--fork-session [--cut-original tool-use|prompt] [--original-cwd <dir>]]] [--session-id] "<message 1>" ["<message 2>" ...]
 //   node scripts/record-claude-session.mjs <name> --pair [--mode-a <permission mode>] [--mode-b <permission mode>] [--model <model>] [--brief] [--out <dir>] "a:<message>" "b:<message>" ...
 //
 // A message of the form `control:<json>` is sent as a host control request
@@ -22,12 +22,11 @@
 // `fork_original`: the original's record, line count and SHA-256, before and
 // after the run. --session-id may join it, to name the fork. --cut-original
 // first cuts the original's record to what a process killed part way through
-// a turn leaves: its first <lines> lines; with `tool-use`, everything up to
-// and including the first `assistant` entry that calls a tool; with
-// `prompt`, everything before the first `assistant` entry. The two words
-// name the same point in any version's record, where a line count may not.
-// --original-cwd names where
-// the original ran, for a fork that starts in another folder.
+// a turn leaves: with `tool-use`, everything up to and including the first
+// `assistant` entry that calls a tool; with `prompt`, everything before the
+// first `assistant` entry. Each names the same point in any version's
+// record, where a line count would not. --original-cwd names where the
+// original ran, for a fork that starts in another folder.
 //
 // To write during a turn: `nowait:<text>` sends a user message without
 // waiting for its `result`; `until:<text>` waits for a stdout line, after the
@@ -139,12 +138,12 @@
 
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { READ_ENTRIES, SHOWN_ENTRIES, nextFixtureNumber, writeRecording } from "./redact.mjs";
-import { ENV_REMOVED, ENV_SET, ERSA_ARGS, PICTURE, cliVersion, encodeCwd, keepFolder, recordingRun, removeScratch, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
+import { ENV_REMOVED, ENV_SET, ERSA_ARGS, PICTURE, cliVersion, encodeCwd, isScratchFolder, keepFolder, recordingRun, removeScratch, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
 import { MCP_SERVER, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -209,13 +208,13 @@ const CUT_POINTS = new Set(["tool-use", "prompt"]);
 const singleOnly = keep || trust || signedOut || givenCwd || resume || chooseId || fork;
 if (
   !name || !/^[a-z0-9-]+$/.test(name) || unknownFlag ||
-  (cutOriginal !== undefined && !CUT_POINTS.has(cutOriginal) && !/^\d+$/.test(cutOriginal)) ||
+  (cutOriginal !== undefined && !CUT_POINTS.has(cutOriginal)) ||
   (messages.length === 0) !== trust ||
   (chooseId && resume && !fork) || (fork && !resume) || (cutOriginal !== undefined && !fork) || (originalCwd !== undefined && !fork) ||
   (pairRun && (singleOnly || messages.some((m) => !/^[ab]:/.test(m)))) || ((modes.a || modes.b) && !pairRun) ||
   (mcpDelayGiven !== undefined && (!mcp || mcpDelays.some((ms) => !Number.isInteger(ms) || ms < 0)))
 ) {
-  console.error('usage: node scripts/record-claude-session.mjs <name> [--model <m>] [--brief] [--mcp [--mcp-delay <ms>[,<ms>...]]] [--out <dir>] [--cwd <dir>] [--resume <id> [--fork-session [--cut-original <lines>|tool-use|prompt] [--original-cwd <dir>]]] [--session-id] "<message>" [...]');
+  console.error('usage: node scripts/record-claude-session.mjs <name> [--model <m>] [--brief] [--mcp [--mcp-delay <ms>[,<ms>...]]] [--out <dir>] [--cwd <dir>] [--resume <id> [--fork-session [--cut-original tool-use|prompt] [--original-cwd <dir>]]] [--session-id] "<message>" [...]');
   console.error('       node scripts/record-claude-session.mjs <name> --pair [--mode-a <mode>] [--mode-b <mode>] [--model <m>] [--brief] [--out <dir>] "a:<message>" "b:<message>" [...]');
   console.error("       node scripts/record-claude-session.mjs <name> --trust");
   process.exit(1);
@@ -238,8 +237,6 @@ for (const label of labels) {
   }
 }
 
-// Only a directory this script makes may be deleted by it.
-const isScratch = (cwd) => basename(cwd).startsWith("ersa-rec-") && resolve(dirname(cwd)) === resolve(tmpdir());
 
 // The pair's names, and the sessions' ids the recorder chooses.
 const hex = () => randomBytes(3).toString("hex");
@@ -375,7 +372,6 @@ for (const label of labels) {
 }
 // How many of the original's lines --cut-original keeps.
 function cutTo(lines) {
-  if (!CUT_POINTS.has(cutOriginal)) return Number(cutOriginal);
   const entries = lines.map((l) => parse(l));
   const isAnswer = (e) => e?.type === "assistant";
   const callsTool = (e) => isAnswer(e) && Array.isArray(e.message?.content) && e.message.content.some((b) => b?.type === "tool_use");
@@ -507,7 +503,7 @@ for (const s of sessions) {
 // project folder in ~/.claude holds the recorder's runs and nothing else.
 function cleanUp() {
   for (const s of sessions) {
-    if (!keep && isScratch(s.cwd)) {
+    if (!keep && isScratchFolder(s.cwd)) {
       // And only the folder named after this scratch directory, whatever the CLI said.
       const projectDir = s.recordPath && dirname(s.recordPath);
       if (projectDir && basename(projectDir).endsWith(encodeCwd(basename(s.cwd)))) {
