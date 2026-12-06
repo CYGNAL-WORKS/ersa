@@ -1666,3 +1666,15 @@ async fn a_removal_whose_second_turn_runs_out_leaves_the_workspace_error() {
     let listed = listed_workspace(&mut client, &project, &workspace["id"]).await;
     assert_eq!(listed["state"], "error", "{listed}");
 }
+
+/// Core as it ships gives the git queries that find what a new workspace
+/// starts from one 10-second limit together; only the tests' own Core gives
+/// a loaded machine more (#877). That the limit is shared and enforced, and
+/// what is answered past it, the hanging-git tests beside the queries show.
+// verifies: PROTO-CORE-API-R109
+#[test]
+fn a_shipped_core_gives_finding_a_new_workspaces_start_ten_seconds() {
+    let dir = support::tempdir();
+    let config = ersa_core::CoreConfig::new(dir.path().to_path_buf()).unwrap();
+    assert_eq!(config.git_query_limit, std::time::Duration::from_secs(10));
+}

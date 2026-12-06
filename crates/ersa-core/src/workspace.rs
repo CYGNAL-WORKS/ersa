@@ -29,7 +29,7 @@ pub const GIT_TIMEOUT: Duration = Duration::from_secs(300);
 /// base. The Interface waits on these while the user picks, so a repository
 /// that hangs (a network drive, a stuck lock) is reported rather than waited
 /// on.
-const GIT_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
+pub const GIT_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many times removal is tried, and the default for
 /// [`crate::CoreConfig::removal_first_wait`], the wait before the first retry
@@ -149,12 +149,14 @@ pub async fn git_worktree_add(
 /// `repo`: the revision naming its default branch ([`default_branch`]), or
 /// `HEAD` on a detached checkout with none, and the commit that revision
 /// names, `None` when it names none (a repository with no commit yet). All
-/// of it, three git calls at most, is given [`GIT_QUERY_TIMEOUT`] together.
+/// of it, three git calls at most, is given `limit` together:
+/// [`GIT_QUERY_TIMEOUT`], except in tests that give a loaded machine more.
 pub async fn git_default_commit(
     transport: &dyn Transport,
     repo: &str,
+    limit: Duration,
 ) -> Result<(String, Option<String>), VcsError> {
-    let deadline = deadline();
+    let deadline = Deadline::after(limit);
     let revision = match default_branch(transport, repo, deadline).await? {
         Some(name) => format!("refs/heads/{name}"),
         None => "HEAD".to_string(),
@@ -227,7 +229,8 @@ fn pick_default_branch(lines: &[String]) -> Option<String> {
 
 /// The commit `revision` names in the repository at `repo`, or `None`
 /// when git cannot resolve it to a commit. All of it, two git calls at
-/// most, is given [`GIT_QUERY_TIMEOUT`].
+/// most, is given `limit`: [`GIT_QUERY_TIMEOUT`], except in tests that give
+/// a loaded machine more.
 ///
 /// The caller refuses a revision that starts with `-`, so git reads it as a
 /// revision, never as an option.
@@ -235,8 +238,9 @@ pub async fn git_resolve_commit(
     transport: &dyn Transport,
     repo: &str,
     revision: &str,
+    limit: Duration,
 ) -> Result<Option<String>, VcsError> {
-    resolve_commit(transport, repo, revision, deadline()).await
+    resolve_commit(transport, repo, revision, Deadline::after(limit)).await
 }
 
 /// [`git_resolve_commit`], answering by `deadline`.
@@ -336,9 +340,11 @@ pub async fn git_checkout_exists(
         Checkout::Branch(branch) => format!("refs/heads/{branch}"),
         Checkout::Commit(commit) => commit.clone(),
     };
-    Ok(git_resolve_commit(transport, repo, &revision)
-        .await?
-        .is_some())
+    Ok(
+        git_resolve_commit(transport, repo, &revision, GIT_QUERY_TIMEOUT)
+            .await?
+            .is_some(),
+    )
 }
 
 /// Whether a worktree of the repository at `repo` other than the one at
@@ -2602,7 +2608,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn finding_the_default_branch_gives_git_ten_seconds() {
         let started = tokio::time::Instant::now();
-        let result = git_default_commit(&hanging_git(), "repo").await;
+        let result = git_default_commit(&hanging_git(), "repo", GIT_QUERY_TIMEOUT).await;
         timed_out_at_ten_seconds(result, started);
     }
 
@@ -2630,7 +2636,7 @@ mod tests {
         }
         let transport = SlowThenHanging(Default::default());
         let started = tokio::time::Instant::now();
-        let result = git_default_commit(&transport, "repo").await;
+        let result = git_default_commit(&transport, "repo", GIT_QUERY_TIMEOUT).await;
         assert_eq!(transport.0.load(std::sync::atomic::Ordering::SeqCst), 2);
         timed_out_at_ten_seconds(result, started);
     }
@@ -2639,7 +2645,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn resolving_a_base_gives_git_ten_seconds() {
         let started = tokio::time::Instant::now();
-        let result = git_resolve_commit(&hanging_git(), "repo", "main").await;
+        let result = git_resolve_commit(&hanging_git(), "repo", "main", GIT_QUERY_TIMEOUT).await;
         timed_out_at_ten_seconds(result, started);
     }
 
@@ -2665,7 +2671,7 @@ mod tests {
         }
         let transport = SlowThenHanging(Default::default());
         let started = tokio::time::Instant::now();
-        let result = git_resolve_commit(&transport, "repo", "main@{50}").await;
+        let result = git_resolve_commit(&transport, "repo", "main@{50}", GIT_QUERY_TIMEOUT).await;
         timed_out_at_ten_seconds(result, started);
     }
 

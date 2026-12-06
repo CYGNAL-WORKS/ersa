@@ -675,7 +675,14 @@ pub(super) async fn workspace_create(
     let transport = core
         .transport_for(&project.host_id)
         .ok_or_else(|| unreachable_host(&project.host_id))?;
-    let base = resolve_base(transport.as_ref(), &project.path, params.base.as_deref()).await?;
+    let limit = core.config.git_query_limit;
+    let base = resolve_base(
+        transport.as_ref(),
+        &project.path,
+        params.base.as_deref(),
+        limit,
+    )
+    .await?;
 
     let id = persistence::new_id("w");
     let branch = params.name.unwrap_or_else(|| format!("ersa/{id}"));
@@ -791,16 +798,17 @@ async fn resolve_base(
     transport: &dyn ersa_adapter::Transport,
     repo: &str,
     base: Option<&str>,
+    limit: std::time::Duration,
 ) -> Result<String, ApiError> {
     if let Some(base) = base {
-        return workspace::git_resolve_commit(transport, repo, base)
+        return workspace::git_resolve_commit(transport, repo, base, limit)
             .await?
             .ok_or_else(|| {
                 ApiError::invalid_params(format!("git cannot resolve base {base} to a commit"))
             });
     }
     // Finding the default branch and resolving it share one limit.
-    let (revision, commit) = workspace::git_default_commit(transport, repo).await?;
+    let (revision, commit) = workspace::git_default_commit(transport, repo, limit).await?;
     // Nothing the caller gave can be wrong here, so a failure is git's: a
     // repository with no commit yet, or a branch deleted in between.
     commit.ok_or_else(|| {

@@ -87,6 +87,10 @@ pub fn test_config(data_dir: &Path, endpoint: &str) -> CoreConfig {
     // other reasons, beside whatever it does next. A test of the sweep sets
     // its own (tests/sweep.rs).
     config.sweeps = ersa_core::Sweeps::Never;
+    // Core's 10 seconds for finding what a new workspace starts from count
+    // starting each git, which on a loaded CI runner can take seconds (#877).
+    // The limit's own tests use Core's value.
+    config.git_query_limit = std::time::Duration::from_secs(60);
     config
 }
 

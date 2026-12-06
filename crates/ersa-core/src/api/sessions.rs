@@ -497,11 +497,15 @@ async fn new_workspace_at_head(
         Some(workspace::Checkout::Commit(commit)) => (&project.path, commit.clone()),
         None => (&from.path, "HEAD".to_string()),
     };
-    let head = workspace::git_resolve_commit(git.as_ref(), at, &revision)
-        .await?
-        .ok_or_else(|| {
-            ApiError::invalid_state(format!("workspace {} has no commit to start from", from.id))
-        })?;
+    let head =
+        workspace::git_resolve_commit(git.as_ref(), at, &revision, core.config.git_query_limit)
+            .await?
+            .ok_or_else(|| {
+                ApiError::invalid_state(format!(
+                    "workspace {} has no commit to start from",
+                    from.id
+                ))
+            })?;
     handlers::workspace_create(
         core,
         WorkspaceCreateParams {
