@@ -29,6 +29,58 @@ async fn setup() -> (Backend, TestCore, Client, Value, Value) {
     (backend, core, client, root, isolated)
 }
 
+/// The support's `ersa_session` returns only once Core holds what the
+/// session's record says of it, which a read begun after the stop has its
+/// answer brings in (#876): what a test then takes as `before` is what Core
+/// keeps. With that read held, `ersa_session` is still waiting; let go, it
+/// returns with the record's title and first time in Core's list.
+#[tokio::test(flavor = "multi_thread")]
+async fn ersa_session_returns_once_core_holds_what_the_record_says() {
+    let (backend, core, mut client, root, _isolated) = setup().await;
+    let summaries = backend.summary_gate.lock().await;
+    let read = backend.stats.summaries.load(Ordering::SeqCst);
+    let returned = std::sync::atomic::AtomicBool::new(false);
+    let make = async {
+        let made = ersa_session(&core, &mut client, &root, fake::BACKEND).await;
+        returned.store(true, Ordering::SeqCst);
+        made
+    };
+    let hold = async {
+        // The record's read has begun, and waits on the gate.
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while backend.stats.summaries.load(Ordering::SeqCst) == read {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the record was never read"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Still waiting while the read is held. The pause only limits how
+        // long a regression takes to show: the right code never returns here.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let early = returned.load(Ordering::SeqCst);
+        drop(summaries);
+        early
+    };
+    let ((id, _), early) = tokio::join!(make, hold);
+    assert!(
+        !early,
+        "ersa_session returned before Core held the record's summary"
+    );
+    let (_, listed) = held(&core).await;
+    let session = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap();
+    assert_eq!(session["title"], "from ersa", "{session:#}");
+    assert_eq!(
+        session["created_at"], "2026-11-01T00:00:00.000Z",
+        "{session:#}"
+    );
+}
+
 fn bring_in(backend_id: &str, workspace: &Value) -> Value {
     json!({
         "backend": fake::BACKEND,
