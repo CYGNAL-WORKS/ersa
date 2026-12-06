@@ -19,7 +19,7 @@ The page follows Claude Desktop's settings: the heading, the names of the sectio
 ## A setting's states
 
 - **Loading.** Until the settings are read, the chip shows the context ring's turning arc before "Loading…", and does not open. The ring holds still with reduced motion.
-- **Can't be read.** There is no value to show, so the chip is not drawn, and `space-sm` beneath the row's words a problem says that the setting can't be read and why, drawn as the rail's notes draw a problem: the danger dot before the lead in `ui` in `ink-muted`, and the reason beneath it in `ui-small`. It starts where the words do and fades in over `motion-quick` with `motion-ease-out`, at once with reduced motion.
+- **Can't be read.** There is no value to show, so the chip is not drawn, and `space-sm` beneath the row's words a problem says that the setting can't be read and why, drawn as the rail's notes draw a problem: the danger dot before the lead in `ui` in `ink-muted`, and the reason beneath it in `ui-small`. It starts where the words do and fades in over `motion-settle` with `motion-ease-out`, as a note does (`DESIGN.md`, Motion: Enter), at once with reduced motion.
 - **Changing.** A choice shows at once and is sent. While Core answers, the chip keeps its look, its value and keyboard focus, and does not open, as a session control does while its change is under way; assistive technology hears it is busy.
 - **Change refused.** The chip goes back to the value in force, and beneath the row a problem says the setting wasn't changed and why, drawn as above. It goes when a change is made.
 - **While Ersa can't reach Core.** The chip keeps the value last read and is unavailable: `ink-faint`, unchanged under the pointer. The rail's foot says why, so the page adds nothing.
