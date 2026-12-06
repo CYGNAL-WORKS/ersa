@@ -624,7 +624,9 @@ fn a_cli_newer_than_tested_gets_a_warning_notice_and_the_session_continues() {
 fn no_recording_of_the_newest_recorded_release_gets_the_untested_notice() {
     // The version folders, compared as numbers (`2.1.330` after `2.1.99`).
     let version = |name: &str| -> Vec<u64> {
-        name.split('.').map(|part| part.parse().unwrap_or(0)).collect()
+        name.split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect()
     };
     let newest = fs::read_dir(common::fixtures_root())
         .unwrap()
