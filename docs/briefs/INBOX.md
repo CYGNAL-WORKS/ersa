@@ -14,4 +14,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-12-06 PROTO-CORE-API (session.send_progress, near R90): the prose says a send taking over the session's reports "reports at once, the first of them `checking` again", but no requirement says it and the code does not promise it: the send's own ticker reports whatever phase the send is in when it first runs, which can already be `starting` (the failing run of #886 saw `starting`), and the tile hub keeps only the newest line per session. R90 guarantees only `checking` reports on the interval while a send waits. Reword the prose, or make it a requirement with its test (`a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends` reads a `checking` at a handover, which can lose the same race).
