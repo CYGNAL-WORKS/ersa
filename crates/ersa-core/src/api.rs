@@ -25,6 +25,7 @@ mod sections;
 pub mod server;
 mod sessions;
 mod sign_in;
+pub(crate) mod start_session;
 mod sweep;
 
 use ersa_protocol::core_api::rpc::{ErrorObject, Request, Response, code};

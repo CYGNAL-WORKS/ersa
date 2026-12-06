@@ -146,10 +146,11 @@ impl Server {
         core.sessions
             .recover(&last_facts, |host| core.session_transport_for(host))
             .await?;
-        Ok(Server {
-            core: Arc::new(core),
-            listener,
-        })
+        let core = Arc::new(core);
+        // Before any connection is accepted, so every session that starts
+        // has a harness tools server that can start one (PROTO-HARNESS-TOOLS).
+        core.sessions.serve_harness_tools(&core);
+        Ok(Server { core, listener })
     }
 
     /// A replay server (`replay`): Core, bound as [`Server::bind_with`]

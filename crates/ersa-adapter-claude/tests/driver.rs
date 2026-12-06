@@ -248,6 +248,35 @@ fn each_permission_mode_says_what_it_does() {
     );
 }
 
+/// Every pair of permission modes, ranked from the one that asks most to
+/// the one that asks least as `plan`, `default`, `acceptEdits`, `auto`; a
+/// mode the adapter does not rank, `bypassPermissions` here, asks least of
+/// all, and no less than another it does not rank.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R96
+#[test]
+fn permission_modes_rank_from_asking_most_to_asking_least() {
+    let adapter = adapter();
+    let order = [
+        "plan",
+        "default",
+        "acceptEdits",
+        "auto",
+        "bypassPermissions",
+    ];
+    for (i, mode) in order.iter().enumerate() {
+        for (j, than) in order.iter().enumerate() {
+            assert_eq!(
+                adapter.asks_less(mode, than),
+                i > j,
+                "{mode} asks less than {than}"
+            );
+        }
+    }
+    // Two modes it does not rank are equal: neither asks less.
+    assert!(!adapter.asks_less("bypassPermissions", "dontAsk"));
+    assert!(!adapter.asks_less("dontAsk", "bypassPermissions"));
+}
+
 /// Choosing the CLI's own `default` entry passes no `--model`
 /// (PROTO-CLAUDE-CODE-STREAM, Invocation).
 #[test]
