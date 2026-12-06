@@ -10,19 +10,28 @@
 //! admission, admitted only while nothing else is under way on the session
 //! ([`Command::Move`]).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use ersa_adapter::Transport;
+use ersa_adapter::{RecordSummary, Transport};
 use ersa_protocol::core_api::WorkspaceState;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use super::backend_only::{Folder, Listed, list_folders, summarize};
-use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
+use super::{Handle, SessionManager, UNKNOWN_TIME, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
 use crate::lock;
 use crate::persistence::SessionRow;
+
+/// What reading a record's summary found.
+enum Read {
+    /// The backend no longer has it.
+    Gone,
+    Summary(RecordSummary),
+    /// It could not be read in time.
+    Unread,
+}
 
 /// What reading when a record was last active found.
 #[derive(Clone)]
@@ -45,6 +54,21 @@ struct Found {
 }
 
 impl SessionManager {
+    /// Has every session that is not running follow its conversation, then
+    /// reads each record again, so what is listed or judged next is the
+    /// record that carries the conversation on: for `session.list`
+    /// (FLOW-RESUME-SESSION-R41), the sweep (FLOW-CLEAN-UP-R34) and
+    /// `cleanup.list` (R35). Answers as [`Self::follow_conversations`] does.
+    pub async fn follow_and_reread(
+        &self,
+        transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
+    ) -> Option<HashSet<String>> {
+        let unfollowed = self.follow_conversations(&transport_for).await;
+        // Turns taken outside Ersa show, by each record (PROTO-CORE-API-R75).
+        self.reread_records(&transport_for).await;
+        unfollowed
+    }
+
     /// Moves every session that is not running to the record that carries
     /// its conversation on, where one does (FLOW-RESUME-SESSION-R41): for
     /// `session.list`, and for the sweep, which judges a session's activity
@@ -62,7 +86,7 @@ impl SessionManager {
     /// listed, so the sweep judges none of their sessions
     /// (FLOW-CLEAN-UP-R34); `None` when the sessions could not be read, and
     /// so none followed.
-    pub async fn follow_conversations(
+    async fn follow_conversations(
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
     ) -> Option<HashSet<String>> {
@@ -147,7 +171,7 @@ impl SessionManager {
                     // Its folder was not listed, so what was known of its
                     // sessions' earlier records may be out of date.
                     for folder in folders.iter().filter(|f| f.workspace.id == workspace) {
-                        self.learn_earlier(folder, None);
+                        self.learn_earlier(folder, None).await;
                     }
                     folders.retain(|folder| folder.workspace.id != workspace);
                     unfollowed.insert(workspace);
@@ -179,7 +203,7 @@ impl SessionManager {
             // A folder that could not be listed says nothing of its sessions.
             let Some(listed) = listed else {
                 unfollowed.insert(folder.workspace.id.clone());
-                self.learn_earlier(folder, None);
+                self.learn_earlier(folder, None).await;
                 continue;
             };
             let backend = folder.adapter.backend().to_string();
@@ -224,7 +248,7 @@ impl SessionManager {
             }
             // Read once the moves are made, so a session that moved learns
             // its new record's.
-            self.learn_earlier(folder, Some(&listed));
+            self.learn_earlier(folder, Some(&listed)).await;
         }
         Some(unfollowed)
     }
@@ -237,8 +261,12 @@ impl SessionManager {
     /// whose record it does not hold (gone, or itself an earlier record of a
     /// record listed there), and every one when the folder could not be
     /// listed (`None`), is not known.
-    fn learn_earlier(&self, folder: &Folder, listed: Option<&Listed>) {
+    ///
+    /// A session whose earlier records are known then dates from them
+    /// ([`Self::date_from_earlier`]); while they are not, its date stays.
+    async fn learn_earlier(&self, folder: &Folder, listed: Option<&Listed>) {
         let backend = folder.adapter.backend();
+        let mut learned = Vec::new();
         for handle in self.handles() {
             if handle.backend != backend || handle.workspace_id != folder.workspace.id {
                 continue;
@@ -251,7 +279,59 @@ impl SessionManager {
                 let record = row.backend_session_id.as_ref()?;
                 listed.get(record).cloned()
             });
-            lock(&handle.presented).earlier_records = earlier;
+            lock(&handle.presented).earlier_records = earlier.clone();
+            if let Some(earlier) = earlier {
+                learned.push((handle, earlier));
+            }
+        }
+        self.date_from_earlier(folder, learned).await;
+    }
+
+    /// Dates each of `learned`'s sessions from the first entries of the
+    /// earlier records the adapter reported with its record, read from the
+    /// backend now, when its conversation began before its record
+    /// (FLOW-RESUME-SESSION-R44): a record the backend no longer has does
+    /// not count, and while one can't be read the session keeps the date
+    /// it was last given, also once it has moved to a record begun later.
+    /// A change is sent on the session's tile.
+    pub(super) async fn date_from_earlier(
+        &self,
+        folder: &Folder,
+        learned: Vec<(Arc<Handle>, Vec<String>)>,
+    ) {
+        // Each earlier record once, however many sessions name it.
+        let records: Vec<&str> = learned
+            .iter()
+            .flat_map(|(_, earlier)| earlier.iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let reads: HashMap<&str, Read> = records
+            .iter()
+            .copied()
+            .zip(self.reads(folder, &records).await)
+            .collect();
+        for (handle, earlier) in &learned {
+            let redated = {
+                let mut presented = lock(&handle.presented);
+                let dated = presented.date_created();
+                presented.earlier_began = match conversation_began(earlier, &reads) {
+                    Some(began) => began,
+                    // Nothing has dated the session yet, as when its own
+                    // record could not be read either: there is no date to
+                    // keep, and the placeholder is none.
+                    None if dated == UNKNOWN_TIME => presented.earlier_began.clone(),
+                    // Held as the date to keep, so a record begun later,
+                    // as one moved to, does not change it until the read
+                    // answers again.
+                    None => Some(dated.clone()),
+                };
+                presented.date_created() != dated
+            };
+            // Every tile carries the date created (PROTO-CORE-API-R105).
+            if redated {
+                send_current_tile(&self.tiles, handle);
+            }
         }
     }
 
@@ -339,6 +419,25 @@ impl SessionManager {
     /// When each of `records` was last active, read at once, each within
     /// the summary's bound.
     async fn activities(&self, folder: &Folder, records: &[&str]) -> Vec<Activity> {
+        let reads = self.reads(folder, records).await;
+        reads
+            .into_iter()
+            .map(|read| match read {
+                Read::Summary(summary) => Activity::At(
+                    summary
+                        .last_activity_at
+                        .filter(|at| is_rfc3339(at))
+                        .and_then(|at| OffsetDateTime::parse(&at, &Rfc3339).ok()),
+                ),
+                Read::Gone => Activity::Gone,
+                Read::Unread => Activity::Unread,
+            })
+            .collect()
+    }
+
+    /// The summary of each of `records`, read at once, each within the
+    /// summary's bound.
+    async fn reads(&self, folder: &Folder, records: &[&str]) -> Vec<Read> {
         let mut reads = tokio::task::JoinSet::new();
         for (index, record) in records.iter().enumerate() {
             let read = summarize(
@@ -351,26 +450,21 @@ impl SessionManager {
             reads.spawn(async move { (index, read.await) });
         }
         // A read whose task did not answer was not read.
-        let mut activities = vec![Activity::Unread; records.len()];
+        let mut summaries: Vec<Read> = records.iter().map(|_| Read::Unread).collect();
         while let Some(done) = reads.join_next().await {
             let Ok((index, read)) = done else {
                 continue;
             };
-            activities[index] = match read {
-                Ok(Some(summary)) => Activity::At(
-                    summary
-                        .last_activity_at
-                        .filter(|at| is_rfc3339(at))
-                        .and_then(|at| OffsetDateTime::parse(&at, &Rfc3339).ok()),
-                ),
-                Ok(None) => Activity::Gone,
+            summaries[index] = match read {
+                Ok(Some(summary)) => Read::Summary(summary),
+                Ok(None) => Read::Gone,
                 Err(e) => {
-                    tracing::warn!(record = %records[index], error = %e, "could not read when a record was last active");
-                    Activity::Unread
+                    tracing::warn!(record = %records[index], error = %e, "could not read a record's summary");
+                    Read::Unread
                 }
             };
         }
-        activities
+        summaries
     }
 
     /// Moves the session to the record that carries its conversation on, as
@@ -412,4 +506,33 @@ impl SessionManager {
         tracing::info!(session = %handle.id, "the session moved to its conversation's newer record");
         send_current_tile(&self.tiles, &handle);
     }
+}
+
+/// When a conversation began, from `reads` of its earlier records
+/// `earlier`: the earliest first entry among them, a record the backend no
+/// longer has, or one with no usable time, not counting
+/// (FLOW-RESUME-SESSION-R44). `Some(None)` when none counts; `None` when
+/// one could not be read, so what was known stands.
+fn conversation_began(earlier: &[String], reads: &HashMap<&str, Read>) -> Option<Option<String>> {
+    let mut earliest: Option<(OffsetDateTime, String)> = None;
+    for record in earlier {
+        match reads.get(record.as_str()) {
+            Some(Read::Summary(summary)) => {
+                // The record's wrapper is the backend's: a time that is not
+                // in Core's form is not used.
+                let Some(at) = summary.created_at.as_ref().filter(|at| is_rfc3339(at)) else {
+                    continue;
+                };
+                let Ok(parsed) = OffsetDateTime::parse(at, &Rfc3339) else {
+                    continue;
+                };
+                if earliest.as_ref().is_none_or(|(best, _)| parsed < *best) {
+                    earliest = Some((parsed, at.clone()));
+                }
+            }
+            Some(Read::Gone) => {}
+            Some(Read::Unread) | None => return None,
+        }
+    }
+    Some(earliest.map(|(_, at)| at))
 }

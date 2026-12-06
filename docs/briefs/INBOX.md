@@ -14,6 +14,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-
-
-
