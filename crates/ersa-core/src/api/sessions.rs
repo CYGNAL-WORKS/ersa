@@ -168,7 +168,7 @@ async fn trusted_now(core: &Core, project: &Project) -> Result<bool, ApiError> {
 }
 
 pub(super) async fn create(core: &Core, params: SessionCreateParams) -> Result<Session, ApiError> {
-    create_as(core, params, Model::Offered).await
+    create_as(core, params, Model::Offered, None).await
 }
 
 /// Where a new session's model comes from, which says how it is checked.
@@ -181,11 +181,15 @@ pub(super) enum Model {
     AsAFork,
 }
 
-/// `session.create`, its model checked as `model` says.
+/// `session.create`, its model checked as `model` says; `started_by` names
+/// the session that started it through the harness tools server's
+/// `start_session`, whose section the store then gives it
+/// (PROTO-HARNESS-TOOLS-R10).
 pub(super) async fn create_as(
     core: &Core,
     params: SessionCreateParams,
     model: Model,
+    started_by: Option<String>,
 ) -> Result<Session, ApiError> {
     let (workspace, project) = ready_workspace(core, &params.workspace_id).await?;
     let adapter = core.sessions.adapter_of(&params.backend)?;
@@ -243,9 +247,13 @@ pub(super) async fn create_as(
         archived: false,
         deleting: None,
         pinned: false,
+        // A started session's section is its starting session's, which the
+        // store reads in the insert that stores it with its starting
+        // session, so no client lists it without them (R10).
         section_id: None,
         forked_from: None,
         forked_through: None,
+        started_by,
     };
     let config = SessionConfig {
         cwd: workspace.path,
@@ -386,6 +394,7 @@ pub(super) async fn fork(core: &Core, params: IdParams) -> Result<Session, ApiEr
         effort_at: requested.effort,
         permission_mode_at: requested.permission_mode,
         unseen: false,
+        started_by: None,
         archived: false,
         deleting: None,
         pinned: false,

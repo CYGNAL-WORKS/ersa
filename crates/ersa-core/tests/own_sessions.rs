@@ -636,7 +636,8 @@ async fn a_copy_of_the_store_is_kept_before_the_change() {
     std::fs::remove_dir(&copy).unwrap();
     std::fs::write(&copy, b"an older copy").unwrap();
     drop(Store::open_with_app_log(&db, &|_| false).unwrap());
-    assert_eq!(version_and_sessions(&db), (16, 0));
+    // Every migration since applied too.
+    assert_eq!(version_and_sessions(&db), (17, 0));
     assert_eq!(version_and_sessions(&copy), (15, 1));
     assert_eq!(copies_beside(&db), ["ersa.db.v15.bak"]);
 

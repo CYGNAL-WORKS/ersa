@@ -110,6 +110,7 @@ fn session() -> Session {
         archived: true,
         pinned: true,
         section_id: Some("sec-1".into()),
+        started_by: Some("s-0".into()),
         unseen: true,
         last_activity_at: Some("2026-10-31T12:05:00.250Z".into()),
         deleting: Some(Deleting::Failed),

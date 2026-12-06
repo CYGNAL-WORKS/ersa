@@ -736,7 +736,8 @@ async fn a_session_core_once_listed_from_the_records_carries_its_id_only_while_i
     drop(client);
 
     // As an earlier Core stored such a session, at schema 15: marked as
-    // found in the CLI's records, and pinned by the person.
+    // found in the CLI's records, and pinned by the person; without what
+    // later migrations add (migration 17's starting session).
     let db = core.data_dir().join("ersa.db");
     let TestCore { dir, task, .. } = core;
     task.abort();
@@ -745,6 +746,8 @@ async fn a_session_core_once_listed_from_the_records_carries_its_id_only_while_i
     conn.execute_batch(
         "ALTER TABLE sessions ADD COLUMN started_elsewhere INTEGER NOT NULL DEFAULT 0
              CHECK (started_elsewhere IN (0, 1));
+         DROP TRIGGER sessions_started_by_cleared;
+         ALTER TABLE sessions DROP COLUMN started_by;
          PRAGMA user_version = 15;",
     )
     .unwrap();

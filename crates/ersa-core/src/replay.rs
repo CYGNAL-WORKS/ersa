@@ -253,6 +253,7 @@ pub(crate) async fn start(core: &Core, replay: Replay) -> Result<(), SessionErro
         effort_at: None,
         permission_mode_at: None,
         unseen: false,
+        started_by: None,
     };
     let transport = core
         .session_transport_for(LOCAL_HOST_ID)

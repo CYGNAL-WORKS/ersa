@@ -84,7 +84,8 @@ pub async fn start_session(
 
     // The session, with the caller's backend and settings (R03): its model
     // the one a fork of the caller gets, which can be the id the caller's
-    // backend reported rather than one of `backend.list`'s choices.
+    // backend reported rather than one of `backend.list`'s choices. The
+    // caller is its starting session, whose section it goes in (R10).
     let created = sessions::create_as(
         core,
         SessionCreateParams {
@@ -96,6 +97,7 @@ pub async fn start_session(
             mode: None,
         },
         sessions::Model::AsAFork,
+        Some(caller.to_string()),
     )
     .await;
     let session = match created {

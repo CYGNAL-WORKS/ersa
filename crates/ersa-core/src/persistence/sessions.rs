@@ -63,45 +63,71 @@ pub struct SessionRow {
     /// PROTO-CORE-API-R78). No session starts unseen, so the inserts leave
     /// it to the column's default.
     pub unseen: bool,
+    /// The session that started this one through the harness tools
+    /// server's `start_session`, its starting session
+    /// (PROTO-HARNESS-TOOLS-R10); `None` for every other session, a fork and
+    /// one brought in included (PROTO-CORE-API-R188). The store clears it
+    /// when the starting session's row is deleted (R190).
+    pub started_by: Option<String>,
 }
 
 const SESSION_COLUMNS: &str = "s.id, s.workspace_id, s.host_id, s.backend, s.backend_session_id, \
      s.mode, w.path, s.model, s.effort, s.permission_mode, s.archived, s.deleting, \
-     s.pinned, s.section_id, s.forked_from, s.forked_through, s.model_at, s.effort_at, s.permission_mode_at, s.unseen";
+     s.pinned, s.section_id, s.forked_from, s.forked_through, s.model_at, s.effort_at, s.permission_mode_at, s.unseen, \
+     s.started_by";
 
 impl Store {
     /// Records a new session. Whether its workspace takes one is admission's
     /// to decide before this is called; a workspace whose row is gone all
     /// the same fails with [`Error::Conflict`]. `cwd` is not written; it is
     /// the workspace's.
-    pub async fn insert_session(&self, session: SessionRow) -> Result<()> {
+    ///
+    /// A session with a starting session (`started_by`) goes in that
+    /// session's section as the insert finds it, whatever `section_id`
+    /// says, so a move or a removal of the section made meanwhile counts
+    /// (PROTO-HARNESS-TOOLS-R10). Returns the row as stored.
+    pub async fn insert_session(&self, mut session: SessionRow) -> Result<SessionRow> {
         self.call(move |conn| {
-            conn.execute(
-                "INSERT INTO sessions
+            let (section_id, started_by) = conn
+                .query_row(
+                    "INSERT INTO sessions
                      (id, workspace_id, host_id, backend, backend_session_id, mode,
                       model, effort, permission_mode, section_id, forked_from, forked_through,
-                      model_at, effort_at, permission_mode_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-                params![
-                    session.id,
-                    session.workspace_id,
-                    session.host_id,
-                    session.backend,
-                    session.backend_session_id,
-                    session.mode,
-                    session.model,
-                    session.effort,
-                    session.permission_mode,
-                    session.section_id,
-                    session.forked_from,
-                    session.forked_through,
-                    session.model_at,
-                    session.effort_at,
-                    session.permission_mode_at,
-                ],
-            )
-            .map_err(|e| conflict(e, "the workspace changed meanwhile"))?;
-            Ok(())
+                      model_at, effort_at, permission_mode_at, started_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                         CASE WHEN ?16 IS NULL THEN ?10
+                              ELSE (SELECT section_id FROM sessions WHERE id = ?16) END,
+                         ?11, ?12, ?13, ?14, ?15,
+                         (SELECT id FROM sessions WHERE id = ?16))
+                 RETURNING section_id, started_by",
+                    params![
+                        session.id,
+                        session.workspace_id,
+                        session.host_id,
+                        session.backend,
+                        session.backend_session_id,
+                        session.mode,
+                        session.model,
+                        session.effort,
+                        session.permission_mode,
+                        session.section_id,
+                        session.forked_from,
+                        session.forked_through,
+                        session.model_at,
+                        session.effort_at,
+                        session.permission_mode_at,
+                        // A starting session whose row went before this one is
+                        // stored is no starting session: the subquery finds no
+                        // row and stores NULL, so the column never names a
+                        // session Core does not hold (PROTO-CORE-API-R190).
+                        session.started_by,
+                    ],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(|e| conflict(e, "the workspace changed meanwhile"))?;
+            session.section_id = section_id;
+            session.started_by = started_by;
+            Ok(session)
         })
         .await
     }
@@ -407,5 +433,6 @@ fn session_row(row: &Row) -> rusqlite::Result<SessionRow> {
         effort_at: row.get(17)?,
         permission_mode_at: row.get(18)?,
         unseen: row.get(19)?,
+        started_by: row.get(20)?,
     })
 }
