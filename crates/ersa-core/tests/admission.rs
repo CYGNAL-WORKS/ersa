@@ -3332,10 +3332,10 @@ fn a_move_holds_its_new_record_from_its_admission() {
 
 /// When two sessions are on one record, a stored one and one admitted for
 /// it and not yet stored, a bring-in's refusal names the stored one: the
-/// session a person sees, where the other is not shown yet. A bring-in
-/// whose earlier records hold it says so, and a move onto the record, whose
-/// refusal nobody is shown, names it the same way. The scheduled walks
-/// reached this state when a backend named a session with a record another
+/// session a person sees, where the other is not shown yet. A bring-in of
+/// the record, and one whose earlier records hold it, say so; a move onto
+/// the record, whose refusal nobody is shown, names it the same way. The
+/// scheduled walks reached this state when a backend named a session with a record another
 /// session was admitted for, which admission takes as the backend names it
 /// and which changes nothing of the other session (issue #856).
 // verifies: PROTO-CORE-API-R192
@@ -3379,6 +3379,16 @@ fn a_record_two_sessions_hold_is_refused_with_the_one_a_person_sees() {
         to: continuing(),
     };
     assert_eq!(refused_unchanged(&state, onto_it("s3")), held_by_s2);
+
+    // A bring-in of the record itself, asked and stored.
+    assert_eq!(
+        refused_unchanged(&state, bring_in_continuing(W)),
+        held_by_s2
+    );
+    assert_eq!(
+        refused_unchanged(&state, store_continuing_unreported(W, "s4")),
+        held_by_s2
+    );
 
     // A bring-in of a record that carries the conversation on.
     let later = RecordOf {
