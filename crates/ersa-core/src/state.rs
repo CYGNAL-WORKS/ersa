@@ -270,6 +270,9 @@ pub enum Point {
     Copy,
     /// Once a fork's session was refused, before its workspace's cleanup.
     ForkCleanup,
+    /// Once a session `start_session` started has its backend ready, before
+    /// Core waits for the start's lines to be projected.
+    StartProjecting,
 }
 
 /// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]

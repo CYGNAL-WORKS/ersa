@@ -737,7 +737,7 @@ test("a heading's trust note starts at its name, and an expanded trusted heading
     figure(theme, label).locator(".rail-project:not(.rail-pinned *) .rail-heading-status").first().evaluate((el) => getComputedStyle(el).display !== "none");
   for (const theme of ["light", "dark"]) {
     for (const label of ["Trust withdrawn", "Trust withdrawn, collapsed"]) {
-      const withdrawn = figure(theme, label).locator(".rail-project:has(.rail-project-note[data-open])");
+      const withdrawn = figure(theme, label).locator(".rail-project:has(.rail-project-note:not([data-folded]))");
       const name = await withdrawn.locator(".rail-heading-name").first().evaluate((el) => el.getBoundingClientRect().left);
       const text = await withdrawn.locator(".rail-project-note-text").first().evaluate((el) => {
         const range = document.createRange();

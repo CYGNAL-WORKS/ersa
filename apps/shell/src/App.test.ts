@@ -619,7 +619,7 @@ describe("the tree App draws in the rail", () => {
   function headings(): [string, number][] {
     const tree = screen.getByRole("region", { name: "Projects and sessions" });
     // The Pinned group, empty, is drawn closed and hidden from everyone, so it is not one of the headings shown.
-    return [...tree.querySelectorAll(".rail-project:not([data-empty] > *)")].map((group) => [
+    return [...tree.querySelectorAll(".rail-project:not([data-folded] > *)")].map((group) => [
       group.querySelector(".rail-heading-name")?.textContent ?? "",
       group.querySelectorAll(".session").length,
     ]);
@@ -638,6 +638,35 @@ describe("the tree App draws in the rail", () => {
     // Every session is placed, so none sits at the end under no heading.
     const tree = screen.getByRole("region", { name: "Projects and sessions" });
     expect(tree.querySelectorAll(":scope > .rail-tiles")).toHaveLength(0);
+  });
+
+  // A session another session started (harness tools' start_session): Core lists it in a new isolated workspace of
+  // the starting session's project and sends its tile. It joins the rail under that project, newest of all, and the
+  // session the person has open stays the active one.
+  // verifies: FLOW-CO-WORK-R01
+  it("puts a session another session started under its project without making it the active session", async () => {
+    const starter = { ...session("s1", "alpha", "2026-11-01T09:00:00Z"), title: "Lead the work", state: "idle" as const };
+    const started = { ...session("s-co", "alpha", "2026-11-09T09:00:00Z"), workspace_id: "w-co", title: "Helper", state: "running" as const };
+    const isolated = { ...root("alpha"), id: "w-co", kind: "isolated" as const, vcs_ref: "ersa/w-co" };
+    let listed: Session[] = [starter];
+    const core = fakeCore({
+      "session.list": () => listed,
+      "workspace.list": (params: { project_id: string }) => [root(params.project_id), ...(listed.length > 1 && params.project_id === "alpha" ? [isolated] : [])],
+    });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    expect(screen.getByRole("heading", { name: "Lead the work" })).toBeTruthy();
+
+    listed = [starter, started];
+    core.emit({ kind: "notification", method: "session.tile", params: { session_id: "s-co", tile: { state: "running", pending: [] }, title: "Helper", created_at: "2026-11-09T09:00:00Z" } } as CoreEvent);
+    for (let turn = 0; turn < 20 && !document.querySelector('[data-session-id="s-co"]'); turn++) await settle();
+    const tree = screen.getByRole("region", { name: "Projects and sessions" });
+    const alpha = [...tree.querySelectorAll(".rail-project")].find((group) => group.querySelector(".rail-heading-name")?.textContent === "alpha");
+    expect(alpha?.querySelector('[data-session-id="s-co"]')?.textContent).toContain("Helper");
+    expect(headings()[0]).toEqual(["alpha", 2]);
+    expect(screen.getByRole("heading", { name: "Lead the work" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Helper" })).toBeNull();
   });
 
   // A session made by another window: its workspace is read before its tile is drawn, so it never sits at the end

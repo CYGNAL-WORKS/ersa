@@ -1,5 +1,5 @@
 import { Ellipsis } from "lucide-react";
-import { type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, useCallback, useId, useRef, useState } from "react";
 import { t } from "../catalog";
 import type { Section, Session } from "../protocol/core-api.gen";
 import { archiveUnavailable } from "../session/archive";
@@ -239,7 +239,7 @@ export function useTileMenu({
   const insideMenu = useCallback(() => [more.current], []);
 
   // The title being edited in place of the title (useTitleDraft, shared with the header).
-  const { draft, setDraft, busy, refused, edit, onFieldKey } = useTitleDraft({
+  const { draft, refused, errorId, edit, fieldProps } = useTitleDraft({
     title: session.title ?? "",
     untitled: !session.title,
     onRename: rename?.onSave,
@@ -250,13 +250,7 @@ export function useTileMenu({
     field,
     home: root,
   });
-  // The field takes focus as it opens, its text selected to type over.
   const editing = draft !== undefined;
-  useEffect(() => {
-    if (!editing || initialDraft !== undefined) return;
-    field.current?.focus();
-    field.current?.select();
-  }, [editing, initialDraft]);
 
   const beingDeleted = session.deleting !== undefined;
   const deleteItem: MenuEntry | undefined = remove && {
@@ -343,28 +337,8 @@ export function useTileMenu({
     },
   };
 
-  const titleField: ReactNode = editing && (
-    <input
-      ref={field}
-      className="session-title-field"
-      aria-label={t("rail.tile.titleLabel")}
-      value={draft}
-      readOnly={busy}
-      aria-invalid={refused !== undefined || undefined}
-      aria-errormessage={refused !== undefined ? `${anchor}-refused` : undefined}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        // Typing again leaves an earlier refusal behind.
-        if (refused !== undefined) rename?.onReset();
-      }}
-      // Enter saves and Escape restores the title as it was (FLOW-ORGANIZE-SESSIONS, step 2), as in the header.
-      onKeyDown={(event) => onFieldKey(event, { enter: true })}
-      // Leaving the field without Enter restores the title too, unless a rename is on its way or was refused.
-      onBlur={() => {
-        if (!busy && refused === undefined) setDraft(undefined);
-      }}
-    />
-  );
+  // Enter saves and Escape restores the title as it was (FLOW-ORGANIZE-SESSIONS, step 2), as in the header.
+  const titleField: ReactNode = editing && <input className="session-title-field" aria-label={t("rail.tile.titleLabel")} {...fieldProps} />;
 
   const label = t("rail.tile.moreLabel", { title });
   const moreAndMenu: ReactNode = (
@@ -400,7 +374,7 @@ export function useTileMenu({
       )}
       {/* A refused title keeps the field open, with the reason beneath. */}
       {editing && refused !== undefined && (
-        <p id={`${anchor}-refused`} className="problem session-rename-problem" role="alert">
+        <p id={errorId} className="problem session-rename-problem" role="alert">
           {refused}
         </p>
       )}

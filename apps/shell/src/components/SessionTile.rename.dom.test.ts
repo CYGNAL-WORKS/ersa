@@ -28,7 +28,7 @@ afterEach(cleanup);
 describe("renaming on a tile after Ersa loses Core", () => {
   it("asks Core nothing on Enter, and says why Rename can't be used now", () => {
     const onSave = vi.fn(async () => true);
-    const props = (unavailable?: string) => ({ session, active: false, onSelect: () => {}, rename: { onSave, onReset: () => {}, unavailable } });
+    const props = (unavailable?: string) => ({ session, active: false, onSelect: () => {}, actions: { rename: { onSave, onReset: () => {}, unavailable } } });
     const { rerender } = render(createElement(SessionTile, props()));
     fireEvent.click(screen.getByRole("button", { name: "More for Fix the build" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /^Rename/ }));

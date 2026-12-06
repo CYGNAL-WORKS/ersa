@@ -7,8 +7,14 @@
 //! It serves one tool, `start_session`. No harness tool can ever operate a
 //! permission control: those come over the backend's own control channel.
 
+use std::sync::{Arc, OnceLock, Weak};
+
 use ersa_adapter::{HarnessTools, async_trait};
 use serde_json::{Value, json};
+use tokio::sync::watch;
+
+use crate::api::start_session::{self, Input};
+use crate::state::Core;
 
 /// The server's name: the one the backend lists its tools under
 /// (`mcp__ersa__start_session`, for Claude Code).
@@ -36,22 +42,40 @@ new session runs in a permission mode other than yours, messages between the two
 be held for the person's approval instead of delivered. Answers once the new session has \
 taken its first message.";
 
+/// How every session's server reaches Core, set once Core is shared. Held
+/// weakly: Core holds its sessions, and each session its server.
+#[derive(Clone, Default)]
+pub struct Reach(Arc<OnceLock<Weak<Core>>>);
+
+impl Reach {
+    /// Lets the servers reach `core`. Set once; a second call changes nothing.
+    pub fn set(&self, core: &Arc<Core>) {
+        let _ = self.0.set(Arc::downgrade(core));
+    }
+
+    fn core(&self) -> Option<Arc<Core>> {
+        self.0.get()?.upgrade()
+    }
+}
+
 /// The harness tools server for one session.
 pub struct Server {
     /// Ersa's id for the session whose backend this server answers.
     caller: String,
+    reach: Reach,
 }
 
 impl Server {
-    /// The server for session `caller`.
-    pub fn new(caller: impl Into<String>) -> Self {
+    /// The server for session `caller`, reaching Core through `reach`.
+    pub fn new(caller: impl Into<String>, reach: Reach) -> Self {
         Server {
             caller: caller.into(),
+            reach,
         }
     }
 
     /// The answer to one JSON-RPC request, `id` already read from it.
-    fn answer(&self, id: Value, method: &str, params: &Value) -> Value {
+    async fn answer(&self, id: Value, method: &str, params: &Value) -> Option<Value> {
         let result = match method {
             // The client names the version it speaks; the few methods
             // served here are alike in every version, so it is answered in
@@ -63,28 +87,83 @@ impl Server {
             })),
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": [start_session_tool()] })),
-            "tools/call" => self.call(params),
+            "tools/call" => match self.call(params).await {
+                Some(result) => result,
+                // Cancelled: no answer (R09).
+                None => return None,
+            },
             _ => Err((METHOD_NOT_FOUND, format!("no method {method}"))),
         };
-        match result {
+        Some(match result {
             Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
             Err((code, message)) => error(id, code, &message),
-        }
+        })
     }
 
-    /// Runs the tool a `tools/call` names.
-    fn call(&self, params: &Value) -> Result<Value, (i64, String)> {
+    /// Runs the tool a `tools/call` names. `None` when the call was
+    /// cancelled.
+    async fn call(&self, params: &Value) -> Option<Result<Value, (i64, String)>> {
         let tool = params["name"].as_str().unwrap_or_default();
         // Which session called which tool, never with what: the arguments
         // hold the person's and the agent's words.
         tracing::info!(session = %self.caller, tool, "a session called a harness tool");
         match tool {
-            "start_session" => Ok(refusal(
-                "Starting a session is not available in this version of Ersa yet.",
-            )),
-            _ => Err((INVALID_PARAMS, format!("no tool {tool}"))),
+            "start_session" => self.start_session(&params["arguments"]).await.map(Ok),
+            _ => Some(Err((INVALID_PARAMS, format!("no tool {tool}")))),
         }
     }
+
+    /// `start_session` (PROTO-HARNESS-TOOLS-R02 to R09). The start runs as
+    /// a task of its own, which this call waits on: when the backend
+    /// cancels the call, the adapter drops this future, and with it the
+    /// sender the task watches, so the task stops where it is and cleans
+    /// up what it made rather than being dropped part way through a step.
+    async fn start_session(&self, arguments: &Value) -> Option<Value> {
+        let input = match input(arguments) {
+            Ok(input) => input,
+            Err(why) => return Some(refusal(&why)),
+        };
+        let Some(core) = self.reach.core() else {
+            return Some(refusal(
+                "Ersa is shutting down, so it can't start a session.",
+            ));
+        };
+        let (_cancel, cancelled) = watch::channel(());
+        let caller = self.caller.clone();
+        let task = tokio::spawn(async move {
+            start_session::start_session(&core, &caller, input, cancelled).await
+        });
+        Some(match task.await {
+            Ok(Ok(started)) => json!({
+                "content": [{ "type": "text", "text": format!(
+                    "Started the session {:?} with your message. Message it by that name \
+                     with your tool for messaging sessions.",
+                    started.title
+                ) }],
+                "structuredContent": { "session_id": started.session_id, "title": started.title },
+            }),
+            Ok(Err(Some(why))) => refusal(&why),
+            // Cancelled: this future is being dropped, and answers nothing.
+            Ok(Err(None)) => return None,
+            Err(_) => refusal("Ersa could not start the session: starting it failed inside Ersa."),
+        })
+    }
+}
+
+/// `start_session`'s arguments: `title` and `message` strings, and
+/// `permission_mode` a string when given. Their values are checked against
+/// the caller's backend when the start is planned.
+fn input(arguments: &Value) -> Result<Input, String> {
+    let text = |name: &str| match &arguments[name] {
+        Value::String(text) => Ok(Some(text.clone())),
+        Value::Null => Ok(None),
+        _ => Err(format!("`{name}` must be a string.")),
+    };
+    Ok(Input {
+        title: text("title")?.ok_or("`title` is required.")?,
+        message: text("message")?.ok_or("`message` is required.")?,
+        permission_mode: text("permission_mode")?,
+    })
 }
 
 #[async_trait]
@@ -95,10 +174,10 @@ impl HarnessTools for Server {
         // a cancelled call never gets here, since the adapter drops the
         // call itself ([`HarnessTools::message`]).
         let id = message.get("id").filter(|id| !id.is_null()).cloned()?;
-        Some(match message["method"].as_str() {
-            Some(method) => self.answer(id, method, &message["params"]),
-            None => error(id, INVALID_REQUEST, "a request names a method"),
-        })
+        match message["method"].as_str() {
+            Some(method) => self.answer(id, method, &message["params"]).await,
+            None => Some(error(id, INVALID_REQUEST, "a request names a method")),
+        }
     }
 }
 
@@ -146,7 +225,7 @@ mod tests {
     use super::*;
 
     async fn ask(message: Value) -> Option<Value> {
-        Server::new("s-1").message(message).await
+        Server::new("s-1", Reach::default()).message(message).await
     }
 
     fn request(id: i64, method: &str, params: Value) -> Value {
@@ -208,8 +287,9 @@ mod tests {
         }
     }
 
-    /// Until the tool is built (#851), a call of it is a refusal the agent
-    /// reads: `isError` with why; an unknown tool or method is a JSON-RPC
+    /// A call of `start_session` is the tool's own: with arguments that are
+    /// not its input, or no Core to start a session in, a refusal the agent
+    /// reads (`isError` with why); an unknown tool or method is a JSON-RPC
     /// error, as MCP has it.
     // verifies: PROTO-HARNESS-TOOLS-R01
     #[tokio::test]
@@ -229,7 +309,20 @@ mod tests {
             answer["result"]["content"][0]["text"]
                 .as_str()
                 .unwrap()
-                .contains("not available")
+                .contains("shutting down"),
+            "{answer:#}"
+        );
+        let untyped = ask(request(
+            5,
+            "tools/call",
+            json!({ "name": "start_session", "arguments": { "title": 7, "message": "m" } }),
+        ))
+        .await
+        .unwrap();
+        assert_eq!(untyped["result"]["isError"], true);
+        assert_eq!(
+            untyped["result"]["content"][0]["text"],
+            "`title` must be a string."
         );
 
         let unknown = ask(call("echo")).await.unwrap();
