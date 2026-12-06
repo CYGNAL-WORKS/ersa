@@ -619,7 +619,7 @@ describe("the tree App draws in the rail", () => {
   function headings(): [string, number][] {
     const tree = screen.getByRole("region", { name: "Projects and sessions" });
     // The Pinned group, empty, is drawn closed and hidden from everyone, so it is not one of the headings shown.
-    return [...tree.querySelectorAll(".rail-project:not([data-empty] > *)")].map((group) => [
+    return [...tree.querySelectorAll(".rail-project:not([data-folded] > *)")].map((group) => [
       group.querySelector(".rail-heading-name")?.textContent ?? "",
       group.querySelectorAll(".session").length,
     ]);

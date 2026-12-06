@@ -9,7 +9,8 @@ repository.workspace = true
 
 [features]
 # Lets a test hold Core's own work at a named point (`Holds::set`). Only
-# Core's own tests turn it on, so no other build can set a hold.
+# tests turn it on (Core's own, and the Claude adapter's through Core), so no
+# other build can set a hold.
 test-support = []
 
 [dependencies]

@@ -99,7 +99,7 @@ fn why_kept(session: &Session, around: Around, cutoff: OffsetDateTime) -> Option
 
 /// When `session` was last active: its last activity, else its creation.
 /// A creation nothing remembers is no time at all.
-fn last_active(session: &Session) -> Option<OffsetDateTime> {
+pub(crate) fn last_active(session: &Session) -> Option<OffsetDateTime> {
     let parse = |at: &str| OffsetDateTime::parse(at, &Rfc3339).ok();
     match &session.last_activity_at {
         Some(at) => parse(at),

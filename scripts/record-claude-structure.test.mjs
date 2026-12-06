@@ -587,7 +587,7 @@ function writeSignedInFake(root) {
       'import { createInterface } from "node:readline";',
       `import { encodeCwd } from ${JSON.stringify(invocation)};`,
       "const args = process.argv.slice(2);",
-      `appendFileSync(${JSON.stringify(join(root, "calls.log"))}, JSON.stringify({ args, config: process.env.CLAUDE_CONFIG_DIR ?? null, token: process.env.ANTHROPIC_API_KEY ?? null }) + "\\n");`,
+      `appendFileSync(${JSON.stringify(join(root, "calls.log"))}, JSON.stringify({ args, config: process.env.CLAUDE_CONFIG_DIR ?? null, token: process.env.ANTHROPIC_API_KEY ?? null, autocompact: process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE ?? null }) + "\\n");`,
       'if (args[0] === "auth") { console.log(JSON.stringify({ loggedIn: process.env.FAKE_SIGNED_IN === "1" })); process.exit(0); }',
       'if (args.includes("--version")) { console.log("9.9.9 (Claude Code)"); process.exit(0); }',
       'const arg = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);',
@@ -595,12 +595,16 @@ function writeSignedInFake(root) {
       'const dir = join(process.env.CLAUDE_CONFIG_DIR, "projects", encodeCwd(process.cwd()));',
       "mkdirSync(dir, { recursive: true });",
       'const write = (e) => appendFileSync(join(dir, `${id}.jsonl`), JSON.stringify({ sessionId: id, timestamp: new Date().toISOString(), cwd: process.cwd(), ...e }) + "\\n");',
+      "let said = 0;",
       'createInterface({ input: process.stdin }).on("line", (line) => {',
       "  const m = JSON.parse(line);",
       '  if (m.type === "control_request") { console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: m.request_id } })); console.log(JSON.stringify({ type: "system", subtype: "init", session_id: id })); return; }',
       "  const text = m.message.content[0].text;",
       '  if (process.env.FAKE_ASK) { console.log(JSON.stringify({ type: "control_request", request_id: "perm-1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "echo hi" }, tool_use_id: "toolu_1" } })); return; }',
       '  write({ type: "user", uuid: randomUUID(), isSidechain: false, message: { role: "user", content: text } });',
+      // With the override, the stand-in compacts by itself at its third message.
+      "  said++;",
+      '  if (process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE && said === 3 && !process.env.FAKE_NO_COMPACT) write({ type: "system", subtype: "compact_boundary", uuid: randomUUID(), compactMetadata: { trigger: "auto" } });',
       '  if (text === "/compact" && !process.env.FAKE_NO_COMPACT) write({ type: "system", subtype: "compact_boundary", uuid: randomUUID() });',
       '  else write({ type: "assistant", uuid: randomUUID(), isSidechain: false, message: { role: "assistant", content: [{ type: "text", text: "one" }] } });',
       '  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text === "/branch" ? "Unknown command: /branch" : "one" }));',
@@ -613,7 +617,7 @@ function writeSignedInFake(root) {
 // Runs --scratch --signed-in against the stand-in, in a configuration folder
 // of the test's that holds another project's records, which the run must
 // leave as they are.
-function runSignedIn(extraEnv) {
+function runSignedIn(extraEnv, flags = []) {
   const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
   const temp = join(root, "temp");
   mkdirSync(temp);
@@ -622,7 +626,7 @@ function runSignedIn(extraEnv) {
   mkdirSync(otherProject, { recursive: true });
   writeFileSync(join(otherProject, `${ORIGINAL}.jsonl`), originalText);
   const out = join(root, "out");
-  const run = spawnSync(process.execPath, [RECORDER, "signed-in-run", "--scratch", "--signed-in", "--out", out], {
+  const run = spawnSync(process.execPath, [RECORDER, "signed-in-run", "--scratch", "--signed-in", ...flags, "--out", out], {
     env: { ...process.env, ERSA_CLAUDE: writeSignedInFake(root), CLAUDE_CONFIG_DIR: config, ANTHROPIC_API_KEY: "sk-not-for-the-cli", TMPDIR: temp, TEMP: temp, TMP: temp, ...extraEnv },
     encoding: "utf8",
     timeout: 120_000,
@@ -717,5 +721,56 @@ test("a permission prompt in a signed-in run is denied and stops it, which write
     assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
   } finally {
     rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test("--compacted-by-itself runs one session the CLI may compact by itself, then resumes it, and says what it made", () => {
+  const r = runSignedIn({ FAKE_SIGNED_IN: "1" }, ["--compacted-by-itself"]);
+  try {
+    assert.equal(r.run.status, 0, r.run.stderr);
+    const sessions = r.calls.filter((c) => c.args.includes("--input-format"));
+    // One session, then its resume, each on the cheapest model, each told to
+    // compact early; no other case runs.
+    assert.equal(sessions.length, 2);
+    assert.ok(sessions.every((c) => c.autocompact === "1" && c.args[c.args.indexOf("--model") + 1] === "haiku"));
+    assert.ok(sessions[1].args.includes("--resume"));
+    assert.ok(!sessions.some((c) => c.args.includes("--fork-session")));
+    const fixture = JSON.parse(readFileSync(join(r.out, "00-signed-in-run.json"), "utf8"));
+    assert.equal(fixture.records.length, 1);
+    assert.equal(fixture.records[0].made_as, "case 1: a session started with CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=1 and sent six messages, one at a time; then resumed with one more");
+    assert.ok(fixture.records[0].compact_boundary);
+    assert.ok(!fixture.not_made.some((n) => /did not compact/.test(n)));
+    assert.deepEqual(r.leftInTemp, []);
+    assert.deepEqual(r.projects, ["C--someone-else-s-project"]);
+  } finally {
+    rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test("--compacted-by-itself says so when the CLI never compacted, and still records the session", () => {
+  const r = runSignedIn({ FAKE_SIGNED_IN: "1", FAKE_NO_COMPACT: "1" }, ["--compacted-by-itself"]);
+  try {
+    assert.equal(r.run.status, 0, r.run.stderr);
+    const fixture = JSON.parse(readFileSync(join(r.out, "00-signed-in-run.json"), "utf8"));
+    assert.ok(!fixture.records[0].compact_boundary);
+    assert.ok(fixture.not_made.includes("A compaction the CLI started by itself: it did not compact within six messages with CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=1."));
+  } finally {
+    rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test("--compacted-by-itself is refused without --scratch --signed-in", () => {
+  // A CLI that is not there, and a folder of the test's: were the refusal
+  // broken, the run would reach neither a real CLI nor the fixtures.
+  const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
+  try {
+    const run = spawnSync(process.execPath, [RECORDER, "x", "--scratch", "--compacted-by-itself", "--out", join(root, "out")], {
+      env: { ...process.env, ERSA_CLAUDE: join(root, "no-claude-here.mjs"), TEMP: root, TMP: root, TMPDIR: root },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /^usage: /);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
