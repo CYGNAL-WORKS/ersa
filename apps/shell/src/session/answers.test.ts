@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BridgeError, CoreClient, Method } from "../core/client";
 import type { Envelope } from "../protocol/agent-events.gen";
-import { type Answers, answering } from "./answers";
+import { type Answer, type Answers, answering } from "./answers";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -183,8 +183,16 @@ describe("answering a question", () => {
     sending.answer("s", "r1", { answers: [] });
     expect(calls).toHaveLength(1);
     await settle();
-    expect(answers()).toEqual({ s: { r1: { state: "sending", decision: "decline" } } });
+    expect(answers()).toEqual({ s: { r1: { state: "sending", reply: "decline" } } });
     sending.receive(questionAnswered("s", "r1", "backend"));
     expect(answers()).toEqual({});
+  });
+
+  it("holds a question's reply under its own name, never as a permission request's decision", () => {
+    // @ts-expect-error: "decline" is a question's reply, which a permission request's decision can't hold.
+    const mixed: Answer = { state: "sending", decision: "decline" };
+    const reply: Answer = { state: "sending", reply: "decline" };
+    expect("decision" in reply).toBe(false);
+    expect(mixed).toBeDefined();
   });
 });

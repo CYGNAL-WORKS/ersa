@@ -2,7 +2,7 @@ import { LoaderCircle } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
-import type { Answer, Decision, Reply } from "../session/answers";
+import type { Answer, Decision } from "../session/answers";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Revealed } from "./Revealed";
@@ -28,7 +28,7 @@ interface PermissionAnswersProps {
 export function PermissionAnswers({ request, answer, live, reconnectingNote = true, onDecide }: PermissionAnswersProps) {
   const denyFirst = request.flags.default_to_no;
   const suggestions = request.flags.suppress_always_allow ? [] : request.suggestions;
-  const sending = answer?.state === "sending" ? answer.decision : undefined;
+  const sending = answer?.state === "sending" && "decision" in answer ? answer.decision : undefined;
   // One answer at a time, and none while Core can't be reached (R18, R20).
   const unavailable = sending !== undefined || !live;
   const choose = (decision: Decision) => handOff(() => onDecide(decision));
@@ -109,7 +109,7 @@ export function handOff(answer: () => void) {
   };
 }
 
-function same(a: Decision | Reply, b: Decision): boolean {
-  if (typeof a === "object" && typeof b === "object") return "suggestion" in a && a.suggestion === b.suggestion;
+function same(a: Decision, b: Decision): boolean {
+  if (typeof a === "object" && typeof b === "object") return a.suggestion === b.suggestion;
   return a === b;
 }

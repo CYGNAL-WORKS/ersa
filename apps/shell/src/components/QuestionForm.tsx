@@ -36,7 +36,7 @@ interface QuestionFormProps {
  */
 export function QuestionForm({ questions, answer, live, reconnectingNote = true, between, onAnswer, draft, onDraft: setDraft }: QuestionFormProps) {
   const name = useId();
-  const sending = answer?.state === "sending" ? answer.decision : undefined;
+  const sending = answer?.state === "sending" && "reply" in answer ? answer.reply : undefined;
   // One answer at a time, and none while Core can't be reached (R18, R20).
   const unavailable = sending !== undefined || !live;
   const answers = answersOf(questions, draft);
