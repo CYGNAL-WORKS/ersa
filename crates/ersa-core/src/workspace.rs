@@ -625,25 +625,7 @@ async fn git_records(
     path: &str,
     deadline: Deadline,
 ) -> Result<GitRecords, VcsError> {
-    let output = query(
-        transport,
-        repo,
-        &["rev-parse", "--git-common-dir"],
-        deadline,
-    )
-    .await?;
-    let common = match output.stdout.first() {
-        Some(line) if output.exit.success() => line.trim().to_string(),
-        _ => {
-            return Err(VcsError::Failed {
-                message: "git could not find the repository's folder".into(),
-                stderr: output.stderr_text(),
-            });
-        }
-    };
-    // git prints the folder relative to `repo` when it is inside it (`.git`);
-    // joining an absolute path replaces `repo`.
-    let common = std::path::Path::new(repo).join(common);
+    let common = common_dir(transport, repo, deadline).await?;
     let records = common.join("worktrees");
     let path = path.to_string();
     let worktree = blocking(
@@ -688,6 +670,139 @@ async fn git_records(
         common: common.display().to_string(),
         worktree,
     })
+}
+
+/// How git reads a worktree's folder: git's records and the folder named
+/// outright, rather than run in the folder, which works when the folder's
+/// `.git` file is gone and never finds some other repository above a
+/// half-deleted folder. The delete question's count and both of
+/// PROTO-CORE-API-R147's checks read the folder this one way.
+struct FolderRead {
+    /// `--git-dir=`: git's record of the worktree, or the repository's own
+    /// folder when git has none.
+    git_dir: String,
+    /// `--work-tree=`: the folder.
+    work_tree: String,
+    /// Without git's record there is no index: git then judges each file
+    /// against this one, which does not exist, so reads as empty, and is
+    /// never written. A path nobody else uses.
+    empty_index: Option<String>,
+}
+
+impl FolderRead {
+    /// The folder at `path`, read with `records`.
+    fn of(records: &GitRecords, path: &str) -> FolderRead {
+        let empty_index = records.worktree.is_none().then(|| {
+            std::env::temp_dir()
+                .join(format!("ersa-empty-index-{}", uuid::Uuid::new_v4()))
+                .display()
+                .to_string()
+        });
+        FolderRead {
+            git_dir: format!(
+                "--git-dir={}",
+                records.worktree.as_deref().unwrap_or(&records.common)
+            ),
+            work_tree: format!("--work-tree={path}"),
+            empty_index,
+        }
+    }
+
+    /// `git status` of the folder, with `untracked` (`--untracked-files=…`)
+    /// and, when `ignored`, the ignored entries too. `--no-optional-locks`:
+    /// otherwise `status` may refresh the index, writing to the workspace
+    /// while a session works in it. `-z` ends each entry with NUL and never
+    /// quotes a path.
+    async fn status(
+        &self,
+        transport: &dyn Transport,
+        repo: &str,
+        untracked: &str,
+        ignored: bool,
+        deadline: Deadline,
+    ) -> Result<Vec<StatusEntry>, VcsError> {
+        let mut args = vec![
+            "--no-optional-locks",
+            self.git_dir.as_str(),
+            self.work_tree.as_str(),
+            "status",
+            "--porcelain=v2",
+            "-z",
+            untracked,
+        ];
+        if ignored {
+            args.push("--ignored");
+        }
+        let env: Vec<(&str, &str)> = match &self.empty_index {
+            Some(index) => vec![("GIT_INDEX_FILE", index.as_str())],
+            None => Vec::new(),
+        };
+        let output = query_env(transport, repo, &args, &env, deadline).await?;
+        Ok(parse_status(&checked(output, "git status failed")?.stdout))
+    }
+
+    /// The submodules: the index's entries of mode 160000. A clean one is
+    /// not in `status`. Without git's record there is no index, and none:
+    /// a checked-out submodule's folder is then listed by `status` as a
+    /// nested repository.
+    async fn submodules(
+        &self,
+        transport: &dyn Transport,
+        repo: &str,
+        deadline: Deadline,
+    ) -> Result<BTreeSet<String>, VcsError> {
+        if self.empty_index.is_some() {
+            return Ok(BTreeSet::new());
+        }
+        let args = [
+            self.git_dir.as_str(),
+            self.work_tree.as_str(),
+            "ls-files",
+            "--stage",
+            "-z",
+        ];
+        let output = query(transport, repo, &args, deadline).await?;
+        Ok(submodule_paths(
+            &checked(output, "git ls-files failed")?.stdout,
+        ))
+    }
+
+    /// Whether `status` lists a nested repository the ignore rules do not
+    /// ignore: an ignored one goes with the folder as any ignored file does.
+    async fn holds_nested_repository(
+        &self,
+        transport: &dyn Transport,
+        repo: &str,
+        deadline: Deadline,
+    ) -> Result<bool, VcsError> {
+        let entries = self
+            .status(transport, repo, "--untracked-files=all", false, deadline)
+            .await?;
+        Ok(entries.iter().any(|e| e.nested_repository().is_some()))
+    }
+}
+
+/// The repository's own git folder, shared by all its worktrees, by
+/// `deadline`.
+async fn common_dir(
+    transport: &dyn Transport,
+    repo: &str,
+    deadline: Deadline,
+) -> Result<std::path::PathBuf, VcsError> {
+    let args = ["rev-parse", "--git-common-dir"];
+    let output = query(transport, repo, &args, deadline).await?;
+    let common = match output.stdout.first() {
+        Some(line) if output.exit.success() => line.trim().to_string(),
+        _ => {
+            return Err(VcsError::Failed {
+                message: "git could not find the repository's folder".into(),
+                stderr: output.stderr_text(),
+            });
+        }
+    };
+    // git prints the folder relative to `repo` when it is inside it (`.git`);
+    // joining an absolute path replaces `repo`.
+    Ok(std::path::Path::new(repo).join(common))
 }
 
 /// Why blocking file system work stopped early.
@@ -851,67 +966,16 @@ async fn count_files(
     deadline: Deadline,
     changes: &mut WorktreeChanges,
 ) -> Result<(), VcsError> {
-    // Naming git's records and the folder outright, rather than running in
-    // the folder, works when the folder's `.git` file is gone, and never
-    // finds some other repository above a half-deleted folder.
-    let git_dir = format!(
-        "--git-dir={}",
-        records.worktree.as_deref().unwrap_or(&records.common)
-    );
-    let work_tree = format!("--work-tree={path}");
-    // An index file that does not exist reads as an empty index. A path
-    // nobody else uses, never created: `--no-optional-locks` keeps git from
-    // writing an index. Local, like the records' lookup, until M4.
-    let empty_index = std::env::temp_dir()
-        .join(format!("ersa-empty-index-{}", uuid::Uuid::new_v4()))
-        .display()
-        .to_string();
-    let env: &[(&str, &str)] = match records.worktree {
-        Some(_) => &[],
-        None => &[("GIT_INDEX_FILE", empty_index.as_str())],
-    };
-    // `--no-optional-locks`: otherwise `status` may refresh the index,
-    // writing to the workspace while a session works in it. `-z` ends each
-    // entry with NUL and never quotes a path.
-    let status = |untracked: &'static str, ignored: bool| {
-        let mut args = vec![
-            "--no-optional-locks",
-            git_dir.as_str(),
-            work_tree.as_str(),
-            "status",
-            "--porcelain=v2",
-            "-z",
-            untracked,
-        ];
-        if ignored {
-            args.push("--ignored");
-        }
-        args
-    };
+    let read = FolderRead::of(records, path);
 
     // Every untracked file, each its own entry.
-    let args = status("--untracked-files=all", false);
-    let output = query_env(transport, repo, &args, env, deadline).await?;
-    let entries = parse_status(&checked(output, "git status failed")?.stdout);
+    let entries = read
+        .status(transport, repo, "--untracked-files=all", false, deadline)
+        .await?;
 
-    // Submodules: the index's entries of mode 160000. A clean one is not in
-    // `status`, yet commits made in it may be held nowhere else. Without
-    // git's records there is no index: a submodule's folder is then listed
-    // as an untracked nested repository.
-    let submodules = match records.worktree {
-        Some(_) => {
-            let args = [
-                git_dir.as_str(),
-                work_tree.as_str(),
-                "ls-files",
-                "--stage",
-                "-z",
-            ];
-            let output = query(transport, repo, &args, deadline).await?;
-            submodule_paths(&checked(output, "git ls-files failed")?.stdout)
-        }
-        None => BTreeSet::new(),
-    };
+    // A clean submodule is not in `status`, yet commits made in it may be
+    // held nowhere else.
+    let submodules = read.submodules(transport, repo, deadline).await?;
 
     let mut to_read = Vec::new();
     let mut repositories = submodules.clone();
@@ -926,10 +990,9 @@ async fn count_files(
         if entry.gone_from_folder() {
             continue;
         }
-        // `-uall` lists a folder only when it is a nested repository; it is
-        // judged as one, below, like a submodule.
-        if entry.kind == '?' && entry.path.ends_with('/') {
-            repositories.insert(entry.path.trim_end_matches('/').to_string());
+        // Judged as a repository, below, like a submodule.
+        if let Some(nested) = entry.nested_repository() {
+            repositories.insert(nested.to_string());
             continue;
         }
         if submodules.contains(&entry.path) {
@@ -963,9 +1026,10 @@ async fn count_files(
     // The ignored entries, with a wholly ignored folder as one: `--ignored`
     // collapses one only while untracked folders are collapsed too, hence a
     // second call.
-    let args = status("--untracked-files=normal", true);
-    let output = query_env(transport, repo, &args, env, deadline).await?;
-    for entry in parse_status(&checked(output, "git status failed")?.stdout) {
+    let entries = read
+        .status(transport, repo, "--untracked-files=normal", true, deadline)
+        .await?;
+    for entry in entries {
         if entry.kind == '!' {
             changes.ignored += 1;
             changes.evidence.push(format!("ignored {}", entry.path));
@@ -1013,84 +1077,7 @@ pub async fn git_holds_repository(
     repo: &str,
     path: &str,
 ) -> Result<bool, VcsError> {
-    let deadline = Deadline::after(CHANGES_TIMEOUT);
-    let records = git_records(transport, repo, path, deadline).await?;
-    let Some(record) = records.worktree else {
-        return Err(VcsError::Failed {
-            message:
-                "git has no record of the workspace's worktree, so what it holds can't be checked"
-                    .into(),
-            stderr: String::new(),
-        });
-    };
-    let modules = std::path::Path::new(&record).join("modules");
-    let kept = blocking(
-        deadline,
-        "looking for a submodule's repository",
-        move |_| Ok(modules.try_exists()?),
-    )
-    .await?;
-    if kept {
-        return Ok(true);
-    }
-    // A folder that is gone, its record left, holds nothing checked out
-    // and no nested repository, and git can't read a work tree that is not
-    // there.
-    let folder = path.to_string();
-    let there = blocking(deadline, "looking for the workspace's folder", move |_| {
-        Ok(std::path::Path::new(&folder).try_exists()?)
-    })
-    .await?;
-    if !there {
-        return Ok(false);
-    }
-
-    // As `count_files` reads them: git's record and the folder named
-    // outright, so no other repository above the folder is found.
-    let git_dir = format!("--git-dir={record}");
-    let work_tree = format!("--work-tree={path}");
-    let args = [
-        git_dir.as_str(),
-        work_tree.as_str(),
-        "ls-files",
-        "--stage",
-        "-z",
-    ];
-    let output = query(transport, repo, &args, deadline).await?;
-    let submodules = submodule_paths(&checked(output, "git ls-files failed")?.stdout);
-    let markers: Vec<std::path::PathBuf> = submodules
-        .iter()
-        .map(|relative| std::path::Path::new(path).join(relative).join(".git"))
-        .collect();
-    let checked_out = blocking(deadline, "looking for checked-out submodules", move |_| {
-        for marker in markers {
-            if marker.try_exists()? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    })
-    .await?;
-    if checked_out {
-        return Ok(true);
-    }
-
-    // Without `--ignored`: an ignored nested repository goes with the
-    // folder as any ignored file does.
-    let args = [
-        "--no-optional-locks",
-        git_dir.as_str(),
-        work_tree.as_str(),
-        "status",
-        "--porcelain=v2",
-        "-z",
-        "--untracked-files=all",
-    ];
-    let output = query(transport, repo, &args, deadline).await?;
-    let entries = parse_status(&checked(output, "git status failed")?.stdout);
-    Ok(entries
-        .iter()
-        .any(|entry| entry.kind == '?' && entry.path.ends_with('/')))
+    holds_repository(transport, repo, path, false).await
 }
 
 /// [`git_holds_repository`] for a worktree git has lost its record of, as
@@ -1105,8 +1092,46 @@ pub async fn git_holds_repository_unrecorded(
     repo: &str,
     path: &str,
 ) -> Result<bool, VcsError> {
+    holds_repository(transport, repo, path, true).await
+}
+
+/// [`git_holds_repository`], and with `unrecorded` also for a worktree git
+/// has no record of, as [`git_holds_repository_unrecorded`] says. The folder
+/// is read as `workspace.changes` reads it ([`FolderRead`]).
+async fn holds_repository(
+    transport: &dyn Transport,
+    repo: &str,
+    path: &str,
+    unrecorded: bool,
+) -> Result<bool, VcsError> {
     let deadline = Deadline::after(CHANGES_TIMEOUT);
     let records = git_records(transport, repo, path, deadline).await?;
+    match &records.worktree {
+        Some(record) => {
+            let modules = std::path::Path::new(record).join("modules");
+            let kept = blocking(
+                deadline,
+                "looking for a submodule's repository",
+                move |_| Ok(modules.try_exists()?),
+            )
+            .await?;
+            if kept {
+                return Ok(true);
+            }
+        }
+        None if unrecorded => {}
+        None => {
+            return Err(VcsError::Failed {
+                message:
+                    "git has no record of the workspace's worktree, so what it holds can't be checked"
+                        .into(),
+                stderr: String::new(),
+            });
+        }
+    }
+    // A folder that is gone, its record left or not, holds nothing checked
+    // out and no nested repository, and git can't read a work tree that is
+    // not there.
     let folder = path.to_string();
     let there = blocking(deadline, "looking for the workspace's folder", move |_| {
         Ok(std::path::Path::new(&folder).try_exists()?)
@@ -1115,30 +1140,32 @@ pub async fn git_holds_repository_unrecorded(
     if !there {
         return Ok(false);
     }
-    // As `count_files` reads a folder with no record: the repository's own
-    // git folder, the folder named outright, and an index that does not
-    // exist, which reads as empty and is never written.
-    let git_dir = format!("--git-dir={}", records.common);
-    let work_tree = format!("--work-tree={path}");
-    let empty_index = std::env::temp_dir()
-        .join(format!("ersa-empty-index-{}", uuid::Uuid::new_v4()))
-        .display()
-        .to_string();
-    let env = [("GIT_INDEX_FILE", empty_index.as_str())];
-    let args = [
-        "--no-optional-locks",
-        git_dir.as_str(),
-        work_tree.as_str(),
-        "status",
-        "--porcelain=v2",
-        "-z",
-        "--untracked-files=all",
-    ];
-    let output = query_env(transport, repo, &args, &env, deadline).await?;
-    let entries = parse_status(&checked(output, "git status failed")?.stdout);
-    Ok(entries
+
+    let read = FolderRead::of(&records, path);
+    let markers: Vec<std::path::PathBuf> = read
+        .submodules(transport, repo, deadline)
+        .await?
         .iter()
-        .any(|entry| entry.kind == '?' && entry.path.ends_with('/')))
+        .map(|relative| std::path::Path::new(path).join(relative).join(".git"))
+        .collect();
+    // With no submodule, no look that would take one of the places R116
+    // counts.
+    if !markers.is_empty() {
+        let checked_out = blocking(deadline, "looking for checked-out submodules", move |_| {
+            for marker in markers {
+                if marker.try_exists()? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+        .await?;
+        if checked_out {
+            return Ok(true);
+        }
+    }
+    read.holds_nested_repository(transport, repo, deadline)
+        .await
 }
 
 /// The paths of the submodules in `git ls-files --stage -z` output: the
@@ -1247,6 +1274,15 @@ impl StatusEntry {
     /// deleted with the workspace.
     fn gone_from_folder(&self) -> bool {
         matches!(self.kind, '1' | '2') && matches!(self.xy.as_str(), ".D" | "D.")
+    }
+
+    /// The nested repository this entry names, if it names one: with
+    /// `--untracked-files=all` git lists every untracked file on its own,
+    /// so an untracked folder is one it would not look into, a repository
+    /// of its own (or, against an empty index, a checked-out submodule).
+    fn nested_repository(&self) -> Option<&str> {
+        let folder = self.path.strip_suffix('/')?;
+        (self.kind == '?').then_some(folder)
     }
 
     /// Whether the folder's copy may differ from the index's, which git's
@@ -2009,7 +2045,29 @@ pub async fn git_worktree_list(
     transport: &dyn Transport,
     repo: &str,
 ) -> Result<Vec<WorktreeEntry>, VcsError> {
-    let output = git(transport, repo, &["worktree", "list", "--porcelain"]).await?;
+    // Through `git`, not a deadline: a list that runs out of time stays
+    // `Incomplete`, which a removal reads as called off (R91), never as
+    // git's removal having run and failed.
+    let output = git(transport, repo, &WORKTREE_LIST).await?;
+    listed_worktrees(output)
+}
+
+/// [`git_worktree_list`] by `deadline`, which other git calls share, as
+/// the Clean up survey's do: one that runs out of time is git's failure.
+async fn worktree_list(
+    transport: &dyn Transport,
+    repo: &str,
+    deadline: Deadline,
+) -> Result<Vec<WorktreeEntry>, VcsError> {
+    let output = query(transport, repo, &WORKTREE_LIST, deadline).await?;
+    listed_worktrees(output)
+}
+
+/// The arguments that list a repository's worktrees.
+const WORKTREE_LIST: [&str; 3] = ["worktree", "list", "--porcelain"];
+
+/// The worktrees `git worktree list --porcelain` answered.
+fn listed_worktrees(output: Output) -> Result<Vec<WorktreeEntry>, VcsError> {
     let output = checked(output, "git worktree list failed")?;
     Ok(parse_worktree_list(&output.stdout))
 }
@@ -2173,20 +2231,8 @@ pub struct Survey {
 /// it, three git calls, is given [`GIT_QUERY_TIMEOUT`] together.
 pub async fn git_cleanup_survey(transport: &dyn Transport, repo: &str) -> Result<Survey, VcsError> {
     let deadline = deadline();
-    let args = ["rev-parse", "--git-common-dir"];
-    let output = query(transport, repo, &args, deadline).await?;
-    let output = checked(output, "git could not find the repository's folder")?;
-    let common = output
-        .stdout
-        .first()
-        .map(|line| line.trim().to_string())
-        .unwrap_or_default();
-    // Relative to `repo` when it is inside it; joining an absolute one
-    // replaces `repo`.
-    let common = std::path::Path::new(repo)
-        .join(common)
-        .display()
-        .to_string();
+    let common = common_dir(transport, repo, deadline).await?;
+    let common = common.display().to_string();
     let common = blocking(deadline, "finding the repository's folder", move |_| {
         Ok(location_key(&common))
     })
@@ -2202,13 +2248,10 @@ pub async fn git_cleanup_survey(transport: &dyn Transport, repo: &str) -> Result
         .map(str::to_string)
         .collect();
 
-    let args = ["worktree", "list", "--porcelain"];
-    let output = query(transport, repo, &args, deadline).await?;
-    let output = checked(output, "git worktree list failed")?;
     Ok(Survey {
         common,
         ersa_branches,
-        worktrees: parse_worktree_list(&output.stdout),
+        worktrees: worktree_list(transport, repo, deadline).await?,
     })
 }
 
@@ -2561,6 +2604,20 @@ mod tests {
         let started = tokio::time::Instant::now();
         let result = git_default_commit(&hanging_git(), "repo").await;
         timed_out_at_ten_seconds(result, started);
+    }
+
+    /// A worktree list git does not answer in time stays `Incomplete` at
+    /// [`GIT_TIMEOUT`], which a removal reads as called off, never as its
+    /// own failure (PROTO-CORE-API-R91).
+    #[tokio::test(start_paused = true)]
+    async fn a_worktree_list_that_runs_out_of_time_is_incomplete() {
+        let started = tokio::time::Instant::now();
+        let result = git_worktree_list(&hanging_git(), "repo").await;
+        assert_eq!(started.elapsed(), GIT_TIMEOUT);
+        assert!(
+            matches!(&result, Err(VcsError::Incomplete(e)) if e.kind() == std::io::ErrorKind::TimedOut),
+            "{result:?}"
+        );
     }
 
     /// Finding the default branch and resolving it share one limit, so a

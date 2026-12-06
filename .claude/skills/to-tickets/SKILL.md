@@ -99,7 +99,7 @@ The crates or directories it touches, and what it must not touch (another ticket
 
 ## Test seams
 
-The public interfaces the tests sit at, one line each: what each catches and what it misses.
+The public interfaces the tests sit at, one line each: what each catches and what it misses. When a requirement names more than one path to its behavior (a listing and a bring-in), Area and Test seams name each.
 
 ## Done when
 

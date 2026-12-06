@@ -37,8 +37,9 @@ libc = "0.2"
 # The fake transport, for the round trip against a stub CLI.
 ersa-adapter = { path = "../ersa-adapter", features = ["test-support"] }
 # Core, for the tests in tests/through_core/ that drive Claude Code through
-# Core's API with Core's own socket test harness.
-ersa-core = { path = "../ersa-core" }
+# Core's API with Core's own socket test harness, which `test-support` turns
+# on, so `cargo test -p ersa-adapter-claude` builds them on its own too.
+ersa-core = { path = "../ersa-core", features = ["test-support"] }
 # Golden-file tests validate every projected event against the schema.
 ersa-protocol = { path = "../ersa-protocol", features = ["schema-validation"] }
 # A paused clock, so the model probe's 60-second limit is tested without waiting.

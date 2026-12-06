@@ -3583,7 +3583,10 @@ fn every_input(sessions: &[&str], runs: bool, sections: bool, sends: bool) -> Ve
 /// The inputs of each world explored on every check, by name. Together
 /// they hold every input of the table (`every_input_is_in_a_world`); each
 /// leaves out a kind of input only where no row of an input it keeps reads
-/// what that kind changes.
+/// what that kind changes. A new input's world is built by hand from the
+/// inputs its rows read, as `brought_in_inputs` and `moved_inputs` are: one
+/// built from `every_input` with every kind turned on takes minutes to
+/// explore on every check.
 fn worlds() -> Vec<(&'static str, Vec<Input>)> {
     vec![
         // One project, its two workspaces, one session and its run.

@@ -106,7 +106,7 @@ function main() {
     block(
       "Blocked: the manifest check failed, and CI runs the same check.\n" +
         (problems.length ? problems.join("\n") : `${run.stdout ?? ""}${run.stderr ?? ""}${run.error ?? ""}`.trim()) +
-        "\nFix these, then commit again."
+        "\nNothing in this command ran, a step chained before the commit included. Fix these, then run it again."
     );
   }
 
@@ -115,7 +115,7 @@ function main() {
     if (stale) {
       block(
         `Blocked: the manifest check regenerated files this commit would leave out:\n${stale}\n` +
-          "Stage them, then commit again."
+          "Nothing in this command ran, a step chained before the commit included. Stage them, then run it again."
       );
     }
   }

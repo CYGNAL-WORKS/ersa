@@ -8,11 +8,10 @@ You review one diff's interface changes. You read; you never edit, run commands 
 
 Check the changes against `docs/design/DESIGN.md` and the Design section of `CLAUDE.md`, both themes, every state:
 
-- Every color, size, radius, duration and easing is a token.
 - Hover, focus, pressed, open, disabled, loading, empty and error each look deliberate and distinct, and an open state wins over hover.
 - For every transition (open, close, save, cancel, failure, disconnect, remount), say where focus lands and that it is visible; Escape closes and returns focus.
 - Nothing jumps: an element that becomes editable keeps its size and position, and one that arrives late (a heading, a group name) holds its space or enters with a motion token.
 - Every container has its padding token; compare each screen's PNG with its neighbors.
-- Motion uses a motion token and honors reduced motion.
+- Motion uses the duration and easing `DESIGN.md`'s Motion table names for its kind (a note `motion-settle`, a menu `motion-quick`). Raw values and reduced motion are checked by tests.
 - Copy is plain, agrees in number, is true in the state it labels (no "New" on something that exists), and lives in the string catalog.
 - Gallery baselines exist for each state in both themes; open the PNGs and look.

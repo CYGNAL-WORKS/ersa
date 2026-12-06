@@ -21,7 +21,7 @@ use tokio::sync::mpsc;
 
 use super::{handlers, inactive, leftover, put_away};
 use crate::persistence::SessionRow;
-use crate::state::{Core, SWEEP_INTERVAL, Sweeps};
+use crate::state::{Core, SWEEP_INTERVAL, SweepClock, Sweeps};
 use crate::workspace;
 
 /// How long a pass waits for a session's run that is still winding down, as
@@ -32,36 +32,64 @@ const RUN_SETTLING: Duration = Duration::from_secs(30);
 /// asked for (FLOW-CLEAN-UP-R06), one pass at a time, until Core shuts
 /// down. Asked for during a pass, the next pass follows it.
 pub(crate) async fn run(core: Arc<Core>) {
-    let clock = match &core.config.sweeps {
-        Sweeps::Never => return,
-        Sweeps::Hourly => None,
-        Sweeps::Driven(clock) => Some(Arc::clone(clock)),
+    let Some(mut hours) = Hours::of(&core.config.sweeps) else {
+        return;
     };
-    // The first tick an hour from now: the pass at start runs below.
-    let start = tokio::time::Instant::now() + SWEEP_INTERVAL;
-    let mut hourly = tokio::time::interval_at(start, SWEEP_INTERVAL);
-    // A pass that outlasts the hour is followed by one more, not by a burst.
-    hourly.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // The leftovers whose keeping has been written to the diagnostic log,
     // once each while Core runs (FLOW-CLEAN-UP-R08).
     let mut said = HashSet::new();
     loop {
         sweep(&core, &mut said).await;
-        if let Some(clock) = &clock {
-            clock.sweep_ended();
-        }
-        let hour = async {
-            match &clock {
-                Some(clock) => clock.hour().await,
-                None => {
-                    hourly.tick().await;
-                }
-            }
-        };
+        hours.sweep_ended();
         tokio::select! {
-            () = hour => {}
+            () = hours.next() => {}
             () = core.sweep_asked() => {}
             () = core.shutdown_requested() => return,
+        }
+    }
+}
+
+/// When an hour has passed since the last pass, as Core's `sweeps` says.
+enum Hours {
+    /// The real clock: every [`SWEEP_INTERVAL`].
+    Hourly(tokio::time::Interval),
+    /// A test's clock, which says when an hour has passed.
+    Driven(Arc<SweepClock>),
+}
+
+impl Hours {
+    /// The hours `sweeps` names; `None` when Core never sweeps.
+    fn of(sweeps: &Sweeps) -> Option<Hours> {
+        match sweeps {
+            Sweeps::Never => None,
+            Sweeps::Hourly => {
+                // The first tick an hour from now: the pass at start runs
+                // before anything waits on one.
+                let start = tokio::time::Instant::now() + SWEEP_INTERVAL;
+                let mut hourly = tokio::time::interval_at(start, SWEEP_INTERVAL);
+                // A pass that outlasts the hour is followed by one more, not
+                // by a burst of the ticks it missed.
+                hourly.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                Some(Hours::Hourly(hourly))
+            }
+            Sweeps::Driven(clock) => Some(Hours::Driven(Arc::clone(clock))),
+        }
+    }
+
+    /// Waits until the next hour has passed.
+    async fn next(&mut self) {
+        match self {
+            Hours::Hourly(hourly) => {
+                hourly.tick().await;
+            }
+            Hours::Driven(clock) => clock.hour().await,
+        }
+    }
+
+    /// Tells a test's clock that a pass has ended.
+    fn sweep_ended(&self) {
+        if let Hours::Driven(clock) = self {
+            clock.sweep_ended();
         }
     }
 }
@@ -250,5 +278,47 @@ async fn unsaved(core: &Core, workspace: &Workspace) -> Option<String> {
         }
         Ok((changes, _)) if changes.unrecorded => Some("git has no record of it".to_string()),
         Ok(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::time::Instant;
+
+    /// The production schedule (`Sweeps::Hourly`) on a paused clock: the
+    /// first hour ends an hour after Core starts, never at once, and each
+    /// later one an hour after the last; a pass that outlasts its hour is
+    /// followed by one pass at once, then hourly again, never by a burst of
+    /// the hours it missed (FLOW-CLEAN-UP-R06, cited by `tests/sweep.rs`).
+    #[tokio::test(start_paused = true)]
+    async fn the_hourly_schedule_ends_an_hour_every_hour_from_the_start() {
+        let started = Instant::now();
+        let mut hours = Hours::of(&Sweeps::Hourly).expect("Core sweeps hourly");
+        let hour = SWEEP_INTERVAL;
+
+        hours.next().await;
+        assert_eq!(started.elapsed(), hour, "the first hour ends an hour in");
+        hours.next().await;
+        assert_eq!(started.elapsed(), 2 * hour, "the second, an hour later");
+
+        // A pass that runs two and a half hours: the hour it outlasted ends
+        // as soon as it is waited on, and the next an hour after that.
+        tokio::time::advance(hour * 5 / 2).await;
+        let passed = Instant::now();
+        hours.next().await;
+        assert_eq!(
+            passed.elapsed(),
+            Duration::ZERO,
+            "a missed hour ends at once"
+        );
+        hours.next().await;
+        assert_eq!(passed.elapsed(), hour, "then hourly again, with no burst");
+    }
+
+    /// Core that never sweeps has no hours to wait on.
+    #[test]
+    fn a_core_that_never_sweeps_has_no_schedule() {
+        assert!(Hours::of(&Sweeps::Never).is_none());
     }
 }
