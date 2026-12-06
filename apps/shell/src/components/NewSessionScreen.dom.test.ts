@@ -115,6 +115,16 @@ describe("adding a project from the project chip", () => {
     expect(lines).toEqual(["Ersa can't reach your sessions. It's trying again."]);
   });
 
+  // verifies: FLOW-NEW-SESSION-R44
+  it("says Ersa can't reach the sessions in place of why a folder couldn't be added, and the reason again once it can", () => {
+    const failed = { state: "failed" as const, message: "D:/clones/stranger is not a folder" };
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { adding: failed, away: "reconnecting" })));
+    const lines = () => [...document.querySelectorAll(".composer-status-line")].map((l) => l.textContent);
+    expect(lines()).toEqual(["Ersa can't reach your sessions. It's trying again."]);
+    rerender(createElement(NewSessionScreen, props([alpha], { adding: failed })));
+    expect(lines()).toEqual(["D:/clones/stranger is not a folder"]);
+  });
+
   // verifies: FLOW-NEW-SESSION-R27
   it("offers the folder dialog only on the local host: a remote host's folders are not this computer's", async () => {
     const remote = { id: "far", name: "buildbox", platform: "linux" as const };

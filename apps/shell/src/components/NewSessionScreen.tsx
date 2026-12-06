@@ -14,7 +14,7 @@ import { type Attached, pathName } from "../session/attachments";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
-import { Composer, StatusLine, type Unavailable } from "./Composer";
+import { Composer, StatusLine, StatusProblem, type Unavailable } from "./Composer";
 import { ContextRing } from "./ContextRing";
 import { type ControlKey, DEFAULT_EFFORT, type Host, SessionControls } from "./SessionControls";
 import { SignInNote } from "./SignInNote";
@@ -155,6 +155,8 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   // which comes first (docs/design/COMPOSER.md, The status line).
   const folderBusy = adding?.state === "finding" || adding?.state === "adding";
   const folderWait = folderBusy && props.away === undefined ? adding.state : undefined;
+  // Why a folder couldn't be found or added ranks with the wait, after "Ersa can't reach the sessions" (FLOW-NEW-SESSION-R44).
+  const folderFailure = props.away === undefined ? addFailed : undefined;
   // While the dialog is open, or a folder is being found or added, another Add project does nothing.
   const choosing = useRef(false);
   const words = useRef<HTMLTextAreaElement>(null);
@@ -429,7 +431,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
 
   // While the note shows, the status line stands beneath it in the room above the box, so the note covers nothing it
   // says (docs/design/COMPOSER.md, The sign-in note).
-  const aboveTaken = asking !== undefined || addFailed !== undefined || folderWait !== undefined;
+  const aboveTaken = asking !== undefined || folderFailure !== undefined || folderWait !== undefined;
 
   return (
     <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined}>
@@ -460,10 +462,8 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
                 {folderWait === "finding" ? t("composer.findingFolderProgress") : t("composer.addingProjectProgress")}
               </p>
             )}
-            {asking === undefined && addFailed && (
-              <p className="problem new-session-problem" role="alert">
-                {addFailed.message}
-              </p>
+            {asking === undefined && folderFailure && (
+              <StatusProblem>{folderFailure.message}</StatusProblem>
             )}
             {noteHere && !aboveTaken && <StatusLine unavailable={unavailable} sending={starting} dialogFailed={false} marked={false} />}
           </div>
