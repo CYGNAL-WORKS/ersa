@@ -455,14 +455,22 @@ pub struct ModelReport {
 }
 
 /// The efforts and permission modes a session of a backend can start with.
-/// Each list marks the one a new session starts with when none is named, or
-/// none when the backend marks none. An adapter's efforts carry no mark:
-/// the default effort is the backend's own report ([`ModelReport`]), as the
-/// models are.
+/// The permission modes mark the one a new session starts with when none is
+/// named, or none when the backend marks none. The efforts carry no mark, by
+/// type: the default effort is the backend's own report ([`ModelReport`]),
+/// as the models are, and Core's detection marks it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BackendChoices {
-    pub efforts: Vec<Choice>,
+    pub efforts: Vec<Effort>,
     pub permission_modes: Vec<Choice>,
+}
+
+/// An effort a session of a backend can start with: what `session.create`
+/// takes and the label the Interface shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Effort {
+    pub id: String,
+    pub label: String,
 }
 
 impl BackendChoices {

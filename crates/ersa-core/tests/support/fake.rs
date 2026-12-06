@@ -814,7 +814,13 @@ impl Adapter for FakeAdapter {
         let mut permission_modes = list(["ask", "auto"], "ask");
         permission_modes[0].description = Some(FAKE_ASK_DESCRIPTION.into());
         BackendChoices {
-            efforts: list(["low", "high"], ""),
+            efforts: ["low", "high"]
+                .iter()
+                .map(|&id| ersa_adapter::Effort {
+                    id: id.into(),
+                    label: id.to_uppercase(),
+                })
+                .collect(),
             permission_modes,
         }
     }

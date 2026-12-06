@@ -184,17 +184,18 @@ fn model_and_effort_are_passed_only_when_named() {
 #[test]
 fn the_choices_are_the_briefs_efforts_and_permission_modes() {
     let choices = adapter().choices();
-    let ids = |list: &[ersa_protocol::core_api::Choice]| -> Vec<String> {
-        list.iter().map(|c| c.id.clone()).collect()
-    };
-    assert_eq!(
-        ids(&choices.efforts),
-        ["low", "medium", "high", "xhigh", "max"]
+    // An effort carries no default mark by type: the CLI's report says
+    // which is the default, and Core's detection marks it.
+    let efforts: Vec<&str> = choices.efforts.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(efforts, ["low", "medium", "high", "xhigh", "max"]);
+    assert!(
+        choices.efforts.iter().all(|e| !e.label.is_empty()),
+        "{choices:?}"
     );
-    assert!(choices.efforts.iter().all(|c| !c.default), "{choices:?}");
-    for list in [&choices.efforts, &choices.permission_modes] {
-        assert!(list.iter().all(|c| !c.label.is_empty()), "{list:?}");
-    }
+    assert!(
+        choices.permission_modes.iter().all(|c| !c.label.is_empty()),
+        "{choices:?}"
+    );
     // Each permission mode reads as Claude Desktop's permission menu names
     // it, in the menu's order, and only `default` (Manual, the mode that
     // asks before acting) carries the default mark.
@@ -221,7 +222,7 @@ fn the_choices_are_the_briefs_efforts_and_permission_modes() {
 }
 
 /// Each permission mode carries the sentence Claude Desktop's permission
-/// menu shows beneath its name, on its own mode; no effort carries one
+/// menu shows beneath its name, on its own mode; an effort has none by type
 /// (`claude-desktop/permission-menu-2026-11-24.txt`).
 // verifies: PROTO-CLAUDE-CODE-STREAM-R81
 #[test]
@@ -240,11 +241,6 @@ fn each_permission_mode_says_what_it_does() {
             ("acceptEdits", Some("Automatically accept all file edits")),
             ("plan", Some("Create a plan before making changes")),
         ]
-    );
-    assert!(
-        choices.efforts.iter().all(|c| c.description.is_none()),
-        "{:?}",
-        choices.efforts
     );
 }
 

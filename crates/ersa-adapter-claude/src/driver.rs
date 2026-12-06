@@ -24,11 +24,11 @@ use std::time::Duration;
 use ersa_adapter::recording::Recording;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, ConversationEnd,
-    Direction, HarnessTools, ImageLimits, LineReader, LineWriter, ListedRecord, ModelReport,
-    OpenElsewhere, OutgoingMessage, PermissionDecision, Process, ProcessExit, ProcessSpec,
-    Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary, RelaunchSettings,
-    Removal, Requested, SessionConfig, SessionControl, SignInStartError, StartedSignIn, TitleRules,
-    Transport, async_trait,
+    Direction, Effort, HarnessTools, ImageLimits, LineReader, LineWriter, ListedRecord,
+    ModelReport, OpenElsewhere, OutgoingMessage, PermissionDecision, Process, ProcessExit,
+    ProcessSpec, Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary,
+    RelaunchSettings, Removal, Requested, SessionConfig, SessionControl, SignInStartError,
+    StartedSignIn, TitleRules, Transport, async_trait,
 };
 use ersa_protocol::core_api::{Choice, ModelChoice};
 use ersa_protocol::events::PermissionBehavior;
@@ -189,28 +189,22 @@ const DEFAULT_MODEL: &str = "default";
 /// `default` reads Manual (R80). The default is the mark, not the first
 /// place. `bypassPermissions` is not offered. The models are the CLI's own report ([`read_models`]).
 fn choices() -> BackendChoices {
-    let list = |items: &[(&str, &str)], default: Option<&str>| -> Vec<Choice> {
-        items
-            .iter()
-            .map(|&(id, label)| Choice {
-                id: id.into(),
-                label: label.into(),
-                default: Some(id) == default,
-                description: None,
-            })
-            .collect()
-    };
     // Each mode's sentence is the one Claude Desktop's permission menu shows
     // beneath its name (R81), the adapter's words as the labels are.
-    let mut permission_modes = list(
-        &[
-            ("auto", "Auto"),
-            ("default", "Manual"),
-            ("acceptEdits", "Accept edits"),
-            ("plan", "Plan"),
-        ],
-        Some("default"),
-    );
+    let mut permission_modes: Vec<Choice> = [
+        ("auto", "Auto"),
+        ("default", "Manual"),
+        ("acceptEdits", "Accept edits"),
+        ("plan", "Plan"),
+    ]
+    .iter()
+    .map(|&(id, label)| Choice {
+        id: id.into(),
+        label: label.into(),
+        default: id == "default",
+        description: None,
+    })
+    .collect();
     let descriptions = [
         "Claude handles permission decisions",
         "Always ask before making changes",
@@ -221,16 +215,19 @@ fn choices() -> BackendChoices {
         mode.description = Some(description.into());
     }
     BackendChoices {
-        efforts: list(
-            &[
-                ("low", "Low"),
-                ("medium", "Medium"),
-                ("high", "High"),
-                ("xhigh", "Extra high"),
-                ("max", "Max"),
-            ],
-            None,
-        ),
+        efforts: [
+            ("low", "Low"),
+            ("medium", "Medium"),
+            ("high", "High"),
+            ("xhigh", "Extra high"),
+            ("max", "Max"),
+        ]
+        .iter()
+        .map(|&(id, label)| Effort {
+            id: id.into(),
+            label: label.into(),
+        })
+        .collect(),
         permission_modes,
     }
 }

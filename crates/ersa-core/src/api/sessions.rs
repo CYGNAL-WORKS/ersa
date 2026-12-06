@@ -173,7 +173,7 @@ pub(super) async fn create(core: &Core, params: SessionCreateParams) -> Result<S
     // unable to report them) offers none.
     let choices = adapter.choices();
     check_choice("model", &params.model, models.iter().map(|m| m.id.as_str()))?;
-    check_choice("effort", &params.effort, ids(&choices.efforts))?;
+    check_choice("effort", &params.effort, effort_ids(&choices.efforts))?;
     check_choice(
         "permission_mode",
         &params.permission_mode,
@@ -525,6 +525,10 @@ async fn discard_workspace(core: &Core, project: &Project, workspace: &Workspace
 /// The ids of `choices`.
 fn ids(choices: &[Choice]) -> impl Iterator<Item = &str> {
     choices.iter().map(|c| c.id.as_str())
+}
+
+fn effort_ids(efforts: &[ersa_adapter::Effort]) -> impl Iterator<Item = &str> {
+    efforts.iter().map(|e| e.id.as_str())
 }
 
 fn check_choice<'a>(
@@ -1003,7 +1007,7 @@ pub(super) async fn set_effort(core: &Core, params: SetEffortParams) -> Result<S
         }) => check_choice("effort", &effort, efforts.iter().map(String::as_str))?,
         None => {
             let adapter = core.sessions.adapter_of(&session.backend)?;
-            check_choice("effort", &effort, ids(&adapter.choices().efforts))?;
+            check_choice("effort", &effort, effort_ids(&adapter.choices().efforts))?;
         }
     }
     let control = SessionControl::Effort(params.effort);
