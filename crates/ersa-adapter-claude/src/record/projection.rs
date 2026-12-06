@@ -28,7 +28,8 @@ use serde_json::Value;
 
 use crate::BACKEND;
 use crate::projector::{
-    SYNTHETIC_MODEL, kind_of, reply_events, tool_result_events, user_message_of,
+    SYNTHETIC_MODEL, kind_of, names_cached_images, reply_events, tool_result_events,
+    user_message_of,
 };
 use crate::wire::{LocalCommandOutput, MessageContent, RecordEntry, RecordUser, queued_command};
 
@@ -870,28 +871,6 @@ fn plain_text_of(content: &MessageContent) -> String {
         MessageContent::Blocks(blocks) => crate::attachments::split_blocks(blocks)
             .0
             .unwrap_or_default(),
-    }
-}
-
-/// Whether `content` is only the CLI's note of where it cached attached
-/// images: text alone, every line of it `[Image: source: <path>]`. A note
-/// with anything else in it is still shown.
-fn names_cached_images(content: &MessageContent) -> bool {
-    let cached = |text: &str| {
-        !text.is_empty()
-            && text
-                .lines()
-                .all(|line| line.starts_with("[Image: source: ") && line.ends_with(']'))
-    };
-    match content {
-        MessageContent::Text(text) => cached(text),
-        MessageContent::Blocks(blocks) => {
-            !blocks.is_empty()
-                && blocks.iter().all(|block| match block {
-                    crate::wire::ContentBlock::Text { text, .. } => cached(text),
-                    _ => false,
-                })
-        }
     }
 }
 

@@ -2212,3 +2212,99 @@ Hi
         ]
     );
 }
+
+/// The `tool.result` of one call in a fixture's live projection.
+fn tool_result_of(fixture_name: &str, tool_use_id: &str) -> ToolResult {
+    project(&fixture(fixture_name).raw_log())
+        .into_iter()
+        .find_map(|(_, p)| match p.event {
+            Event::ToolResult(r) if r.tool_use_id == tool_use_id => Some(r),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{fixture_name} has no result for {tool_use_id}"))
+}
+
+/// The 8 by 8 picture both 2.1.330 fixtures' tools return.
+const PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQqnqEFTEMLQkA6vNhgffDdFYAAAAASUVORK5CYII=";
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
+// verifies: PROTO-AGENT-EVENTS-R28
+#[test]
+fn an_image_the_read_tool_returns_is_carried_in_images_and_leaves_content_empty() {
+    let result = tool_result_of("2.1.330/05-read-image", "toolu_013goakHe3mHxzMtoUmNu8yU");
+    assert_eq!(
+        result.images,
+        vec![ToolImage {
+            media_type: "image/png".into(),
+            data: PICTURE.into(),
+        }]
+    );
+    assert_eq!(result.content, ToolResultContent::Text(String::new()));
+    assert!(!result.is_error);
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
+// verifies: PROTO-AGENT-EVENTS-R28
+#[test]
+fn an_image_an_mcp_tool_returns_is_carried_in_images_without_the_clis_note_of_its_copy() {
+    let result = tool_result_of(
+        "2.1.330/10-mcp-tool-calls",
+        "toolu_013FkCpMZWvNz37bfZFzqduz",
+    );
+    assert_eq!(
+        result.images,
+        vec![ToolImage {
+            media_type: "image/png".into(),
+            data: PICTURE.into(),
+        }]
+    );
+    // The text the CLI adds after the image, naming where it kept a copy, is not the tool's: the result held only
+    // the image.
+    assert_eq!(result.content, ToolResultContent::Text(String::new()));
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
+// verifies: PROTO-AGENT-EVENTS-R28
+#[test]
+fn a_results_images_keep_their_order_and_its_other_blocks_stay_content() {
+    let lines = log(&[(
+        Backend,
+        r#"{"type":"user","uuid":"u1","session_id":"s","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":[
+            {"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAA"}},
+            {"type":"text","text":"between"},
+            {"type":"text","text":"[Image: source: C:/copy.png]"},
+            {"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"BBB"}},
+            {"type":"image","source":{"type":"url","url":"https://example.com/c.png"}}
+        ]}]}}"#,
+    )]);
+    let result = project(&lines)
+        .into_iter()
+        .find_map(|(_, p)| match p.event {
+            Event::ToolResult(r) => Some(r),
+            _ => None,
+        })
+        .expect("a tool result");
+    assert_eq!(
+        result.images,
+        vec![
+            ToolImage {
+                media_type: "image/png".into(),
+                data: "AAA".into()
+            },
+            ToolImage {
+                media_type: "image/jpeg".into(),
+                data: "BBB".into()
+            },
+        ]
+    );
+    // An image with no base64 data to carry stays in content, as the tool gave it, beside the text; beside the tool's
+    // own words, the CLI's note stays too.
+    assert_eq!(
+        result.content,
+        ToolResultContent::Structured(json!([
+            {"type": "text", "text": "between"},
+            {"type": "text", "text": "[Image: source: C:/copy.png]"},
+            {"type": "image", "source": {"type": "url", "url": "https://example.com/c.png"}}
+        ]))
+    );
+}

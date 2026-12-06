@@ -19,9 +19,9 @@ use ersa_protocol::events::{
     ErrorCode, ErrorEvent, Event, LifecycleState, MessageOrigin, NoticeCode, NoticeLevel,
     PermissionBehavior, PermissionDecided, PermissionDeniedUnanswered, PermissionFlags,
     PermissionReason, PermissionRequested, PermissionSuggestion, Question, QuestionAnswered,
-    QuestionAsked, RateLimit, SessionNotice, SessionStarted, SessionState, ToolRequested,
-    ToolResult, ToolResultContent, TurnCompleted, TurnOutcome, TurnStarted, TurnTrigger,
-    UsageUpdated, UsageWindow, UserMessage,
+    QuestionAsked, RateLimit, SessionNotice, SessionStarted, SessionState, ToolImage,
+    ToolRequested, ToolResult, ToolResultContent, TurnCompleted, TurnOutcome, TurnStarted,
+    TurnTrigger, UsageUpdated, UsageWindow, UserMessage,
 };
 use serde_json::Value;
 
@@ -37,7 +37,7 @@ use crate::{BACKEND, MAX_TESTED_VERSION};
 
 /// The version of this projection. Bump it whenever the events produced for
 /// some raw log would change, so Core re-projects cached sessions.
-pub const PROJECTOR_VERSION: u32 = 12;
+pub const PROJECTOR_VERSION: u32 = 13;
 
 /// How long the CLI has to answer `generate_session_title`: a model writes
 /// the name, so longer than other control requests (PROTO-CLAUDE-CODE-STREAM-R49).
@@ -1397,12 +1397,16 @@ pub(crate) fn tool_result_events(content: MessageContent) -> Vec<Event> {
                 content,
                 is_error,
                 ..
-            } => Some(Event::ToolResult(ToolResult {
-                tool_use_id,
-                content: tool_output(content),
-                is_error: is_error.unwrap_or(false),
-                duration_ms: None,
-            })),
+            } => {
+                let (images, content) = take_images(content);
+                Some(Event::ToolResult(ToolResult {
+                    tool_use_id,
+                    content: tool_output(content),
+                    is_error: is_error.unwrap_or(false),
+                    duration_ms: None,
+                    images,
+                }))
+            }
             _ => None,
         })
         .collect()
@@ -1620,8 +1624,65 @@ fn plain_text(blocks: &[ContentBlock]) -> Option<String> {
     (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
+/// Takes each base64 image out of a tool result's blocks, in their order
+/// (PROTO-AGENT-EVENTS-R28), leaving the result's other blocks. An image
+/// without base64 data (one given by address, say) stays among the blocks,
+/// since `images` carries only an image's data.
+fn take_images(content: Option<MessageContent>) -> (Vec<ToolImage>, Option<MessageContent>) {
+    let Some(MessageContent::Blocks(blocks)) = content else {
+        return (Vec::new(), content);
+    };
+    let mut images = Vec::new();
+    let mut rest = Vec::new();
+    for block in blocks {
+        if let ContentBlock::Image { source, .. } = &block
+            && source["type"] == "base64"
+            && let (Some(media_type), Some(data)) =
+                (source["media_type"].as_str(), source["data"].as_str())
+        {
+            images.push(ToolImage {
+                media_type: media_type.into(),
+                data: data.into(),
+            });
+        } else {
+            rest.push(block);
+        }
+    }
+    // A result that held only images has no other content: `tool_output`
+    // makes that the empty string, as for a result with no content at all.
+    // The CLI's note of where it kept a copy of an image is not the tool's
+    // content either, as it is not a message (fixture 2.1.330/10). A result
+    // with no images keeps its blocks as they were, even none.
+    let empty = rest.is_empty();
+    let rest = MessageContent::Blocks(rest);
+    let only_images = !images.is_empty() && (empty || names_cached_images(&rest));
+    (images, (!only_images).then_some(rest))
+}
+
+/// Whether `content` is only the CLI's note of where it cached attached
+/// images: text alone, every line of it `[Image: source: <path>]`. A note
+/// with anything else in it is still shown.
+pub(crate) fn names_cached_images(content: &MessageContent) -> bool {
+    let cached = |text: &str| {
+        !text.is_empty()
+            && text
+                .lines()
+                .all(|line| line.starts_with("[Image: source: ") && line.ends_with(']'))
+    };
+    match content {
+        MessageContent::Text(text) => cached(text),
+        MessageContent::Blocks(blocks) => {
+            !blocks.is_empty()
+                && blocks.iter().all(|block| match block {
+                    ContentBlock::Text { text, .. } => cached(text),
+                    _ => false,
+                })
+        }
+    }
+}
+
 /// A tool's output: plain text when it is only text, else the blocks as they
-/// came (images, say).
+/// came.
 fn tool_output(content: Option<MessageContent>) -> ToolResultContent {
     match content {
         None => ToolResultContent::Text(String::new()),

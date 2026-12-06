@@ -818,6 +818,10 @@ No input
 
 No output
 
+### `transcript.tool.imageLabel`
+
+Image from {tool}
+
 ### `transcript.tool.duration.secondsLabel`
 
 {seconds}s
