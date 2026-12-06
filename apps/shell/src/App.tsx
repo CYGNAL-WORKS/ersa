@@ -707,10 +707,10 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   // stays (R22). A move into a section being made reads the pin as listed when its name was entered: the session's
   // Pin and Unpin wait while Core makes it (`movingShown`), so the pin can't change in this window meanwhile.
   //
-  // A session whose tile has tiles beneath it takes them with it, so they stay beneath it (R45). Core changes one
-  // session at a time, so Ersa asks for the session's move first and, once Core has it, for each of theirs, and shows
-  // them all at once when every answer is in, so the line moves as one. A refusal leaves that session where Core has
-  // it and says why beneath its tile (R15); a refused first move asks for none of theirs.
+  // A session whose tile has tiles beneath it takes them with it, so they stay beneath it (FLOW-ORGANIZE-SESSIONS-R50).
+  // Core changes one session at a time, so Ersa asks for the session's move first and, once Core has it, for each of
+  // theirs, and shows them all at once when every answer is in, so the line moves as one. A refusal leaves that session where Core has
+  // it and says why beneath its tile (R15); a refused first move asks for none of theirs (R51).
   const moveToSection = (id: string, sectionId: string | null) => {
     const listed = sessions.state === "ready" ? sessions.sessions : [];
     const fieldsOf = (s: Session | undefined): Arrange =>

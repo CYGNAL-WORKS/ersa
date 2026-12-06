@@ -123,7 +123,7 @@ export function treeOf(
 
 /**
  * The sessions whose tiles sit beneath `id`'s tile in the rail as arranged, as `treeOf` places them: those a move of it
- * to a section takes along, so they stay beneath it (FLOW-ORGANIZE-SESSIONS-R45). `sections` is given while grouping
+ * to a section takes along, so they stay beneath it (FLOW-ORGANIZE-SESSIONS-R50). `sections` is given while grouping
  * by section, as for `treeOf`.
  */
 export function beneathOf(sessions: readonly Session[], id: string, show: Show, sections: readonly Section[] | undefined): Session[] {

@@ -52,7 +52,8 @@ type Answers = Partial<Record<Method, (params: never) => unknown>>;
 type ArrangeParams = { id: string; pinned?: boolean; section_id?: string | null; started_by?: null };
 
 // Core keeps each session's pin, section and starting session, and answers with the session as session.list lists it.
-function fakeCore(more: Answers = {}, start: { sessions?: Session[]; groupBy?: string } = {}) {
+// `hold`, given, answers an arrange only once the promise it returns for those params settles.
+function fakeCore(more: Answers = {}, start: { sessions?: Session[]; groupBy?: string; hold?: (params: ArrangeParams) => Promise<void> | undefined } = {}) {
   let sessions = start.sessions ?? line;
   const calls: { method: Method; params: unknown }[] = [];
   const answers: Answers = {
@@ -67,16 +68,20 @@ function fakeCore(more: Answers = {}, start: { sessions?: Session[]; groupBy?: s
     "session.subscribe": () => ({ view: "v1", last_seq: 0 }),
     "session.unsubscribe": () => ({}),
     "session.arrange": (params: ArrangeParams) => {
-      sessions = sessions.map((s) => {
-        if (s.id !== params.id) return s;
-        const { section_id, started_by, ...rest } = s;
-        const section = params.section_id === undefined ? section_id : (params.section_id ?? undefined);
-        const starter = params.started_by === null ? undefined : started_by;
-        return { ...rest, pinned: params.pinned ?? s.pinned, ...(section ? { section_id: section } : {}), ...(starter ? { started_by: starter } : {}) };
-      });
-      return sessions.find((s) => s.id === params.id);
+      const held = start.hold?.(params);
+      return held ? held.then(() => arrange(params)) : arrange(params);
     },
     ...more,
+  };
+  const arrange = (params: ArrangeParams) => {
+    sessions = sessions.map((s) => {
+      if (s.id !== params.id) return s;
+      const { section_id, started_by, ...rest } = s;
+      const section = params.section_id === undefined ? section_id : (params.section_id ?? undefined);
+      const starter = params.started_by === null ? undefined : started_by;
+      return { ...rest, pinned: params.pinned ?? s.pinned, ...(section ? { section_id: section } : {}), ...(starter ? { started_by: starter } : {}) };
+    });
+    return sessions.find((s) => s.id === params.id);
   };
   const client: CoreClient = {
     attach: () => Promise.resolve<Attachment>({ how: "attached", hello }),
@@ -235,6 +240,7 @@ describe("Move to section on a starting session", () => {
     await settle();
   }
 
+  // verifies: FLOW-ORGANIZE-SESSIONS-R50
   it("moves the sessions whose tiles are beneath it to that section, so the line is not split", async () => {
     const core = await start({}, { groupBy: "section" });
     expect(groups()).toEqual([
@@ -267,6 +273,7 @@ describe("Move to section on a starting session", () => {
   });
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R22
+  // verifies: FLOW-ORGANIZE-SESSIONS-R50
   it("unpins each session it moves into a section, the line following a pinned starting session", async () => {
     const pinned = line.map((s) => (s.id === "lead" || s.id === "middle" ? { ...s, pinned: true } : s));
     const core = await start({}, { sessions: pinned, groupBy: "section" });
@@ -277,6 +284,53 @@ describe("Move to section on a starting session", () => {
       { id: "last", section_id: "work" },
     ]);
     expect(beneath("Check the installer")).toBe("Plan the release");
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R50
+  it("asks for theirs only once Core has its move, and shows none of the moves until Core has answered them all", async () => {
+    // Core holds its answer for the starting session's move, then for the last of the line's.
+    const gates = new Map<string, () => void>();
+    const hold = (params: ArrangeParams) => (params.id === "lead" || params.id === "last" ? new Promise<void>((go) => gates.set(params.id, go)) : undefined);
+    const core = await start({}, { groupBy: "section", hold });
+    await moveTo("Plan the release", "Work");
+    // Only its own move is asked for while Core holds it, and nothing has moved.
+    expect(arranges(core)).toEqual([{ id: "lead", section_id: "work" }]);
+    expect(groups()[1]).toEqual(["No section", ["Plan the release", "Tidy the docs"]]);
+    await act(async () => gates.get("lead")!());
+    await settle();
+    // Core has it: theirs are asked for, and while one answer is held back still nothing in the line has moved.
+    expect(arranges(core)).toEqual([
+      { id: "lead", section_id: "work" },
+      { id: "middle", section_id: "work" },
+      { id: "last", section_id: "work" },
+    ]);
+    expect(groups()).toEqual([
+      ["Work", []],
+      ["No section", ["Plan the release", "Tidy the docs"]],
+    ]);
+    expect(beneath("Write the changelog")).toBe("Plan the release");
+    await act(async () => gates.get("last")!());
+    await settle();
+    await settle();
+    expect(groups()).toEqual([
+      ["Work", ["Plan the release"]],
+      ["No section", ["Tidy the docs"]],
+    ]);
+    expect(beneath("Write the changelog")).toBe("Plan the release");
+    expect(beneath("Check the installer")).toBe("Plan the release");
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R50
+  it("leaves out a session beneath it that the move would not change", async () => {
+    // Grouped by project, a session the user put in Work still sits beneath its starting session's tile.
+    const placed = line.map((s) => (s.id === "last" ? { ...s, section_id: "work" } : s));
+    const core = await start({}, { sessions: placed });
+    expect(beneath("Check the installer")).toBe("Plan the release");
+    await moveTo("Plan the release", "Work");
+    expect(arranges(core)).toEqual([
+      { id: "lead", section_id: "work" },
+      { id: "middle", section_id: "work" },
+    ]);
   });
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R15
