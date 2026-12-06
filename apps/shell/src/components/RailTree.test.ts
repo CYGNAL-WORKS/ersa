@@ -87,11 +87,11 @@ describe("the rail's tree", () => {
   // verifies: FLOW-NEW-SESSION-R40
   it("says beneath a heading whose trust was withdrawn that Claude Code may still trust the folder, collapsed too", () => {
     const note = "Claude Code may still trust this folder when you use it outside Ersa.";
-    const open = '<div class="rail-project-note" data-open=""><p class="rail-project-note-text" role="status">';
+    const open = '<div class="rail-fold rail-project-note"><p class="rail-project-note-text" role="status">';
     expect(render({ backendTrusts: ["ersa"] })).toContain(open + note + "</p>");
     expect(render({ backendTrusts: ["ersa"], collapsed: new Set(["ersa"]) })).toContain(open + note + "</p>");
     // Saying nothing, it is there for a screen reader but closed.
-    expect(render({})).toContain('<div class="rail-project-note"><p class="rail-project-note-text" role="status"></p>');
+    expect(render({})).toContain('<div class="rail-fold rail-project-note" data-folded="true"><p class="rail-project-note-text" role="status"></p>');
   });
 
   it("counts a collapsed heading's sessions, and collapsed and not trusted, gives its words to the shield and a tooltip", () => {

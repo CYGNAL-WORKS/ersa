@@ -50,19 +50,14 @@ export function SessionTile({
   onSelect,
   shelf,
   onChevron,
-  rename,
-  pin,
-  mark,
-  fork,
-  move,
-  copyId,
-  archive,
-  remove,
+  actions,
   initialMenu,
   initialDraft,
   forking,
-}: TileActions & {
+}: {
   session: Session;
+  /** What its menu can do, as the sessions page's row takes them. */
+  actions: TileActions;
   backends?: Backends;
   active: boolean;
   force?: ForcedTile["state"];
@@ -81,7 +76,7 @@ export function SessionTile({
   const { root, editing, rootHandlers, titleField, moreAndMenu } = useTileMenu({
     session,
     title: view.title,
-    actions: { rename, pin, mark, fork, move, copyId, archive, remove },
+    actions,
     beforeChevron: needsYou,
     initialMenu,
     initialDraft,

@@ -89,21 +89,27 @@
   white-space: pre-wrap;
 }
 
-/* What changing trust says beneath the heading (RAIL.md, A project heading): ui-small in ink-muted, starting where
-   the project's name does (past the hairline edge, the space-sm padding, the chevron and the space-sm gap), wrapping
-   as it needs. It opens growing and fading in, pushing the tiles down, as the group's tiles do: the motion module's
-   size ease moves its height (DESIGN.md, Motion: Resize). Its gap above lies inside it, so it closes with it. Empty, it
-   stays in the document, so a screen reader announces the text when it appears, but takes no room. */
-.rail-project-note {
-  margin-top: calc(-1 * var(--space-xs));
+/* The rail's collapsing frame (RailFold.tsx): a group's tiles, the Pinned group and a project's note slide closed or
+   open and fade over motion-settle (RAIL.md, A project heading): the motion module's size ease moves its height
+   (DESIGN.md, Motion: Resize), and the fade is its own paint. Folded, it takes no room. Each frame holds its gap to its
+   neighbour inside itself, so the gap closes with it. */
+.rail-fold {
   overflow: hidden;
   opacity: 1;
   transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
 
-.rail-project-note:not([data-open]) {
+.rail-fold[data-folded] {
   height: 0;
   opacity: 0;
+}
+
+/* What changing trust says beneath the heading (RAIL.md, A project heading): ui-small in ink-muted, starting where
+   the project's name does (past the hairline edge, the space-sm padding, the chevron and the space-sm gap), wrapping
+   as it needs. It opens pushing the tiles down, as the group's tiles do. Empty, it stays in the document, so a screen
+   reader announces the text when it appears, but takes no room. */
+.rail-project-note {
+  margin-top: calc(-1 * var(--space-xs));
 }
 
 .rail-project-note-text {
@@ -271,28 +277,21 @@
   visibility: visible;
 }
 
-/* The tiles under a heading slide closed or open, and fade, as it collapses and expands (RAIL.md, A project heading):
-   the motion module's size ease moves the frame's height between the tiles' and none (DESIGN.md, Motion: Resize). The
-   group's gap above the tiles lies inside the frame, so it closes with them and a collapsed heading is spaced like
-   any other. */
+/* The tiles under a heading fold as it collapses and expand as it expands. The group's gap above the tiles lies inside
+   the frame, so it closes with them and a collapsed heading is spaced like any other. */
 .rail-group-tiles {
   margin-top: calc(-1 * var(--space-xs));
-  overflow: hidden;
-  opacity: 1;
-  transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
 
 .rail-group-tiles-inner {
   padding-top: var(--space-xs);
 }
 
-/* The Pinned group opens and fades in as the first session is pinned, and closes and fades out as the last is
-   unpinned, its height eased as the tiles' frame is. Its gap to the next group lies inside it, so empty, it takes no
-   room. */
+/* The Pinned group opens as the first session is pinned and folds as the last is unpinned, fading with
+   motion-ease-in-out as the tiles sliding into it and out of it move. Its gap to the next group lies inside it, so
+   empty, it takes no room. After .rail-fold, whose fade it times. */
 .rail-pinned {
-  overflow: hidden;
-  opacity: 1;
-  transition: opacity var(--motion-settle) var(--motion-ease-in-out);
+  transition-timing-function: var(--motion-ease-in-out);
 }
 
 .rail-pinned:not(:only-child) {
@@ -303,20 +302,9 @@
   padding-bottom: var(--space-sm);
 }
 
-.rail-pinned[data-empty] {
-  height: 0;
-  opacity: 0;
-}
-
 /* A tile pinned or unpinned slides from its old group into this frame, so the frame shows it while it slides. */
-.rail-tree[data-sliding] .rail-project:not([data-collapsed]) .rail-group-tiles,
-.rail-tree[data-sliding] .rail-pinned:not([data-empty]) {
+.rail-tree[data-sliding] :is(.rail-group-tiles, .rail-pinned):not([data-folded]) {
   overflow: visible;
-}
-
-.rail-project[data-collapsed] .rail-group-tiles {
-  height: 0;
-  opacity: 0;
 }
 
 /* A section's name, renamed in place (RAIL.md, A group heading): a field size-control-sm high, so the heading keeps
