@@ -1592,6 +1592,8 @@ impl SessionManager {
             .await
             .is_ok_and(|s| matches!(&*s, Started::Ready(_)));
         if running {
+            // In tests, a backend ready and its start not yet projected.
+            self.holds.stop(Point::StartProjecting).await;
             // Every line of its start projected too, so what the backend
             // said as it started (the id it named the session by, for one
             // that names its own) is Core's before the next step asks.

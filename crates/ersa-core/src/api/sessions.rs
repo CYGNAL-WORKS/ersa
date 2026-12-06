@@ -363,9 +363,9 @@ pub(super) async fn fork(core: &Core, params: IdParams) -> Result<Session, ApiEr
     // backend's newest, not only what Core last asked for (PROTO-CORE-API-R71).
     let listed = core.sessions.get(&params.id)?;
     let model = fork_model(&listed, &models);
-    let permission_mode = Some(listed.permission_mode)
-        .filter(|mode| !mode.is_empty())
-        .unwrap_or_else(|| BackendChoices::default_of(&adapter.choices().permission_modes));
+    // As `session.list` reports it: the backend's default for a session
+    // whose row has none.
+    let permission_mode = listed.permission_mode;
     let requested = Stamped::now(&permission_mode);
     // Chosen and stored before the backend starts, as for a new session, so
     // a fork can be renamed before its first message (R38).

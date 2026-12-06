@@ -25,9 +25,18 @@ struct Setup {
 }
 
 async fn setup() -> Setup {
+    setup_with(|_| {}).await
+}
+
+/// [`setup`], with `configure` applied to Core's configuration.
+async fn setup_with(configure: impl FnOnce(&mut ersa_core::CoreConfig)) -> Setup {
     let fake = Arc::new(FakeAdapter::new(1));
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
-    let core = start_with_adapters(tempdir(), support::detecting, adapters).await;
+    let configured = |config: &mut ersa_core::CoreConfig| {
+        support::detecting(config);
+        configure(config);
+    };
+    let core = start_with_adapters(tempdir(), configured, adapters).await;
     let mut client = core.client().await;
     let project = support::project(&mut client, core.dir.path()).await;
     let project_id = project["id"].as_str().unwrap().to_string();
@@ -641,4 +650,64 @@ async fn a_call_cancelled_once_the_backend_runs_leaves_the_session() {
     .await;
     wait_for_state(&mut client, &started, "idle").await;
     assert!(session_ids(&mut client).await.contains(&started));
+}
+
+/// A call cancelled once the new session's backend is ready, while Core
+/// still waits for its start's lines to be projected: the backend runs, so
+/// the session is the person's and stays.
+// verifies: PROTO-HARNESS-TOOLS-R09
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_cancelled_as_the_backend_becomes_ready_leaves_the_session() {
+    let projecting = Arc::new(ersa_core::Gate::default());
+    let held = Arc::clone(&projecting);
+    let Setup {
+        core: _core,
+        fake,
+        mut client,
+        workspace_id,
+        ..
+    } = setup_with(move |config| {
+        config.holds.set(ersa_core::Point::StartProjecting, held);
+    })
+    .await;
+    let _let_go = support::LetGo(Arc::clone(&projecting));
+    let lead = caller(&mut client, &workspace_id, json!({})).await;
+
+    let calling = tokio::spawn({
+        let server = server(&fake, 0);
+        async move {
+            server
+                .message(call(json!({ "title": "Helper", "message": "m" })))
+                .await
+        }
+    });
+    // Ready, and held before its start is projected.
+    support::reached(&projecting).await;
+    calling.abort();
+    assert!(calling.await.unwrap_err().is_cancelled());
+    projecting.open();
+
+    let ids = session_ids(&mut client).await;
+    let started = ids
+        .iter()
+        .find(|id| **id != lead)
+        .expect("still listed")
+        .clone();
+    // It takes a message of the person's as any session does.
+    until("the person's message is taken", async || {
+        let answer = client
+            .call("session.send", json!({ "id": started, "text": "idle" }))
+            .await;
+        seen(answer.get("result").is_some(), answer)
+    })
+    .await;
+    wait_for_state(&mut client, &started, "idle").await;
+    assert!(session_ids(&mut client).await.contains(&started));
+    // Named and sent nothing: the start stopped where the cancel found it.
+    assert_eq!(
+        fake.stats
+            .live_renames
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
 }
