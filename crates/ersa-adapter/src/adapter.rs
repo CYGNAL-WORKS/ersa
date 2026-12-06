@@ -97,6 +97,15 @@ pub trait Adapter: Send + Sync {
         BackendChoices::default()
     }
 
+    /// Whether permission mode `mode` asks the person less than `than`:
+    /// the adapter ranks its backend's modes from the one that asks most to
+    /// the one that asks least, so a session never starts another that asks
+    /// less than it does (PROTO-HARNESS-TOOLS, start_session). False, the
+    /// default, for a backend that ranks none.
+    fn asks_less(&self, _mode: &str, _than: &str) -> bool {
+        false
+    }
+
     /// The models a session of this backend can start with, as the backend
     /// itself reports them on the host behind `transport`
     /// (PROTO-CORE-API-R72), in the backend's order. Core asks only once

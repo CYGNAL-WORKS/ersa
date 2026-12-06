@@ -91,13 +91,13 @@ async fn find(core: &Core, id: &str) -> Result<Session, ApiError> {
 
 /// What starting a session in a workspace takes, looked up the same way
 /// for a new session and a fork.
-struct Starting {
-    transport: Arc<dyn Transport>,
+pub(super) struct Starting {
+    pub(super) transport: Arc<dyn Transport>,
     /// The version detection found, until the backend announces its own.
-    backend_version: String,
+    pub(super) backend_version: String,
     /// The models the backend reported on the host: none unless detection
     /// found it available (PROTO-CORE-API-R72).
-    models: Vec<ModelChoice>,
+    pub(super) models: Vec<ModelChoice>,
 }
 
 /// The workspace `id`, which must be `ready`, and its project.
@@ -113,7 +113,10 @@ async fn ready_workspace(core: &Core, id: &str) -> Result<(Workspace, Project), 
 }
 
 /// The workspace `id` and its project.
-async fn workspace_and_project(core: &Core, id: &str) -> Result<(Workspace, Project), ApiError> {
+pub(super) async fn workspace_and_project(
+    core: &Core,
+    id: &str,
+) -> Result<(Workspace, Project), ApiError> {
     let workspace = core
         .store
         .workspace(id.to_string())
@@ -127,7 +130,11 @@ async fn workspace_and_project(core: &Core, id: &str) -> Result<(Workspace, Proj
     Ok((workspace, project))
 }
 
-async fn starting(core: &Core, project: &Project, backend: &str) -> Result<Starting, ApiError> {
+pub(super) async fn starting(
+    core: &Core,
+    project: &Project,
+    backend: &str,
+) -> Result<Starting, ApiError> {
     let transport = core
         .session_transport_for(&project.host_id)
         .ok_or_else(|| {
@@ -339,19 +346,7 @@ pub(super) async fn fork(core: &Core, params: IdParams) -> Result<Session, ApiEr
     // The original's values as `session.list` reports them now: the
     // backend's newest, not only what Core last asked for (PROTO-CORE-API-R71).
     let listed = core.sessions.get(&params.id)?;
-    // The original's model choice: its request while that stands, which
-    // is nothing for a model left to the backend, else the model its
-    // backend reports, so an alias or the default stays one (PROTO-CORE-API-R104).
-    let original_model = session_model(
-        listed.model_request.as_deref(),
-        listed.model.as_deref(),
-        &models,
-    );
-    let model = if original_model.request_stands {
-        listed.model_request.clone()
-    } else {
-        listed.model.clone()
-    };
+    let model = fork_model(&listed, &models);
     let permission_mode = Some(listed.permission_mode)
         .filter(|mode| !mode.is_empty())
         .unwrap_or_else(|| BackendChoices::default_of(&adapter.choices().permission_modes));
@@ -413,6 +408,51 @@ pub(super) async fn fork(core: &Core, params: IdParams) -> Result<Session, ApiEr
     Ok(created?)
 }
 
+/// The model a fork of `listed` starts with: its request while that stands,
+/// which is nothing for a model left to the backend, else the model its
+/// backend reports, so an alias or the default stays one
+/// (PROTO-CORE-API-R104). A session another starts takes the same
+/// (PROTO-HARNESS-TOOLS-R03).
+pub(super) fn fork_model(listed: &Session, models: &[ModelChoice]) -> Option<String> {
+    let original_model = session_model(
+        listed.model_request.as_deref(),
+        listed.model.as_deref(),
+        models,
+    );
+    if original_model.request_stands {
+        listed.model_request.clone()
+    } else {
+        listed.model.clone()
+    }
+}
+
+/// The effort `listed`'s backend lists for its model choice
+/// ([`session_model`]), as `session.set_effort` checks one: its model's
+/// efforts, none for a model that takes none, and every effort the backend
+/// offers for a model it does not list (PROTO-CORE-API-R101). `None` when
+/// `effort` is not among them.
+pub(super) fn listed_effort(
+    effort: Option<&str>,
+    listed: &Session,
+    models: &[ModelChoice],
+    choices: &BackendChoices,
+) -> Option<String> {
+    let effort = effort?;
+    let model = session_model(
+        listed.model_request.as_deref(),
+        listed.model.as_deref(),
+        models,
+    )
+    .choice;
+    let listed = match model {
+        Some(ModelChoice { efforts, .. }) => efforts
+            .as_ref()
+            .is_some_and(|efforts| efforts.iter().any(|id| id == effort)),
+        None => ids(&choices.efforts).any(|id| id == effort),
+    };
+    listed.then(|| effort.to_string())
+}
+
 /// A new isolated workspace on a new branch at the commit `from` has checked
 /// out, made as `workspace.create` makes one; uncommitted changes stay behind.
 /// For a put-away `from`, the tip of the branch it stored, or the commit
@@ -461,7 +501,7 @@ async fn new_workspace_at_head(
 /// removal does (PROTO-CORE-API-R122): its folder, git's record and its
 /// branch. What can't be removed stays listed; the fork answers with the
 /// error that failed it either way.
-async fn discard_workspace(core: &Core, project: &Project, workspace: &Workspace) {
+pub(super) async fn discard_workspace(core: &Core, project: &Project, workspace: &Workspace) {
     let Some(git) = core.transport_for(&project.host_id) else {
         return;
     };
@@ -531,7 +571,7 @@ async fn discard_workspace(core: &Core, project: &Project, workspace: &Workspace
 /// Refuses a `field` value that is not one of `offered`; absent is the
 /// backend's default.
 /// The ids of `choices`.
-fn ids(choices: &[Choice]) -> impl Iterator<Item = &str> {
+pub(super) fn ids(choices: &[Choice]) -> impl Iterator<Item = &str> {
     choices.iter().map(|c| c.id.as_str())
 }
 
@@ -926,7 +966,7 @@ fn spaced_lines(text: &str) -> Option<String> {
 
 /// `title` in the form its backend's `rules` take it (PROTO-CORE-API-R70),
 /// or why it can't be a title.
-fn checked_title(title: &str, rules: TitleRules) -> Result<String, ApiError> {
+pub(super) fn checked_title(title: &str, rules: TitleRules) -> Result<String, ApiError> {
     // The title goes into the backend's record for good and shows in its own
     // tools (for Claude Code, one line of at most 200 characters with every
     // run of spaces as one: PROTO-CLAUDE-CODE-STREAM, Listing). The title is

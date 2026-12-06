@@ -59,14 +59,15 @@ async fn listed(fake: &FakeAdapter, n: usize) -> Vec<String> {
         .collect()
 }
 
-/// Calls `start_session` through start `n`'s server.
+/// Calls `start_session` through start `n`'s server, with an empty title,
+/// which it refuses before starting anything.
 async fn call(fake: &FakeAdapter, n: usize) {
     let answer = ask(
         fake,
         n,
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
                 "params": { "name": "start_session",
-                            "arguments": { "title": "Helper", "message": "Help." } } }),
+                            "arguments": { "title": "", "message": "Help." } } }),
     )
     .await;
     assert_eq!(answer["result"]["isError"], true, "{answer:#}");
