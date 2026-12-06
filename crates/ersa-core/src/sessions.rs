@@ -307,6 +307,9 @@ pub struct SessionManager {
     /// Resume list incomplete or turns a bring-in away.
     following_in_flight: backend_only::InFlight,
     following_summaries: backend_only::InFlight,
+    /// How each session's harness tools server reaches Core, to start a
+    /// session for it (PROTO-HARNESS-TOOLS, start_session).
+    harness_reach: harness_tools::Reach,
 }
 
 /// Whether the session is starting, a turn is running in it (one waiting
@@ -1184,7 +1187,14 @@ impl SessionManager {
             backend_only_summaries: Arc::default(),
             following_in_flight: Arc::default(),
             following_summaries: Arc::default(),
+            harness_reach: harness_tools::Reach::default(),
         }
+    }
+
+    /// Lets every session's harness tools server reach `core`, once Core is
+    /// shared; until then a call of a tool that needs it is refused.
+    pub fn serve_harness_tools(&self, core: &Arc<crate::state::Core>) {
+        self.harness_reach.set(core);
     }
 
     /// The same manager, its work held where `holds` says
@@ -1561,6 +1571,53 @@ impl SessionManager {
         }
     }
 
+    /// Sends session `id`'s tile as it is now, so that every client learns
+    /// of a session no client's request created and reads `session.list`
+    /// again for it (PROTO-CORE-API-R187).
+    pub fn announce(&self, id: &str) {
+        if let Ok(handle) = self.handle(id) {
+            send_current_tile(&self.tiles, &handle);
+        }
+    }
+
+    /// Waits, however long its start takes, until session `id`'s backend is
+    /// running; else says why not, with the backend's own reason when its
+    /// start failed (FLOW-NEW-SESSION-R08). A session started on its own
+    /// (PROTO-HARNESS-TOOLS, start_session) has no person waiting on a
+    /// screen, so no time limit cuts the start short.
+    pub async fn wait_running(&self, id: &str) -> Result<(), SessionError> {
+        let handle = self.handle(id)?;
+        let live = handle.live().ok_or_else(|| handle.not_running())?;
+        let mut started = live.started.clone();
+        let running = started
+            .wait_for(|s| !matches!(s, Started::Pending))
+            .await
+            .is_ok_and(|s| matches!(&*s, Started::Ready(_)));
+        if running {
+            // In tests, a backend ready and its start not yet projected.
+            self.holds.stop(Point::StartProjecting).await;
+            // Every line of its start projected too, so what the backend
+            // said as it started (the id it named the session by, for one
+            // that names its own) is Core's before the next step asks.
+            let target = live.sink.next_index();
+            let mut progress = live.progress.clone();
+            let _ = progress.wait_for(|p| p.lines >= target).await;
+            return Ok(());
+        }
+        // The run ends just after a failed start: answered once it has, so
+        // the failure's reason is known, as `session.send` answers one.
+        let _ = wait_finished(&live, self.limits.stop).await;
+        Err(handle.not_running())
+    }
+
+    /// Whether session `id`'s backend is running: started and ready.
+    pub fn runs(&self, id: &str) -> bool {
+        self.handle(id)
+            .ok()
+            .and_then(|handle| handle.live())
+            .is_some_and(|live| live.ready().is_some())
+    }
+
     /// Deletes session `id`'s row, then tells admission it is gone.
     async fn forget_row(&self, id: &str) -> Result<(), SessionError> {
         self.store.delete_session(id.to_string()).await?;
@@ -1588,6 +1645,7 @@ impl SessionManager {
             Arc::clone(&self.admission),
             Arc::clone(&handle.raw_next),
             fed_tx,
+            self.harness_reach.clone(),
         ));
         let (started_tx, started_rx) = watch::channel(Started::Pending);
         let (progress_tx, progress_rx) = watch::channel(Progress::default());
@@ -3160,6 +3218,7 @@ impl CoreSink {
         admission: Arc<Admission>,
         next_index: Arc<AtomicU64>,
         fed: mpsc::UnboundedSender<Fed>,
+        harness_reach: harness_tools::Reach,
     ) -> Self {
         CoreSink {
             session_id: session_id.to_string(),
@@ -3175,7 +3234,7 @@ impl CoreSink {
             stop_requested: AtomicBool::new(false),
             exit_seen: watch::Sender::new(false),
             ended: watch::Sender::new(false),
-            harness_tools: Arc::new(harness_tools::Server::new(session_id)),
+            harness_tools: Arc::new(harness_tools::Server::new(session_id, harness_reach)),
         }
     }
 
@@ -4682,6 +4741,7 @@ mod tests {
             Arc::clone(&manager.admission),
             Arc::default(),
             mpsc::unbounded_channel().0,
+            harness_tools::Reach::default(),
         ));
         let finished = watch::Sender::new(false);
         let live = Live {

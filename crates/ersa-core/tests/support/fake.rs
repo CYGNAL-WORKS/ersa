@@ -181,6 +181,23 @@ impl Stats {
     }
 }
 
+/// Reports the process's exit to the sink when dropped, unless disarmed.
+struct ExitOnDrop(Option<Arc<dyn AdapterSink>>);
+
+impl ExitOnDrop {
+    fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for ExitOnDrop {
+    fn drop(&mut self) {
+        if let Some(sink) = self.0.take() {
+            sink.process_exited(Ok(ProcessExit { code: None }));
+        }
+    }
+}
+
 /// The harness tools server a start was offered, if any.
 #[derive(Clone)]
 pub struct Served(pub Option<Arc<dyn ersa_adapter::HarnessTools>>);
@@ -825,6 +842,11 @@ impl Adapter for FakeAdapter {
         }
     }
 
+    /// `ask` asks the person more than `auto`.
+    fn asks_less(&self, mode: &str, than: &str) -> bool {
+        mode == "auto" && than == "ask"
+    }
+
     async fn start(
         &self,
         transport: Arc<dyn Transport>,
@@ -846,8 +868,13 @@ impl Adapter for FakeAdapter {
         if self.panic_start {
             panic!("the fake adapter has a bug");
         }
+        // Dropped while it waits here, as a stop drops a start, its
+        // process ends and the sink hears so, as a real adapter's half-made
+        // session kills its process when dropped.
+        let half_made = ExitOnDrop(Some(Arc::clone(&sink)));
         tokio::time::sleep(self.start_delay).await;
         drop(self.start_gate.lock().await);
+        half_made.disarm();
         self.schedule.point("the backend's start").await;
         if self.fail_start.load(Ordering::SeqCst) {
             sink.process_exited(Ok(ProcessExit { code: Some(1) }));
