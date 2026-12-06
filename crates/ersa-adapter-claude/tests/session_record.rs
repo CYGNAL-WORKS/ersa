@@ -2066,6 +2066,7 @@ fn a_message_from_another_session_is_from_that_session_read_back() {
     }
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
 // verifies: PROTO-AGENT-EVENTS-R28
 #[test]
 fn an_image_a_tool_returned_is_read_back_from_the_record_in_images() {

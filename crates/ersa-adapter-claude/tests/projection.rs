@@ -2227,6 +2227,7 @@ fn tool_result_of(fixture_name: &str, tool_use_id: &str) -> ToolResult {
 /// The 8 by 8 picture both 2.1.330 fixtures' tools return.
 const PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQqnqEFTEMLQkA6vNhgffDdFYAAAAASUVORK5CYII=";
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
 // verifies: PROTO-AGENT-EVENTS-R28
 #[test]
 fn an_image_the_read_tool_returns_is_carried_in_images_and_leaves_content_empty() {
@@ -2242,6 +2243,7 @@ fn an_image_the_read_tool_returns_is_carried_in_images_and_leaves_content_empty(
     assert!(!result.is_error);
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
 // verifies: PROTO-AGENT-EVENTS-R28
 #[test]
 fn an_image_an_mcp_tool_returns_is_carried_in_images_without_the_clis_note_of_its_copy() {
@@ -2261,6 +2263,7 @@ fn an_image_an_mcp_tool_returns_is_carried_in_images_without_the_clis_note_of_it
     assert_eq!(result.content, ToolResultContent::Text(String::new()));
 }
 
+// verifies: PROTO-CLAUDE-CODE-STREAM-R101
 // verifies: PROTO-AGENT-EVENTS-R28
 #[test]
 fn a_results_images_keep_their_order_and_its_other_blocks_stay_content() {
