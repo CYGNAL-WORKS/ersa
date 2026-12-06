@@ -489,6 +489,49 @@ async fn refused_with_nothing_deleted_when_another_process_has_the_session_open(
         .await;
 }
 
+/// A delete tried again while the registry check hangs waits on the check
+/// still running, never starts one beside it: each try answers that the
+/// registry cannot say, and however many tries there are, one check (one
+/// blocking thread) is left. Once the registry answers, a new try asks it
+/// again rather than take an answer from before its own stop, and deletes.
+// verifies: PROTO-CORE-API-R56
+#[tokio::test(flavor = "multi_thread")]
+async fn deletes_tried_again_while_the_registry_hangs_leave_one_check() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let (core, mut client) = start(&fake).await;
+    let (project, _repo) = project(&mut client, core.dir.path()).await;
+    let (workspace, _folder) = isolated(&mut client, &project).await;
+    let id = idle_session(&mut client, &workspace).await;
+
+    let gate = Arc::clone(&fake.open_check_gate);
+    let held = gate.lock().await;
+    for _ in 0..3 {
+        let shown = token(&mut client, &workspace).await;
+        let error = client
+            .error("session.delete", json!({ "id": id, "token": shown }))
+            .await;
+        assert_eq!(kind(&error), "invalid_state", "{error}");
+        assert_eq!(error["data"]["reason"], "open_unknown", "{error}");
+    }
+    let arrived = &fake.stats.open_checks_arrived;
+    assert_eq!(arrived.load(Ordering::SeqCst), 1);
+
+    // The registry answers the check left running; the next try begins
+    // after it ended, so asks again.
+    drop(held);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while fake.stats.open_checks.lock().unwrap().is_empty() {
+        assert!(tokio::time::Instant::now() < deadline, "never answered");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let shown = token(&mut client, &workspace).await;
+    let deleted = client
+        .result("session.delete", json!({ "id": id, "token": shown }))
+        .await;
+    assert_eq!(deleted["workspace_deleted"], true, "{deleted}");
+    assert_eq!(arrived.load(Ordering::SeqCst), 2);
+}
+
 /// A session whose backend does not stop ends the delete with the stop's
 /// error, deleting and marking nothing, once the stop limit runs out.
 // verifies: PROTO-CORE-API-R183

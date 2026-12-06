@@ -473,9 +473,11 @@ struct Handle {
     /// network drive that stops answering, one stuck look per session.
     folder_check: ReadSlot<resume::FolderLook>,
     /// The same for asking the backend's registry, before a rename writes
-    /// the record, whether another process has the session open: on a disk
-    /// that hangs, one stuck scan per session, not one per rename.
-    open_elsewhere_check: ReadSlot<OpenElsewhere>,
+    /// the record or after a delete's stop, whether another process has the
+    /// session open: on a disk that hangs, one stuck scan per session, not
+    /// one per rename or per try at a delete. With when the check began,
+    /// which a delete needs to know.
+    open_elsewhere_check: ReadSlot<(tokio::time::Instant, OpenElsewhere)>,
     /// What the send under way reports its progress from, while it
     /// reports. Its lock is the one progress lines are published under, so
     /// none follows a send's answer. Which send has the session's slot,
@@ -2181,6 +2183,29 @@ impl SessionManager {
         Ok(ask_open_elsewhere(id, adapter, transport, &backend_id, ()).await)
     }
 
+    /// [`SessionManager::open_elsewhere`] for a delete, asked through the
+    /// session's one open-elsewhere check as a rename asks: a check still
+    /// running is waited on, never started beside, so a delete tried again
+    /// while the registry hangs leaves one check, not one per try. Only an
+    /// answer from a check that began at or after `since`, when the delete's
+    /// stop ended, is taken: one begun before could have seen Core's own
+    /// process, and the delete refuses on the answer (PROTO-CORE-API-R56).
+    pub async fn open_elsewhere_since(
+        &self,
+        id: &str,
+        transport: Arc<dyn Transport>,
+        since: tokio::time::Instant,
+    ) -> Result<OpenElsewhere, SessionError> {
+        let handle = self.handle(id)?;
+        let row = handle.row()?;
+        let Some(backend_id) = row.backend_session_id else {
+            return Ok(OpenElsewhere::No);
+        };
+        let adapter = self.adapter_of(&row.backend)?;
+        let asked = ask_open_elsewhere_once(&handle, adapter, transport, &backend_id, Some(since));
+        Ok(asked.await)
+    }
+
     /// Marks the session deleting, `running`, and records whether its
     /// delete takes the workspace's files: `files`, unless an earlier try
     /// recorded that they stay. Returns what is recorded. Stored first, then
@@ -2898,21 +2923,30 @@ async fn ask_open_elsewhere(
 /// gave up on it is joined, never started beside, so on a disk that hangs
 /// the checks hold one blocking thread per session, not one per rename.
 ///
-/// A caller that joins takes the joined check's answer as it is: the
-/// registry is read as the check ends, which is during this call, and the
-/// answer only decides a notice. One that ended after its caller gave up is
-/// never handed on.
+/// Without `since`, a caller that joins takes the joined check's answer as
+/// it is: the registry is read as the check ends, which is during this
+/// call, and for a rename the answer only decides a notice. With it, a
+/// joined check that began before `since` is waited for and then asked
+/// again, never beside it. One that ended after its caller gave up is never
+/// handed on.
 async fn ask_open_elsewhere_once(
     handle: &Handle,
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
     backend_id: &str,
+    since: Option<tokio::time::Instant>,
 ) -> OpenElsewhere {
     let id = backend_id.to_string();
-    let start = move || tokio::spawn(async move { adapter.open_elsewhere(transport, &id).await });
+    let start = move || {
+        let began = tokio::time::Instant::now();
+        tokio::spawn(async move { (began, adapter.open_elsewhere(transport, &id).await) })
+    };
     let slot = &handle.open_elsewhere_check;
-    match read_once(slot, OPEN_ELSEWHERE_CHECK, start, async |_| true).await {
-        Some(answer) => answered(&handle.id, answer),
+    let fresh = async |(began, _): &(tokio::time::Instant, OpenElsewhere)| {
+        since.is_none_or(|since| *began >= since)
+    };
+    match read_once(slot, OPEN_ELSEWHERE_CHECK, start, fresh).await {
+        Some((_, answer)) => answered(&handle.id, answer),
         // Still running, kept for the next caller to join; or it failed,
         // and `wait` logged how beside this.
         None if slot.lock().await.is_some() => could_not_tell(&handle.id, &timed_out()),
@@ -2961,7 +2995,7 @@ async fn notice_if_open_elsewhere(
     backend_id: &str,
     consequence: &str,
 ) {
-    let notice = match ask_open_elsewhere_once(handle, adapter, transport, backend_id).await {
+    let notice = match ask_open_elsewhere_once(handle, adapter, transport, backend_id, None).await {
         OpenElsewhere::No => return,
         OpenElsewhere::Yes { pids } => SessionNotice {
             level: NoticeLevel::Warning,
@@ -4304,6 +4338,10 @@ mod tests {
         /// held for ever.
         open_checks_hang: AtomicBool,
         hung_open_checks: std::sync::atomic::AtomicUsize,
+        /// Lets the hung open-elsewhere check waiting here answer.
+        open_check_release: Notify,
+        /// Open-elsewhere checks begun, hung or not.
+        open_checks: std::sync::atomic::AtomicUsize,
     }
 
     #[ersa_adapter::async_trait]
@@ -4374,9 +4412,10 @@ mod tests {
             _transport: Arc<dyn Transport>,
             _backend_session_id: &str,
         ) -> OpenElsewhere {
+            self.open_checks.fetch_add(1, Ordering::SeqCst);
             if self.open_checks_hang.load(Ordering::SeqCst) {
                 self.hung_open_checks.fetch_add(1, Ordering::SeqCst);
-                std::future::pending::<()>().await;
+                self.open_check_release.notified().await;
             }
             OpenElsewhere::No
         }
@@ -4563,6 +4602,52 @@ mod tests {
             assert!(line.contains("session=s-gated"), "{line}");
             assert!(line.contains("did not answer within 5s"), "{line}");
         }
+    }
+
+    /// A delete's check waits on a check still running rather than start
+    /// one beside it, and takes its answer only when it began at or after
+    /// the delete's stop; otherwise it asks once more when that one ends.
+    // Paused time: a rename's wait for the check runs out at once.
+    #[tokio::test(start_paused = true)]
+    async fn a_deletes_open_elsewhere_check_takes_no_answer_from_before_its_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let adapter = Arc::new(GatedReads::default());
+        let manager = gated_manager(dir.path(), &adapter);
+        let checks = || adapter.open_checks.load(Ordering::SeqCst);
+        let transport = || -> Arc<dyn Transport> { Arc::new(ersa_adapter::LocalTransport) };
+        // The registry answers the check left running while the delete's
+        // check waits on it: the delete's is polled first, so it has joined.
+        let answer_the_hung_check = async {
+            adapter.open_checks_hang.store(false, Ordering::SeqCst);
+            adapter.open_check_release.notify_one();
+        };
+
+        // A rename leaves a check running, begun before the stop.
+        adapter.open_checks_hang.store(true, Ordering::SeqCst);
+        rename_gated(&manager, &adapter, "One").await;
+        let stopped = tokio::time::Instant::now();
+        let (answer, ()) = tokio::join!(
+            manager.open_elsewhere_since("s-gated", transport(), stopped),
+            answer_the_hung_check,
+        );
+        assert_eq!(answer.unwrap(), OpenElsewhere::No);
+        // Waited for, never started beside, then asked again.
+        assert_eq!(adapter.hung_open_checks.load(Ordering::SeqCst), 1);
+        assert_eq!(checks(), 2);
+
+        // One begun after the stop is taken as it is.
+        let stopped = tokio::time::Instant::now();
+        adapter.open_checks_hang.store(true, Ordering::SeqCst);
+        rename_gated(&manager, &adapter, "Two").await;
+        let (answer, ()) = tokio::join!(
+            manager.open_elsewhere_since("s-gated", transport(), stopped),
+            async {
+                adapter.open_checks_hang.store(false, Ordering::SeqCst);
+                adapter.open_check_release.notify_one();
+            },
+        );
+        assert_eq!(answer.unwrap(), OpenElsewhere::No);
+        assert_eq!(checks(), 3);
     }
 
     // Paused time: the reads' timeouts run out as soon as nothing else can.

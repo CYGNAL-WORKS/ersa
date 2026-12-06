@@ -79,9 +79,12 @@ pub(super) async fn delete(
 
     // (2) A stop that fails or times out ends the delete with its error.
     core.sessions.stop(&id).await?;
+    // Only a check begun once the stop ended can tell Core's own process
+    // from another's.
+    let stopped = tokio::time::Instant::now();
     match core
         .sessions
-        .open_elsewhere(&id, session_transport.clone())
+        .open_elsewhere_since(&id, session_transport.clone(), stopped)
         .await?
     {
         OpenElsewhere::No => {}
