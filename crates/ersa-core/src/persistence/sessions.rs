@@ -230,6 +230,7 @@ impl Store {
         pinned: Option<bool>,
         section_id: Option<Option<String>>,
         unseen: Option<bool>,
+        detach: bool,
     ) -> Result<bool> {
         self.call(move |conn| {
             let tx = conn.transaction()?;
@@ -246,19 +247,22 @@ impl Store {
             }
             // `COALESCE` keeps the pin and the unseen mark when none is
             // given; the `CASE` keeps the section unless one (or none, as
-            // NULL) is given.
+            // NULL) is given. Detaching clears the starting session, and a
+            // session with none keeps none (PROTO-CORE-API-R189).
             tx.execute(
                 "UPDATE sessions SET
                      pinned = COALESCE(?2, pinned),
                      section_id = CASE WHEN ?3 THEN ?4 ELSE section_id END,
-                     unseen = COALESCE(?5, unseen)
+                     unseen = COALESCE(?5, unseen),
+                     started_by = CASE WHEN ?6 THEN NULL ELSE started_by END
                  WHERE id = ?1",
                 params![
                     id,
                     pinned,
                     section_id.is_some(),
                     section_id.flatten(),
-                    unseen
+                    unseen,
+                    detach
                 ],
             )?;
             tx.commit()?;

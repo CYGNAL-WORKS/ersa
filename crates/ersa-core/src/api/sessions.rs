@@ -702,9 +702,27 @@ pub(super) async fn set_archived(
 /// `session.arrange`: changes the arrangement fields given and leaves the
 /// others (FLOW-ORGANIZE-SESSIONS).
 pub(super) async fn arrange(core: &Core, params: ArrangeParams) -> Result<Session, ApiError> {
+    // `started_by` takes `null` alone, Detach to top level: a session gets a
+    // starting session only by being started by one. Any other value is
+    // refused before anything changes (PROTO-CORE-API-R189).
+    let detach = match params.started_by {
+        None => false,
+        Some(None) => true,
+        Some(Some(_)) => {
+            return Err(ApiError::invalid_params(
+                "session.arrange: started_by takes null alone",
+            ));
+        }
+    };
     Ok(core
         .sessions
-        .arrange(&params.id, params.pinned, params.section_id, params.unseen)
+        .arrange(
+            &params.id,
+            params.pinned,
+            params.section_id,
+            params.unseen,
+            detach,
+        )
         .await?)
 }
 

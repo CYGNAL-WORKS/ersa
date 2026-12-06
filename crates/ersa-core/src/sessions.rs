@@ -1219,6 +1219,7 @@ impl SessionManager {
         pinned: Option<bool>,
         section_id: Option<Option<String>>,
         unseen: Option<bool>,
+        detach: bool,
     ) -> Result<Session, SessionError> {
         let handle = self.handle(id)?;
         // The session's exclusive operation, as `set_archived`: a
@@ -1251,7 +1252,7 @@ impl SessionManager {
         // what a restart would lose.
         let stored = self
             .store
-            .arrange_session(id.to_string(), pinned, section_id.clone(), unseen)
+            .arrange_session(id.to_string(), pinned, section_id.clone(), unseen, detach)
             .await?;
         if !stored {
             let missing = section_id.flatten().unwrap_or_default();
@@ -1262,6 +1263,7 @@ impl SessionManager {
             pinned,
             section,
             unseen,
+            detach,
         };
         self.wrote(&handle, change)?;
         handle.session()
@@ -2434,7 +2436,7 @@ mod tests {
         let into = |manager: Arc<SessionManager>, section: String| {
             tokio::spawn(async move {
                 let section = Some(Some(section));
-                manager.arrange("s-gated", None, section, None).await
+                manager.arrange("s-gated", None, section, None, false).await
             })
         };
 

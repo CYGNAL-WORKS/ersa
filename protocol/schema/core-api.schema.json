@@ -3076,6 +3076,10 @@
         "unseen": {
           "type": "boolean",
           "description": "Marks the session unseen or seen; left as it was when absent."
+        },
+        "started_by": {
+          "type": "null",
+          "description": "Detach to top level: null leaves the session with no starting session, and a session with none is left as it is; left as it was when absent. Any other value answers invalid_params and changes nothing."
         }
       },
       "description": "Changes the fields given and leaves the others. A session marked deleting answers invalid_state."

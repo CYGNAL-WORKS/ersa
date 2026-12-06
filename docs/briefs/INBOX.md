@@ -14,3 +14,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
+- [ ] 2026-12-06 FLOW-ORGANIZE-SESSIONS: from #875, R45's "in the same change": `session.arrange` changes one session, so Ersa asks for the starting session's move first and, once Core takes it, one move for each session whose tile sits beneath it as the rail places them (grouped by project, date or none, that includes one the user put in another section), and shows them all once every answer is in. A refused first move asks for none of theirs; a refusal of one beneath leaves it where Core has it with its reason (R15), so the line is split in Core. Built so meanwhile; one stored change would need `session.arrange` to take several sessions.
