@@ -2032,24 +2032,34 @@ fn note(state: &mut State, report: Report) -> Outcome {
         // The row enters the state in the step that says it is stored: the
         // row of the session that was admitted, in its workspace. A second
         // report for one session never replaces its row.
-        Report::SessionStored { row } => match state.sessions.get_mut(&row.id) {
-            Some(entry) if !entry.stored() && entry.workspace == row.workspace_id => {
-                let mut row = *row;
-                // Stored, it holds its record by its row from now on.
-                entry.arriving_for = None;
-                // A section removed while the row was being stored took the
-                // row out of it in the store: a fork is stored in its
-                // original's section.
-                if let Some(section) = &row.section_id
-                    && !state.sections.contains_key(section)
-                {
-                    row.section_id = None;
-                }
-                entry.row = Some(row);
-                Outcome::Noted
+        Report::SessionStored { mut row } => {
+            // A starting session that went while the row was being stored
+            // cleared it in the store: a started session never names a
+            // session Core no longer holds (PROTO-CORE-API-R190).
+            if let Some(starter) = &row.started_by
+                && !state.sessions.contains_key(starter)
+            {
+                row.started_by = None;
             }
-            Some(_) | None => Outcome::Stale,
-        },
+            match state.sessions.get_mut(&row.id) {
+                Some(entry) if !entry.stored() && entry.workspace == row.workspace_id => {
+                    let mut row = *row;
+                    // Stored, it holds its record by its row from now on.
+                    entry.arriving_for = None;
+                    // A section removed while the row was being stored took the
+                    // row out of it in the store: a fork is stored in its
+                    // original's section.
+                    if let Some(section) = &row.section_id
+                        && !state.sections.contains_key(section)
+                    {
+                        row.section_id = None;
+                    }
+                    entry.row = Some(row);
+                    Outcome::Noted
+                }
+                Some(_) | None => Outcome::Stale,
+            }
+        }
         // A write for a session that is gone keeps nothing.
         Report::RowWritten { session, change } => {
             match state
@@ -2119,8 +2129,22 @@ fn note(state: &mut State, report: Report) -> Outcome {
             }
             Outcome::Noted
         }
+        // One step, as the store's delete is one statement: the sessions the
+        // gone one started have no starting session from now on, so none
+        // names a session Core no longer holds (PROTO-CORE-API-R190).
         Report::SessionGone { session } => match state.sessions.remove(&session) {
-            Some(_) => Outcome::Noted,
+            Some(_) => {
+                for row in state
+                    .sessions
+                    .values_mut()
+                    .filter_map(|entry| entry.row.as_mut())
+                {
+                    if row.started_by.as_deref() == Some(session.as_str()) {
+                        row.started_by = None;
+                    }
+                }
+                Outcome::Noted
+            }
             None => Outcome::Stale,
         },
         // How the operation ended is unknown, so what it was on goes to the

@@ -2246,6 +2246,10 @@
           "$ref": "#/$defs/id",
           "description": "The section the user put the session in, from section.list; absent when in none. Core stores it; session.arrange sets it, and section.remove clears it."
         },
+        "started_by": {
+          "$ref": "#/$defs/id",
+          "description": "The id of the session's starting session, the session that started it through the harness tools server's start_session. Absent for every other session, a fork and a session brought in included, and once the starting session is deleted or removed, so it always names a session Core holds."
+        },
         "unseen": {
           "type": "boolean",
           "description": "Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it."

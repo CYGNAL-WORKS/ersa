@@ -80,6 +80,7 @@ fn row(id: &str, workspace: &str) -> SessionRow {
         forked_from: None,
         forked_through: None,
         unseen: false,
+        started_by: None,
     }
 }
 

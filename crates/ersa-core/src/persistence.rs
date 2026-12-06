@@ -54,6 +54,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("persistence/0014_session_last_activity_dropped.sql"),
     include_str!("persistence/0015_workspace_put_away.sql"),
     include_str!("persistence/0016_session_origin_dropped.sql"),
+    include_str!("persistence/0017_session_started_by.sql"),
 ];
 
 /// The migration that drops the mark of a session an earlier Core stored
@@ -958,6 +959,8 @@ mod tests {
                 // Migration 11's `started_elsewhere` is gone with migration 16.
                 // Migration 12's.
                 "unseen",
+                // Migration 17's.
+                "started_by",
             ]
         );
     }
@@ -1387,6 +1390,161 @@ mod tests {
         assert_eq!(stored, 0, "no last activity is stored");
     }
 
+    /// An existing install's store opens with migration 17 and keeps every
+    /// session as it was, none of them with a starting session, since no
+    /// session before it was started by `start_session`; and the change is
+    /// additive, so no copy of the store is kept before it.
+    // verifies: PROTO-CORE-API-R188
+    #[tokio::test]
+    async fn migration_17_keeps_every_session_with_no_starting_session() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("ersa.db");
+        let conn = database_at(&path, 16);
+        conn.execute_batch(
+            "INSERT INTO hosts VALUES ('local', 'pc', 'local', '{}', 't');
+             INSERT INTO projects (id, host_id, path, path_key, name, vcs, created_at)
+                 VALUES ('p', 'local', '/r', '/r', 'r', 'git', 't');
+             INSERT INTO workspaces (id, project_id, kind, path, vcs_ref, state, created_at)
+                 VALUES ('w', 'p', 'root', '/r', '', 'ready', 't');
+             INSERT INTO sections VALUES ('sec', 'Work', 'work', 't');
+             INSERT INTO sessions (id, workspace_id, host_id, backend, backend_session_id,
+                                   pinned, section_id, archived, forked_from)
+                 VALUES ('s-1', 'w', 'local', 'claude-code', 'b-1', 1, 'sec', 0, NULL),
+                        ('s-2', 'w', 'local', 'claude-code', 'b-2', 0, NULL, 1, 'b-1');",
+        )
+        .expect("old rows");
+        drop(conn);
+
+        let store = Store::open(&path).expect("migrates");
+        let rows = store.sessions().await.unwrap();
+        let kept: Vec<_> = rows
+            .iter()
+            .map(|r| {
+                (
+                    r.id.as_str(),
+                    r.backend_session_id.as_deref(),
+                    r.pinned,
+                    r.section_id.as_deref(),
+                    r.archived,
+                    r.forked_from.as_deref(),
+                    r.started_by.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("s-1", Some("b-1"), true, Some("sec"), false, None, None),
+                ("s-2", Some("b-2"), false, None, true, Some("b-1"), None),
+            ]
+        );
+        drop(store);
+        let conn = Connection::open(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 17);
+        assert_eq!(copies_beside(&path), Vec::<String>::new());
+    }
+
+    /// A session row for `insert_session` in workspace `w`, started by
+    /// `started_by`.
+    fn started_row(id: &str, started_by: Option<&str>) -> SessionRow {
+        SessionRow {
+            id: id.into(),
+            workspace_id: "w".into(),
+            host_id: LOCAL_HOST_ID.into(),
+            backend: "claude-code".into(),
+            backend_session_id: None,
+            mode: None,
+            model: None,
+            effort: None,
+            permission_mode: None,
+            model_at: None,
+            effort_at: None,
+            permission_mode_at: None,
+            cwd: String::new(),
+            archived: false,
+            deleting: None,
+            pinned: false,
+            section_id: None,
+            forked_from: None,
+            forked_through: None,
+            unseen: false,
+            started_by: started_by.map(String::from),
+        }
+    }
+
+    /// The store keeps a session's starting session and gives it that
+    /// session's section as the insert finds it; deleting the starting
+    /// session's row clears it from the sessions it started in the same
+    /// statement, whichever way the row goes; a starting session gone
+    /// before the insert is stored as none rather than refusing the row.
+    // verifies: PROTO-HARNESS-TOOLS-R10
+    // verifies: PROTO-CORE-API-R190
+    #[tokio::test]
+    async fn deleting_a_starting_session_leaves_its_started_sessions_with_none() {
+        let (_dir, store) = temp_store();
+        store.ensure_local_host("pc".into()).await.expect("host");
+        store
+            .call(|conn| {
+                conn.execute_batch(
+                    "INSERT INTO projects (id, host_id, path, path_key, name, vcs, created_at)
+                         VALUES ('p', 'local', '/r', '/r', 'r', 'git', 't');
+                     INSERT INTO workspaces (id, project_id, kind, path, vcs_ref, state, created_at)
+                         VALUES ('w', 'p', 'root', '/r', '', 'ready', 't');
+                     INSERT INTO sections VALUES ('sec', 'Work', 'work', 't');",
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let started_by = async |id: &str| {
+            store
+                .session(id.to_string())
+                .await
+                .unwrap()
+                .unwrap()
+                .started_by
+        };
+        let mut lead = started_row("lead", None);
+        lead.section_id = Some("sec".into());
+        let stored = store.insert_session(lead).await.unwrap();
+        assert_eq!(stored.section_id.as_deref(), Some("sec"));
+        let mut kept = Vec::new();
+        for (id, by) in [
+            ("a", Some("lead")),
+            ("b", Some("lead")),
+            ("c", Some("a")),
+            ("orphan", Some("never")),
+        ] {
+            kept.push(store.insert_session(started_row(id, by)).await.unwrap());
+        }
+        // Each in its starting session's section, as stored and as read.
+        let sections: Vec<_> = kept.iter().map(|r| r.section_id.as_deref()).collect();
+        assert_eq!(sections, [Some("sec"), Some("sec"), Some("sec"), None]);
+        let by: Vec<_> = kept.iter().map(|r| r.started_by.as_deref()).collect();
+        assert_eq!(by, [Some("lead"), Some("lead"), Some("a"), None]);
+        let section = async |id: &str| {
+            store
+                .session(id.to_string())
+                .await
+                .unwrap()
+                .unwrap()
+                .section_id
+        };
+        assert_eq!(section("c").await.as_deref(), Some("sec"));
+        assert_eq!(started_by("a").await.as_deref(), Some("lead"));
+        assert_eq!(started_by("c").await.as_deref(), Some("a"));
+        assert_eq!(started_by("orphan").await, None);
+
+        // `session.remove`'s delete.
+        store.delete_session("lead".into()).await.unwrap();
+        assert_eq!(started_by("a").await, None);
+        assert_eq!(started_by("b").await, None);
+        assert_eq!(started_by("c").await.as_deref(), Some("a"));
+        // `session.delete`'s.
+        store.finish_session_delete("a".into(), None).await.unwrap();
+        assert_eq!(started_by("c").await, None);
+    }
+
     /// A store as an earlier Core wrote it while `session.list` still added
     /// the sessions it found in the backend's records: one session of each
     /// kind R31 weighs, and sessions Ersa started and forked beside them.
@@ -1492,7 +1650,7 @@ mod tests {
 
         let conn = Connection::open(&path).unwrap();
         assert_eq!(stored_ids(&conn), expected);
-        assert_eq!(user_version(&conn).unwrap(), ORIGIN_DROPPED);
+        assert_eq!(user_version(&conn).unwrap(), MIGRATIONS.len());
         // Nothing else is deleted: no workspace, project or section.
         let others = (
             count(&conn, "projects"),
@@ -1548,7 +1706,7 @@ mod tests {
         assert_eq!(store.sessions().await.unwrap().len(), 16);
         drop(store);
         let conn = Connection::open(&path).unwrap();
-        assert_eq!(user_version(&conn).unwrap(), ORIGIN_DROPPED);
+        assert_eq!(user_version(&conn).unwrap(), MIGRATIONS.len());
     }
 
     /// The copies of the store kept beside `path`, by file name.

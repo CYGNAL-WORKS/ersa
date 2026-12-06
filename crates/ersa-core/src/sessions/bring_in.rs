@@ -127,6 +127,7 @@ impl SessionManager {
             forked_from: None,
             forked_through: None,
             unseen: false,
+            started_by: None,
         };
         // Decided again: the workspace may have changed while it was
         // listed. No session can have come to hold the record meanwhile:
