@@ -285,6 +285,7 @@ describe("the shelf and keyboard focus", () => {
 });
 
 describe("the shelf of a tile beneath another", () => {
+  // verifies: FLOW-APPROVE-PERMISSION-R07
   it("closes as the tile's count collapses the tiles beneath it, as a heading's collapse closes one", () => {
     const closed: string[] = [];
     const toggled: string[] = [];
