@@ -7,7 +7,7 @@ ALTER TABLE sessions ADD COLUMN started_by TEXT;
 -- Deleting a session's row clears it from the sessions it started, in the
 -- same statement, whichever way the row goes, so `started_by` always names
 -- a session Core holds (R190). A trigger rather than a foreign key, so the
--- column stays one SQLite can drop in place.
+-- column can be dropped in place once the trigger is dropped first.
 CREATE TRIGGER sessions_started_by_cleared AFTER DELETE ON sessions
 BEGIN
     UPDATE sessions SET started_by = NULL WHERE started_by = OLD.id;
