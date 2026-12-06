@@ -2045,17 +2045,29 @@ pub async fn git_worktree_list(
     transport: &dyn Transport,
     repo: &str,
 ) -> Result<Vec<WorktreeEntry>, VcsError> {
-    worktree_list(transport, repo, Deadline::after(GIT_TIMEOUT)).await
+    // Through `git`, not a deadline: a list that runs out of time stays
+    // `Incomplete`, which a removal reads as called off (R91), never as
+    // git's removal having run and failed.
+    let output = git(transport, repo, &WORKTREE_LIST).await?;
+    listed_worktrees(output)
 }
 
-/// [`git_worktree_list`] by `deadline`, which other git calls may share.
+/// [`git_worktree_list`] by `deadline`, which other git calls share, as
+/// the Clean up survey's do: one that runs out of time is git's failure.
 async fn worktree_list(
     transport: &dyn Transport,
     repo: &str,
     deadline: Deadline,
 ) -> Result<Vec<WorktreeEntry>, VcsError> {
-    let args = ["worktree", "list", "--porcelain"];
-    let output = query(transport, repo, &args, deadline).await?;
+    let output = query(transport, repo, &WORKTREE_LIST, deadline).await?;
+    listed_worktrees(output)
+}
+
+/// The arguments that list a repository's worktrees.
+const WORKTREE_LIST: [&str; 3] = ["worktree", "list", "--porcelain"];
+
+/// The worktrees `git worktree list --porcelain` answered.
+fn listed_worktrees(output: Output) -> Result<Vec<WorktreeEntry>, VcsError> {
     let output = checked(output, "git worktree list failed")?;
     Ok(parse_worktree_list(&output.stdout))
 }
@@ -2592,6 +2604,20 @@ mod tests {
         let started = tokio::time::Instant::now();
         let result = git_default_commit(&hanging_git(), "repo").await;
         timed_out_at_ten_seconds(result, started);
+    }
+
+    /// A worktree list git does not answer in time stays `Incomplete` at
+    /// [`GIT_TIMEOUT`], which a removal reads as called off, never as its
+    /// own failure (PROTO-CORE-API-R91).
+    #[tokio::test(start_paused = true)]
+    async fn a_worktree_list_that_runs_out_of_time_is_incomplete() {
+        let started = tokio::time::Instant::now();
+        let result = git_worktree_list(&hanging_git(), "repo").await;
+        assert_eq!(started.elapsed(), GIT_TIMEOUT);
+        assert!(
+            matches!(&result, Err(VcsError::Incomplete(e)) if e.kind() == std::io::ErrorKind::TimedOut),
+            "{result:?}"
+        );
     }
 
     /// Finding the default branch and resolving it share one limit, so a
