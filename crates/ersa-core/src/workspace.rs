@@ -494,11 +494,13 @@ impl Deadline {
         }
     }
 
-    /// The error for running out of time.
-    fn expired(&self, detail: String) -> VcsError {
+    /// The error for running out of time, naming the limit. It carries no
+    /// detail: git wrote nothing, and the time-out itself could only say
+    /// how much of the limit was left for the last query.
+    fn expired(&self) -> VcsError {
         VcsError::Failed {
             message: format!("git did not answer within {} seconds", self.limit.as_secs()),
-            stderr: detail,
+            stderr: String::new(),
         }
     }
 }
@@ -534,7 +536,7 @@ async fn query_env(
         .saturating_duration_since(tokio::time::Instant::now());
     match git_within(transport, dir, args, env, left).await {
         Err(VcsError::Incomplete(e)) if e.kind() == std::io::ErrorKind::TimedOut => {
-            Err(deadline.expired(e.to_string()))
+            Err(deadline.expired())
         }
         other => other,
     }
@@ -1712,7 +1714,7 @@ impl RemovalChecks {
 /// already gone is not kept.
 ///
 /// `tries` says how each try at a folder git no longer lists runs
-/// ([`remove_folder`]): for [`FolderTries::window`] (PROTO-CORE-API-R113). A
+/// ([`remove_folder`]): for [`TrySettings::window`] (PROTO-CORE-API-R113). A
 /// git removal that fails after git dropped its record of the worktree goes
 /// on to delete the folder in this same call (PROTO-CORE-API-R112). Every
 /// failure of git's removal is logged as a warning (PROTO-CORE-API-R114);
@@ -2586,8 +2588,11 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::from_secs(10));
         match result {
             // `Failed` is what the Core API answers as `vcs_error`.
-            Err(VcsError::Failed { message, .. }) => {
-                assert!(message.contains("10 seconds"), "{message}")
+            // The limit, never the time left (`within 0ns`), in what the
+            // client sees as the message and as its `detail`.
+            Err(VcsError::Failed { message, stderr }) => {
+                assert_eq!(message, "git did not answer within 10 seconds");
+                assert_eq!(stderr, "");
             }
             other => panic!("expected a timed-out git failure, got {other:?}"),
         }
