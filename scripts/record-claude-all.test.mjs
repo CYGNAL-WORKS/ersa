@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -213,6 +213,24 @@ test("a case that fails is reported, the cases that need it do not run, and the 
   assert.deepEqual(r.notRun, [{ name: "resumed", needs: ["original"] }]);
   assert.deepEqual(r.recorded, ["after"]);
   assert.deepEqual(readdirSync(s.temp), []);
+});
+
+test("without a stand-in named, runs nothing unless the owner's word is set for the run", (t) => {
+  const s = setup();
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  // No stand-in, no word, and a PATH that holds no CLI: were the refusal
+  // broken, the run would still reach no real program.
+  const env = { ...process.env, PATH: dirname(process.execPath), Path: dirname(process.execPath), TEMP: s.temp, TMP: s.temp, TMPDIR: s.temp };
+  delete env.ERSA_CLAUDE;
+  delete env.ERSA_OWNER_ALLOWS_REAL_CLAUDE;
+  const run = spawnSync(process.execPath, [join(HERE, "record-claude-all.mjs"), "--out", s.out], { env, encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /^not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run \(docs\/agents\/live-checks\.md\)\. A stand-in named in ERSA_CLAUDE needs no word\.$/m);
+  assert.doesNotMatch(run.stderr, /could not run/);
+  assert.deepEqual(readdirSync(s.out), []);
+  // Listing the commands starts nothing, so it needs no word.
+  const list = spawnSync(process.execPath, [join(HERE, "record-claude-all.mjs"), "--list"], { env, encoding: "utf8" });
+  assert.equal(list.status, 0, list.stderr);
 });
 
 // The stand-in's log, one entry a line.

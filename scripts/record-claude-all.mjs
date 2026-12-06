@@ -9,8 +9,9 @@
 // Writes under docs/briefs/protocol/fixtures/claude-code/<version>/, where
 // <version> is what `claude --version` answers (or under --out): session
 // recordings in the folder itself, sign-in recordings in sign-in/ and
-// structure fixtures in structure/. Set ERSA_CLAUDE to the claude executable
-// if it is not on PATH.
+// structure fixtures in structure/. It runs the real CLI only on the owner's
+// word for that run (docs/agents/live-checks.md); ERSA_CLAUDE names a
+// stand-in, which needs none.
 //
 // --only runs the cases of the named recorders alone (session, sign-in,
 // structure). --list prints each recorder command the run would start, and
@@ -218,6 +219,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const quote = (a) => (/[\s"{}$'<>|&]/.test(a) ? JSON.stringify(a) : a);
     for (const { recorder, argv: args } of r.commands) console.log(`node scripts/record-claude-${recorder}.mjs ${args.map(quote).join(" ")}`);
     process.exit(0);
+  }
+  // The real CLI runs on the owner's word alone, as the live checks do
+  // (docs/agents/live-checks.md); a stand-in a test names needs none.
+  if (!process.env.ERSA_CLAUDE && process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE !== "1") {
+    console.error("not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run (docs/agents/live-checks.md). A stand-in named in ERSA_CLAUDE needs no word.");
+    process.exit(1);
   }
   const claude = process.env.ERSA_CLAUDE || "claude";
   const version = cliVersion(claude);
