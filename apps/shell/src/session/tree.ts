@@ -34,6 +34,12 @@ export interface Tree {
    * the end; grouped by none, every session not pinned (R08).
    */
   loose: Session[];
+  /**
+   * The started sessions whose tiles sit beneath another tile, by the id of the tile they sit beneath, each list in the
+   * chosen sort (FLOW-ORGANIZE-SESSIONS-R40, R42). They are in none of the lists above: only the tile they sit beneath
+   * is, placed by its own session alone. A tile with none beneath it is not here.
+   */
+  beneath: ReadonlyMap<string, readonly Session[]>;
 }
 
 /** How the tree is arranged: the grouping, the sort and the filter of the rail's arrangement, and today, for date groups. */
@@ -66,12 +72,22 @@ export function treeOf(
 ): Tree {
   const pinned: Session[] = [];
   const loose: Session[] = [];
+  const shown = sessions.filter((s) => shows(show, s));
+  const topOf = topsOf(shown, groupBy === "section" ? sections : undefined);
+  const beneath = new Map<string, Session[]>();
   const byProject = new Map<string, Session[]>(projects.map((p) => [p.id, []]));
   const byDate = new Map<DateKey, Session[]>(DATE_KEYS.map((k) => [k, []]));
   const bySection = new Map<string, Session[]>(sections.map((section) => [section.id, []]));
   const inNone: Session[] = [];
-  for (const s of sortedBy(sessions, sortBy)) {
-    if (!shows(show, s)) continue;
+  for (const s of sortedBy(shown, sortBy)) {
+    // A started session's tile sits beneath its top tile, in that tile's group; the sort keeps them in order (R42).
+    const top = topOf.get(s.id);
+    if (top !== undefined) {
+      const under = beneath.get(top) ?? [];
+      under.push(s);
+      beneath.set(top, under);
+      continue;
+    }
     if (s.pinned) {
       pinned.push(s);
       continue;
@@ -102,7 +118,44 @@ export function treeOf(
               ...(inNone.length > 0 ? [{ kind: "no_section" as const, key: NO_SECTION_KEY as typeof NO_SECTION_KEY, sessions: inNone }] : []),
             ]
           : [];
-  return { pinned, groups, loose };
+  return { pinned, groups, loose, beneath };
+}
+
+/**
+ * For each shown session whose tile sits beneath another, the id of that tile (FLOW-ORGANIZE-SESSIONS, Where a started
+ * session sits). A started session sits beneath its starting session when the rail shows that session and the user
+ * has not placed the two apart (R41); its starting session's tile, or the tile that one sits beneath, is the tile it
+ * sits beneath, so tiles nest one level only (R40). `sections`, given while grouping by section, sets apart two
+ * sessions in different sections, a section Core no longer lists counting as "No section", as the groups do.
+ */
+function topsOf(shown: readonly Session[], sections: readonly Section[] | undefined): Map<string, string> {
+  const byId = new Map(shown.map((s) => [s.id, s]));
+  const listed = new Set(sections?.map((section) => section.id));
+  const sectionOf = (s: Session) => (s.section_id !== undefined && s.section_id !== null && listed.has(s.section_id) ? s.section_id : NO_SECTION_KEY);
+  // The session a shown session sits beneath, when it nests at all.
+  const starterOf = (s: Session): Session | undefined => {
+    const starter = s.started_by === undefined ? undefined : byId.get(s.started_by);
+    if (!starter || starter.id === s.id) return undefined;
+    // Pinned while its starting session is not: the user placed it apart. The other way, it follows its starting session.
+    if (s.pinned && !starter.pinned) return undefined;
+    if (sections && sectionOf(s) !== sectionOf(starter)) return undefined;
+    return starter;
+  };
+  const tops = new Map<string, string>();
+  for (const s of shown) {
+    // Up the line to the session that sits in its own place. A line that comes back on itself, which Core never
+    // lists, has no such session, so its sessions sit in their own places.
+    const line = new Set([s.id]);
+    let top = s;
+    let next = starterOf(top);
+    while (next && !line.has(next.id)) {
+      line.add(next.id);
+      top = next;
+      next = starterOf(top);
+    }
+    if (next === undefined && top !== s) tops.set(s.id, top.id);
+  }
+  return tops;
 }
 
 // The user's locale, as the webview reports it (R09).
