@@ -173,6 +173,25 @@ async fn trusted_now(core: &Core, project: &Project) -> Result<bool, ApiError> {
 }
 
 pub(super) async fn create(core: &Core, params: SessionCreateParams) -> Result<Session, ApiError> {
+    create_as(core, params, Model::Offered).await
+}
+
+/// Where a new session's model comes from, which says how it is checked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Model {
+    /// Named from `backend.list`'s choices, so one of them.
+    Offered,
+    /// The model a fork of a session gets (PROTO-CORE-API-R104), which may
+    /// be the id its backend reported rather than a choice, as a fork's is.
+    AsAFork,
+}
+
+/// `session.create`, its model checked as `model` says.
+pub(super) async fn create_as(
+    core: &Core,
+    params: SessionCreateParams,
+    model: Model,
+) -> Result<Session, ApiError> {
     let (workspace, project) = ready_workspace(core, &params.workspace_id).await?;
     let adapter = core.sessions.adapter_of(&params.backend)?;
     let Starting {
@@ -184,7 +203,9 @@ pub(super) async fn create(core: &Core, params: SessionCreateParams) -> Result<S
     // backend's command line. A backend that listed no models (missing, or
     // unable to report them) offers none.
     let choices = adapter.choices();
-    check_choice("model", &params.model, models.iter().map(|m| m.id.as_str()))?;
+    if model == Model::Offered {
+        check_choice("model", &params.model, models.iter().map(|m| m.id.as_str()))?;
+    }
     check_choice("effort", &params.effort, ids(&choices.efforts))?;
     check_choice(
         "permission_mode",

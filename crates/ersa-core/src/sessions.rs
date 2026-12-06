@@ -1567,6 +1567,14 @@ impl SessionManager {
         Err(handle.not_running())
     }
 
+    /// Whether session `id`'s backend is running: started and ready.
+    pub fn runs(&self, id: &str) -> bool {
+        self.handle(id)
+            .ok()
+            .and_then(|handle| handle.live())
+            .is_some_and(|live| live.ready().is_some())
+    }
+
     /// Deletes session `id`'s row, then tells admission it is gone.
     async fn forget_row(&self, id: &str) -> Result<(), SessionError> {
         self.store.delete_session(id.to_string()).await?;

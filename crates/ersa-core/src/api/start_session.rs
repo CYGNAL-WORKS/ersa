@@ -82,8 +82,10 @@ pub async fn start_session(
         return Err(made.undo().await);
     }
 
-    // The session, with the caller's backend and settings (R03).
-    let created = sessions::create(
+    // The session, with the caller's backend and settings (R03): its model
+    // the one a fork of the caller gets, which can be the id the caller's
+    // backend reported rather than one of `backend.list`'s choices.
+    let created = sessions::create_as(
         core,
         SessionCreateParams {
             workspace_id,
@@ -93,6 +95,7 @@ pub async fn start_session(
             permission_mode: Some(plan.permission_mode.clone()),
             mode: None,
         },
+        sessions::Model::AsAFork,
     )
     .await;
     let session = match created {
@@ -109,9 +112,18 @@ pub async fn start_session(
     core.sessions.announce(&session);
 
     // Until its backend runs, a cancel stops the start where it is (R09).
+    // Once it runs, the session is the person's, though the wait for its
+    // start's lines to be projected may not have ended: a cancel then leaves
+    // it.
     let running = tokio::select! {
+        biased;
         running = core.sessions.wait_running(&session) => running,
-        _ = cancel.changed() => return Err(made.undo().await),
+        _ = cancel.changed() => {
+            if core.sessions.runs(&session) {
+                return Err(None);
+            }
+            return Err(made.undo().await);
+        }
     };
     if let Err(e) = running {
         let why = step_failed("start the session's backend", &ApiError::from(e));
@@ -202,11 +214,10 @@ async fn plan(core: &Core, caller: &str, input: &Input) -> Result<Plan, String> 
 
     let offered: Vec<&str> = sessions::ids(&choices.permission_modes).collect();
     let default_mode = BackendChoices::default_of(&choices.permission_modes);
-    // The caller's mode, taken as the backend's default when none is
-    // reported (R04).
-    let callers_mode = Some(listed.permission_mode.clone())
-        .filter(|mode| !mode.is_empty())
-        .unwrap_or_else(|| default_mode.clone());
+    // The caller's mode. `session.list` reports the backend's default for a
+    // session whose row has none, so this is already R04's "the default
+    // when none is reported".
+    let callers_mode = listed.permission_mode.clone();
     let permission_mode = match &input.permission_mode {
         Some(mode) if !offered.contains(&mode.as_str()) => {
             return Err(format!(

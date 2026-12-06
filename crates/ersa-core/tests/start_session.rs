@@ -267,6 +267,67 @@ async fn an_effort_its_model_does_not_list_is_left_to_the_backend() {
     assert_eq!(config.permission_mode, "ask");
 }
 
+/// A caller whose backend reports a model and a permission mode of its own
+/// choosing, as a model switched in the CLI's own tools is: the new session
+/// takes the model a fork would, the id the backend reported though no
+/// choice of `backend.list` names it, and, for a mode `backend.list` does
+/// not list, the backend's default mode.
+// verifies: PROTO-HARNESS-TOOLS-R03
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_callers_backend_reported_is_carried_over_as_a_fork_takes_it() {
+    let Setup {
+        core: _core,
+        fake,
+        mut client,
+        workspace_id,
+        ..
+    } = setup().await;
+    let lead = caller(&mut client, &workspace_id, json!({})).await;
+    client
+        .result(
+            "session.send",
+            json!({ "id": lead, "text": "report model-b-1 bypass" }),
+        )
+        .await;
+    until("the caller's report is listed", async || {
+        let listed = listed(&mut client, &lead).await;
+        let reported = listed["model"] == "model-b-1" && listed["permission_mode"] == "bypass";
+        seen(reported, (&listed["model"], &listed["permission_mode"]))
+    })
+    .await;
+
+    let result = start_session(&fake, 0, json!({ "title": "Helper", "message": "m" })).await;
+    assert_eq!(result["isError"], Value::Null, "{result:#}");
+    let config = &fake.stats.started(2).await[1];
+    assert_eq!(config.model.as_deref(), Some("model-b-1"));
+    assert_eq!(config.permission_mode, "ask");
+}
+
+/// The answer names the session as its backend announced it, which may not
+/// be the title asked for.
+// verifies: PROTO-HARNESS-TOOLS-R08
+#[tokio::test(flavor = "multi_thread")]
+async fn the_answer_names_the_session_as_its_backend_announced_it() {
+    let Setup {
+        core: _core,
+        fake,
+        mut client,
+        workspace_id,
+        ..
+    } = setup().await;
+    caller(&mut client, &workspace_id, json!({})).await;
+    // The fake announces this name as it takes the first message.
+    let result = start_session(
+        &fake,
+        0,
+        json!({ "title": "Helper", "message": "announce Helper 2" }),
+    )
+    .await;
+    assert_eq!(result["isError"], Value::Null, "{result:#}");
+    assert_eq!(result["structuredContent"]["title"], "Helper 2");
+    assert!(text(&result).contains("\"Helper 2\""), "{result:#}");
+}
+
 /// Each refusal of the call's input: said in words, with `isError`, and
 /// nothing started: no workspace, no session, no backend.
 // verifies: PROTO-HARNESS-TOOLS-R04
