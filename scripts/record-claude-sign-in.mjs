@@ -102,8 +102,10 @@
 // stopped first, so none holds its files. A run killed outright (Task Manager)
 // leaves it; the next run of this recorder deletes it first.
 //
-// Set ERSA_CLAUDE to the claude executable if it is not on PATH (a `.mjs` file
-// is run with node, as the tests' stand-in is); --cli-version takes its place.
+// ERSA_CLAUDE names a `.mjs` stand-in to run in place of the CLI; the
+// installed CLI (ERSA_CLAUDE naming it, or `claude` on PATH) starts only on
+// the owner's word (claude-invocation.mjs, The owner's word). --cli-version
+// takes its place.
 // ERSA_SIGN_IN_OPENER names a node script to open the address with in place of
 // the system's browser.
 
@@ -115,7 +117,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-import { ENV_REMOVED as ERSA_ENV_REMOVED, ENV_SET, ERSA_ARGS, cliVersion as versionOf, recordingRun, removeScratch, scratchEnv, scratchFolder, stopTree, within } from "./claude-invocation.mjs";
+import { ENV_REMOVED as ERSA_ENV_REMOVED, ENV_SET, ERSA_ARGS, claudeOrRefuse, cliVersion as versionOf, isStandIn, namedClaude, recordingRun, removeScratch, scratchEnv, scratchFolder, stopTree, within } from "./claude-invocation.mjs";
 import { nextFixtureNumber, writeRecording } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -239,8 +241,13 @@ function installCli(wanted) {
   return { exe, described: `${spec}, installed by npm into a scratch folder, deleted afterward` };
 }
 
+// Before anything starts: the installed CLI runs only on the owner's word.
+// With --cli-version the CLI is the package npm installs, which is a stand-in
+// only when ERSA_NPM names a stand-in npm (a `.mjs` script); the package it
+// installs is checked again when it starts.
+if (!(cliVersion && isStandIn(process.env.ERSA_NPM ?? ""))) claudeOrRefuse(cliVersion ? "the package npm installs" : namedClaude());
 const installed = cliVersion ? installCli(cliVersion) : null;
-const CLAUDE = installed?.exe ?? (process.env.ERSA_CLAUDE || "claude");
+const CLAUDE = installed?.exe ?? namedClaude();
 
 const version = versionOf(CLAUDE);
 if (!version) {
