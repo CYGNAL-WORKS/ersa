@@ -282,6 +282,7 @@ async fn a_pass_beside_a_listing_judges_the_record_the_listing_moved_to() {
 /// is following judges none of that workspace's sessions: their records
 /// may be ones their conversations have left. A later pass judges them.
 // verifies: FLOW-CLEAN-UP-R34
+// verifies: FLOW-CLEAN-UP-R36
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pass_that_could_not_follow_a_workspace_judges_none_of_its_sessions() {
     let records = Records::default();

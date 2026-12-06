@@ -752,3 +752,115 @@ async fn a_list_that_could_not_have_the_folders_turn_says_nothing_of_earlier_rec
     drop(gate);
     window.response(holding).await;
 }
+
+/// A session that follows its conversation to a newer record keeps the date
+/// the conversation began: its earlier record's first entry, not the newer
+/// record's, also while the earlier record can't be read as it moves.
+// verifies: FLOW-RESUME-SESSION-R44
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_session_keeps_the_date_its_conversation_began() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (id, first) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-01T09:00:00.000Z",
+    )
+    .await;
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["created_at"], "2026-11-01T09:00:00.000Z");
+    record_at(
+        &backend,
+        "rec-next",
+        "carried on",
+        "2026-11-02T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on("rec-next", &[&first]);
+    // Unreadable as the session moves: the date it was last given stays.
+    backend.unreadable.lock().unwrap().insert(first.clone());
+
+    let session = listed(&mut client, &id).await;
+
+    assert_eq!(session["backend_session_id"], "rec-next", "{session:#}");
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+    // Read once more, the earlier record dates it.
+    backend.unreadable.lock().unwrap().clear();
+    let session = listed(&mut client, &id).await;
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+}
+
+/// A session on a record that carries on a conversation begun in an earlier
+/// record dates from that record's first entry, and the change of date is
+/// sent on a `session.tile`. While the earlier record can't be read, the
+/// date stays; once the backend no longer has it, it no longer counts.
+// verifies: FLOW-RESUME-SESSION-R44
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_dates_from_the_first_entry_of_its_earlier_records() {
+    let backend = Backend::default();
+    let (core, mut client, root) = setup(&backend).await;
+    let folder = path(&root);
+    let (id, own) = stopped_at(
+        &core,
+        &mut client,
+        &backend,
+        &root,
+        "2026-11-05T09:00:00.000Z",
+    )
+    .await;
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["created_at"], "2026-11-05T09:00:00.000Z");
+    // The backend reports a record no session holds as its earlier record,
+    // as for a session brought in on a record that carries one on.
+    record_at(
+        &backend,
+        "rec-old",
+        "begun",
+        "2026-11-01T09:00:00.000Z",
+        &folder,
+    );
+    backend.carry_on(&own, &["rec-old"]);
+    client.clear_notifications();
+
+    let session = listed(&mut client, &id).await;
+    assert_eq!(session["backend_session_id"], own.as_str(), "{session:#}");
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+    let redated = client.notification_where(|n| {
+        n["method"] == "session.tile"
+            && n["params"]["session_id"] == id.as_str()
+            && n["params"]["created_at"] == "2026-11-01T09:00:00.000Z"
+    });
+    let tile = tokio::time::timeout(Duration::from_secs(30), redated)
+        .await
+        .expect("a session.tile carrying the new date");
+    assert_eq!(tile["params"]["backend_session_id"], own.as_str());
+
+    // Unreadable: the date it last gave stays.
+    backend.unreadable.lock().unwrap().insert("rec-old".into());
+    let session = listed(&mut client, &id).await;
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+
+    // Gone: it no longer counts, though the backend still reports it.
+    backend.unreadable.lock().unwrap().clear();
+    backend.records.lock().unwrap().remove("rec-old");
+    let session = listed(&mut client, &id).await;
+    assert_eq!(
+        session["created_at"], "2026-11-05T09:00:00.000Z",
+        "{session:#}"
+    );
+}
