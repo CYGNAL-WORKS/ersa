@@ -1843,6 +1843,35 @@ describe("pinning a session from its tile", () => {
     expect(document.activeElement).toBe(within(rail()).getByRole("button", { name: /^Pinned/ }));
   });
 
+  it("gives keyboard focus to the count of the tile a moved tile now sits beneath, while its tiles beneath are collapsed", async () => {
+    // s3 and s4 were started by s1; s3, pinned, sits apart in the Pinned group until it is unpinned.
+    let listed: Session[] = [
+      { ...session("s1", "alpha", "2026-11-01T09:00:00Z"), title: "Fix the build" },
+      { ...session("s3", "alpha", "2026-11-01T10:00:00Z"), title: "Check the installer", started_by: "s1", pinned: true },
+      { ...session("s4", "alpha", "2026-11-01T11:00:00Z"), title: "Write the changelog", started_by: "s1" },
+    ];
+    const core = fakeCore({
+      "session.list": () => listed,
+      "settings.get": () => ({ rail: { collapsed_started: ["s1"] } }),
+      "session.arrange": (params: { id: string; pinned: boolean }) => {
+        listed = listed.map((s) => (s.id === params.id ? { ...s, pinned: params.pinned } : s));
+        return listed.find((s) => s.id === params.id);
+      },
+    });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    const count = within(rail()).getByRole("button", { name: "1 started session" });
+    const tile = [...rail().querySelectorAll<HTMLElement>(".session")].find((el) => el.textContent?.includes("Check the installer"));
+    tile?.focus();
+    fireEvent.keyDown(tile as HTMLElement, { key: "F10", shiftKey: true });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
+    await settle();
+    await settle();
+    expect(within(rail()).getByRole("button", { name: "2 started sessions" })).toBe(count);
+    expect(document.activeElement).toBe(count);
+  });
+
   it("slides each moved tile and heading from where it was over motion-settle with motion-ease-in-out", async () => {
     // Motion on: with reduced motion, or where the window can't say, nothing slides.
     motionSetting(false);
