@@ -127,11 +127,15 @@ test("Detach to top level moves a started session's tile out from beneath its st
 
   await helper.getByRole("button", { name: "More for Helper" }).click();
   const menu = page.getByRole("menu", { name: "More for Helper" });
-  const move = menu.getByRole("menuitem", { name: "Move to section" });
   const detach = menu.getByRole("menuitem", { name: "Detach to top level" });
   await expect(detach).toBeVisible();
   // Right after Move to section.
-  expect(await move.evaluate((el, next) => el.nextElementSibling === next, await detach.elementHandle())).toBe(true);
+  const items = await menu.evaluate((el) =>
+    [...el.querySelectorAll("[role^=menuitem]")].filter((item) => item.closest("[role=menu]") === el).map((item) => item.textContent ?? ""),
+  );
+  const moveAt = items.findIndex((label) => label.startsWith("Move to section"));
+  expect(moveAt).toBeGreaterThanOrEqual(0);
+  expect(items[moveAt + 1]).toBe("Detach to top level");
   await ersa.shot("detach-menu-light");
   await page.emulateMedia({ colorScheme: "dark" });
   await ersa.shot("detach-menu-dark");
