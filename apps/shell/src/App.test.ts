@@ -648,7 +648,7 @@ describe("the tree App draws in the rail", () => {
     const starter = { ...session("s1", "alpha", "2026-11-01T09:00:00Z"), title: "Lead the work", state: "idle" as const };
     const started = { ...session("s-co", "alpha", "2026-11-09T09:00:00Z"), workspace_id: "w-co", title: "Helper", state: "running" as const };
     const isolated = { ...root("alpha"), id: "w-co", kind: "isolated" as const, vcs_ref: "ersa/w-co" };
-    let listed = [starter];
+    let listed: Session[] = [starter];
     const core = fakeCore({
       "session.list": () => listed,
       "workspace.list": (params: { project_id: string }) => [root(params.project_id), ...(listed.length > 1 && params.project_id === "alpha" ? [isolated] : [])],

@@ -18,7 +18,8 @@
 //!   resolves to the model `ANTHROPIC_MODEL` names, when it names one; it answers
 //!   `get_settings` with `low` as the effort a session given none runs
 //!   with, so detection marks it the default effort; it then accepts
-//!   each change of model, permission mode or effort as the CLI does.
+//!   each change of model, permission mode or effort, and each rename, as
+//!   the CLI does.
 //!   With `CLAUDE_CONFIG_DIR` set, its first message writes a session record
 //!   under the `--session-id` it was started with, as the CLI does, so
 //!   Core's look finds the session there (FLOW-RESUME-SESSION-R33); the
@@ -374,7 +375,7 @@ fn answer_initialize() {
             Some("set_permission_mode") => {
                 serde_json::json!({ "mode": message["request"]["mode"] })
             }
-            Some("set_model" | "apply_flag_settings") => serde_json::json!({}),
+            Some("set_model" | "apply_flag_settings" | "rename_session") => serde_json::json!({}),
             Some("get_settings") => serde_json::json!({ "applied": { "effort": "low" } }),
             _ => serde_json::Value::Null,
         };
