@@ -42,7 +42,9 @@ use serde_json::{Map, Value};
 /// 7: `tool.requested` carries `target_kind` with its `target`.
 ///
 /// 8: `usage.updated.rate_limit` carries the backend's usage `windows`.
-pub const PROJECTION_VERSION: u32 = 8;
+///
+/// 9: `tool.result` carries the result's `images`, taken out of its `content`.
+pub const PROJECTION_VERSION: u32 = 9;
 
 /// One event as Core streams it: a typed payload plus where it came from.
 ///
@@ -457,6 +459,19 @@ pub struct ToolResult {
     pub is_error: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
+    /// Each image the result carries, in its order, taken out of `content`
+    /// (PROTO-AGENT-EVENTS-R28); none when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ToolImage>,
+}
+
+/// An image a tool's result carries: its media type and base64 data, as a
+/// message's attached image carries them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolImage {
+    pub media_type: String,
+    pub data: String,
 }
 
 /// A tool's output: plain text, or structured output as the tool produced it.

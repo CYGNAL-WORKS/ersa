@@ -13,13 +13,17 @@ import type {
   SessionState,
   ToolInput,
   ToolRequested,
+  ToolResult,
 } from "../protocol/agent-events.gen";
 
 /** The event schema version this Interface renders (PROTO-AGENT-EVENTS, Versioning). */
-export const EVENT_VERSION: Envelope["v"] = 8;
+export const EVENT_VERSION: Envelope["v"] = 9;
 
 /** What came with a user's message, as the event carries it (PROTO-AGENT-EVENTS, user.message). */
 export type MessageAttachment = NonNullable<Extract<Envelope["event"], { type: "user.message" }>["attachments"]>[number];
+
+/** An image a tool's result carries, as the event carries it (PROTO-AGENT-EVENTS-R28). */
+export type ToolImage = NonNullable<ToolResult["images"]>[number];
 
 /** One block of the transcript. `key` is stable while the block changes, so it updates in place. */
 /** What kind of thing a tool call's target is (PROTO-AGENT-EVENTS-R26). */
@@ -54,8 +58,9 @@ export type Item =
       /** Its `tool.requested` event's `ts`. */
       requestedAt: string;
       progress?: string;
-      /** `at` is its `tool.result` event's `ts`; `durationMs` the backend's own measure, when it gives one. */
-      result?: { content: string; isError: boolean; at: string; durationMs?: number };
+      /** `at` is its `tool.result` event's `ts`; `durationMs` the backend's own measure, when it gives one; `images` each
+       *  image the result carries, in its order (FLOW-CO-WORK-R03). */
+      result?: { content: string; isError: boolean; at: string; durationMs?: number; images?: readonly ToolImage[] };
       /** Its turn or its session ended with the call unfinished: it shows as stopped (FLOW-READ-TRANSCRIPT-R16). */
       stopped?: true;
     }
@@ -172,6 +177,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
           isError: event.is_error,
           at: envelope.ts,
           ...(event.duration_ms !== undefined ? { durationMs: event.duration_ms } : {}),
+          ...(event.images?.length ? { images: event.images } : {}),
         },
       }));
     case "permission.requested":
