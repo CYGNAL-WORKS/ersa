@@ -374,6 +374,14 @@ New section…
 
 Ersa can't move this session.
 
+### `rail.tile.detachButton`
+
+Detach to top level
+
+### `rail.tile.detachError`
+
+Ersa can't detach this session.
+
 ### `rail.tile.renameButton`
 
 Rename
