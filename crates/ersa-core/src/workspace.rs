@@ -762,7 +762,9 @@ impl FolderRead {
             "-z",
         ];
         let output = query(transport, repo, &args, deadline).await?;
-        Ok(submodule_paths(&checked(output, "git ls-files failed")?.stdout))
+        Ok(submodule_paths(
+            &checked(output, "git ls-files failed")?.stdout,
+        ))
     }
 
     /// Whether `status` lists a nested repository the ignore rules do not
@@ -1162,7 +1164,8 @@ async fn holds_repository(
             return Ok(true);
         }
     }
-    read.holds_nested_repository(transport, repo, deadline).await
+    read.holds_nested_repository(transport, repo, deadline)
+        .await
 }
 
 /// The paths of the submodules in `git ls-files --stage -z` output: the

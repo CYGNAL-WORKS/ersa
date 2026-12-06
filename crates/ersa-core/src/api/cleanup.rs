@@ -16,7 +16,7 @@
 //! count what an item holds fails with why.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use ersa_protocol::core_api::{
@@ -24,15 +24,14 @@ use ersa_protocol::core_api::{
     CleanupUnread, ErrorKind, IdParams, Project, Session, Vcs, Workspace, WorkspaceKind,
     WorkspaceState,
 };
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
 use super::ApiError;
 use super::handlers::{self, find_project};
-use super::leftover::LEFTOVER_AGE;
+use super::leftover::{self, Standing};
+use super::sweep;
 use crate::persistence::SessionRow;
 use crate::platform;
-use crate::sessions::UNKNOWN_TIME;
+use crate::sessions::last_active;
 use crate::settings;
 use crate::state::Core;
 use crate::workspace::{self, Checkout, Survey};
@@ -173,7 +172,7 @@ pub(super) async fn inspect_held(core: &Core, id: &str) -> Result<CleanupInspect
         let (project_id, name) = rest.split_once(':').ok_or_else(gone)?;
         let project = world.project(project_id).ok_or_else(gone)?;
         let root = worktrees_root(core).await?.ok_or_else(gone)?;
-        let sharing = world.sharing_folder(&root, &project.name);
+        let sharing = leftover::sharing_folder(&world.projects, &root, &project.name);
         let mut surveys = Vec::new();
         for project in sharing.iter().filter(|p| p.vcs == Vcs::Git) {
             surveys.push(survey(core, project).await?);
@@ -379,19 +378,6 @@ impl World {
         projects
     }
 
-    /// The projects whose workspaces go in `<root>/<name>`, by id: projects
-    /// of one name share it, compared as the file system compares names.
-    fn sharing_folder(&self, root: &Path, name: &str) -> Vec<&Project> {
-        let key = |name: &str| platform::path_key(&root.join(name).display().to_string());
-        let mut sharing: Vec<&Project> = self
-            .projects
-            .iter()
-            .filter(|p| key(&p.name) == key(name))
-            .collect();
-        sharing.sort_by(|a, b| a.id.cmp(&b.id));
-        sharing
-    }
-
     /// The key of every workspace's path, as two spellings of one folder
     /// compare equal.
     async fn workspace_keys(&self) -> Result<HashSet<String>, ApiError> {
@@ -439,18 +425,29 @@ async fn judge_workspace(
         .collect();
     let branch = Some(workspace.vcs_ref.clone()).filter(|b| !b.is_empty());
     if there.is_empty() {
-        return Ok(is_leftover(core, workspace, survey)
-            .await?
-            .then(|| CleanupItem {
-                workspace_id: Some(workspace.id.clone()),
-                path: Some(workspace.path.clone()),
-                branch,
-                ..item(
-                    workspace_id(&workspace.id),
-                    CleanupKind::Leftover,
-                    &workspace.project_id,
-                )
-            }));
+        // A put-away one's standing needs its repository's worktrees, which
+        // a project whose survey failed has none of: it is not listed.
+        if workspace.state == WorkspaceState::PutAway && survey.is_none() {
+            return Ok(None);
+        }
+        let worktrees = survey.map(|survey| survey.worktrees.as_slice());
+        let leftover = match leftover::standing(core, workspace, worktrees).await? {
+            Standing::Leftover => true,
+            Standing::NotLeftover(_) | Standing::Undated => false,
+            // Said, never taken as nothing: the list and inspect fail with
+            // why.
+            Standing::Unchecked(e) => return Err(e),
+        };
+        return Ok(leftover.then(|| CleanupItem {
+            workspace_id: Some(workspace.id.clone()),
+            path: Some(workspace.path.clone()),
+            branch,
+            ..item(
+                workspace_id(&workspace.id),
+                CleanupKind::Leftover,
+                &workspace.project_id,
+            )
+        }));
     }
     if workspace.state != WorkspaceState::Ready {
         return Ok(None);
@@ -465,16 +462,11 @@ async fn judge_workspace(
         let archived = there.iter().all(|row| row.archived);
         let now = core.sweep_now();
         let inactive = |session: &Option<&Session>| {
-            session.is_some_and(|s| {
-                // One Core can't date, with no activity and a creation
-                // nothing remembers, has no age, so it is never inactive.
-                if s.last_activity_at.is_none() && s.created_at == UNKNOWN_TIME {
-                    return false;
-                }
-                let at = s.last_activity_at.as_deref().unwrap_or(&s.created_at);
-                OffsetDateTime::parse(at, &Rfc3339)
-                    .is_ok_and(|at| now - at >= time::Duration::days(i64::from(days)))
-            })
+            // As the sweep reads a session's age (R10): one Core can't
+            // date is never inactive.
+            session
+                .and_then(last_active)
+                .is_some_and(|at| now - at >= time::Duration::days(i64::from(days)))
         };
         let unused = followed
             && sessions.iter().all(inactive)
@@ -491,12 +483,11 @@ async fn judge_workspace(
     // whether or not its backend ever named it, and it keeps the workspace
     // off the list.
     for row in &there {
-        let Some(transport) = core.session_transport_for(&row.host_id) else {
+        if sweep::open_elsewhere(core, &row.id, &row.host_id)
+            .await
+            .is_some()
+        {
             return Ok(None);
-        };
-        match core.sessions.open_elsewhere(&row.id, transport).await {
-            Ok(ersa_adapter::OpenElsewhere::No) => {}
-            Ok(_) | Err(_) => return Ok(None),
         }
     }
     let mut session_ids: Vec<String> = there.iter().map(|row| row.id.clone()).collect();
@@ -519,38 +510,6 @@ async fn judge_workspace(
             &workspace.project_id,
         )
     }))
-}
-
-/// Whether `workspace`, which no session refers to, is a leftover
-/// (FLOW-CLEAN-UP-R23), as the sweep judges one: made at least an hour ago
-/// and not being made or removed; a put-away one only when nothing of its
-/// folder or of git's record of it is left, which is what a put-away that
-/// failed part way leaves (R24). Without `survey` a put-away one can't be
-/// judged, and is not listed.
-async fn is_leftover(
-    core: &Core,
-    workspace: &Workspace,
-    survey: Option<&Survey>,
-) -> Result<bool, ApiError> {
-    if matches!(
-        workspace.state,
-        WorkspaceState::Creating | WorkspaceState::Removing
-    ) {
-        return Ok(false);
-    }
-    let Some(made) = core.store.workspace_made_at(workspace.id.clone()).await? else {
-        return Ok(false);
-    };
-    if core.sweep_now() - made < LEFTOVER_AGE {
-        return Ok(false);
-    }
-    if workspace.state != WorkspaceState::PutAway {
-        return Ok(true);
-    }
-    match survey {
-        Some(survey) => Ok(workspace::worktree_gone_in(&survey.worktrees, &workspace.path).await?),
-        None => Ok(false),
-    }
 }
 
 /// The `branch` items: each local `ersa/…` branch that no workspace names
@@ -645,7 +604,7 @@ async fn folder_items(
         }
         // Every git project sharing the folder must have been read: a
         // record of any of them may name a folder there.
-        let sharing = world.sharing_folder(&root, &project.name);
+        let sharing = leftover::sharing_folder(&world.projects, &root, &project.name);
         let read: Option<Vec<Survey>> = sharing
             .iter()
             .filter(|p| p.vcs == Vcs::Git)

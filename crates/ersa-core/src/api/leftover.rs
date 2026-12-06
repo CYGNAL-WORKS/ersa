@@ -6,24 +6,96 @@
 //! not check (R08). It asks nothing and tells no client.
 
 use std::collections::HashSet;
+use std::path::Path;
 
 use ersa_protocol::core_api::{Project, Workspace, WorkspaceState};
 
+use super::ApiError;
 use super::handlers::{self, Remover, RepositoryTurns};
 use crate::platform;
 use crate::settings;
 use crate::state::Core;
-use crate::workspace::{self, Worktrees as _};
+use crate::workspace::{self, WorktreeEntry, Worktrees as _};
 
 /// How long ago a workspace must have been made to be a leftover: long
 /// enough to outlast the moment between making a workspace and starting a
 /// session there (FLOW-CLEAN-UP-R23).
 pub(super) const LEFTOVER_AGE: time::Duration = time::Duration::hours(1);
 
+/// Where a workspace no session refers to stands against FLOW-CLEAN-UP-R23,
+/// as the sweep and the Clean up list both judge it.
+pub(super) enum Standing {
+    /// A leftover: what it holds decides whether the sweep removes it, and
+    /// the Clean up list offers it.
+    Leftover,
+    /// No leftover: being made or removed, made less than an hour ago, or
+    /// what a put-away that failed part way left (R24).
+    NotLeftover(&'static str),
+    /// Nothing says when it was made, so it has no age.
+    Undated,
+    /// A put-away one whose path could not be checked.
+    Unchecked(ApiError),
+}
+
+/// Where `workspace`, which no session refers to, stands (FLOW-CLEAN-UP-R23):
+/// made at least an hour ago and not being made or removed; a put-away one
+/// only when nothing of its folder or of git's record of it is left.
+/// `worktrees` is its repository's worktrees when they were read already,
+/// as the Clean up list reads them; without, a put-away workspace's are
+/// read now. Fails only when the store can't be read.
+pub(super) async fn standing(
+    core: &Core,
+    workspace: &Workspace,
+    worktrees: Option<&[WorktreeEntry]>,
+) -> Result<Standing, ApiError> {
+    if matches!(
+        workspace.state,
+        WorkspaceState::Creating | WorkspaceState::Removing
+    ) {
+        return Ok(Standing::NotLeftover("a request is making or removing it"));
+    }
+    let Some(made) = core.store.workspace_made_at(workspace.id.clone()).await? else {
+        return Ok(Standing::Undated);
+    };
+    // Younger, it may be a start still under way.
+    if core.sweep_now() - made < LEFTOVER_AGE {
+        return Ok(Standing::NotLeftover("it was made less than an hour ago"));
+    }
+    if workspace.state != WorkspaceState::PutAway {
+        return Ok(Standing::Leftover);
+    }
+    // Anything at its path, or git's record of a worktree there, is what a
+    // put-away that failed part way left (R24).
+    let gone = match worktrees {
+        Some(listed) => workspace::worktree_gone_in(listed, &workspace.path)
+            .await
+            .map_err(ApiError::from),
+        None => put_away_gone(core, workspace).await,
+    };
+    Ok(match gone {
+        Ok(true) => Standing::Leftover,
+        Ok(false) => {
+            Standing::NotLeftover("a put-away that failed part way left something at its path")
+        }
+        Err(e) => Standing::Unchecked(e),
+    })
+}
+
+/// Whether nothing of put-away `workspace`'s worktree is left, its
+/// repository's worktrees read now.
+async fn put_away_gone(core: &Core, workspace: &Workspace) -> Result<bool, ApiError> {
+    let project = handlers::find_project(core, &workspace.project_id).await?;
+    let transport = core
+        .transport_for(&project.host_id)
+        .ok_or_else(|| handlers::unreachable_host(&project.host_id))?;
+    Ok(workspace::git_worktree_gone(transport.as_ref(), &project.path, &workspace.path).await?)
+}
+
 /// Why the sweep leaves a workspace no session refers to.
 pub(super) enum Keep {
     /// It is no leftover: what a put-away that failed part way left
-    /// (FLOW-CLEAN-UP-R23, R24), which no sweep touches.
+    /// (FLOW-CLEAN-UP-R23, R24), which no sweep touches, or one too young
+    /// or under way.
     NoLeftover(&'static str),
     /// A leftover that holds something, or that could not be checked
     /// (FLOW-CLEAN-UP-R08).
@@ -39,72 +111,65 @@ impl Keep {
     }
 }
 
-/// Why `workspace`, which no session refers to, must stay, if it must
-/// (FLOW-CLEAN-UP-R23): what a failed put-away left at its path; anything
-/// `workspace.changes` counts as uncommitted, ignored or unshared, or git
-/// having no record of it; a repository of its own in its folder
-/// (PROTO-CORE-API-R147); or a check that failed. Its age is the sweep's to
-/// judge, not this.
+/// Why the sweep must leave `workspace`, which no session refers to, if it
+/// must: it is no leftover ([`standing`]), or it is one that holds
+/// something ([`holds`]) or that could not be checked. For the removal's
+/// second look, in the project's turn.
 pub(super) async fn keeps(core: &Core, workspace: &Workspace) -> Option<Keep> {
+    match standing(core, workspace, None).await {
+        Ok(standing) => keeps_standing(core, workspace, standing).await,
+        Err(e) => Some(Keep::Holds(format!("it can't be judged: {}", e.0.message))),
+    }
+}
+
+/// [`keeps`], with where `workspace` stands already judged.
+async fn keeps_standing(core: &Core, workspace: &Workspace, standing: Standing) -> Option<Keep> {
+    match standing {
+        Standing::Leftover => holds(core, workspace).await.map(Keep::Holds),
+        Standing::NotLeftover(why) => Some(Keep::NoLeftover(why)),
+        Standing::Undated => Some(Keep::Holds("when it was made can't be read".to_string())),
+        Standing::Unchecked(e) => Some(Keep::Holds(format!(
+            "whether anything is left at its path can't be told: {}",
+            e.0.message
+        ))),
+    }
+}
+
+/// Why leftover `workspace` must stay, if it must (FLOW-CLEAN-UP-R23,
+/// R08): anything `workspace.changes` counts as uncommitted, ignored or
+/// unshared, or git having no record of it; a repository of its own in its
+/// folder (PROTO-CORE-API-R147); or a check that failed.
+async fn holds(core: &Core, workspace: &Workspace) -> Option<String> {
     let project = match handlers::find_project(core, &workspace.project_id).await {
         Ok(project) => project,
-        Err(e) => {
-            return Some(Keep::Holds(format!(
-                "its project can't be read: {}",
-                e.0.message
-            )));
-        }
+        Err(e) => return Some(format!("its project can't be read: {}", e.0.message)),
     };
     let Some(transport) = core.transport_for(&project.host_id) else {
-        return Some(Keep::Holds("its host can't be reached".to_string()));
+        return Some("its host can't be reached".to_string());
     };
     let put_away = workspace.state == WorkspaceState::PutAway;
-    if put_away {
-        // Anything at its path, or git's record of a worktree there, is
-        // what a put-away that failed part way left (R24).
-        match workspace::git_worktree_gone(transport.as_ref(), &project.path, &workspace.path).await
-        {
-            Ok(true) => {}
-            Ok(false) => {
-                return Some(Keep::NoLeftover(
-                    "a put-away that failed part way left something at its path",
-                ));
-            }
-            Err(e) => {
-                return Some(Keep::Holds(format!(
-                    "whether anything is left at its path can't be told: {e}"
-                )));
-            }
-        }
-    } else {
+    if !put_away {
         // A folder that is missing counts nothing, which is right for one
         // deleted by hand and wrong for one on a drive that is not plugged
         // in: there, with the folder above it gone too, it can't be checked.
         match workspace::within_reach(std::path::Path::new(&workspace.path)).await {
             Ok(true) => {}
-            Ok(false) => {
-                return Some(Keep::Holds("its folder can't be reached".to_string()));
-            }
+            Ok(false) => return Some("its folder can't be reached".to_string()),
             Err(e) => {
-                return Some(Keep::Holds(format!(
+                return Some(format!(
                     "whether its folder can be reached can't be told: {e}"
-                )));
+                ));
             }
         }
     }
     let changes = match handlers::changes_of(core, workspace).await {
         Ok((changes, _)) => changes,
-        Err(e) => {
-            return Some(Keep::Holds(format!(
-                "what it holds can't be counted: {}",
-                e.0.message
-            )));
-        }
+        Err(e) => return Some(format!("what it holds can't be counted: {}", e.0.message)),
     };
     // First: without git's record every file counts as uncommitted, which
     // is not why it stays.
     if changes.unrecorded {
-        return Some(Keep::Holds("git has no record of it".to_string()));
+        return Some("git has no record of it".to_string());
     }
     let counted = [
         (changes.uncommitted, "uncommitted files"),
@@ -113,7 +178,7 @@ pub(super) async fn keeps(core: &Core, workspace: &Workspace) -> Option<Keep> {
     ];
     for (count, what) in counted {
         if count > 0 {
-            return Some(Keep::Holds(format!("{what}: {count}")));
+            return Some(format!("{what}: {count}"));
         }
     }
     // A put-away workspace with no folder and no record has nowhere to
@@ -123,15 +188,11 @@ pub(super) async fn keeps(core: &Core, workspace: &Workspace) -> Option<Keep> {
             .await
         {
             Ok(false) => {}
-            Ok(true) => {
-                return Some(Keep::Holds(
-                    "its folder holds a repository of its own".to_string(),
-                ));
-            }
+            Ok(true) => return Some("its folder holds a repository of its own".to_string()),
             Err(e) => {
-                return Some(Keep::Holds(format!(
+                return Some(format!(
                     "whether its folder holds a repository of its own can't be told: {e}"
-                )));
+                ));
             }
         }
     }
@@ -144,29 +205,14 @@ pub(super) async fn keeps(core: &Core, workspace: &Workspace) -> Option<Keep> {
 /// diagnostic log, so each is written once (FLOW-CLEAN-UP-R08).
 pub(super) async fn judge(core: &Core, workspace: &Workspace, said: &mut HashSet<String>) {
     let id = &workspace.id;
-    // Under way: a request is making or removing it.
-    if matches!(
-        workspace.state,
-        WorkspaceState::Creating | WorkspaceState::Removing
-    ) {
-        return;
-    }
-    let made = match core.store.workspace_made_at(id.clone()).await {
-        Ok(Some(made)) => made,
-        Ok(None) => {
-            kept(said, workspace, "when it was made can't be read");
-            return;
-        }
+    let standing = match standing(core, workspace, None).await {
+        Ok(standing) => standing,
         Err(e) => {
-            tracing::warn!(workspace = %id, error = %e, "the sweep could not read the workspace");
+            tracing::warn!(workspace = %id, error = %e.0.message, "the sweep could not read the workspace");
             return;
         }
     };
-    // Younger, it may be a start still under way: no leftover yet.
-    if core.sweep_now() - made < LEFTOVER_AGE {
-        return;
-    }
-    match keeps(core, workspace).await {
+    match keeps_standing(core, workspace, standing).await {
         Some(Keep::NoLeftover(why)) => {
             tracing::debug!(workspace = %id, why, "the sweep left the workspace");
             return;
@@ -235,18 +281,14 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
     let Ok(projects) = core.store.projects().await else {
         return;
     };
-    // Compared as the file system compares names: without case on Windows.
-    let key = |name: &str| platform::path_key(&root.join(name).display().to_string());
-    let mut sharing: Vec<String> = projects
-        .into_iter()
-        .filter(|other| key(&other.name) == key(&project.name))
-        .map(|other| other.id)
-        .collect();
-    // Always taken in one order. No other request holds two turns at once.
-    sharing.sort();
+    // Always taken in one order, by id. No other request holds two turns at
+    // once.
     let mut turns = Vec::new();
-    for id in &sharing {
-        let asked = RepositoryTurns { core, project: id };
+    for other in sharing_folder(&projects, &root, &project.name) {
+        let asked = RepositoryTurns {
+            core,
+            project: &other.id,
+        };
         match asked.turn().await {
             Ok(turn) => turns.push(turn),
             Err(_) => return,
@@ -266,4 +308,21 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
             "the sweep could not remove the project's empty folder"
         ),
     }
+}
+
+/// The projects whose workspaces go in `<root>/<name>`, by id: projects of
+/// one name share it, compared as the file system compares names (without
+/// case on Windows).
+pub(super) fn sharing_folder<'a>(
+    projects: &'a [Project],
+    root: &Path,
+    name: &str,
+) -> Vec<&'a Project> {
+    let key = |name: &str| platform::path_key(&root.join(name).display().to_string());
+    let mut sharing: Vec<&Project> = projects
+        .iter()
+        .filter(|p| key(&p.name) == key(name))
+        .collect();
+    sharing.sort_by(|a, b| a.id.cmp(&b.id));
+    sharing
 }

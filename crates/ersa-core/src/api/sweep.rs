@@ -307,7 +307,11 @@ mod tests {
         tokio::time::advance(hour * 5 / 2).await;
         let passed = Instant::now();
         hours.next().await;
-        assert_eq!(passed.elapsed(), Duration::ZERO, "a missed hour ends at once");
+        assert_eq!(
+            passed.elapsed(),
+            Duration::ZERO,
+            "a missed hour ends at once"
+        );
         hours.next().await;
         assert_eq!(passed.elapsed(), hour, "then hourly again, with no burst");
     }
