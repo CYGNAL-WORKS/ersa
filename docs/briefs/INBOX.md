@@ -18,7 +18,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 
 
-- [ ] 2026-12-06 FLOW-ORGANIZE-SESSIONS: #874 — RAIL.md (Menus) sends focus that follows a moved tile to its group's heading while the group is collapsed, and says nothing of a tile that lands beneath a tile whose tiles beneath are collapsed. Built: focus goes to that tile's count (a collapsed group around it still wins, to its heading).
-- [ ] 2026-12-06 FLOW-ORGANIZE-SESSIONS: #874 — RAIL.md (The count) says its accessible name says the figure and how many sit beneath, not what it says while its mark shows. Built: "2 started sessions", led by the mark's own name while it shows ("Needs you 2 started sessions"), as a collapsed heading's count is read.
-- [ ] 2026-12-06 FLOW-ORGANIZE-SESSIONS: #874 — No brief says that collapsing a tile's tiles beneath closes a shelf open on one of them. Built: it closes, as it does when a heading folds that tile away.
-- [ ] 2026-12-06 FLOW-ORGANIZE-SESSIONS: #874 — `started_by` that comes back on itself (a session naming itself, or two naming each other) can't come from Core (PROTO-CORE-API-R190 keeps it naming a session Core holds, and a start happens after its starting session), but the rail reads Core's list as data. Built: each session of such a line sits in its own place.
