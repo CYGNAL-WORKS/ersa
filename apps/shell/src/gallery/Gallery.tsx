@@ -55,6 +55,8 @@ import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { holdPartWay } from "../theme/motion";
 import "./Gallery.css";
 import { motionPrimitives } from "./MotionPrimitives";
+// The stand-in backend's picture, the one a live check sees a tool return.
+import picture from "../../src-tauri/examples/stand_in_picture.b64?raw";
 
 const hello: CoreHelloResult = {
   core_version: "0.1.0",
@@ -753,6 +755,17 @@ const longCommandCall: Event = {
   input: {},
   target_kind: "command", target: "pnpm --filter shell exec vitest run src/components/ToolCard.dom.test.ts src/session/toolCard.test.ts --reporter verbose",
 };
+
+// The stand-in's picture, as the Read tool returns one (FLOW-CO-WORK-R03): 320 by 200, so it shows capped.
+const pictureCall: Event = {
+  type: "tool.requested",
+  tool_use_id: "p1",
+  name: "Read",
+  input: { file_path: "D:\Projects\ersa\docs\design\sky.png" },
+  target_kind: "path",
+  target: "D:\Projects\ersa\docs\design\sky.png",
+};
+const pictureDone: Event = { type: "tool.result", tool_use_id: "p1", content: "", is_error: false, images: [{ media_type: "image/png", data: picture.trim() }] };
 
 const turnStopped: Event = { type: "turn.completed", turn: 1, outcome: "interrupted", duration_ms: 9000, is_error: false };
 const appFile = "D:\\Projects\\ersa\\apps\\shell\\src\\session\\transcript.ts";
@@ -1730,6 +1743,7 @@ const entries: Entry[] = [
         <Card steps={[[0, bashCall], [185, { type: "tool.result", tool_use_id: "b1", content: "error[E0425]: cannot find value `seq` in this scope", is_error: true }]]} id="b1" initialOpen />,
       ],
       ["A subagent's calls, open", <Card steps={subagent} id="a1" initialOpen />],
+      ["An image it returned, open", <Card steps={[[0, pictureCall], [1, pictureDone]]} id="p1" initialOpen />],
       // As narrow as a bubble, so the target overflows.
       [
         "Failed with no input and no output, open",
