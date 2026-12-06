@@ -1,0 +1,178 @@
+{
+  "recorded_at": "2026-12-06T15:32:05.012Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--session-id",
+    "a22d86ce-fca5-4b35-a029-f050d80a7015",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "a22d86ce-fca5-4b35-a029-f050d80a7015",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "session_record": "record/54-context-usage.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 6925,
+  "stderr": "",
+  "stdout_lines": 25,
+  "stdout_timing_ms": [
+    854,
+    1296,
+    1368,
+    1375,
+    1835,
+    2385,
+    2386,
+    2386,
+    2386,
+    2392,
+    2392,
+    2396,
+    2397,
+    2422,
+    2713,
+    2716,
+    2723,
+    2730,
+    6192,
+    6200,
+    6200,
+    6200,
+    6200,
+    6208,
+    6355
+  ],
+  "sent": [
+    {
+      "t": 375,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 854,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-get_context_usage-1\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+    },
+    {
+      "t": 1297,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: first\"}]}}"
+    },
+    {
+      "t": 2423,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-get_context_usage-2\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+    },
+    {
+      "t": 2714,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-set_model-3\",\"request\":{\"subtype\":\"set_model\",\"model\":\"haiku\"}}"
+    },
+    {
+      "t": 2716,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-get_context_usage-4\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+    },
+    {
+      "t": 2723,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/compact\"}]}}"
+    },
+    {
+      "t": 6209,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-get_context_usage-5\",\"request\":{\"subtype\":\"get_context_usage\"}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "control": "get_context_usage",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 2,
+      "text": "Reply with the single word: first",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 3,
+      "control": "get_context_usage",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 4,
+      "control": "set_model",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 5,
+      "control": "get_context_usage",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 6,
+      "text": "/compact",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 7,
+      "control": "get_context_usage",
+      "got_response": true,
+      "subtype": "success"
+    }
+  ]
+}

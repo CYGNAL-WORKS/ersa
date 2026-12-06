@@ -1,0 +1,159 @@
+{
+  "recorded_at": "2026-12-06T15:30:08.273Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "bf51b9f7-20db-4691-bd9f-d2bf5ce223f8",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "session_record": "record/36-interrupt-with-waiting.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 12156,
+  "stderr": "",
+  "stdout_lines": 47,
+  "stdout_timing_ms": [
+    784,
+    873,
+    877,
+    1285,
+    1826,
+    1826,
+    1827,
+    2060,
+    2060,
+    3259,
+    3259,
+    4396,
+    4396,
+    5555,
+    5555,
+    6692,
+    6692,
+    7830,
+    7830,
+    9140,
+    9140,
+    10409,
+    10409,
+    10664,
+    10665,
+    10668,
+    10669,
+    10669,
+    10669,
+    10672,
+    10673,
+    10674,
+    10676,
+    10676,
+    10676,
+    10677,
+    10689,
+    10690,
+    11709,
+    11709,
+    11709,
+    11710,
+    11710,
+    11710,
+    11722,
+    11722,
+    11735
+  ],
+  "sent": [
+    {
+      "t": 350,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 784,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Write an essay of about 400 words on the history of lighthouses. Do not use any tools.\"}]}}"
+    },
+    {
+      "t": 10669,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Now reply with the single word: second\"}]}}"
+    },
+    {
+      "t": 10669,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-interrupt-1\",\"request\":{\"subtype\":\"interrupt\"}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Write an essay of about 400 words on the history of lighthouses. Do not use any tools.",
+      "waited": false
+    },
+    {
+      "turn": 2,
+      "until": "text_delta",
+      "seen": true
+    },
+    {
+      "turn": 3,
+      "text": "Now reply with the single word: second",
+      "waited": false
+    },
+    {
+      "turn": 4,
+      "control": "interrupt",
+      "got_response": true,
+      "subtype": "success"
+    }
+  ]
+}

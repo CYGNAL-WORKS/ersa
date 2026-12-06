@@ -1,0 +1,142 @@
+{
+  "recorded_at": "2026-12-06T15:32:24.139Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "77c88a2c-c747-4798-8acc-70b943385dca",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 1
+  },
+  "session_record": "record/57-replay-message-during-tool-turn.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 303786,
+  "stderr": "",
+  "stdout_lines": 40,
+  "stdout_timing_ms": [
+    2012,
+    2264,
+    2269,
+    2586,
+    3349,
+    3349,
+    3349,
+    3349,
+    3394,
+    3417,
+    3536,
+    3536,
+    3536,
+    3536,
+    3547,
+    3553,
+    3594,
+    3595,
+    3596,
+    3773,
+    3782,
+    3783,
+    4534,
+    4534,
+    4799,
+    4799,
+    5915,
+    5915,
+    6860,
+    6860,
+    6860,
+    6861,
+    6861,
+    6861,
+    6861,
+    6883,
+    6883,
+    6895,
+    6896,
+    6902
+  ],
+  "sent": [
+    {
+      "t": 1109,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 2013,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Use the Read tool to read README.md. After that, read it again with the Read tool. After that, read it a third time with the Read tool. Do these one at a time, one tool call per reply, then say done.\"}]}}"
+    },
+    {
+      "t": 3350,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Now reply with the single word: second\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Use the Read tool to read README.md. After that, read it again with the Read tool. After that, read it a third time with the Read tool. Do these one at a time, one tool call per reply, then say done.",
+      "waited": false
+    },
+    {
+      "turn": 2,
+      "until": "\"type\":\"tool_use\"",
+      "seen": true
+    },
+    {
+      "turn": 3,
+      "text": "Now reply with the single word: second",
+      "waited": false
+    }
+  ]
+}

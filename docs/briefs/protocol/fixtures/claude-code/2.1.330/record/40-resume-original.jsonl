@@ -1,0 +1,32 @@
+{"type":"session-owner","ersa_elided":true}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-06T15:30:45.281Z","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-06T15:30:45.283Z","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571"}
+{"parentUuid":null,"isSidechain":false,"promptId":"ae0e8dc0-22b4-4a76-b041-1f81887c0f4c","type":"user","message":{"role":"user","content":[{"type":"text","text":"Reply with only the word one."}]},"uuid":"135d07ae-94c3-441f-9419-8ffcab6bcd5b","timestamp":"2026-12-06T15:30:45.342Z","permissionMode":"default","promptSource":"sdk","turnOrigin":"sdk","turnPromptId":"ae0e8dc0-22b4-4a76-b041-1f81887c0f4c","turnPosition":{"promptIndex":0,"turnIndex":1},"userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-nwTDWD","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"08f16be9-fb4f-43ed-a9f8-ea47bb5938a5","parentUuid":"135d07ae-94c3-441f-9419-8ffcab6bcd5b","isSidechain":false,"attachment":{"type":"environment"},"ersa_elided":true}
+{"type":"attachment","uuid":"5b51e92a-43ac-4906-8784-d4ab3facaa1e","parentUuid":"08f16be9-fb4f-43ed-a9f8-ea47bb5938a5","isSidechain":false,"attachment":{"type":"model"},"ersa_elided":true}
+{"type":"attachment","uuid":"3986fb23-bda5-461e-af48-56237325a669","parentUuid":"5b51e92a-43ac-4906-8784-d4ab3facaa1e","isSidechain":false,"attachment":{"type":"output_style_instructions"},"ersa_elided":true}
+{"type":"attachment","uuid":"1376a053-d488-42d3-abd0-9cb098a86c34","parentUuid":"3986fb23-bda5-461e-af48-56237325a669","isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"5180fa0c-7013-474d-af15-f6d7eb320522","parentUuid":"1376a053-d488-42d3-abd0-9cb098a86c34","isSidechain":false,"attachment":{"type":"agent_listing_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"4f397805-b6e2-4c2d-bd22-273b77ecf86b","parentUuid":"5180fa0c-7013-474d-af15-f6d7eb320522","isSidechain":false,"attachment":{"type":"skill_listing"},"ersa_elided":true}
+{"type":"attachment","uuid":"0628a69e-01db-4615-b9e0-6e5cf4512297","parentUuid":"4f397805-b6e2-4c2d-bd22-273b77ecf86b","isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"ersa_elided":true}
+{"type":"attachment","uuid":"4f881b49-7fae-4630-a15c-a63bc92cd6b1","parentUuid":"0628a69e-01db-4615-b9e0-6e5cf4512297","isSidechain":false,"attachment":{"type":"output_style"},"ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"attachment","uuid":"a92eb6dc-0136-4645-8518-74b7951b1805","parentUuid":"4f881b49-7fae-4630-a15c-a63bc92cd6b1","isSidechain":false,"attachment":{"type":"session_context"},"ersa_elided":true}
+{"type":"attachment","uuid":"cf2d0833-a8f9-457e-b566-5f3efd6de34b","parentUuid":"a92eb6dc-0136-4645-8518-74b7951b1805","isSidechain":false,"attachment":{"type":"date"},"ersa_elided":true}
+{"type":"attachment","uuid":"ea106cc9-d03e-4138-983c-40ef24777755","parentUuid":"cf2d0833-a8f9-457e-b566-5f3efd6de34b","isSidechain":false,"attachment":{"type":"credential_org"},"ersa_elided":true}
+{"type":"attachment","uuid":"4abf30e0-44d7-40eb-a743-b96de72152b2","parentUuid":"ea106cc9-d03e-4138-983c-40ef24777755","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"api-request-shape","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request","ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with only the word one.","leafUuid":"4abf30e0-44d7-40eb-a743-b96de72152b2","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"ai-title","aiTitle":"Single word reply","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571"}
+{"parentUuid":"4abf30e0-44d7-40eb-a743-b96de72152b2","isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChkiFHwcbxVdLLYmuyNJC","type":"message","role":"assistant","content":[{"type":"text","text":"one"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":14273,"cache_read_input_tokens":31519,"output_tokens":3,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":14273,"ephemeral_5m_input_tokens":0},"inference_geo":"global","iterations":[{"input_tokens":2,"output_tokens":3,"cache_read_input_tokens":31519,"cache_creation_input_tokens":14273,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":14273},"type":"message"}],"speed":"standard","fallback_credit":null},"input_transformations":[],"diagnostics":null,"context_management":null},"apiBlockIndex":0,"requestId":"req_011ChkiFHoRn2n3p8UeQG3cK","requestRef":"c9eba6f2-e0aa-4e2c-86c3-7818853c327f","requestedModel":"claude-haiku-5-5","promptCacheRequested":"1h","type":"assistant","uuid":"a8d195a8-0a5b-4505-a51a-38c236de1d16","timestamp":"2026-12-06T15:30:46.497Z","advisorModel":"claude-opus-5-5","effort":"medium","perTurnEffort":"medium","madeBy":"model","userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-nwTDWD","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"351fb4fa-b53a-44d2-8194-c8e360a42ed9","parentUuid":"a8d195a8-0a5b-4505-a51a-38c236de1d16","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with only the word one.","leafUuid":"351fb4fa-b53a-44d2-8194-c8e360a42ed9","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571"}
+{"type":"ai-title","aiTitle":"Single word reply","sessionId":"e73dec27-0476-479b-b69c-3eeb5f15c571"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"cost-state","ersa_elided":true}

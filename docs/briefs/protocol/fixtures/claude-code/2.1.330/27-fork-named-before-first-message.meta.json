@@ -1,0 +1,132 @@
+{
+  "recorded_at": "2026-12-06T15:29:22.358Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--resume",
+    "7cedf0da-9042-4414-adc9-4354bb53be64",
+    "--fork-session",
+    "--session-id",
+    "9acf4a41-8fab-4a30-bf75-d4fafb9b89e0",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": false,
+  "session_id": "9acf4a41-8fab-4a30-bf75-d4fafb9b89e0",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "fork_original": {
+    "session_id": "7cedf0da-9042-4414-adc9-4354bb53be64",
+    "cut_to_lines": null,
+    "before": {
+      "lines": 42,
+      "sha256": "5f125d3bce042b711711d606e37f118608e73a0c6500b7d633c917fb5171fec4"
+    },
+    "after": {
+      "lines": 42,
+      "sha256": "5f125d3bce042b711711d606e37f118608e73a0c6500b7d633c917fb5171fec4"
+    }
+  },
+  "session_record": "record/27-fork-named-before-first-message.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 2260,
+  "stderr": "",
+  "stdout_lines": 15,
+  "stdout_timing_ms": [
+    437,
+    447,
+    447,
+    532,
+    536,
+    1604,
+    1604,
+    1604,
+    1604,
+    1608,
+    1608,
+    1615,
+    1616,
+    1617,
+    1623
+  ],
+  "sent": [
+    {
+      "t": 9,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 438,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-rename_session-1\",\"request\":{\"subtype\":\"rename_session\",\"title\":\"Named fork\",\"source\":\"host\",\"session_id\":\"9acf4a41-8fab-4a30-bf75-d4fafb9b89e0\"}}"
+    },
+    {
+      "t": 447,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: named\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "control": "rename_session",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 2,
+      "text": "Reply with the single word: named",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}
