@@ -279,7 +279,7 @@ async fn a_refused_call_starts_nothing() {
         (json!({ "message": "m" }), "`title` is required"),
         (
             json!({ "title": "t", "message": "m", "permission_mode": "bypass" }),
-            "not one this backend offers",
+            "The permission mode \"bypass\" is not one this backend offers: ask, auto.",
         ),
         // The caller asks before acting; `auto` asks less.
         (
@@ -331,7 +331,10 @@ async fn a_project_with_no_isolated_workspaces_is_refused() {
         text(&result).contains("could not make its workspace"),
         "{result:#}"
     );
-    assert!(text(&result).contains("git"), "{result:#}");
+    assert!(
+        text(&result).contains("only git projects get isolated workspaces"),
+        "{result:#}"
+    );
     assert_eq!(session_ids(&mut client).await.len(), 1);
     assert_eq!(
         workspaces(&mut client, project["id"].as_str().unwrap())
