@@ -462,7 +462,7 @@ describe("a tool card whose result carries images", () => {
     const row = screen.getByRole("button", { name: /^Read / });
     fireEvent.click(row);
     const part = openPart(row);
-    const images = within(part).getAllByRole("img", { name: "Attached image" }) as HTMLImageElement[];
+    const images = within(part).getAllByRole("img", { name: "Image from Read" }) as HTMLImageElement[];
     expect(images.map((i) => i.getAttribute("src"))).toEqual([`data:image/png;base64,${png}`, "data:image/jpeg;base64,/9j/4AAQ"]);
     // Each in the place a message's image takes, sized from its header with its proportions kept.
     const place = images[0]!.closest(".tool-images > li > .attachment-image") as HTMLElement;

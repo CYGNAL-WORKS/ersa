@@ -27,7 +27,7 @@ test("an image a tool returns shows on its card, capped and in proportion", asyn
   const row = transcript.getByRole("button", { name: /^Read picture\.png, Done/ });
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.click();
-  const picture = transcript.getByRole("img", { name: "Attached image" });
+  const picture = transcript.getByRole("img", { name: "Image from Read" });
   await expect(picture).toBeVisible();
   await expect(transcript.getByText("No output")).toHaveCount(0);
 

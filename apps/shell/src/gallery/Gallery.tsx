@@ -761,9 +761,9 @@ const pictureCall: Event = {
   type: "tool.requested",
   tool_use_id: "p1",
   name: "Read",
-  input: { file_path: "D:\Projects\ersa\docs\design\sky.png" },
+  input: { file_path: "D:\\Projects\\ersa\\docs\\design\\sky.png" },
   target_kind: "path",
-  target: "D:\Projects\ersa\docs\design\sky.png",
+  target: "D:\\Projects\\ersa\\docs\\design\\sky.png",
 };
 const pictureDone: Event = { type: "tool.result", tool_use_id: "p1", content: "", is_error: false, images: [{ media_type: "image/png", data: picture.trim() }] };
 

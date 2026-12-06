@@ -217,7 +217,7 @@ function ToolOpenBody({ item, calls, context }: { item: Tool; calls: readonly To
           ))}
         </div>
       )}
-      {item.result && <Outcome result={item.result} />}
+      {item.result && <Outcome result={item.result} tool={item.name} />}
     </div>
   );
 }
@@ -227,15 +227,16 @@ function ToolOpenBody({ item, calls, context }: { item: Tool; calls: readonly To
  * the result carries as an attached image shows in a message (FLOW-CO-WORK-R03), then its text. A result with images
  * and no text has output, so it never reads "No output".
  */
-function Outcome({ result }: { result: NonNullable<Tool["result"]> }) {
+function Outcome({ result, tool }: { result: NonNullable<Tool["result"]>; tool: string }) {
   const images = result.images ?? [];
+  const label = String(t("transcript.tool.imageLabel", { tool }));
   return (
     <>
       <span className="tool-label">{result.isError ? t("transcript.tool.errorLabel") : t("transcript.tool.outputLabel")}</span>
       {images.length > 0 && (
         <ul className="tool-images">
           {images.map((image, i) => (
-            <AttachedImage key={i} image={image} />
+            <AttachedImage key={i} image={image} label={label} />
           ))}
         </ul>
       )}
@@ -320,7 +321,7 @@ function DiffChange({ diffs, item, workspace }: { diffs: readonly FileDiff[]; it
       ))}
       {item.result?.isError && (
         <div className="tool-open-body">
-          <Outcome result={item.result} />
+          <Outcome result={item.result} tool={item.name} />
         </div>
       )}
     </div>
