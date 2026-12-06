@@ -1,0 +1,2 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Reply with only the word one.","type":"user.message"},"message_id":"135d07ae-94c3-441f-9419-8ffcab6bcd5b","ts":"2026-12-06T15:30:45.342Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011ChkiFHwcbxVdLLYmuyNJC/0","final":true,"text":"one","type":"assistant.text"},"message_id":"a8d195a8-0a5b-4505-a51a-38c236de1d16","ts":"2026-12-06T15:30:46.497Z"}

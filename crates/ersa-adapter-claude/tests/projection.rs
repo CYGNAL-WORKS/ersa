@@ -601,19 +601,38 @@ fn a_cli_newer_than_tested_gets_a_warning_notice_and_the_session_continues() {
             level: NoticeLevel::Warning,
             code: NoticeCode::BackendVersionUntested,
             message:
-                "Claude Code 2.2.0 is newer than the newest version Ersa was tested with (2.1.316)."
+                "Claude Code 2.2.0 is newer than the newest version Ersa was tested with (2.1.330)."
                     .into(),
             pid: None,
         })
     );
 
-    for version in ["2.1.302", "2.1.0"] {
+    for version in ["2.1.330", "2.1.316", "2.1.302", "2.1.0"] {
         let tested = init_response(version);
         let projected = events(&log(&[(Host, INIT_REQUEST), (Backend, &tested)]));
         assert!(
             matches!(projected[1], Event::BackendPassthrough(ref p) if p.kind == "control_response/success"),
             "{version}: {projected:?}"
         );
+    }
+}
+
+// The recordings of the newest tested version: their CLI answers its own
+// version, so none of them warns that it is untested.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R10
+#[test]
+fn no_recording_of_the_newest_tested_version_gets_the_untested_notice() {
+    let newest = format!("{}/", ersa_adapter_claude::MAX_TESTED_VERSION);
+    let recordings: Vec<_> = fixtures()
+        .into_iter()
+        .filter(|f| f.name.starts_with(&newest))
+        .collect();
+    assert!(recordings.len() >= 63, "{}", recordings.len());
+    for fixture in recordings {
+        let untested = events(&fixture.raw_log()).into_iter().find(|e| {
+            matches!(e, Event::SessionNotice(n) if n.code == NoticeCode::BackendVersionUntested)
+        });
+        assert_eq!(untested, None, "{}", fixture.name);
     }
 }
 
