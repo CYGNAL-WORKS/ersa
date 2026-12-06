@@ -8,12 +8,13 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { encodeCwd } from "./claude-invocation.mjs";
 import { sealGit } from "./test-support.mjs";
 
 sealGit();
@@ -85,6 +86,56 @@ function leftBehind(t) {
   return [...readdirSync(t.temp), ...(existsSync(projects) ? readdirSync(projects) : [])];
 }
 const meta = (files, stem) => JSON.parse(files[`${stem}.meta.json`]);
+
+test("refuses a flag it does not know, rather than send it as a message, and starts nothing", async () => {
+  const t = setup();
+  try {
+    const r = await run(t, ["typo", "--sesion-id", "Say hello"]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /^usage: /);
+    assert.deepEqual(fakeLog(t), []);
+  } finally {
+    t.done();
+  }
+});
+
+// A fork's original, planted where the CLI keeps it: a prompt, an entry
+// the CLI writes beside it, a tool call, its result and the answer.
+function plantOriginal(t) {
+  const cwd = join(t.root, "original");
+  mkdirSync(cwd);
+  const id = "11111111-2222-4333-8444-555555555555";
+  const dir = join(t.home, ".claude", "projects", encodeCwd(cwd));
+  mkdirSync(dir, { recursive: true });
+  const entries = [
+    { type: "user", uuid: "u1", message: { role: "user", content: "Read README.md" } },
+    { type: "attachment", uuid: "a1", attachment: { type: "date" } },
+    { type: "assistant", uuid: "a2", message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Read", input: {} }] } },
+    { type: "user", uuid: "u2", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "x" }] } },
+    { type: "assistant", uuid: "a3", message: { role: "assistant", content: [{ type: "text", text: "done" }] } },
+  ];
+  const file = join(dir, `${id}.jsonl`);
+  writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  return { cwd, id, file };
+}
+
+for (const [cut, kept, uuids] of [["tool-use", 3, ["u1", "a1", "a2"]], ["prompt", 2, ["u1", "a1"]], ["4", 4, ["u1", "a1", "a2", "u2"]]]) {
+  test(`--cut-original ${cut} cuts the fork's original to ${kept} entries before the fork starts`, async () => {
+    const t = setup();
+    try {
+      const original = plantOriginal(t);
+      const r = await run(t, ["cut", "--cwd", original.cwd, "--resume", original.id, "--fork-session", "--cut-original", cut, "Say hello"]);
+      assert.equal(r.code, 0, r.stderr);
+      const left = readFileSync(original.file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).uuid);
+      assert.deepEqual(left, uuids);
+      const fork = meta(written(t), "00-cut").fork_original;
+      assert.equal(fork.cut_to_lines, kept);
+      assert.equal(fork.before.lines, kept);
+    } finally {
+      t.done();
+    }
+  });
+}
 
 test("passes --model, --brief, --env and the guard hook in --settings to the CLI", async () => {
   const t = setup();

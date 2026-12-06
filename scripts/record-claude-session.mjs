@@ -2,7 +2,7 @@
 // Records a Claude Code session the way Ersa runs one, as a protocol fixture
 // pair: the live stream and the CLI's own session record for the same run.
 //
-//   node scripts/record-claude-session.mjs <name> [--keep] [--bare] [--signed-out] [--settings <json>] [--model <model>] [--brief] [--out <dir>] [--cwd <dir>] [--resume <session id> [--fork-session [--cut-original <lines>] [--original-cwd <dir>]]] [--session-id] "<message 1>" ["<message 2>" ...]
+//   node scripts/record-claude-session.mjs <name> [--keep] [--bare] [--signed-out] [--settings <json>] [--model <model>] [--brief] [--out <dir>] [--cwd <dir>] [--resume <session id> [--fork-session [--cut-original <lines>|tool-use|prompt] [--original-cwd <dir>]]] [--session-id] "<message 1>" ["<message 2>" ...]
 //   node scripts/record-claude-session.mjs <name> --pair [--mode-a <permission mode>] [--mode-b <permission mode>] [--model <model>] [--brief] [--out <dir>] "a:<message>" "b:<message>" ...
 //
 // A message of the form `control:<json>` is sent as a host control request
@@ -21,8 +21,12 @@
 // one (PROTO-CLAUDE-CODE-STREAM, Invocation), and the meta file gains
 // `fork_original`: the original's record, line count and SHA-256, before and
 // after the run. --session-id may join it, to name the fork. --cut-original
-// first cuts the original's record to its first <lines> lines, which is what
-// a process killed part way through a turn leaves. --original-cwd names where
+// first cuts the original's record to what a process killed part way through
+// a turn leaves: its first <lines> lines; with `tool-use`, everything up to
+// and including the first `assistant` entry that calls a tool; with
+// `prompt`, everything before the first `assistant` entry. The two words
+// name the same point in any version's record, where a line count may not.
+// --original-cwd names where
 // the original ran, for a fork that starts in another folder.
 //
 // To write during a turn: `nowait:<text>` sends a user message without
@@ -198,15 +202,20 @@ const fork = flag("--fork-session");
 const cutOriginal = option("--cut-original");
 const originalCwd = option("--original-cwd");
 const [name, ...messages] = argv;
+// What is left is the name and the messages. No message starts with `--`,
+// so a flag this recorder does not know is a mistake, never a message.
+const unknownFlag = messages.some((m) => m.startsWith("--"));
+const CUT_POINTS = new Set(["tool-use", "prompt"]);
 const singleOnly = keep || trust || signedOut || givenCwd || resume || chooseId || fork;
 if (
-  !name || !/^[a-z0-9-]+$/.test(name) ||
+  !name || !/^[a-z0-9-]+$/.test(name) || unknownFlag ||
+  (cutOriginal !== undefined && !CUT_POINTS.has(cutOriginal) && !/^\d+$/.test(cutOriginal)) ||
   (messages.length === 0) !== trust ||
   (chooseId && resume && !fork) || (fork && !resume) || (cutOriginal !== undefined && !fork) || (originalCwd !== undefined && !fork) ||
   (pairRun && (singleOnly || messages.some((m) => !/^[ab]:/.test(m)))) || ((modes.a || modes.b) && !pairRun) ||
   (mcpDelayGiven !== undefined && (!mcp || mcpDelays.some((ms) => !Number.isInteger(ms) || ms < 0)))
 ) {
-  console.error('usage: node scripts/record-claude-session.mjs <name> [--model <m>] [--brief] [--mcp [--mcp-delay <ms>[,<ms>...]]] [--out <dir>] [--cwd <dir>] [--resume <id> [--fork-session [--cut-original <lines>] [--original-cwd <dir>]]] [--session-id] "<message>" [...]');
+  console.error('usage: node scripts/record-claude-session.mjs <name> [--model <m>] [--brief] [--mcp [--mcp-delay <ms>[,<ms>...]]] [--out <dir>] [--cwd <dir>] [--resume <id> [--fork-session [--cut-original <lines>|tool-use|prompt] [--original-cwd <dir>]]] [--session-id] "<message>" [...]');
   console.error('       node scripts/record-claude-session.mjs <name> --pair [--mode-a <mode>] [--mode-b <mode>] [--model <m>] [--brief] [--out <dir>] "a:<message>" "b:<message>" [...]');
   console.error("       node scripts/record-claude-session.mjs <name> --trust");
   process.exit(1);
@@ -364,11 +373,23 @@ for (const label of labels) {
   const s = startSession(label, { cwd, args: argsFor({ chosenId, mode: modes[label] }) });
   s.chosenId = chosenId;
 }
+// How many of the original's lines --cut-original keeps.
+function cutTo(lines) {
+  if (!CUT_POINTS.has(cutOriginal)) return Number(cutOriginal);
+  const entries = lines.map((l) => parse(l));
+  const isAnswer = (e) => e?.type === "assistant";
+  const callsTool = (e) => isAnswer(e) && Array.isArray(e.message?.content) && e.message.content.some((b) => b?.type === "tool_use");
+  const at = entries.findIndex(cutOriginal === "tool-use" ? callsTool : isAnswer);
+  if (at === -1) throw new Error(`--cut-original ${cutOriginal}: the original's record has no such entry`);
+  return cutOriginal === "tool-use" ? at + 1 : at;
+}
 let originalBefore = null;
+let cutLines = null;
 if (originalPath) {
   if (cutOriginal !== undefined) {
     const lines = readFileSync(originalPath, "utf8").split("\n").filter((l) => l.trim());
-    writeFileSync(originalPath, lines.slice(0, Number(cutOriginal)).join("\n") + "\n");
+    cutLines = cutTo(lines);
+    writeFileSync(originalPath, lines.slice(0, cutLines).join("\n") + "\n");
   }
   originalBefore = recordState(originalPath);
 }
@@ -540,7 +561,7 @@ const metaOf = (s) => {
       ...(mcp && { mcp: { servers: [MCP_SERVER], tools: MCP_TOOLS.map((t) => t.name), delays_ms: mcpDelays } }),
       guard: { hook: "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)", send_targets_allowed: pair.names, calls_checked: checked.filter((e) => s.cli.stdout.some((l) => l.line.includes(e.tool_use_id))).length },
       ...(originalBefore && {
-        fork_original: { session_id: resume, cut_to_lines: cutOriginal === undefined ? null : Number(cutOriginal), before: originalBefore, after: recordState(originalPath) },
+        fork_original: { session_id: resume, cut_to_lines: cutLines, before: originalBefore, after: recordState(originalPath) },
       }),
       session_record: s.recordLines === null ? null : `record/${stemOf(s.label)}.jsonl`,
       session_record_verbatim_entries: [...READ_ENTRIES, ...SHOWN_ENTRIES],
