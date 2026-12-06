@@ -2775,6 +2775,37 @@ async fn read_summary(
     }
 }
 
+/// The version of the record under `own`, session `handle`'s own id, in
+/// folder `cwd`: `Ok(None)` when there is none. `None` when the look took
+/// longer than the record read's limit, or failed. One look at a time per
+/// session: on a disk that stops answering, each list and each resume joins
+/// the look still running rather than leave another behind, then looks
+/// again, since the record may have changed since that look began.
+async fn look_at_own_record(
+    handle: &Handle,
+    adapter: Arc<dyn Adapter>,
+    transport: Arc<dyn Transport>,
+    cwd: &str,
+    own: &str,
+) -> Option<Result<Option<String>, String>> {
+    let (cwd, id) = (cwd.to_string(), own.to_string());
+    let look = move || {
+        tokio::spawn(async move {
+            adapter
+                .record_version(transport, &cwd, &id)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    };
+    read_once(
+        &handle.own_record_look,
+        handle.limits.record_read,
+        look,
+        async |_| false,
+    )
+    .await
+}
+
 /// Whose record holds session `row`'s conversation: its own, or for a fork
 /// the backend has not written a record for yet (it does with the first
 /// message), its original's. A record that can't be looked at counts as its
@@ -2791,25 +2822,7 @@ async fn record_id(
     let Some(original) = &row.forked_from else {
         return Some(own);
     };
-    let (cwd, id) = (row.cwd.clone(), own.clone());
-    let look = move || {
-        tokio::spawn(async move {
-            adapter
-                .record_version(transport, &cwd, &id)
-                .await
-                .map_err(|e| e.to_string())
-        })
-    };
-    // One look at a time per session: on a disk that stops answering, each
-    // list joins the look still running rather than leave another behind.
-    match read_once(
-        &handle.own_record_look,
-        handle.limits.record_read,
-        look,
-        async |_| false,
-    )
-    .await
-    {
+    match look_at_own_record(handle, adapter, transport, &row.cwd, &own).await {
         Some(Ok(None)) => Some(original.clone()),
         Some(Ok(Some(_))) => {
             match store.clear_fork_link(handle.id.clone()).await {
