@@ -17,6 +17,7 @@ use support::{Client, TestCore, start_with_adapters, tempdir, wait_for_state};
 /// project with an isolated workspace for the caller.
 struct Setup {
     fake: Arc<FakeAdapter>,
+    /// Holds the temporary folder the project is in: dropped, it goes.
     core: TestCore,
     client: Client,
     project_id: String,
@@ -148,6 +149,8 @@ fn text(result: &Value) -> &str {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_starts_one_in_a_new_workspace_of_its_project() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         project_id,
@@ -243,6 +246,8 @@ async fn a_session_starts_one_in_a_new_workspace_of_its_project() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_effort_its_model_does_not_list_is_left_to_the_backend() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         workspace_id,
@@ -269,6 +274,8 @@ async fn an_effort_its_model_does_not_list_is_left_to_the_backend() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_call_starts_nothing() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         project_id,
@@ -365,6 +372,8 @@ async fn a_project_with_no_isolated_workspaces_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_start_that_fails_before_the_backend_runs_leaves_nothing() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         project_id,
@@ -396,6 +405,8 @@ async fn a_start_that_fails_before_the_backend_runs_leaves_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_first_message_refused_once_running_leaves_the_session() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         workspace_id,
@@ -466,6 +477,8 @@ async fn a_started_session_is_announced_once_listed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         project_id,
@@ -518,6 +531,8 @@ async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_cancelled_once_the_backend_runs_leaves_the_session() {
     let Setup {
+        // Held to the test's end: it keeps the project's folder.
+        core: _core,
         fake,
         mut client,
         workspace_id,
