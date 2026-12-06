@@ -876,15 +876,51 @@ const PER_SESSION_FLAGS: &[&str] = &[
     "--effort",
 ];
 
-/// The flag names in a command line, without their values and without the
-/// per-session ones. Values vary with the session (its permission mode, the
-/// setting sources trust allows), so two command lines are the same
-/// invocation when they pass the same flags.
+/// The flag names in a command line, without their values, without the
+/// per-session ones, and without the recorders' guard. Values vary with the
+/// session (its permission mode, the setting sources trust allows), so two
+/// command lines are the same invocation when they pass the same flags.
 fn invocation_flags(args: &[String]) -> BTreeSet<String> {
     args.iter()
-        .filter(|a| a.starts_with('-') && !PER_SESSION_FLAGS.contains(&a.as_str()))
-        .cloned()
+        .enumerate()
+        .filter(|(i, a)| {
+            a.starts_with('-')
+                && !PER_SESSION_FLAGS.contains(&a.as_str())
+                // `--settings` that holds only the guard is the recorder's, not Ersa's.
+                && !(a.as_str() == "--settings"
+                    && args.get(i + 1).is_some_and(|v| is_recorders_guard(v)))
+        })
+        .map(|(_, a)| a.clone())
         .collect()
+}
+
+/// Whether a `--settings` value is the recorders' guard and nothing else: a
+/// PreToolUse hook whose every command runs the guard script
+/// (PROTO-CLAUDE-CODE-STREAM, Conformance).
+fn is_recorders_guard(settings: &str) -> bool {
+    let Ok(settings) = serde_json::from_str::<Value>(settings) else {
+        return false;
+    };
+    // Exactly one key, `hooks`, holding exactly one key, `PreToolUse`.
+    let only = |v: &Value, key: &str| {
+        v.as_object()
+            .is_some_and(|o| o.len() == 1 && o.contains_key(key))
+    };
+    if !only(&settings, "hooks") || !only(&settings["hooks"], "PreToolUse") {
+        return false;
+    }
+    let Some(matchers) = settings["hooks"]["PreToolUse"].as_array() else {
+        return false;
+    };
+    matchers.iter().all(|m| {
+        m["hooks"].as_array().is_some_and(|hooks| {
+            hooks.iter().all(|h| {
+                h["command"]
+                    .as_str()
+                    .is_some_and(|c| c.contains("scratch-guard-hook.mjs"))
+            })
+        })
+    })
 }
 
 /// The first `system/init` of a stream fixture.
@@ -975,4 +1011,33 @@ fn the_newest_version_does_not_start_in_minimal_mode_as_the_adapter_runs_it() {
         first_init(&fixtures_root().join("2.1.316/38-signed-out-no-auto-memory.jsonl")).unwrap();
     assert!(no_memory.get("scratchpad_path").is_none() && no_memory.get("memory_paths").is_none());
     assert!(!ersa_adapter_claude::started_in_minimal_mode(&no_memory));
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R54
+#[test]
+fn a_recording_with_only_the_recorders_guard_added_is_the_adapters_own_invocation() {
+    let ours: Vec<String> =
+        ersa_adapter_claude::invocation_args(&ersa_adapter::SessionConfig::default());
+    let with = |settings: &str| {
+        let mut args = ours.clone();
+        args.extend([
+            "--model".into(),
+            "haiku".into(),
+            "--settings".into(),
+            settings.into(),
+        ]);
+        invocation_flags(&args)
+    };
+    let guard = r#"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\"node\" \"C:/x/scripts/scratch-guard-hook.mjs\""}]}]}}"#;
+    // The guard alone is set aside (PROTO-CLAUDE-CODE-STREAM, Conformance).
+    assert_eq!(with(guard), invocation_flags(&ours));
+    // Any other settings, beside the guard or in its place, are not.
+    let guard_and_more = r#"{"autoMemoryEnabled":false,"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"node scratch-guard-hook.mjs"}]}]}}"#;
+    assert_ne!(with(guard_and_more), invocation_flags(&ours));
+    assert_ne!(
+        with(r#"{"autoMemoryEnabled":false}"#),
+        invocation_flags(&ours)
+    );
+    let other_hook = r#"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"node my-hook.mjs"}]}]}}"#;
+    assert_ne!(with(other_hook), invocation_flags(&ours));
 }
