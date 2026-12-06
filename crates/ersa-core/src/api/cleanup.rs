@@ -69,10 +69,7 @@ pub(super) async fn list(
     // records may be ones their conversations have left.
     let unfollowed = core
         .sessions
-        .follow_conversations(|host| core.session_transport_for(host))
-        .await;
-    core.sessions
-        .reread_records(|host| core.session_transport_for(host))
+        .follow_and_reread(|host| core.session_transport_for(host))
         .await;
     let world = World::read(core).await?;
     let mut items = Vec::new();

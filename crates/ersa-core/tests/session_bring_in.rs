@@ -544,3 +544,48 @@ async fn a_record_brought_in_dates_from_when_its_conversation_began() {
     let listed = listed.as_array().unwrap().iter().find(|s| s["id"] == id);
     assert_eq!(listed.unwrap()["created_at"], "2026-11-01T09:00:00.000Z");
 }
+
+/// A session nothing has dated yet, its record unread since Core started,
+/// is not dated from a placeholder when its earlier record can't be read
+/// either: once its own record is read it dates from that, and once the
+/// earlier record is read, from when its conversation began.
+// verifies: FLOW-RESUME-SESSION-R44
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_not_yet_dated_keeps_no_placeholder_while_its_earlier_record_is_unread() {
+    let (backend, core, mut client, _root, isolated) = setup().await;
+    let folder = path(&isolated);
+    let at = |ts: &str| {
+        let mut user = fake::recorded_user("m-1", "carried on");
+        user.ts = Some(ts.into());
+        vec![user]
+    };
+    backend.record_of("rec-old", at("2026-11-01T09:00:00.000Z"), &folder, &folder);
+    backend.record_of("rec-new", at("2026-11-05T09:00:00.000Z"), &folder, &folder);
+    backend.carry_on("rec-new", &["rec-old"]);
+    let session = client
+        .result("session.bring_in", bring_in("rec-new", &isolated))
+        .await;
+    let id = session["id"].as_str().unwrap().to_string();
+    drop(client);
+
+    // Neither record can be read as Core starts again: nothing dates it.
+    let dir = shut_down(core).await;
+    backend.unreadable.lock().unwrap().insert("rec-new".into());
+    backend.unreadable.lock().unwrap().insert("rec-old".into());
+    let core = start_with_adapters(dir, |_| {}, vec![backend.adapter(fake::BACKEND)]).await;
+    let mut client = core.client().await;
+    backend.unreadable.lock().unwrap().remove("rec-new");
+
+    let session = listed(&mut client, &id).await.expect("listed");
+    assert_eq!(
+        session["created_at"], "2026-11-05T09:00:00.000Z",
+        "{session:#}"
+    );
+
+    backend.unreadable.lock().unwrap().clear();
+    let session = listed(&mut client, &id).await.expect("listed");
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+}

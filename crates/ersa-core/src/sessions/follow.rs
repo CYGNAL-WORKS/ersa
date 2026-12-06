@@ -19,7 +19,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use super::backend_only::{Folder, Listed, list_folders, summarize};
-use super::{Handle, SessionManager, is_rfc3339, send_current_tile};
+use super::{Handle, SessionManager, UNKNOWN_TIME, is_rfc3339, send_current_tile};
 use crate::admission::{Command, RecordOf, RowChange};
 use crate::lock;
 use crate::persistence::SessionRow;
@@ -54,6 +54,21 @@ struct Found {
 }
 
 impl SessionManager {
+    /// Has every session that is not running follow its conversation, then
+    /// reads each record again, so what is listed or judged next is the
+    /// record that carries the conversation on: for `session.list`
+    /// (FLOW-RESUME-SESSION-R41), the sweep (FLOW-CLEAN-UP-R34) and
+    /// `cleanup.list` (R35). Answers as [`Self::follow_conversations`] does.
+    pub async fn follow_and_reread(
+        &self,
+        transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
+    ) -> Option<HashSet<String>> {
+        let unfollowed = self.follow_conversations(&transport_for).await;
+        // Turns taken outside Ersa show, by each record (PROTO-CORE-API-R75).
+        self.reread_records(&transport_for).await;
+        unfollowed
+    }
+
     /// Moves every session that is not running to the record that carries
     /// its conversation on, where one does (FLOW-RESUME-SESSION-R41): for
     /// `session.list`, and for the sweep, which judges a session's activity
@@ -71,7 +86,7 @@ impl SessionManager {
     /// listed, so the sweep judges none of their sessions
     /// (FLOW-CLEAN-UP-R34); `None` when the sessions could not be read, and
     /// so none followed.
-    pub async fn follow_conversations(
+    async fn follow_conversations(
         &self,
         transport_for: impl Fn(&str) -> Option<Arc<dyn Transport>>,
     ) -> Option<HashSet<String>> {
@@ -302,6 +317,10 @@ impl SessionManager {
                 let dated = presented.date_created();
                 presented.earlier_began = match conversation_began(earlier, &reads) {
                     Some(began) => began,
+                    // Nothing has dated the session yet, as when its own
+                    // record could not be read either: there is no date to
+                    // keep, and the placeholder is none.
+                    None if dated == UNKNOWN_TIME => presented.earlier_began.clone(),
                     // Held as the date to keep, so a record begun later,
                     // as one moved to, does not change it until the read
                     // answers again.
