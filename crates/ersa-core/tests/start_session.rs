@@ -428,7 +428,7 @@ async fn a_first_message_refused_once_running_leaves_the_session() {
     );
     let ids = session_ids(&mut client).await;
     let left: Vec<&String> = ids.iter().filter(|id| **id != lead).collect();
-    assert_eq!(left.len(), 1, "{ids:?}");
+    assert_eq!(left.len(), 1, "sessions other than the caller");
     assert!(text(&result).contains("\"Helper\""), "{result:#}");
     assert!(text(&result).contains(left[0].as_str()), "{result:#}");
 }
@@ -499,7 +499,7 @@ async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
     });
     until("the new session is listed", async || {
         let ids = session_ids(&mut client).await;
-        seen(ids.len() == 2, ids)
+        seen(ids.len() == 2, format!("{} sessions", ids.len()))
     })
     .await;
     // The adapter drops the call's future when the CLI cancels it.
@@ -511,7 +511,10 @@ async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
         let ids = session_ids(&mut client).await;
         let made = workspaces(&mut client, &project_id).await;
         let gone = ids == [lead.clone()] && made == before;
-        seen(gone, json!({ "sessions": ids, "workspaces": made }))
+        seen(
+            gone,
+            format!("{} sessions, {} workspaces", ids.len(), made.len()),
+        )
     })
     .await;
     drop(held);
