@@ -472,9 +472,17 @@ describe("the tiles beneath a tile", () => {
     expect(beneath(tree)).toEqual({ orphan: ["child"] });
   });
 
-  it("shows sessions that name each other as starting sessions, which Core never lists, each in its own place", () => {
-    const tree = arranged([started("a", "b", at(9)), started("b", "a", at(10)), started("self", "self", at(11))]);
-    expect(byGroup(tree)[0]).toEqual(["ersa", ["self", "b", "a"]]);
-    expect(beneath(tree)).toEqual({});
+  // verifies: FLOW-ORGANIZE-SESSIONS-R49
+  it("takes a session started by itself as started by none, and shows a line that leads back round, and what it started, each in its own place", () => {
+    const tree = arranged([
+      started("a", "b", at(9)),
+      started("b", "a", at(10)),
+      started("from-loop", "a", at(11)),
+      started("self", "self", at(12)),
+      started("from-self", "self", at(13)),
+    ]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["self", "from-loop", "b", "a"]]);
+    // A session started by itself has no starting session, so what it started sits beneath it.
+    expect(beneath(tree)).toEqual({ self: ["from-self"] });
   });
 });

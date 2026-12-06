@@ -1843,7 +1843,11 @@ describe("pinning a session from its tile", () => {
     expect(document.activeElement).toBe(within(rail()).getByRole("button", { name: /^Pinned/ }));
   });
 
-  it("gives keyboard focus to the count of the tile a moved tile now sits beneath, while its tiles beneath are collapsed", async () => {
+  // verifies: FLOW-ORGANIZE-SESSIONS-R48
+  it.each([
+    ["the count of the tile it now sits beneath", false],
+    ["the heading of its group, which holds that tile collapsed too", true],
+  ] as const)("gives keyboard focus, as a moved tile lands beneath a tile whose tiles beneath are collapsed, to %s", async (_, groupCollapsed) => {
     // s3 and s4 were started by s1; s3, pinned, sits apart in the Pinned group until it is unpinned.
     let listed: Session[] = [
       { ...session("s1", "alpha", "2026-11-01T09:00:00Z"), title: "Fix the build" },
@@ -1852,7 +1856,7 @@ describe("pinning a session from its tile", () => {
     ];
     const core = fakeCore({
       "session.list": () => listed,
-      "settings.get": () => ({ rail: { collapsed_started: ["s1"] } }),
+      "settings.get": () => ({ rail: { collapsed_started: ["s1"], ...(groupCollapsed ? { collapsed: { project: ["alpha"] } } : {}) } }),
       "session.arrange": (params: { id: string; pinned: boolean }) => {
         listed = listed.map((s) => (s.id === params.id ? { ...s, pinned: params.pinned } : s));
         return listed.find((s) => s.id === params.id);
@@ -1869,7 +1873,7 @@ describe("pinning a session from its tile", () => {
     await settle();
     await settle();
     expect(within(rail()).getByRole("button", { name: "2 started sessions" })).toBe(count);
-    expect(document.activeElement).toBe(count);
+    expect(document.activeElement).toBe(groupCollapsed ? within(rail()).getByRole("button", { name: /^alpha/ }) : count);
   });
 
   it("slides each moved tile and heading from where it was over motion-settle with motion-ease-in-out", async () => {
