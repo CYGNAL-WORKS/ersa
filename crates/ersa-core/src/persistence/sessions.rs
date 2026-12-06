@@ -73,7 +73,8 @@ pub struct SessionRow {
 
 const SESSION_COLUMNS: &str = "s.id, s.workspace_id, s.host_id, s.backend, s.backend_session_id, \
      s.mode, w.path, s.model, s.effort, s.permission_mode, s.archived, s.deleting, \
-     s.pinned, s.section_id, s.forked_from, s.forked_through, s.model_at, s.effort_at, s.permission_mode_at, s.unseen, \n     s.started_by";
+     s.pinned, s.section_id, s.forked_from, s.forked_through, s.model_at, s.effort_at, s.permission_mode_at, s.unseen, \
+     s.started_by";
 
 impl Store {
     /// Records a new session. Whether its workspace takes one is admission's
