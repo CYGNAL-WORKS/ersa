@@ -3,6 +3,8 @@
 // pointer or keyboard, says its tool, target, state and whether it is open, nests a subagent's calls inside the call
 // that started them, and the thinking row opens to its summary.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -436,5 +438,92 @@ describe("a tool card's open part as it opens and closes", () => {
     await ended();
     // Nothing of either ease is left on it: closed, the stylesheet holds it at nothing.
     expect([part.getAttribute("style"), part.dataset.easing]).toEqual([null, undefined]);
+  });
+});
+
+describe("a tool card whose result carries images", () => {
+  // A PNG header stating 640 by 480, so the image's place is set from it before it draws.
+  const header = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 128, 0, 0, 1, 224, 8, 6, 0, 0, 0];
+  const png = btoa(String.fromCharCode(...header));
+  const picture: Event = {
+    type: "tool.result",
+    tool_use_id: "r1",
+    content: "",
+    is_error: false,
+    images: [
+      { media_type: "image/png", data: png },
+      { media_type: "image/jpeg", data: "/9j/4AAQ" },
+    ],
+  };
+
+  // verifies: FLOW-CO-WORK-R03
+  it("shows each image under Output as a message's attached image, in its order, and never says No output", () => {
+    show([read, picture]);
+    const row = screen.getByRole("button", { name: /^Read / });
+    fireEvent.click(row);
+    const part = openPart(row);
+    const images = within(part).getAllByRole("img", { name: "Attached image" }) as HTMLImageElement[];
+    expect(images.map((i) => i.getAttribute("src"))).toEqual([`data:image/png;base64,${png}`, "data:image/jpeg;base64,/9j/4AAQ"]);
+    // Each in the place a message's image takes, sized from its header with its proportions kept.
+    const place = images[0]!.closest(".tool-images > li > .attachment-image") as HTMLElement;
+    expect(place.hasAttribute("data-sized")).toBe(true);
+    expect(place.style.getPropertyValue("--image-width")).toBe("640px");
+    expect(place.style.getPropertyValue("--image-ratio")).toBe("640 / 480");
+    expect(within(part).getByText("Output")).toBeTruthy();
+    expect(within(part).queryByText("No output")).toBeNull();
+    expect(part.querySelector(".tool-output")).toBeNull();
+  });
+
+  // verifies: FLOW-CO-WORK-R03
+  it("shows the images above the result's text, and a failed result's under Error", () => {
+    show([read, { ...picture, content: "Saved a copy", is_error: true } as Event]);
+    const row = screen.getByRole("button", { name: /^Read / });
+    fireEvent.click(row);
+    const body = openPart(row).querySelector(".tool-open-body") as HTMLElement;
+    const order = [...body.querySelectorAll(":scope > :is(.tool-label, .tool-images, .tool-output)")].map((e) => e.textContent === "" ? e.className : (e.textContent ?? ""));
+    expect(order.slice(-3)).toEqual(["Error", "tool-images", "Saved a copy"]);
+  });
+
+  // verifies: FLOW-CO-WORK-R03
+  it("draws an image at most size-attachment-image either way, keeping its proportions", () => {
+    const css = readFileSync(join(import.meta.dirname, "AttachedImage.css"), "utf8");
+    const rule = (selector: string) => {
+      const from = css.slice(css.indexOf(`${selector} {`));
+      return from.slice(0, from.indexOf("}"));
+    };
+    expect(rule(".attachment-image")).toMatch(/max-width: var\(--size-attachment-image\);[\s\S]*max-height: var\(--size-attachment-image\);/);
+    expect(rule(".attachment-image[data-sized]")).toMatch(/aspect-ratio: var\(--image-ratio\);/);
+    expect(rule(".attachment-image[data-sized]")).toMatch(/width: min\(var\(--image-width\), var\(--size-attachment-image\), calc\(var\(--size-attachment-image\) \* var\(--image-aspect\)\)\);/);
+    expect(rule(".attachment-image[data-sized] img")).toMatch(/object-fit: contain;/);
+  });
+
+  it("eases the open card's height when its result arrives while it is open", async () => {
+    const plain = HTMLElement.prototype.getBoundingClientRect;
+    try {
+      motionSetting(false);
+      const runs = fakeAnimations();
+      document.documentElement.style.setProperty("--motion-settle", "260ms");
+      document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+      let tall = 40;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        return { height: this.matches(".tool-open[data-open]") ? tall : 0, width: 0 } as DOMRect;
+      };
+      const view = (steps: Event[]) =>
+        createElement(Transcript, { title: "Tools", view: { id: "s1", transcript: transcriptOf(steps), stream: { state: "live" as const } }, onDecide: () => {}, onAnswer: () => {} });
+      const { rerender } = render(view([read]));
+      const row = screen.getByRole("button", { name: /^Read / });
+      fireEvent.click(row);
+      runs[0]!.animation.finish();
+      await ended();
+      tall = 280;
+      rerender(view([read, picture]));
+      expect(runs.at(-1)?.keyframes).toEqual([{ height: "40px" }, { height: "280px" }]);
+      runs.at(-1)!.animation.finish();
+      await ended();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = plain;
+      document.documentElement.removeAttribute("style");
+      dropAnimations();
+    }
   });
 });

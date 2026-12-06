@@ -148,7 +148,7 @@ describe("a message's attachments in the transcript", () => {
 
   // verifies: FLOW-SEND-MESSAGE-R11
   it("fits a picture whose pixels disagree with its header inside the place, never stretched", () => {
-    const css = readFileSync(join(import.meta.dirname, "Transcript.css"), "utf8");
+    const css = readFileSync(join(import.meta.dirname, "AttachedImage.css"), "utf8");
     const rule = css.slice(css.indexOf(".attachment-image[data-sized] img {"));
     expect(rule.slice(0, rule.indexOf("}"))).toMatch(/object-fit: contain;/);
   });

@@ -12,7 +12,7 @@
       "properties": {
         "v": {
           "description": "Event schema version. Bumped when any event's meaning or shape changes, including the lifecycle events Core emits itself.",
-          "const": 8
+          "const": 9
         },
         "session_id": { "type": "string", "minLength": 1 },
         "seq": {
@@ -282,7 +282,20 @@
           "type": ["string", "array", "object"]
         },
         "is_error": { "type": "boolean" },
-        "duration_ms": { "type": "integer", "minimum": 0 }
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "images": {
+          "description": "Each image the result carries, in its order, as base64 data; the adapter takes them out of content, which is then the result's other content, an empty string when it held only images. Absent when there are none.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["media_type", "data"],
+            "properties": {
+              "media_type": { "type": "string" },
+              "data": { "type": "string" }
+            }
+          }
+        }
       }
     },
     "tool.progress": {

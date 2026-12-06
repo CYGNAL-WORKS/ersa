@@ -2065,3 +2065,38 @@ fn a_message_from_another_session_is_from_that_session_read_back() {
         );
     }
 }
+
+// verifies: PROTO-AGENT-EVENTS-R28
+#[test]
+fn an_image_a_tool_returned_is_read_back_from_the_record_in_images() {
+    let records = record_fixtures();
+    let results = |name: &str| -> Vec<ToolResult> {
+        let record = records
+            .iter()
+            .find(|r| r.name == name)
+            .unwrap_or_else(|| panic!("no record {name}"));
+        project_record(&record.text)
+            .into_iter()
+            .filter_map(|e| match e.event {
+                Event::ToolResult(r) if !r.images.is_empty() => Some(r),
+                _ => None,
+            })
+            .collect()
+    };
+    let picture = ToolImage {
+        media_type: "image/png".into(),
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQqnqEFTEMLQkA6vNhgffDdFYAAAAASUVORK5CYII=".into(),
+    };
+
+    let read = results("2.1.330/05-read-image");
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].tool_use_id, "toolu_013goakHe3mHxzMtoUmNu8yU");
+    assert_eq!(read[0].images, vec![picture.clone()]);
+    assert_eq!(read[0].content, ToolResultContent::Text(String::new()));
+
+    let mcp = results("2.1.330/10-mcp-tool-calls");
+    assert_eq!(mcp.len(), 1);
+    assert_eq!(mcp[0].tool_use_id, "toolu_013FkCpMZWvNz37bfZFzqduz");
+    assert_eq!(mcp[0].images, vec![picture]);
+    assert_eq!(mcp[0].content, ToolResultContent::Text(String::new()));
+}

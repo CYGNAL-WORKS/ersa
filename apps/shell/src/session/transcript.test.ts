@@ -185,6 +185,23 @@ describe("event order and endings", () => {
     expect(shown.lastSeq).toBe(2);
   });
 
+  // verifies: FLOW-CO-WORK-R03
+  it("keeps the images a tool's result carries with its result, in their order, and none when it carries none", () => {
+    const images = [
+      { media_type: "image/png", data: "AAA" },
+      { media_type: "image/jpeg", data: "BBB" },
+    ];
+    const shown = play([
+      envelope(0, { type: "tool.requested", tool_use_id: "t", name: "Read", input: { file_path: "picture.png" } }),
+      envelope(1, { type: "tool.result", tool_use_id: "t", content: "", is_error: false, images }),
+      envelope(2, { type: "tool.requested", tool_use_id: "u", name: "Read", input: { file_path: "a.txt" } }),
+      envelope(3, { type: "tool.result", tool_use_id: "u", content: "text", is_error: false }),
+    ]);
+    expect(shown.items[0]).toMatchObject({ result: { content: "", images } });
+    const plain = shown.items[1];
+    expect(plain?.kind === "tool" && plain.result && "images" in plain.result).toBe(false);
+  });
+
   it("shows every field of a permission request's input", () => {
     const html = render(
       play([
