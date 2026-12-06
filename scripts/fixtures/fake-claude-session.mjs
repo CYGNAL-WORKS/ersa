@@ -7,7 +7,7 @@
 //   --version         prints a version (FAKE_CLAUDE_VERSION, else 2.1.999)
 //   (anything else)   a stream-json session: initialize, rename_session, user messages
 //
-// Each start appends `{ "start": argv }` to FAKE_SESSION_LOG. A user message's
+// Each start appends `{ "start": argv, "cwd": <its folder> }` to FAKE_SESSION_LOG. A user message's
 // text says what the session plays:
 //   PLAY list <peer>          a ListAgents call; the listing shows three other sessions
 //                             on the machine, this session and <peer>, and the agent
@@ -54,7 +54,7 @@ if (argv[0] === "--version") {
 }
 const LOG = process.env.FAKE_SESSION_LOG;
 const log = (o) => LOG && appendFileSync(LOG, JSON.stringify(o) + "\n");
-log({ start: argv, env_brief: process.env.CLAUDE_CODE_BRIEF ?? null });
+log({ start: argv, cwd: process.cwd(), env_brief: process.env.CLAUDE_CODE_BRIEF ?? null });
 
 const arg = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
 const sessionId = arg("--session-id") ?? randomUUID();
