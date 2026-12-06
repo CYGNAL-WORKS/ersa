@@ -14,6 +14,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-
-
-
+- [ ] 2026-12-05 FLOW-CLEAN-UP: R34 and R35 don't say how a session is judged when its conversation could not be followed this time (its folder's listing failed or ran out of time, its workspace's follow turn did not come in time, or Core could not read its sessions). Built (#857) as the issue's Area and the sweep do: the sweep leaves such a session unjudged, and `cleanup.list` does not offer its workspace as inactive this time, though one whose sessions are all archived is still offered. `cleanup.list` also reads each session's record again after following, as `session.list` does, so a moved session is judged by its new record's last activity.
