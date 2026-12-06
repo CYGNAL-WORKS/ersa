@@ -127,7 +127,18 @@ test("fails when a session started with Ersa's own invocation is bare, and names
   const { code, out } = compare(t, [{ name: "hello", lines: [FULL_INIT, RESULT] }], newer);
   assert.equal(code, 1, out);
   assert.match(out, /^## Minimal mode$/m);
-  assert.match(out, /^Started in minimal mode, which Ersa can't use, with Ersa's own invocation: hello\.$/m);
+  assert.match(out, /^Started in minimal mode, which Ersa can't use, with Ersa's own invocation: 00-hello\.$/m);
+  assert.match(out, /^Sessions counted: 2\.$/m);
+});
+
+test("the bare check reads every recording, also one whose name a later recording repeats", (t) => {
+  const newer = [
+    { name: "hello", number: 1, lines: [BARE_INIT, RESULT] },
+    { name: "hello", number: 5, lines: [FULL_INIT, RESULT] },
+  ];
+  const { code, out } = compare(t, [{ name: "hello", lines: [FULL_INIT] }], newer);
+  assert.equal(code, 1, out);
+  assert.match(out, /^Started in minimal mode, which Ersa can't use, with Ersa's own invocation: 01-hello\.$/m);
   assert.match(out, /^Sessions counted: 2\.$/m);
 });
 
@@ -137,6 +148,10 @@ test("the bare check counts only Ersa's own invocation, and only all three field
     { name: "bare-mode", lines: [BARE_INIT, RESULT], args: [...ERSA_ARGS, "--bare"] },
     // A user's own --settings beside the guard's: not Ersa's invocation.
     { name: "no-auto-memory", lines: [BARE_INIT, RESULT], args: [...ERSA_ARGS, "--settings", JSON.stringify({ autoMemoryEnabled: false })] },
+    // The guard with a user's own setting in the same --settings, or another
+    // hook beside it: not the guard alone, so not Ersa's invocation.
+    { name: "guard-and-more", lines: [BARE_INIT, RESULT], args: [...ERSA_ARGS, "--settings", JSON.stringify({ ...JSON.parse(GUARD), autoMemoryEnabled: false })] },
+    { name: "guard-and-a-hook", lines: [BARE_INIT, RESULT], args: [...ERSA_ARGS, "--settings", JSON.stringify({ hooks: { ...JSON.parse(GUARD).hooks, Stop: [] } })] },
     // Signed out with auto-memory off: two of three missing, not bare.
     { name: "signed-out", lines: [{ type: "system", subtype: "init", messaging_socket_path: "x" }, RESULT] },
     // A sign-in recording's running session is counted too.

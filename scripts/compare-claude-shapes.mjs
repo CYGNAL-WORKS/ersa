@@ -42,6 +42,10 @@ import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ERSA_ARGS } from "./claude-invocation.mjs";
+import { GUARD_HOOK } from "./scratch-pair.mjs";
+
+// The guard script's file name, as its hook command names it.
+const GUARD_SCRIPT = basename(GUARD_HOOK);
 
 // The flags Ersa adds for one session rather than for every one, as the
 // adapter's conformance test sets them aside (PROTO-CLAUDE-CODE-STREAM-R54).
@@ -64,6 +68,14 @@ const typeOf = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof
 // the highest-numbered recording of each name.
 function casesOf(dir) {
   const cases = new Map();
+  for (const r of recordingsOf(dir)) cases.set(r.name, r);
+  return cases;
+}
+
+// Every recording of a version folder, in the folder and under sign-in/,
+// lowest number first: { name, stem, at, label }.
+function recordingsOf(dir) {
+  const all = [];
   for (const sub of ["", "sign-in"]) {
     const at = join(dir, sub);
     if (!existsSync(at)) continue;
@@ -71,9 +83,12 @@ function casesOf(dir) {
       .map((f) => /^(\d{2,})-(.+)\.jsonl$/.exec(f))
       .filter(Boolean)
       .sort((a, b) => Number(a[1]) - Number(b[1]));
-    for (const [file, , name] of found) cases.set(sub ? `${sub}/${name}` : name, { stem: file.slice(0, -".jsonl".length), at });
+    for (const [file, , name] of found) {
+      const stem = file.slice(0, -".jsonl".length);
+      all.push({ name: sub ? `${sub}/${name}` : name, stem, at, label: sub ? `${sub}/${stem}` : stem });
+    }
   }
-  return cases;
+  return all;
 }
 
 // A stream line's kind.
@@ -184,21 +199,23 @@ function isGuardOnly(json) {
   if (typeOf(settings) !== "object" || Object.keys(settings).join() !== "hooks") return false;
   const hooks = settings.hooks;
   if (typeOf(hooks) !== "object" || Object.keys(hooks).join() !== "PreToolUse" || !Array.isArray(hooks.PreToolUse)) return false;
-  return hooks.PreToolUse.every((m) => Array.isArray(m?.hooks) && m.hooks.every((h) => typeof h?.command === "string" && h.command.includes("scratch-guard-hook.mjs")));
+  return hooks.PreToolUse.every((m) => Array.isArray(m?.hooks) && m.hooks.every((h) => typeof h?.command === "string" && h.command.includes(GUARD_SCRIPT)));
 }
 
 // The newer folder's sessions started with Ersa's own invocation, and those in minimal mode.
-function minimalMode(cases) {
+// Every recording counts here, not only the latest of each name: an earlier
+// one in minimal mode is still evidence against the version.
+function minimalMode(dir) {
   const ours = invocationFlags(ERSA_ARGS);
   const minimal = [];
   let counted = 0;
-  for (const [name, { stem, at }] of cases) {
+  for (const { stem, at, label } of recordingsOf(dir)) {
     const meta = parse(existsSync(join(at, `${stem}.meta.json`)) ? readFileSync(join(at, `${stem}.meta.json`), "utf8") : "");
     const args = Array.isArray(meta?.args) ? meta.args.filter((a) => typeof a === "string") : [];
     if (invocationFlags(args) !== ours) continue;
     counted++;
     const init = linesOf(join(at, `${stem}.jsonl`)).find((m) => m?.type === "system" && m?.subtype === "init");
-    if (init && MINIMAL_MODE_MISSING.every((key) => !(key in init))) minimal.push(name);
+    if (init && MINIMAL_MODE_MISSING.every((key) => !(key in init))) minimal.push(label);
   }
   return { minimal, counted };
 }
@@ -216,7 +233,7 @@ export function compareShapes(olderDir, newerDir) {
   const now = itemsOf(newerCases, both);
   const changes = [...differences("Stream", before.stream, now.stream), ...differences("Session record", before.record, now.record)];
 
-  const { minimal, counted } = minimalMode(newerCases);
+  const { minimal, counted } = minimalMode(newerDir);
   const failed = minimal.length > 0 || counted === 0;
   const out = [
     `# Claude Code shapes: ${older} to ${newer}`,
