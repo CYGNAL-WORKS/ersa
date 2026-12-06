@@ -29,6 +29,58 @@ async fn setup() -> (Backend, TestCore, Client, Value, Value) {
     (backend, core, client, root, isolated)
 }
 
+/// The support's `ersa_session` returns only once Core holds what the
+/// session's record says of it, which a read begun after the stop has its
+/// answer brings in (#876): what a test then takes as `before` is what Core
+/// keeps. With that read held, `ersa_session` is still waiting; let go, it
+/// returns with the record's title and first time in Core's list.
+#[tokio::test(flavor = "multi_thread")]
+async fn ersa_session_returns_once_core_holds_what_the_record_says() {
+    let (backend, core, mut client, root, _isolated) = setup().await;
+    let summaries = backend.summary_gate.lock().await;
+    let read = backend.stats.summaries.load(Ordering::SeqCst);
+    let returned = std::sync::atomic::AtomicBool::new(false);
+    let make = async {
+        let made = ersa_session(&core, &mut client, &root, fake::BACKEND).await;
+        returned.store(true, Ordering::SeqCst);
+        made
+    };
+    let hold = async {
+        // The record's read has begun, and waits on the gate.
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while backend.stats.summaries.load(Ordering::SeqCst) == read {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the record was never read"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Still waiting while the read is held. The pause only limits how
+        // long a regression takes to show: the right code never returns here.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let early = returned.load(Ordering::SeqCst);
+        drop(summaries);
+        early
+    };
+    let ((id, _), early) = tokio::join!(make, hold);
+    assert!(
+        !early,
+        "ersa_session returned before Core held the record's summary"
+    );
+    let (_, listed) = held(&core).await;
+    let session = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap();
+    assert_eq!(session["title"], "from ersa", "{session:#}");
+    assert_eq!(
+        session["created_at"], "2026-11-01T00:00:00.000Z",
+        "{session:#}"
+    );
+}
+
 fn bring_in(backend_id: &str, workspace: &Value) -> Value {
     json!({
         "backend": fake::BACKEND,
@@ -512,4 +564,80 @@ async fn a_folder_that_does_not_answer_in_5_seconds_or_is_still_listed_is_permis
         assert!(std::time::Instant::now() < deadline, "never brought in");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+}
+
+/// A record brought in that carries on a conversation begun in an earlier
+/// record is answered dated from that record's first entry, as every list
+/// after it dates it.
+// verifies: FLOW-RESUME-SESSION-R44
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_brought_in_dates_from_when_its_conversation_began() {
+    let (backend, _core, mut client, _root, isolated) = setup().await;
+    let folder = path(&isolated);
+    let at = |ts: &str| {
+        let mut user = fake::recorded_user("m-1", "carried on");
+        user.ts = Some(ts.into());
+        vec![user]
+    };
+    backend.record_of("rec-old", at("2026-11-01T09:00:00.000Z"), &folder, &folder);
+    backend.record_of("rec-new", at("2026-11-05T09:00:00.000Z"), &folder, &folder);
+    backend.carry_on("rec-new", &["rec-old"]);
+
+    let session = client
+        .result("session.bring_in", bring_in("rec-new", &isolated))
+        .await;
+
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+    let id = session["id"].as_str().unwrap();
+    let listed = client.result("session.list", json!({})).await;
+    let listed = listed.as_array().unwrap().iter().find(|s| s["id"] == id);
+    assert_eq!(listed.unwrap()["created_at"], "2026-11-01T09:00:00.000Z");
+}
+
+/// A session nothing has dated yet, its record unread since Core started,
+/// is not dated from a placeholder when its earlier record can't be read
+/// either: once its own record is read it dates from that, and once the
+/// earlier record is read, from when its conversation began.
+// verifies: FLOW-RESUME-SESSION-R44
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_not_yet_dated_keeps_no_placeholder_while_its_earlier_record_is_unread() {
+    let (backend, core, mut client, _root, isolated) = setup().await;
+    let folder = path(&isolated);
+    let at = |ts: &str| {
+        let mut user = fake::recorded_user("m-1", "carried on");
+        user.ts = Some(ts.into());
+        vec![user]
+    };
+    backend.record_of("rec-old", at("2026-11-01T09:00:00.000Z"), &folder, &folder);
+    backend.record_of("rec-new", at("2026-11-05T09:00:00.000Z"), &folder, &folder);
+    backend.carry_on("rec-new", &["rec-old"]);
+    let session = client
+        .result("session.bring_in", bring_in("rec-new", &isolated))
+        .await;
+    let id = session["id"].as_str().unwrap().to_string();
+    drop(client);
+
+    // Neither record can be read as Core starts again: nothing dates it.
+    let dir = shut_down(core).await;
+    backend.unreadable.lock().unwrap().insert("rec-new".into());
+    backend.unreadable.lock().unwrap().insert("rec-old".into());
+    let core = start_with_adapters(dir, |_| {}, vec![backend.adapter(fake::BACKEND)]).await;
+    let mut client = core.client().await;
+    backend.unreadable.lock().unwrap().remove("rec-new");
+
+    let session = listed(&mut client, &id).await.expect("listed");
+    assert_eq!(
+        session["created_at"], "2026-11-05T09:00:00.000Z",
+        "{session:#}"
+    );
+
+    backend.unreadable.lock().unwrap().clear();
+    let session = listed(&mut client, &id).await.expect("listed");
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
 }

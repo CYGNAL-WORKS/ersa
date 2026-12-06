@@ -33,7 +33,7 @@ export interface Envelope {
   /**
    * Event schema version. Bumped when any event's meaning or shape changes, including the lifecycle events Core emits itself.
    */
-  v: 8;
+  v: 9;
   session_id: string;
   /**
    * Gap-free and increasing within a session; assigned by Core.
@@ -185,6 +185,13 @@ export interface ToolResult {
   content: string | unknown[] | {};
   is_error: boolean;
   duration_ms?: number;
+  /**
+   * Each image the result carries, in its order, as base64 data; the adapter takes them out of content, which is then the result's other content, an empty string when it held only images. Absent when there are none.
+   */
+  images?: {
+    media_type: string;
+    data: string;
+  }[];
 }
 export interface ToolProgress {
   type: "tool.progress";

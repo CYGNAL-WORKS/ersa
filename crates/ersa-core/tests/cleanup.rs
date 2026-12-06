@@ -139,6 +139,130 @@ async fn sessions_inactive_that_many_days_list_their_workspace() {
     assert!(ids(&list(&mut s, 90).await, "workspace").is_empty());
 }
 
+/// What a test keeps of the fake backend's records once Core has it.
+struct Shared {
+    records: fake::Records,
+    filed: fake::Filed,
+    earlier: fake::Earlier,
+    folder_listings: fake::FolderListings,
+}
+
+impl Shared {
+    fn of(fake: &FakeAdapter) -> Shared {
+        Shared {
+            records: Arc::clone(&fake.records),
+            filed: Arc::clone(&fake.filed),
+            earlier: Arc::clone(&fake.earlier),
+            folder_listings: Arc::clone(&fake.folder_listings),
+        }
+    }
+}
+
+/// A record `id` of the fake backend, filed in `workspace`'s folder,
+/// whose entries are all at `at`.
+fn recorded_at(fake: &Shared, workspace: &Value, id: &str, at: time::OffsetDateTime) {
+    let at = ersa_core::persistence::rfc3339(at);
+    let mut user = fake::recorded_user("m-1", "carried on");
+    user.ts = Some(at.clone());
+    let mut reply = fake::recorded_reply("m-1", "done");
+    reply.ts = Some(at);
+    fake.records
+        .lock()
+        .unwrap()
+        .insert(id.into(), vec![user, reply]);
+    let folder = workspace["path"].as_str().unwrap().to_string();
+    let filed = fake::FiledRecord {
+        under: folder.clone(),
+        cwd: folder,
+    };
+    fake.filed.lock().unwrap().insert(id.into(), filed);
+}
+
+/// Session `id`'s backend id, as `session.list` gives it.
+async fn backend_id_of(s: &mut Setup, id: &str) -> String {
+    let listed = s.client.result("session.list", json!({})).await;
+    let session = listed.as_array().unwrap().iter().find(|x| x["id"] == id);
+    session.unwrap()["backend_session_id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// A session whose conversation the backend's own tools carried on under a
+/// newer record that was recently active is judged by that record: the
+/// list moves it there first, as `session.list` would, and its workspace
+/// is not offered as inactive. One whose conversation went nowhere is.
+// verifies: FLOW-CLEAN-UP-R35
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workspace_whose_conversation_went_on_elsewhere_is_not_inactive() {
+    let fake = FakeAdapter::new(1);
+    let adapter = Shared::of(&fake);
+    let (mut s, clock) = listing_over(fake, |_| {}).await;
+    let carried = s.workspace().await;
+    let session = session_in(&mut s, &carried).await;
+    let left = s.workspace().await;
+    session_in(&mut s, &left).await;
+    let backend_id = backend_id_of(&mut s, &session).await;
+    // Carried on a day before the list reads the time.
+    let recently = time::OffsetDateTime::now_utc() + 30 * DAY;
+    recorded_at(&adapter, &carried, "rec-next", recently);
+    adapter
+        .earlier
+        .lock()
+        .unwrap()
+        .insert("rec-next".into(), vec![backend_id]);
+    clock.time_passed(31 * DAY);
+
+    let listed = list(&mut s, 30).await;
+
+    assert_eq!(ids(&listed, "workspace"), vec![ws_id(&left)], "{listed}");
+    let rows = s.core.core().store.sessions().await.unwrap();
+    let row = rows.iter().find(|row| row.id == session).unwrap();
+    assert_eq!(row.backend_session_id.as_deref(), Some("rec-next"));
+}
+
+/// A workspace whose sessions could not follow their conversations this
+/// time, because its folder could not be listed, is not judged inactive:
+/// its sessions' records may be ones their conversations have left. One
+/// whose sessions are all archived is listed all the same.
+// verifies: FLOW-CLEAN-UP-R35
+// verifies: FLOW-CLEAN-UP-R36
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workspace_whose_sessions_could_not_follow_is_not_judged_inactive() {
+    let fake = FakeAdapter::new(1);
+    let adapter = Shared::of(&fake);
+    let (mut s, clock) = listing_over(fake, |_| {}).await;
+    let unlisted = s.workspace().await;
+    session_in(&mut s, &unlisted).await;
+    let left = s.workspace().await;
+    session_in(&mut s, &left).await;
+    // Kept by the sweep for its uncommitted file once archived.
+    let archived = s.workspace().await;
+    let session = session_in(&mut s, &archived).await;
+    std::fs::write(
+        folder(&archived).join("notes.txt"),
+        "mine
+",
+    )
+    .unwrap();
+    archive(&mut s, &clock, &session).await;
+    for workspace in [&unlisted, &archived] {
+        let folder = workspace["path"].as_str().unwrap().to_string();
+        adapter
+            .folder_listings
+            .lock()
+            .unwrap()
+            .insert(folder, fake::FolderListing::Fails);
+    }
+    clock.time_passed(31 * DAY);
+
+    let listed = list(&mut s, 30).await;
+
+    let mut expected = vec![ws_id(&left), ws_id(&archived)];
+    expected.sort();
+    assert_eq!(ids(&listed, "workspace"), expected, "{listed}");
+}
+
 /// `inactive_days` is 30, 60 or 90; anything else is `invalid_params`.
 // verifies: FLOW-CLEAN-UP-R11
 #[tokio::test(flavor = "multi_thread")]

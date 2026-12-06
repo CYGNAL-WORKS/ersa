@@ -333,6 +333,9 @@ export const enUS = {
       // Under its label, in place of a part with nothing in it.
       noInputLabel: "No input",
       noOutputLabel: "No output",
+      // An image the call's result carries, by the tool's name, for assistive technology and in its place when it
+      // fails to draw: nobody attached it (FLOW-CO-WORK-R03).
+      imageLabel: "Image from {tool}",
       // How long a call took or has run, in its two largest units, abbreviated (CONTENT.md).
       duration: {
         secondsLabel: "{seconds}s",

@@ -21,6 +21,8 @@ A check that asks for the real backend runs the owner's own Claude Code and spen
 - When the check ends, the harness removes the records its sessions left in his Claude folder: the record folder of each folder under `dir`, and the registry file of each CLI it ended that names one of them. It lists nothing else there.
 - Its screenshots are never published (Put the screenshots in the pull request).
 
+The recorders (`scripts/record-claude*.mjs`) keep the same word. A recorder starts a CLI only when `ERSA_CLAUDE` names a `.mjs` stand-in, or when the owner has set `ERSA_OWNER_ALLOWS_REAL_CLAUDE=1` for that run, signed in or not. Anything else, such as `claude` on the path, or `ERSA_CLAUDE` naming `claude.exe`, a `.js` or a `.cmd`, it refuses before it parses its arguments, installs, writes or starts anything, with a message that names the variable and this page. The recorders' driver takes the variable out of the CLI's environment. The sign-in recorder's `--cli-version` installs a CLI, so it counts as the installed one unless `ERSA_NPM` names a `.mjs` stand-in npm. Leave a recording that needs the word to the owner, as for a check.
+
 ## Write one
 
 Put it in `apps/shell/live/<name>.live.ts`, and import `test` and `expect` from `./harness`. The `ersa` fixture gives you:

@@ -10,6 +10,7 @@ import { type DiffLine, type FileDiff, diffCounts, fileDiffs } from "../session/
 import { type ShownTarget, type ToolState, relativePath, shownTarget, toolDetail, toolState } from "../session/toolCard";
 import type { Item } from "../session/transcript";
 import { useSizeEase } from "../theme/motion";
+import { AttachedImage } from "./AttachedImage";
 import { Icon } from "./Icon";
 import { Revealed } from "./Revealed";
 import "./ToolCard.css";
@@ -72,8 +73,9 @@ export function StateMark({ state }: { state: ToolState | "none" }) {
  * through the motion module's size ease (DESIGN.md, Motion: Resize), as the rail's groups do, so what follows slides
  * rather than jumps.
  */
-function OpenPart({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
-  const ref = useSizeEase<HTMLDivElement>(open);
+function OpenPart({ id, open, settled, children }: { id: string; open: boolean; settled?: boolean; children: ReactNode }) {
+  // A result arriving while the card is open grows it, an image most of all: that eases too, as opening does.
+  const ref = useSizeEase<HTMLDivElement>(open && (settled ? "settled" : "open"));
   return (
     <div ref={ref} id={id} className="tool-open" data-open={open || undefined} inert={!open || undefined}>
       <div className="tool-open-inner">{children}</div>
@@ -192,7 +194,7 @@ export function ToolCard({
         </span>
         <Chevron />
       </button>
-      <OpenPart id={id} open={open}>
+      <OpenPart id={id} open={open} settled={item.result !== undefined}>
         {diffs ? <DiffChange diffs={diffs} item={item} workspace={context.workspace} /> : <ToolOpenBody item={item} calls={calls} context={context} />}
       </OpenPart>
     </div>
@@ -215,17 +217,31 @@ function ToolOpenBody({ item, calls, context }: { item: Tool; calls: readonly To
           ))}
         </div>
       )}
-      {item.result && <Outcome result={item.result} />}
+      {item.result && <Outcome result={item.result} tool={item.name} />}
     </div>
   );
 }
 
-/** A call's output under "Output", or its error under "Error", shared by a tool card and a failed diff card. */
-function Outcome({ result }: { result: NonNullable<Tool["result"]> }) {
+/**
+ * A call's output under "Output", or its error under "Error", shared by a tool card and a failed diff card: each image
+ * the result carries as an attached image shows in a message (FLOW-CO-WORK-R03), then its text. A result with images
+ * and no text has output, so it never reads "No output".
+ */
+function Outcome({ result, tool }: { result: NonNullable<Tool["result"]>; tool: string }) {
+  const images = result.images ?? [];
+  const label = String(t("transcript.tool.imageLabel", { tool }));
   return (
     <>
       <span className="tool-label">{result.isError ? t("transcript.tool.errorLabel") : t("transcript.tool.outputLabel")}</span>
-      {result.content !== "" ? <pre className="tool-output mono">{result.content}</pre> : <p className="tool-empty">{t("transcript.tool.noOutputLabel")}</p>}
+      {images.length > 0 && (
+        <ul className="tool-images">
+          {images.map((image, i) => (
+            <AttachedImage key={i} image={image} label={label} />
+          ))}
+        </ul>
+      )}
+      {result.content !== "" && <pre className="tool-output mono">{result.content}</pre>}
+      {result.content === "" && images.length === 0 && <p className="tool-empty">{t("transcript.tool.noOutputLabel")}</p>}
     </>
   );
 }
@@ -305,7 +321,7 @@ function DiffChange({ diffs, item, workspace }: { diffs: readonly FileDiff[]; it
       ))}
       {item.result?.isError && (
         <div className="tool-open-body">
-          <Outcome result={item.result} />
+          <Outcome result={item.result} tool={item.name} />
         </div>
       )}
     </div>

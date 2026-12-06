@@ -36,8 +36,9 @@
 //
 // Writes docs/briefs/protocol/fixtures/claude-code/<version>/structure/<NN>-<name>.json,
 // or <NN>-<name>.json under --out, where <version> is what `claude --version`
-// answers. Set ERSA_CLAUDE to the claude executable if it is not on PATH (a
-// `.mjs` file runs under Node).
+// answers. ERSA_CLAUDE names a `.mjs` stand-in to run in place of the CLI;
+// the installed CLI (ERSA_CLAUDE naming it, or `claude` on PATH) starts only
+// on the owner's word (claude-invocation.mjs, The owner's word).
 //
 // The fixture holds structure only: for each record a stand-in name (r1, r2,
 // … in the order their conversations start), its entries counted by kind,
@@ -66,7 +67,7 @@ import { homedir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ERSA_ARGS, cliVersion, encodeCwd, recordingRun, removeAtExit, runCommand, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
+import { ERSA_ARGS, claudeOrRefuse, cliVersion, encodeCwd, namedClaude, recordingRun, removeAtExit, runCommand, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
 import { nextFixtureNumber, writeRecording } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -379,7 +380,7 @@ const READING = {
 
 // --- The command line -------------------------------------------------------
 
-const CLAUDE = process.env.ERSA_CLAUDE || "claude";
+const CLAUDE = namedClaude();
 
 // The environment the scratch CLI runs with (claude-invocation.mjs): the
 // inherited one without anything of the CLI or the account that started this
@@ -644,6 +645,8 @@ function project(name, folder, outDir) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // Before anything else: the installed CLI starts only on the owner's word.
+  claudeOrRefuse(CLAUDE);
   const argv = process.argv.slice(2);
   const option = (flag) => {
     const i = argv.indexOf(flag);

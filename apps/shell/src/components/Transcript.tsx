@@ -1,15 +1,15 @@
-import { Image, MessagesSquare } from "lucide-react";
-import { type CSSProperties, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MessagesSquare } from "lucide-react";
+import { type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
 import type { Answer, Decision, Reply } from "../session/answers";
 import type { SessionView, Sending } from "../session/follow";
 import { pathName } from "../session/attachments";
-import { imageSize } from "../session/imageSize";
 import { stateText } from "../session/states";
 import { type Item, type MessageAttachment, isOpen, isOpenQuestion } from "../session/transcript";
 import { Button } from "./Button";
 import { AgentText, type OpenLink } from "./AgentText";
+import { AttachedImage } from "./AttachedImage";
 import { AttachmentChip } from "./AttachmentChip";
 import { Icon } from "./Icon";
 import { PermissionAnswers } from "./PermissionAnswers";
@@ -238,36 +238,6 @@ function MessageAttachments({ attachments }: { attachments: readonly MessageAtta
         ),
       )}
     </ul>
-  );
-}
-
-/**
- * An image as itself, named "Attached image" (DESIGN.md, Layout). Its place takes its final size at once, from the
- * width and height its own header states (turned upright), capped at size-attachment-image with its proportions kept,
- * and is material-tile until the image is drawn, which then fades in, so nothing in the bubble moves. An image that
- * fails to draw after its place is set keeps that place and shows the image icon and "Attached image" in it. One of a
- * kind the window can't show, or that fails to load with no place set, is the attachment with an image icon.
- */
-function AttachedImage({ image }: { image: Extract<MessageAttachment, { kind: "image" }> }) {
-  const [state, setState] = useState<"drawing" | "drawn" | "failed">("drawing");
-  const size = useMemo(() => imageSize(image.data), [image.data]);
-  const label = t("transcript.attachment.imageLabel");
-  if (!image.media_type.toLowerCase().startsWith("image/") || (state === "failed" && !size)) return <AttachmentChip kind="image" name={label} />;
-  // The header's size reaches the CSS as custom properties; the cap and the proportions are the stylesheet's.
-  const place = size && ({ "--image-width": `${size.width}px`, "--image-ratio": `${size.width} / ${size.height}`, "--image-aspect": size.width / size.height } as CSSProperties);
-  return (
-    <li className="transcript-attachment-image">
-      <span className="attachment-image" style={place} data-sized={size ? "" : undefined} data-state={state}>
-        {state === "failed" ? (
-          <span className="attachment-image-failed">
-            <Icon icon={Image} size="icon-sm" />
-            {label}
-          </span>
-        ) : (
-          <img src={`data:${image.media_type};base64,${image.data}`} alt={label} onLoad={() => setState("drawn")} onError={() => setState("failed")} />
-        )}
-      </span>
-    </li>
   );
 }
 

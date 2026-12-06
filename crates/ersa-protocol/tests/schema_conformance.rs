@@ -107,6 +107,10 @@ fn examples() -> Vec<Event> {
             content: ToolResultContent::Structured(json!([{ "kind": "text", "text": "ok" }])),
             is_error: false,
             duration_ms: Some(812),
+            images: vec![ToolImage {
+                media_type: "image/png".into(),
+                data: "iVBORw0KGgo=".into(),
+            }],
         }),
         Event::ToolProgress(ToolProgress {
             tool_use_id: "t-1".into(),
@@ -255,6 +259,59 @@ fn schema() -> Value {
     serde_json::from_str(AGENT_EVENTS_SCHEMA).expect("schema is JSON")
 }
 
+// verifies: PROTO-AGENT-EVENTS-R28
+#[test]
+fn a_tool_result_carries_its_images_in_order_apart_from_its_content() {
+    let event = Event::ToolResult(ToolResult {
+        tool_use_id: "t-1".into(),
+        content: ToolResultContent::Text(String::new()),
+        is_error: false,
+        duration_ms: None,
+        images: vec![
+            ToolImage {
+                media_type: "image/png".into(),
+                data: "iVBORw0KGgo=".into(),
+            },
+            ToolImage {
+                media_type: "image/jpeg".into(),
+                data: "/9j/4AAQ".into(),
+            },
+        ],
+    });
+    let payload = serde_json::to_value(&event).expect("serialize");
+    assert_eq!(
+        payload,
+        json!({
+            "type": "tool.result",
+            "tool_use_id": "t-1",
+            "content": "",
+            "is_error": false,
+            "images": [
+                { "media_type": "image/png", "data": "iVBORw0KGgo=" },
+                { "media_type": "image/jpeg", "data": "/9j/4AAQ" },
+            ],
+        })
+    );
+    validate_event(&payload).unwrap_or_else(|e| {
+        panic!(
+            "{e}
+{payload}"
+        )
+    });
+    // Each image is `{ media_type, data }`, nothing less and nothing more.
+    let mut missing = payload.clone();
+    missing["images"][0] = json!({ "media_type": "image/png" });
+    assert!(validate_event(&missing).is_err(), "an image needs its data");
+    let mut extra = payload.clone();
+    extra["images"][0]["kind"] = json!("image");
+    assert!(
+        validate_event(&extra).is_err(),
+        "an image has no other field"
+    );
+    let back: Event = serde_json::from_value(payload).expect("deserialize");
+    assert_eq!(back, event);
+}
+
 // verifies: PROTO-AGENT-EVENTS-R09
 #[test]
 fn every_event_type_has_an_example() {
@@ -321,6 +378,7 @@ fn minimal_examples_validate_with_every_optional_field_absent() {
             content: ToolResultContent::Text("ok".into()),
             is_error: false,
             duration_ms: None,
+            images: Vec::new(),
         }),
         Event::UsageUpdated(UsageUpdated::default()),
         Event::BackendPassthrough(BackendPassthrough {
