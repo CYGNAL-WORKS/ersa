@@ -109,12 +109,26 @@ async fn workspaces(client: &mut Client, project_id: &str) -> Vec<Value> {
     listed.as_array().unwrap().clone()
 }
 
-/// Polls `check` until it holds, failing after 10 seconds.
-async fn until<F: AsyncFnMut() -> bool>(what: &str, mut check: F) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while !check().await {
-        assert!(tokio::time::Instant::now() < deadline, "never: {what}");
+/// Polls `check` until it holds, failing after a minute (a removal runs git
+/// and deletes a folder, which a busy runner can take a while over) with
+/// what `check` last saw.
+async fn until<F: AsyncFnMut() -> Result<(), String>>(what: &str, mut check: F) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while let Err(seen) = check().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "never: {what}; last saw {seen}"
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// `Ok` when `holds`, else what was seen.
+fn seen(holds: bool, what: impl std::fmt::Debug) -> Result<(), String> {
+    if holds {
+        Ok(())
+    } else {
+        Err(format!("{what:?}"))
     }
 }
 
@@ -471,7 +485,8 @@ async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
         }
     });
     until("the new session is listed", async || {
-        session_ids(&mut client).await.len() == 2
+        let ids = session_ids(&mut client).await;
+        seen(ids.len() == 2, ids)
     })
     .await;
     // The adapter drops the call's future when the CLI cancels it.
@@ -480,8 +495,10 @@ async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
 
     // Gone while its backend is still held starting: it never ran.
     until("the session and its workspace are gone", async || {
-        session_ids(&mut client).await == [lead.clone()]
-            && workspaces(&mut client, &project_id).await == before
+        let ids = session_ids(&mut client).await;
+        let made = workspaces(&mut client, &project_id).await;
+        let gone = ids == [lead.clone()] && made == before;
+        seen(gone, json!({ "sessions": ids, "workspaces": made }))
     })
     .await;
     drop(held);
@@ -518,10 +535,11 @@ async fn a_call_cancelled_once_the_backend_runs_leaves_the_session() {
     });
     // Named: its backend runs.
     until("the new session is named", async || {
-        fake.stats
+        let renames = fake
+            .stats
             .live_renames
-            .load(std::sync::atomic::Ordering::SeqCst)
-            == 1
+            .load(std::sync::atomic::Ordering::SeqCst);
+        seen(renames == 1, renames)
     })
     .await;
     calling.abort();
@@ -539,7 +557,7 @@ async fn a_call_cancelled_once_the_backend_runs_leaves_the_session() {
         let answer = client
             .call("session.send", json!({ "id": started, "text": "idle" }))
             .await;
-        answer.get("result").is_some()
+        seen(answer.get("result").is_some(), answer)
     })
     .await;
     wait_for_state(&mut client, &started, "idle").await;

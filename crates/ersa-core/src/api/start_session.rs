@@ -289,8 +289,19 @@ fn cancelled(cancel: &Cancel) -> bool {
 fn step_failed(step: &str, e: &ApiError) -> String {
     format!(
         "Ersa could not start the session: it could not {step}: {}",
-        e.0.message
+        why(e)
     )
+}
+
+/// An error's message, with the words of whatever refused (git's, say)
+/// when it gave any.
+fn why(e: &ApiError) -> String {
+    match e.0.data.as_ref().and_then(|data| data.detail.as_deref()) {
+        Some(detail) if !detail.trim().is_empty() => {
+            format!("{} ({})", e.0.message, detail.trim())
+        }
+        _ => e.0.message.clone(),
+    }
 }
 
 /// Says which step failed and why, once the new session runs: it stays, so
@@ -299,6 +310,6 @@ fn left_behind(session: &str, title: &str, step: &str, e: &ApiError) -> String {
     format!(
         "Ersa started the session {title:?} ({session}), but could not {step}: {}. \
          The session stays, and the person can open it.",
-        e.0.message
+        why(e)
     )
 }
