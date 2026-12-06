@@ -355,9 +355,10 @@
   gap: var(--space-xs);
   box-sizing: border-box;
   height: var(--size-control-sm);
-  /* Inside the tile's edge and padding at the side; centred on line two, whose height is its type's. */
+  /* Inside the tile's edge and padding at the side. Below, space-sm from the tile's foot: line two is a little lower than
+     the count is high, so the count's centre falls within a pixel of line two's. */
   margin-inline-end: calc(var(--line-hairline) + var(--space-sm));
-  margin-block-end: calc(var(--line-hairline) + var(--space-sm) + (var(--type-ui-small-size) * var(--type-ui-small-leading) - var(--size-control-sm)) / 2);
+  margin-block-end: var(--space-sm);
   padding: 0 var(--space-xs);
   font: inherit;
   font-size: var(--type-ui-small-size);
@@ -409,17 +410,21 @@
   transform: rotate(-90deg);
 }
 
-/* Line two's words end before the count, space-xs short of it: the count's padding and edges, its icons, its figure's
-   digits (each 1ch, its figures being tabular) and their gaps, and its glyph with its gap while that shows. */
-.session[data-started] .session-detail {
-  margin-inline-end: calc(
-    2 * (var(--space-xs) + var(--line-hairline)) + var(--size-icon-xs) + var(--started-digits) * 1ch + var(--size-icon-sm) + 3 * var(--space-xs)
+/* Line two's words end before the count, space-xs short of it. The count's width, part by part: its edges and padding
+   at each side, git-fork, the gap after it, its figure's digits (each 1ch, its figures being tabular; SessionTile.tsx
+   sets how many), the gap after them, and the chevron; and, while it shows, the glyph and its gap. */
+.session {
+  --started-digits: 1;
+  --started-count-width: calc(
+    var(--line-hairline) + var(--space-xs) + var(--size-icon-xs) + var(--space-xs) + var(--started-digits) * 1ch + var(--space-xs) +
+      var(--size-icon-sm) + var(--space-xs) + var(--line-hairline)
   );
 }
 
+.session[data-started] .session-detail {
+  margin-inline-end: calc(var(--started-count-width) + var(--space-xs));
+}
+
 .session[data-started][data-started-mark] .session-detail {
-  margin-inline-end: calc(
-    2 * (var(--space-xs) + var(--line-hairline)) + var(--size-icon-xs) + var(--started-digits) * 1ch + var(--size-icon-sm) + 3 * var(--space-xs) +
-      var(--size-glyph) + var(--space-xs)
-  );
+  margin-inline-end: calc(var(--size-glyph) + var(--space-xs) + var(--started-count-width) + var(--space-xs));
 }
