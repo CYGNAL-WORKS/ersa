@@ -316,11 +316,16 @@ impl SessionManager {
                 forking: None,
             });
         };
-        let version = adapter.record_version(Arc::clone(transport), &row.cwd, &own);
-        let no_record = matches!(
-            tokio::time::timeout(self.limits.record_read, version).await,
-            Ok(Ok(None))
+        // Through the look the list shares, so a resume on a disk that
+        // stops answering leaves no look of its own behind.
+        let look = look_at_own_record(
+            handle,
+            Arc::clone(adapter),
+            Arc::clone(transport),
+            &row.cwd,
+            &own,
         );
+        let no_record = matches!(look.await, Some(Ok(None)));
         if !no_record {
             // A record that can't be looked at is resumed all the same: the
             // backend then says what is wrong with it.

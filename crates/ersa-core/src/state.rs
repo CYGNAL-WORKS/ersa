@@ -78,6 +78,11 @@ pub struct CoreConfig {
     /// [`crate::workspace::WORKTREE_TURN_WAIT`], except in tests that let
     /// it run out.
     pub worktree_turn_wait: Duration,
+    /// How long the git queries that find what a new workspace starts from
+    /// may take together (PROTO-CORE-API-R19, R109).
+    /// [`crate::workspace::GIT_QUERY_TIMEOUT`], except in tests, which give
+    /// a loaded machine more.
+    pub git_query_limit: Duration,
     /// The transport git and backends' version commands run through on the
     /// local host. `None` is the local machine's; tests put one in front
     /// of it that holds a command, as a slow repository or backend would.
@@ -273,6 +278,9 @@ pub enum Point {
     /// Once a session `start_session` started has its backend ready, before
     /// Core waits for the start's lines to be projected.
     StartProjecting,
+    /// Once a delete's open-elsewhere check has joined one still running,
+    /// before it waits on that one.
+    OpenElsewhereJoined,
 }
 
 /// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]
@@ -402,6 +410,7 @@ impl CoreConfig {
             measure_limit: crate::workspace::MEASURE_LIMIT,
             measure_depth_limit: None,
             worktree_turn_wait: crate::workspace::WORKTREE_TURN_WAIT,
+            git_query_limit: crate::workspace::GIT_QUERY_TIMEOUT,
             command_transport: None,
             failed_detection_ttl: FAILED_DETECTION_TTL,
             stored_environment: StoredEnvironmentSource(Arc::new(SystemStoredEnvironment)),

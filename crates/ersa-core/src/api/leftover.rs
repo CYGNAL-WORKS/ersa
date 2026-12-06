@@ -11,7 +11,7 @@ use std::path::Path;
 use ersa_protocol::core_api::{Project, Workspace, WorkspaceState};
 
 use super::ApiError;
-use super::handlers::{self, Remover, RepositoryTurns};
+use super::handlers::{self, Remover};
 use crate::platform;
 use crate::settings;
 use crate::state::Core;
@@ -285,10 +285,7 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
     // once.
     let mut turns = Vec::new();
     for other in sharing_folder(&projects, &root, &project.name) {
-        let asked = RepositoryTurns {
-            core,
-            project: &other.id,
-        };
+        let asked = handlers::turns_of(core, &other.id);
         match asked.turn().await {
             Ok(turn) => turns.push(turn),
             Err(_) => return,

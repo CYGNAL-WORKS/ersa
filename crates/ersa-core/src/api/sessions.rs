@@ -205,7 +205,7 @@ pub(super) async fn create_as(
     if model == Model::Offered {
         check_choice("model", &params.model, models.iter().map(|m| m.id.as_str()))?;
     }
-    check_choice("effort", &params.effort, ids(&choices.efforts))?;
+    check_choice("effort", &params.effort, effort_ids(&choices.efforts))?;
     check_choice(
         "permission_mode",
         &params.permission_mode,
@@ -473,7 +473,7 @@ pub(super) fn listed_effort(
         Some(ModelChoice { efforts, .. }) => efforts
             .as_ref()
             .is_some_and(|efforts| efforts.iter().any(|id| id == effort)),
-        None => ids(&choices.efforts).any(|id| id == effort),
+        None => effort_ids(&choices.efforts).any(|id| id == effort),
     };
     listed.then(|| effort.to_string())
 }
@@ -506,11 +506,15 @@ async fn new_workspace_at_head(
         Some(workspace::Checkout::Commit(commit)) => (&project.path, commit.clone()),
         None => (&from.path, "HEAD".to_string()),
     };
-    let head = workspace::git_resolve_commit(git.as_ref(), at, &revision)
-        .await?
-        .ok_or_else(|| {
-            ApiError::invalid_state(format!("workspace {} has no commit to start from", from.id))
-        })?;
+    let head =
+        workspace::git_resolve_commit(git.as_ref(), at, &revision, core.config.git_query_limit)
+            .await?
+            .ok_or_else(|| {
+                ApiError::invalid_state(format!(
+                    "workspace {} has no commit to start from",
+                    from.id
+                ))
+            })?;
     handlers::workspace_create(
         core,
         WorkspaceCreateParams {
@@ -549,11 +553,8 @@ pub(super) async fn discard_workspace(core: &Core, project: &Project, workspace:
         workspace::RemovalChecks::FORCED,
         // Kept by each try at the folder until its thread returns, as
         // `workspace.remove` keeps it (PROTO-CORE-API-R107).
-        workspace::FolderTries::from_config(&core.config, Arc::clone(&removing) as _),
-        &handlers::RepositoryTurns {
-            core,
-            project: &project.id,
-        },
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(&removing) as _),
+        &handlers::turns_of(core, &project.id),
     )
     .await;
     let id = workspace.id.clone();
@@ -598,6 +599,10 @@ pub(super) async fn discard_workspace(core: &Core, project: &Project, workspace:
 /// The ids of `choices`.
 pub(super) fn ids(choices: &[Choice]) -> impl Iterator<Item = &str> {
     choices.iter().map(|c| c.id.as_str())
+}
+
+fn effort_ids(efforts: &[ersa_adapter::Effort]) -> impl Iterator<Item = &str> {
+    efforts.iter().map(|e| e.id.as_str())
 }
 
 fn check_choice<'a>(
@@ -651,9 +656,7 @@ async fn resumption(core: &Core, id: &str) -> Result<Resumption, ApiError> {
         backend_version,
         ..
     } = starting(core, &project, &row.backend).await?;
-    // The folder's tries hold nothing until the put-back gives them its
-    // own hold.
-    let folder_tries = workspace::FolderTries::from_config(&core.config, Arc::new(()));
+    let folder_tries = workspace::TrySettings::from_config(&core.config);
     let git = core.transport_for(&project.host_id).ok_or_else(|| {
         ApiError::new(
             ersa_protocol::core_api::ErrorKind::TransportError,
@@ -1078,7 +1081,7 @@ pub(super) async fn set_effort(core: &Core, params: SetEffortParams) -> Result<S
         }) => check_choice("effort", &effort, efforts.iter().map(String::as_str))?,
         None => {
             let adapter = core.sessions.adapter_of(&session.backend)?;
-            check_choice("effort", &effort, ids(&adapter.choices().efforts))?;
+            check_choice("effort", &effort, effort_ids(&adapter.choices().efforts))?;
         }
     }
     let control = SessionControl::Effort(params.effort);

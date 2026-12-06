@@ -29,7 +29,7 @@ pub const GIT_TIMEOUT: Duration = Duration::from_secs(300);
 /// base. The Interface waits on these while the user picks, so a repository
 /// that hangs (a network drive, a stuck lock) is reported rather than waited
 /// on.
-const GIT_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
+pub const GIT_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many times removal is tried, and the default for
 /// [`crate::CoreConfig::removal_first_wait`], the wait before the first retry
@@ -149,12 +149,14 @@ pub async fn git_worktree_add(
 /// `repo`: the revision naming its default branch ([`default_branch`]), or
 /// `HEAD` on a detached checkout with none, and the commit that revision
 /// names, `None` when it names none (a repository with no commit yet). All
-/// of it, three git calls at most, is given [`GIT_QUERY_TIMEOUT`] together.
+/// of it, three git calls at most, is given `limit` together:
+/// [`GIT_QUERY_TIMEOUT`], except in tests that give a loaded machine more.
 pub async fn git_default_commit(
     transport: &dyn Transport,
     repo: &str,
+    limit: Duration,
 ) -> Result<(String, Option<String>), VcsError> {
-    let deadline = deadline();
+    let deadline = Deadline::after(limit);
     let revision = match default_branch(transport, repo, deadline).await? {
         Some(name) => format!("refs/heads/{name}"),
         None => "HEAD".to_string(),
@@ -227,7 +229,8 @@ fn pick_default_branch(lines: &[String]) -> Option<String> {
 
 /// The commit `revision` names in the repository at `repo`, or `None`
 /// when git cannot resolve it to a commit. All of it, two git calls at
-/// most, is given [`GIT_QUERY_TIMEOUT`].
+/// most, is given `limit`: [`GIT_QUERY_TIMEOUT`], except in tests that give
+/// a loaded machine more.
 ///
 /// The caller refuses a revision that starts with `-`, so git reads it as a
 /// revision, never as an option.
@@ -235,8 +238,9 @@ pub async fn git_resolve_commit(
     transport: &dyn Transport,
     repo: &str,
     revision: &str,
+    limit: Duration,
 ) -> Result<Option<String>, VcsError> {
-    resolve_commit(transport, repo, revision, deadline()).await
+    resolve_commit(transport, repo, revision, Deadline::after(limit)).await
 }
 
 /// [`git_resolve_commit`], answering by `deadline`.
@@ -336,9 +340,11 @@ pub async fn git_checkout_exists(
         Checkout::Branch(branch) => format!("refs/heads/{branch}"),
         Checkout::Commit(commit) => commit.clone(),
     };
-    Ok(git_resolve_commit(transport, repo, &revision)
-        .await?
-        .is_some())
+    Ok(
+        git_resolve_commit(transport, repo, &revision, GIT_QUERY_TIMEOUT)
+            .await?
+            .is_some(),
+    )
 }
 
 /// Whether a worktree of the repository at `repo` other than the one at
@@ -432,6 +438,21 @@ pub async fn project_turn(
     }
 }
 
+/// A project's turns at its repository's worktrees ([`project_turn`]),
+/// each waited for at most `wait`.
+pub struct ProjectTurns {
+    pub admission: Arc<crate::admission::Admission>,
+    pub project: String,
+    pub wait: Duration,
+}
+
+#[ersa_adapter::async_trait]
+impl Worktrees for ProjectTurns {
+    async fn turn(&self) -> Result<Box<dyn Send>, VcsError> {
+        project_turn(&self.admission, &self.project, self.wait).await
+    }
+}
+
 /// What deleting a put-away workspace would lose (PROTO-CORE-API-R123):
 /// its folder is gone, so no uncommitted, ignored or stranded file or
 /// commit is left, and as unshared the commits that `branches` (the stored
@@ -479,11 +500,13 @@ impl Deadline {
         }
     }
 
-    /// The error for running out of time.
-    fn expired(&self, detail: String) -> VcsError {
+    /// The error for running out of time, naming the limit. It carries no
+    /// detail: git wrote nothing, and the time-out itself could only say
+    /// how much of the limit was left for the last query.
+    fn expired(&self) -> VcsError {
         VcsError::Failed {
             message: format!("git did not answer within {} seconds", self.limit.as_secs()),
-            stderr: detail,
+            stderr: String::new(),
         }
     }
 }
@@ -519,7 +542,7 @@ async fn query_env(
         .saturating_duration_since(tokio::time::Instant::now());
     match git_within(transport, dir, args, env, left).await {
         Err(VcsError::Incomplete(e)) if e.kind() == std::io::ErrorKind::TimedOut => {
-            Err(deadline.expired(e.to_string()))
+            Err(deadline.expired())
         }
         other => other,
     }
@@ -1733,7 +1756,7 @@ impl RemovalChecks {
 /// already gone is not kept.
 ///
 /// `tries` says how each try at a folder git no longer lists runs
-/// ([`remove_folder`]): for [`FolderTries::window`] (PROTO-CORE-API-R113). A
+/// ([`remove_folder`]): for [`TrySettings::window`] (PROTO-CORE-API-R113). A
 /// git removal that fails after git dropped its record of the worktree goes
 /// on to delete the folder in this same call (PROTO-CORE-API-R112). Every
 /// failure of git's removal is logged as a warning (PROTO-CORE-API-R114);
@@ -1754,7 +1777,14 @@ pub async fn git_worktree_delete(
 ) -> Result<bool, VcsError> {
     // Kept, not read: holding it is the turn.
     let mut _turn = worktrees.turn().await?;
-    let as_folder = match git_worktree_remove(transport, repo, path, checks, tries.first_wait).await
+    let as_folder = match git_worktree_remove(
+        transport,
+        repo,
+        path,
+        checks,
+        tries.settings.first_wait,
+    )
+    .await
     {
         // Done as far as git is concerned, which after discarding a killed
         // add means only that git no longer lists it: files it left go as a
@@ -1940,6 +1970,13 @@ pub struct FolderTries {
     /// file system call that hangs delays past the answer: a delete's
     /// claim, so nothing begins a second removal beside one still stuck.
     pub held: Arc<dyn std::any::Any + Send + Sync>,
+    pub settings: TrySettings,
+}
+
+/// How long and how often tries at a folder run, apart from what each
+/// keeps: a put-back carries these until it has its own hold to give them.
+#[derive(Clone)]
+pub struct TrySettings {
     /// How long each try may take: [`GIT_TIMEOUT`], as a git call has,
     /// except in tests that let it run out.
     pub limit: Duration,
@@ -1954,19 +1991,22 @@ pub struct FolderTries {
     pub first_wait: Duration,
 }
 
-impl FolderTries {
-    /// The tries every removal makes, as Core's `config` sets them, each
-    /// keeping `held` on its thread.
-    pub fn from_config(
-        config: &crate::CoreConfig,
-        held: Arc<dyn std::any::Any + Send + Sync>,
-    ) -> FolderTries {
-        FolderTries {
-            held,
+impl TrySettings {
+    /// The tries every removal makes, as Core's `config` sets them.
+    pub fn from_config(config: &crate::CoreConfig) -> TrySettings {
+        TrySettings {
             limit: config.folder_removal_limit,
             holds: config.holds.clone(),
             window: config.folder_try_window,
             first_wait: config.removal_first_wait,
+        }
+    }
+
+    /// These tries, each keeping `held` on its thread.
+    pub fn holding(self, held: Arc<dyn std::any::Any + Send + Sync>) -> FolderTries {
+        FolderTries {
+            held,
+            settings: self,
         }
     }
 }
@@ -1974,7 +2014,7 @@ impl FolderTries {
 /// Deletes the folder at `path` and everything in it, retried while files
 /// are busy, as worktree removal is. A link inside is removed, never
 /// followed. A folder already gone is not an error. Each try is a blocking
-/// job under [`FILE_SYSTEM`]'s cap, given `tries.limit`, so a folder on a
+/// job under [`FILE_SYSTEM`]'s cap, given `tries.settings.limit`, so a folder on a
 /// drive that stops answering fails the delete rather than hold it for
 /// ever, and keeps `tries.held` until its thread returns. Once Core gives
 /// up on a try, at its deadline or because the request was dropped, the try
@@ -1986,8 +2026,8 @@ pub async fn remove_folder(path: &str, tries: &FolderTries) -> Result<(), VcsErr
     let once = || async move {
         let folder = std::path::PathBuf::from(path);
         let call_off = call_off.clone();
-        let (held, holds) = (Arc::clone(&tries.held), tries.holds.clone());
-        let deadline = Deadline::after(tries.limit);
+        let (held, holds) = (Arc::clone(&tries.held), tries.settings.holds.clone());
+        let deadline = Deadline::after(tries.settings.limit);
         blocking(deadline, "deleting the workspace's folder", move |at| {
             let _held = held;
             // In tests, the folder that does not answer.
@@ -2006,7 +2046,13 @@ pub async fn remove_folder(path: &str, tries: &FolderTries) -> Result<(), VcsErr
         message: format!("the folder {path} could not be deleted"),
         stderr,
     };
-    retried_within(tries.window, tries.first_wait, once, failed).await
+    retried_within(
+        tries.settings.window,
+        tries.settings.first_wait,
+        once,
+        failed,
+    )
+    .await
 }
 
 /// `e` with git's own words, for the diagnostic log.
@@ -2591,8 +2637,11 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::from_secs(10));
         match result {
             // `Failed` is what the Core API answers as `vcs_error`.
-            Err(VcsError::Failed { message, .. }) => {
-                assert!(message.contains("10 seconds"), "{message}")
+            // The limit, never the time left (`within 0ns`), in what the
+            // client sees as the message and as its `detail`.
+            Err(VcsError::Failed { message, stderr }) => {
+                assert_eq!(message, "git did not answer within 10 seconds");
+                assert_eq!(stderr, "");
             }
             other => panic!("expected a timed-out git failure, got {other:?}"),
         }
@@ -2602,7 +2651,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn finding_the_default_branch_gives_git_ten_seconds() {
         let started = tokio::time::Instant::now();
-        let result = git_default_commit(&hanging_git(), "repo").await;
+        let result = git_default_commit(&hanging_git(), "repo", GIT_QUERY_TIMEOUT).await;
         timed_out_at_ten_seconds(result, started);
     }
 
@@ -2644,7 +2693,7 @@ mod tests {
         }
         let transport = SlowThenHanging(Default::default());
         let started = tokio::time::Instant::now();
-        let result = git_default_commit(&transport, "repo").await;
+        let result = git_default_commit(&transport, "repo", GIT_QUERY_TIMEOUT).await;
         assert_eq!(transport.0.load(std::sync::atomic::Ordering::SeqCst), 2);
         timed_out_at_ten_seconds(result, started);
     }
@@ -2653,7 +2702,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn resolving_a_base_gives_git_ten_seconds() {
         let started = tokio::time::Instant::now();
-        let result = git_resolve_commit(&hanging_git(), "repo", "main").await;
+        let result = git_resolve_commit(&hanging_git(), "repo", "main", GIT_QUERY_TIMEOUT).await;
         timed_out_at_ten_seconds(result, started);
     }
 
@@ -2679,7 +2728,7 @@ mod tests {
         }
         let transport = SlowThenHanging(Default::default());
         let started = tokio::time::Instant::now();
-        let result = git_resolve_commit(&transport, "repo", "main@{50}").await;
+        let result = git_resolve_commit(&transport, "repo", "main@{50}", GIT_QUERY_TIMEOUT).await;
         timed_out_at_ten_seconds(result, started);
     }
 
@@ -2921,13 +2970,13 @@ mod tests {
             .build()
             .unwrap();
         let path = folder.display().to_string();
-        let tries = FolderTries {
-            held: Arc::new(()),
+        let tries = TrySettings {
             limit: Duration::ZERO,
             holds: Holds::default(),
             window: FOLDER_TRY_WINDOW,
             first_wait: REMOVAL_FIRST_WAIT,
-        };
+        }
+        .holding(Arc::new(()));
         let result = runtime.block_on(remove_folder(&path, &tries));
         drop(runtime);
         let Err(VcsError::Failed { message, .. }) = result else {
@@ -2965,8 +3014,7 @@ mod tests {
             }
         }
         let let_go = LetGo(Arc::clone(&gate));
-        let tries = FolderTries {
-            held: Arc::clone(&held) as _,
+        let tries = TrySettings {
             limit: Duration::from_millis(50),
             holds: {
                 let mut holds = Holds::default();
@@ -2975,7 +3023,8 @@ mod tests {
             },
             window: FOLDER_TRY_WINDOW,
             first_wait: REMOVAL_FIRST_WAIT,
-        };
+        }
+        .holding(Arc::clone(&held) as _);
         let path = folder.display().to_string();
         let result = remove_folder(&path, &tries).await;
         drop(tries);

@@ -11,8 +11,10 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ersa_adapter::{Adapter, AdapterError, BackendChoices, ModelReport, Transport};
-use ersa_protocol::core_api::{BackendInfo, BackendState, BackendStatus, ModelChoice, TestedRange};
+use ersa_adapter::{Adapter, AdapterError, ModelReport, Transport};
+use ersa_protocol::core_api::{
+    BackendInfo, BackendState, BackendStatus, Choice, ModelChoice, TestedRange,
+};
 
 use crate::transport::{self, RunError};
 
@@ -30,9 +32,12 @@ pub struct Detected {
     /// The oldest and newest versions its adapter was tested with; empty
     /// when the adapter does not say.
     pub tested: (String, String),
-    /// The efforts and permission modes a session of it can start with,
-    /// from its adapter, the effort it reported as its default marked.
-    pub choices: BackendChoices,
+    /// The efforts a session of it can start with, from its adapter, the
+    /// effort it reported as its default marked.
+    pub efforts: Vec<Choice>,
+    /// The permission modes a session of it can start with, from its
+    /// adapter.
+    pub permission_modes: Vec<Choice>,
     /// Its models, as the backend reported them on the host; none unless
     /// it is available or signed out (PROTO-CORE-API-R72, R152).
     pub models: Vec<ModelChoice>,
@@ -63,8 +68,8 @@ impl Detected {
                 max: self.tested.1.clone(),
             },
             models: self.models.clone(),
-            efforts: self.choices.efforts.clone(),
-            permission_modes: self.choices.permission_modes.clone(),
+            efforts: self.efforts.clone(),
+            permission_modes: self.permission_modes.clone(),
         }
     }
 }
@@ -135,10 +140,17 @@ pub async fn detect(
         // The default effort is the backend's own report of the effort a
         // session given none runs with; none is marked while it gives none
         // (PROTO-CORE-API, `backend.list`).
-        let mut choices = adapter.choices();
-        for effort in &mut choices.efforts {
-            effort.default = report.default_effort.as_deref() == Some(effort.id.as_str());
-        }
+        let choices = adapter.choices();
+        let efforts = choices
+            .efforts
+            .into_iter()
+            .map(|effort| Choice {
+                default: report.default_effort.as_deref() == Some(effort.id.as_str()),
+                id: effort.id,
+                label: effort.label,
+                description: None,
+            })
+            .collect();
         found.push(Detected {
             name: adapter.backend().to_string(),
             version,
@@ -148,7 +160,8 @@ pub async fn detect(
                 .tested_versions()
                 .map(|(min, max)| (min.to_string(), max.to_string()))
                 .unwrap_or_default(),
-            choices,
+            efforts,
+            permission_modes: choices.permission_modes,
             label: adapter.label().to_string(),
         });
     }

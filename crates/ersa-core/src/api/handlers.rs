@@ -675,7 +675,14 @@ pub(super) async fn workspace_create(
     let transport = core
         .transport_for(&project.host_id)
         .ok_or_else(|| unreachable_host(&project.host_id))?;
-    let base = resolve_base(transport.as_ref(), &project.path, params.base.as_deref()).await?;
+    let limit = core.config.git_query_limit;
+    let base = resolve_base(
+        transport.as_ref(),
+        &project.path,
+        params.base.as_deref(),
+        limit,
+    )
+    .await?;
 
     let id = persistence::new_id("w");
     let branch = params.name.unwrap_or_else(|| format!("ersa/{id}"));
@@ -730,10 +737,7 @@ pub(super) async fn workspace_create(
     }
 
     // The repository's turn, kept through the add and any clean-up of it.
-    let turns = RepositoryTurns {
-        core,
-        project: &project.id,
-    };
+    let turns = turns_of(core, &project.id);
     let turn = match turns.turn().await {
         Ok(turn) => turn,
         Err(e) => {
@@ -775,19 +779,14 @@ pub(super) async fn workspace_create(
     Ok(workspace)
 }
 
-/// The turns of a project's repository to have its worktrees changed, asked
+/// The turns of `project`'s repository to have its worktrees changed, asked
 /// of admission: a change waits while another is under way, at most
 /// `worktree_turn_wait` ([`workspace::WORKTREE_TURN_WAIT`]).
-pub(super) struct RepositoryTurns<'a> {
-    pub core: &'a Core,
-    pub project: &'a str,
-}
-
-#[ersa_adapter::async_trait]
-impl workspace::Worktrees for RepositoryTurns<'_> {
-    async fn turn(&self) -> Result<Box<dyn Send>, VcsError> {
-        let wait = self.core.config.worktree_turn_wait;
-        workspace::project_turn(&self.core.admission, self.project, wait).await
+pub(super) fn turns_of(core: &Core, project: &str) -> workspace::ProjectTurns {
+    workspace::ProjectTurns {
+        admission: Arc::clone(&core.admission),
+        project: project.to_string(),
+        wait: core.config.worktree_turn_wait,
     }
 }
 
@@ -799,16 +798,17 @@ async fn resolve_base(
     transport: &dyn ersa_adapter::Transport,
     repo: &str,
     base: Option<&str>,
+    limit: std::time::Duration,
 ) -> Result<String, ApiError> {
     if let Some(base) = base {
-        return workspace::git_resolve_commit(transport, repo, base)
+        return workspace::git_resolve_commit(transport, repo, base, limit)
             .await?
             .ok_or_else(|| {
                 ApiError::invalid_params(format!("git cannot resolve base {base} to a commit"))
             });
     }
     // Finding the default branch and resolving it share one limit.
-    let (revision, commit) = workspace::git_default_commit(transport, repo).await?;
+    let (revision, commit) = workspace::git_default_commit(transport, repo, limit).await?;
     // Nothing the caller gave can be wrong here, so a failure is git's: a
     // repository with no commit yet, or a branch deleted in between.
     commit.ok_or_else(|| {
@@ -947,10 +947,7 @@ pub(super) async fn remove_workspace(
             discard_branch: approval.discard,
         },
     };
-    let turns = RepositoryTurns {
-        core,
-        project: &project.id,
-    };
+    let turns = turns_of(core, &project.id);
     // The project's turn first (R118), so the sweep can judge the
     // workspace again where nothing of Ersa's changes the project's
     // worktrees under it. Past the wait no git work begins (R119, R124).
@@ -994,7 +991,7 @@ pub(super) async fn remove_workspace(
         &workspace.path,
         &workspace.vcs_ref,
         checks,
-        workspace::FolderTries::from_config(&core.config, Arc::clone(&removing) as _),
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(&removing) as _),
         &workspace::HeldFirst::new(turn, turns),
     )
     .await;

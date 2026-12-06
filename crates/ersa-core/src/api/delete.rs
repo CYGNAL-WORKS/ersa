@@ -79,9 +79,17 @@ pub(super) async fn delete(
 
     // (2) A stop that fails or times out ends the delete with its error.
     core.sessions.stop(&id).await?;
+    // Only a check begun once the stop ended can tell Core's own process
+    // from another's. No check begins during the stop: the stop holds the
+    // session's exclusive operation, and a rename, the one other caller of
+    // the shared check, asks the registry only once it holds that. So a
+    // check that began before this instant began before the stop did, and
+    // no test can tell this line from one taken before the stop; R56's
+    // test pins that such a check is not reused.
+    let stopped = tokio::time::Instant::now();
     match core
         .sessions
-        .open_elsewhere(&id, session_transport.clone())
+        .open_elsewhere_since(&id, session_transport.clone(), stopped)
         .await?
     {
         OpenElsewhere::No => {}
@@ -202,11 +210,8 @@ async fn delete_files(
         &workspace.vcs_ref,
         // Forced: the user was shown what the workspace held.
         workspace::RemovalChecks::FORCED,
-        workspace::FolderTries::from_config(&core.config, Arc::clone(held) as _),
-        &handlers::RepositoryTurns {
-            core,
-            project: &project.id,
-        },
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(held) as _),
+        &handlers::turns_of(core, &project.id),
     )
     .await?;
     Ok(kept)

@@ -1666,3 +1666,77 @@ async fn a_removal_whose_second_turn_runs_out_leaves_the_workspace_error() {
     let listed = listed_workspace(&mut client, &project, &workspace["id"]).await;
     assert_eq!(listed["state"], "error", "{listed}");
 }
+
+/// Core as it ships gives the git queries that find what a new workspace
+/// starts from one 10-second limit together; only the tests' own Core gives
+/// a loaded machine more (#877). That the limit is shared and enforced, and
+/// what is answered past it, the hanging-git tests beside the queries show.
+// verifies: PROTO-CORE-API-R109
+#[test]
+fn a_shipped_core_gives_finding_a_new_workspaces_start_ten_seconds() {
+    let dir = support::tempdir();
+    let config = ersa_core::CoreConfig::new(dir.path().to_path_buf()).unwrap();
+    assert_eq!(config.git_query_limit, std::time::Duration::from_secs(10));
+}
+
+/// `workspace.create` without `base`, on a repository whose git never
+/// lists its branches, answers `vcs_error` once the limit Core is given
+/// for finding the default branch and resolving it has run out, and names
+/// that limit. Shortened here from 10 seconds; the shipped value is
+/// pinned above.
+// verifies: PROTO-CORE-API-R109
+#[tokio::test(flavor = "multi_thread")]
+async fn creating_without_a_base_gives_git_the_configured_limit() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use ersa_adapter::{Process, ProcessSpec, Transport};
+
+    /// The local git, except that listing the branches never answers.
+    struct BranchesHang(ersa_core::transport::LocalTreeTransport);
+
+    #[ersa_adapter::async_trait]
+    impl Transport for BranchesHang {
+        async fn spawn(&self, spec: ProcessSpec) -> std::io::Result<Box<dyn Process>> {
+            let listing = spec
+                .args
+                .iter()
+                .any(|a| a.starts_with("--format=%(refname):"));
+            if listing {
+                let hanging = ersa_adapter::fake::FakeTransport::new(Vec::<String>::new())
+                    .stdout_outlives_process();
+                return hanging.spawn(spec).await;
+            }
+            self.0.spawn(spec).await
+        }
+    }
+
+    let limit = Duration::from_secs(2);
+    let git = BranchesHang(ersa_core::transport::LocalTreeTransport::for_commands());
+    let core = support::start_with(support::tempdir(), |config| {
+        config.command_transport = Some(ersa_core::CommandTransport(Arc::new(git)));
+        config.git_query_limit = limit;
+    })
+    .await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+
+    let began = std::time::Instant::now();
+    let create = client.error("workspace.create", json!({ "project_id": project["id"] }));
+    let error = tokio::time::timeout(Duration::from_secs(60), create)
+        .await
+        .expect("answered well before git's own five minutes");
+    assert_eq!(kind(&error), "vcs_error", "{error}");
+    assert_eq!(
+        error["message"], "git did not answer within 2 seconds",
+        "{error}"
+    );
+    let detail = error["data"]["detail"].as_str().unwrap_or_default();
+    assert!(!detail.contains("within"), "{error}");
+    // At the limit, with room for a busy machine to start git.
+    let took = began.elapsed();
+    assert!(took >= limit, "{took:?}");
+    assert!(took < limit * 10, "{took:?}");
+}
