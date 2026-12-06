@@ -760,7 +760,17 @@ test("--compacted-by-itself says so when the CLI never compacted, and still reco
 });
 
 test("--compacted-by-itself is refused without --scratch --signed-in", () => {
-  const run = spawnSync(process.execPath, [RECORDER, "x", "--scratch", "--compacted-by-itself"], { encoding: "utf8" });
-  assert.equal(run.status, 1);
-  assert.match(run.stderr, /^usage: /);
+  // A CLI that is not there, and a folder of the test's: were the refusal
+  // broken, the run would reach neither a real CLI nor the fixtures.
+  const root = mkdtempSync(join(tmpdir(), "ersa-structure-test-"));
+  try {
+    const run = spawnSync(process.execPath, [RECORDER, "x", "--scratch", "--compacted-by-itself", "--out", join(root, "out")], {
+      env: { ...process.env, ERSA_CLAUDE: join(root, "no-claude-here.mjs"), TEMP: root, TMP: root, TMPDIR: root },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /^usage: /);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
