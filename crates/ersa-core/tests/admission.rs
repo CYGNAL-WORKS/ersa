@@ -3330,14 +3330,17 @@ fn a_move_holds_its_new_record_from_its_admission() {
     assert_eq!(refused_unchanged(&state, second), held_by_s1);
 }
 
-/// When two sessions hold one record, a stored one and one admitted for it
-/// and not yet stored, a refusal names the stored one: the session a person
-/// sees, where the other is not shown yet. A move onto the record says so,
-/// and so does a bring-in whose earlier records hold it. The scheduled walks reached
-/// this state when a backend id was written for a session after another
-/// was admitted for the same record (issue #856).
-// verifies: FLOW-RESUME-SESSION-R41
+/// When two sessions are on one record, a stored one and one admitted for
+/// it and not yet stored, a bring-in's refusal names the stored one: the
+/// session a person sees, where the other is not shown yet. A bring-in
+/// whose earlier records hold it says so, and a move onto the record, whose
+/// refusal nobody is shown, names it the same way. The scheduled walks
+/// reached this state when a backend named a session with a record another
+/// session was admitted for, which admission takes as the backend names it
+/// and which changes nothing of the other session (issue #856).
+// verifies: PROTO-CORE-API-R192
 // verifies: PROTO-CORE-API-R186
+// verifies: FLOW-RESUME-SESSION-R45
 #[test]
 fn a_record_two_sessions_hold_is_refused_with_the_one_a_person_sees() {
     let mut existing = existing();
@@ -3357,10 +3360,16 @@ fn a_record_two_sessions_hold_is_refused_with_the_one_a_person_sees() {
         command(&mut state, store_continuing_unreported(W, "s1")),
         Outcome::Admitted(_)
     ));
+    let arriving = state.session("s1").cloned();
     assert_eq!(
         wrote(&mut state, "s2", RowChange::BackendId(CONTINUING.into())),
         Outcome::Noted
     );
+    let named = state
+        .row("s2")
+        .and_then(|row| row.backend_session_id.clone());
+    assert_eq!(named.as_deref(), Some(CONTINUING));
+    assert_eq!(state.session("s1").cloned(), arriving);
     let held_by_s2 = Outcome::Refused(Refusal::RecordHeld {
         session: "s2".into(),
     });
