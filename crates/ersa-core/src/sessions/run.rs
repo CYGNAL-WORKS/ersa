@@ -760,13 +760,15 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
                 activity_changed = true;
             }
         }
-        publish(&mut lock(&handle.hub), &handle.id, &events);
-        // Only now are the batch's lines readable: a client that finds a
-        // line in the raw log finds every event the lines before it made
-        // listed in `session.list`, so it knows when it has heard them all
-        // (issue #808). The raw log is held in memory only, so a Core that
-        // stops between the two keeps neither.
+        // The batch's lines become readable with its events, under one hold
+        // of the hub's lock, which a read of the raw log takes too: a client
+        // that finds a line finds every event the lines up to it made listed
+        // in `session.list`, so it knows when it has heard them all (issue
+        // #808), and one that has an event finds its line. The raw log is
+        // held in memory only, so a Core that stops here keeps neither.
         {
+            let mut hub = lock(&handle.hub);
+            publish(&mut hub, &handle.id, &events);
             let mut raw = lock(&handle.raw);
             for line in lines {
                 raw.push(line);

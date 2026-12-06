@@ -1369,6 +1369,10 @@ impl SessionManager {
         entry: impl FnMut(&RawLine) -> (T, usize),
     ) -> Result<Vec<T>, SessionError> {
         let handle = self.handle(id)?;
+        // Read under the hub's lock, as the pipeline publishes a batch's
+        // events and makes its lines readable under one hold of it: a read
+        // sees both or neither (issue #808).
+        let _hub = lock(&handle.hub);
         let raw = lock(&handle.raw);
         Ok(raw.read(from, to, limit, max_bytes, entry))
     }
