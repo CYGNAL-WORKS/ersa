@@ -37,7 +37,15 @@ Put it in `apps/shell/live/<name>.live.ts`, and import `test` and `expect` from 
 - `installBackend()`: with `test.use({ installedLater: true })`, Core finds no backend until this puts the stand-in where it looks, as installing one while Ersa runs would.
 - `closeWindow()`: closes the window as its close button does. `windowShown()` says whether Windows shows it, read from Windows' own window list, since a hidden window's page still reports itself visible; `placement()` reads where Windows has the shown windows of the Shell's process tree. `running()` says whether the Shell and Core both still run.
 
-Core starts the stand-in backend for sessions by default: it starts and takes messages without calling a model, and a message `write <name>` makes it ask permission to write that file and write it once allowed, as `shelf.live.ts` uses. Write the check on the stand-in whenever it can show what you need. A check on the real Claude Code adds `test.use({ backend: "claude" })` to the file and runs only as Checks on the real Claude Code says.
+Core starts the stand-in backend for sessions by default: it starts and takes messages without calling a model, and these messages make it report what the real CLI would:
+
+- `write <name>`: asks permission to write that file, and writes it once allowed, as `shelf.live.ts` uses.
+- `limits`: two usage windows, with reset times counted from now.
+- `tool`: one call of the Read tool and its result, so a tool card shows it done.
+- `image`: one call of the Read tool on a picture, returning the picture, so a tool card shows the image.
+- `peer`: a message from another session, as the CLI delivers one.
+
+Write the check on the stand-in whenever it can show what you need; a message it lacks is added to the stand-in. To see a motion part-way, `live/held.ts` holds an exit or a size ease: `motion-ease-out` covers most of its distance early, so hold it early in its time. A check on the real Claude Code adds `test.use({ backend: "claude" })` to the file and runs only as Checks on the real Claude Code says.
 
 `smoke.live.ts` is the smallest example, and `native.live.ts` shows a dialog and a drop.
 

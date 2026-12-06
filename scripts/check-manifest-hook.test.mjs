@@ -132,6 +132,8 @@ test("a structural problem blocks the commit and is named", () => {
   const run = hook('git commit -m "x"', dir);
   assert.equal(run.status, 2);
   assert.match(run.stderr, /tests cite X-R01, which no brief defines/);
+  // A command chained before the commit, such as a formatter, did not run either.
+  assert.match(run.stderr, /Nothing in this command ran/);
 });
 
 test("a regenerated file left unstaged blocks, unless the commit stages it", () => {
@@ -139,6 +141,7 @@ test("a regenerated file left unstaged blocks, unless the commit stages it", () 
   const run = hook('git commit -m "x"', dir);
   assert.equal(run.status, 2);
   assert.match(run.stderr, /docs\/MANIFEST\.md/);
+  assert.match(run.stderr, /Nothing in this command ran/);
   assert.equal(hook('git commit -am "x"', dir).status, 0);
 });
 
