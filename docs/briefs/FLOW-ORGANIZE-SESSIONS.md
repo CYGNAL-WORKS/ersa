@@ -15,7 +15,7 @@ The rail shows the user's sessions the way they want them: pinned ones first, th
 
 ## Trigger
 
-The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or the arrange menu beside New session (Group by, Sort by, Show, New section, Reset to defaults, View all; Resume a session, Developer pane and Settings, its last items until the title bar is built, are `LAY-SHELL`'s). `LAY-SHELL` (The rail) says where each control is and how it looks.
+The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section, Detach to top level) or the arrange menu beside New session (Group by, Sort by, Show, New section, Reset to defaults, View all; Resume a session, Developer pane and Settings, its last items until the title bar is built, are `LAY-SHELL`'s). `LAY-SHELL` (The rail) says where each control is and how it looks.
 
 ## Steps
 
@@ -28,6 +28,8 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 7. **Reset to defaults** returns the grouping, sort, filter and collapsed groups to their defaults. Pins and sections stay.
 8. Ersa restarts. The rail shows the same arrangement, pins and sections.
 9. The user chooses **View all**. The transcript area shows the sessions page: every session in one list, whatever the rail's grouping, filter or collapsed groups, with Active and Archived tabs, a search field and New session. Choosing a session makes it the active session and the page gives way to its transcript; choosing a tile or New session in the rail leaves the page too.
+10. A session starts another, a started session. On `LAY-SHELL`, the new session's tile sits beneath its starting session's tile, inset, and the starting session's tile says how many tiles are beneath it. The user chooses that count: the tiles beneath collapse into the starting session's tile, and choosing it again shows them. A collapsed tile stays collapsed in every grouping and across restarts.
+11. The user chooses **Detach to top level** in a started session's tile menu. The session no longer has a starting session: its tile slides out from beneath and takes its own place in its group, as a session the user started does.
 
 ## Variations and errors
 
@@ -42,6 +44,10 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 - **Nothing to show.** Showing active sessions with every session archived, the rail says there are no active sessions. Changing what is shown never closes the active session, even when its tile leaves the rail. Starting a session while showing archived sessions only switches the rail to show active sessions, so the new tile is in view.
 - **A project whose sessions are all pinned** has its tiles in the Pinned group; its heading follows `LAY-SHELL` (Projects), and a collapsed heading counts only the tiles under it.
 - **Last activity** moves a tile only when its session's last activity gets later: at a turn's end, or when work done outside Ersa shows the next time the rail lists sessions (PROTO-CORE-API-R75). It never moves one while a reply streams or because the session's state changed. A session that stops keeps its place, though its record's time is a little earlier than its last turn's end; the record's time stands once the rail lists sessions anew, after a restart or a lost connection.
+- **Where a started session sits.** Its tile sits beneath its starting session's tile, in whatever group that tile is in, Pinned included, sorted with the others beneath it by the rail's sort; the starting session's tile keeps its own place by its own values. One level only: a session started by a started session sits beneath the same tile its starting session sits beneath, as Claude Desktop's sidebar nests it under the top session (`claude-desktop/sidebar-nesting-2026-12-05.txt`). A started session sits in its own place instead, as any session does, when the user placed it apart from its starting session (pinned it while the starting session is not pinned, or, while grouping by section, put it in another section, "No section" counting as one), or when the rail does not show its starting session (archived while the rail shows active sessions, active while it shows archived ones, or dormant). A starting session that is deleted leaves its started sessions with none. A tile beneath another never has tiles beneath it. Grouped by date, a started session sits in its starting session's date group, even when it was created on a later day. The tiles beneath a tile are not a group: collapsing them is kept for the tile in every grouping, not for one grouping as a group's is (R12).
+- **Detaching a session that started others.** Its own started sessions keep it as their starting session, so once it takes its own place their tiles sit beneath it.
+- **Moving a starting session to a section** moves the sessions whose tiles are beneath it with it, so they stay beneath it. Pinning it pins only it, and the tiles beneath it follow it into the Pinned group. A started session the user pins or moves to another section leaves the tile it was beneath.
+- **The sessions page** lists every session on its own, started or not, and a row's menu holds Detach to top level as the tile's does.
 - **Unseen.** A session is unseen when it goes idle after working while not the active one, or when the user chooses Mark as unread; the mark goes when the user makes it active or chooses Mark as read. Ersa remembers which sessions were working while it can't reach Core, so a turn that ends meanwhile marks its session once Ersa is connected again; one that ends while Ersa is not running marks nothing (R37 to R39).
 
 ## Requirements
@@ -85,11 +91,21 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 - **FLOW-ORGANIZE-SESSIONS-R37**: When Core reports as idle, with nothing waiting on the user, a session it last reported as working, and the session is not the active one, Ersa shall mark it unseen.
 - **FLOW-ORGANIZE-SESSIONS-R38**: Ersa shall keep which sessions were working while it cannot reach Core, so that R37 marks a session whose turn ended meanwhile once Ersa is connected again.
 - **FLOW-ORGANIZE-SESSIONS-R39**: When the user makes an unseen session the active one, Ersa shall clear its mark.
+- **FLOW-ORGANIZE-SESSIONS-R40**: Ersa shall show a started session's tile beneath its starting session's tile, inset, in the group that tile is in, when the rail shows the starting session and the started session is not placed apart from it; a started session whose starting session's tile is itself beneath another shall show beneath that other, so tiles nest one level only.
+- **FLOW-ORGANIZE-SESSIONS-R41**: A started session shall count as placed apart from its starting session when it is pinned and its starting session is not, or, while grouping by section, when the two are in different sections, "No section" counting as one; a started session placed apart, or whose starting session the rail's filter leaves out or Ersa does not show, shall show in its own place as a session with no starting session does.
+- **FLOW-ORGANIZE-SESSIONS-R42**: Ersa shall sort the tiles beneath a tile by the rail's sort, and shall place that tile in its group by its own session alone.
+- **FLOW-ORGANIZE-SESSIONS-R43**: A tile with tiles beneath it shall show how many, and choosing that count shall collapse or expand them; while they are collapsed, the count shall carry the mark a collapsed group's count carries when any of them needs the user.
+- **FLOW-ORGANIZE-SESSIONS-R44**: Which tiles have their tiles beneath them collapsed shall survive a restart of Ersa and of Core, the same in every grouping; a tile's tiles beneath it shall start expanded, and Reset to defaults shall expand them all.
+- **FLOW-ORGANIZE-SESSIONS-R45**: When the user moves a session to a section, Ersa shall move the sessions whose tiles are beneath its tile to that section in the same change.
+- **FLOW-ORGANIZE-SESSIONS-R46**: A tile's menu shall offer Detach to top level after Move to section on a started session, and not on any other; choosing it shall leave the session with no starting session, stored in Core, and its tile shall take its own place in its group, with keyboard focus following it.
+- **FLOW-ORGANIZE-SESSIONS-R47**: When the user detaches a started session that started sessions of its own, Ersa shall keep it as their starting session, so their tiles move beneath its tile.
 
 ## Out of scope
 
 - Reordering tiles or sections by dragging.
 - Sections nested in sections, or a session in more than one.
+- Tiles nested more than one level, and nesting on the sessions page.
+- Giving a session a starting session, or another one, from the rail: only a session that starts one gives it one.
 - Arranging sessions on a remote host's Core differently from the local one.
 
 ## Open questions
@@ -98,6 +114,7 @@ The user opens a tile's menu (Pin, Mark as unread, Rename, Move to section) or t
 
 ## Changes
 
+- 2026-12-05: closing FLOW-CO-WORK's open question by the owner's answer of 2026-12-05 that he likes Claude Desktop's nesting and its Detach to top level (`claude-desktop/sidebar-nesting-2026-12-05.txt`): a started session's tile sits beneath its starting session's, one level, and Detach to top level makes it a session of its own (steps 10 and 11; Where a started session sits). Calls, from Claude Desktop where recorded and otherwise from what serves the people PRD-ERSA names: one level, a session started by a started session nesting under the same tile, as Claude Desktop's instructions to a started session say; the user's own placement wins over nesting (a started session pinned apart, or in another section, sits on its own), so no menu item seems to do nothing (may overrule); grouped by date a started session follows its starting session's group, so a line is never split at midnight; moving a starting session to a section takes the tiles beneath it along, and pinning pins it alone while they follow it (may overrule); the count says how many tiles are beneath, where Claude Desktop's figure counts something not recorded (may overrule); collapsing is kept per tile across restarts and Reset to defaults expands it; a detached session keeps the sessions it started beneath it; the sessions page stays flat. FLOW-ORGANIZE-SESSIONS-R40 to R47 added; no requirement retired.
 - 2026-12-04: planning pass for #805's inbox: the date groups say that a session that follows its conversation to a newer record keeps the date the conversation began (FLOW-RESUME-SESSION-R44), and that a fork takes the date its original's record began, which for an original whose conversation went on under several records is later than the original's date created. No requirement IDs changed.
 - 2026-11-29: for ADR 0045: the Trigger names Resume a session among the arrange menu's last items, which are `LAY-SHELL`'s; its rules are FLOW-RESUME-SESSION-R37. No requirement IDs changed.
 - 2026-11-29: for ADR 0044 (the owner overruled the Outside Ersa tab): the sessions page has its two tabs again, Active and Archived. A backend's other sessions are reached from the new-session screen's Resume a session (FLOW-RESUME-SESSION-R34 to R36), not from this page. No requirement IDs changed.
