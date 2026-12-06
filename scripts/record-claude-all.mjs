@@ -78,7 +78,7 @@ export function groupsOf(cases) {
 const usedLater = (group, i, owner) => group.slice(i + 1).some((c) => needs(c).includes(owner));
 
 // A recorder's command line for a case, with what earlier cases left filled in.
-function commandFor(c, { group, i, out, kept }) {
+function recorderArgv(c, { group, i, out, kept }) {
   // Without what earlier cases left (a list), each placeholder stays as written.
   const fill = (a) => {
     const m = PLACEHOLDER.exec(a);
@@ -157,14 +157,14 @@ export async function recordAll(cases, { out, version, list = false, env = proce
         continue;
       }
       if (list) {
-        result.commands.push({ recorder: c.recorder, argv: commandFor(c, { group, i, out, kept: null }).slice(1) });
+        result.commands.push({ recorder: c.recorder, argv: recorderArgv(c, { group, i, out, kept: null }).slice(1) });
         continue;
       }
       try {
         for (const name of needs(c)) {
           if (c.args.includes(`{worktree:${name}}`)) kept.get(name).worktree = worktreeOf(kept.get(name).cwd);
         }
-        const argv = commandFor(c, { group, i, out, kept });
+        const argv = recorderArgv(c, { group, i, out, kept });
         console.log(`\n== ${c.name} (${c.recorder})`);
         const { code, stdout } = await runRecorder(argv, env);
         if (code !== 0) throw new Error(`exit ${code}`);
