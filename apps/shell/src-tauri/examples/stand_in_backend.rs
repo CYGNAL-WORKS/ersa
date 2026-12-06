@@ -28,7 +28,9 @@
 //!   84 percent resetting in 1 hr 15 min, and a weekly limit at 62 percent
 //!   resetting in three days. Sent the message `tool`, it calls the Read
 //!   tool once and reports its result, as the CLI does, so the transcript
-//!   shows a finished tool card to open. Sent `write <name>`, it asks the
+//!   shows a finished tool card to open; sent `image`, it reads a picture
+//!   the same way, its result the picture alone, as the CLI carries an
+//!   image a tool returns. Sent `write <name>`, it asks the
 //!   host's permission to use its Write tool on `<name>` in its working
 //!   folder, offering one rule to allow it from then on, as the CLI asks
 //!   (`can_use_tool`); allowed, it writes the word `probe` to the path the
@@ -236,8 +238,6 @@ fn report_limits() {
     let _ = out.flush();
 }
 
-/// Writes one call of the Read tool and its result, as the CLI's
-/// `assistant` and `user` lines carry them, so a tool card shows it done.
 /// Writes a message from another session as the CLI delivers one: an echoed
 /// `user` line whose `origin` names the sender and holds its words, its text
 /// wrapping them in the CLI's element (PROTO-CLAUDE-CODE-STREAM, `user`).
@@ -261,7 +261,32 @@ fn deliver_peer_message() {
     let _ = out.flush();
 }
 
+/// Writes one call of the Read tool and its result, as the CLI's
+/// `assistant` and `user` lines carry them, so a tool card shows it done.
 fn report_tool_call() {
+    report_read(
+        "toolu_stand_in",
+        "notes.txt",
+        serde_json::json!("A line the stand-in read."),
+    );
+}
+
+/// A picture of 320 by 200 pixels, base64: a sky with a moon.
+const PICTURE: &str = include_str!("stand_in_picture.b64");
+
+/// Writes one call of the Read tool on a picture and its result, the
+/// picture alone, as the CLI carries an image a tool returns
+/// (2.1.330/05-read-image), so a tool card shows the image.
+fn report_image_call() {
+    let image = serde_json::json!([{
+        "type": "image",
+        "source": { "type": "base64", "data": PICTURE.trim(), "media_type": "image/png" },
+    }]);
+    report_read("toolu_stand_in_image", "picture.png", image);
+}
+
+/// Writes a call of the Read tool on `path` with its id, and its result.
+fn report_read(id: &str, path: &str, content: serde_json::Value) {
     let call = serde_json::json!({
         "type": "assistant",
         "message": {
@@ -269,21 +294,21 @@ fn report_tool_call() {
             "model": "stand-in-model",
             "type": "message",
             "role": "assistant",
-            "content": [{ "type": "tool_use", "id": "toolu_stand_in", "name": "Read", "input": { "file_path": "notes.txt" } }],
+            "content": [{ "type": "tool_use", "id": id, "name": "Read", "input": { "file_path": path } }],
         },
         "parent_tool_use_id": null,
         "session_id": "stand-in",
-        "uuid": "stand-in-tool-call",
+        "uuid": format!("{id}-call"),
     });
     let result = serde_json::json!({
         "type": "user",
         "message": {
             "role": "user",
-            "content": [{ "type": "tool_result", "tool_use_id": "toolu_stand_in", "content": "A line the stand-in read.", "is_error": false }],
+            "content": [{ "type": "tool_result", "tool_use_id": id, "content": content, "is_error": false }],
         },
         "parent_tool_use_id": null,
         "session_id": "stand-in",
-        "uuid": "stand-in-tool-result",
+        "uuid": format!("{id}-result"),
     });
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{call}");
@@ -312,6 +337,9 @@ fn answer_initialize() {
             }
             if said(&message, "tool") {
                 report_tool_call();
+            }
+            if said(&message, "image") {
+                report_image_call();
             }
             if said(&message, "peer") {
                 deliver_peer_message();

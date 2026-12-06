@@ -239,6 +239,17 @@
   overflow-wrap: anywhere;
 }
 
+/* The images a result carries, above its text (FLOW-CO-WORK-R03): as a message's attachments show, wrapping, space-sm
+   apart, each up to size-attachment-image either way; from the card's leading edge, where its other parts start. */
+.tool-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* A diff card's counts (docs/design/TRANSCRIPT.md, Diff cards): the added count in positive, the removed in danger,
    space-xs apart; each figure after its sign, so they never depend on color alone. */
 .diff-counts {
