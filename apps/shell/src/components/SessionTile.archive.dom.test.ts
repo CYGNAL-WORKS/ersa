@@ -31,8 +31,7 @@ function tile(archived: boolean, unavailable?: string) {
       session: session(archived),
       active: false,
       onSelect: () => {},
-      rename: { onSave: async () => true, onReset: () => {} },
-      archive: { onChoose, unavailable },
+      actions: { rename: { onSave: async () => true, onReset: () => {} }, archive: { onChoose, unavailable } },
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: "More for Fix the build" }));

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Sending } from "../session/follow";
 import { Button } from "./Button";
 
@@ -83,6 +83,15 @@ export function useTitleDraft({
   useEffect(() => {
     if (refused !== undefined && initialDraft === undefined) field.current?.focus();
   }, [refused, initialDraft, field]);
+  // The field takes focus as it opens, its text selected to type over; not a draft the gallery shows.
+  const editing = draft !== undefined;
+  useEffect(() => {
+    if (!editing || initialDraft !== undefined) return;
+    field.current?.focus();
+    field.current?.select();
+  }, [editing, initialDraft, field]);
+  // The note saying why a title was refused, which the field names while it was.
+  const errorId = useId();
 
   const close = () => {
     returnFocus.current = true;
@@ -119,14 +128,36 @@ export function useTitleDraft({
       void save();
     }
   };
-  return { draft, setDraft, busy, refused, editable, edit, save, close, onFieldKey };
+  // The field as a tile and a section heading draw it in place of the name, so its rules are written once: it takes no
+  // typing while a rename is on its way, names the note saying why a title was refused, leaves a refusal behind as the
+  // user types again, saves on Enter and restores on Escape, and restores on leaving it too, unless a rename is on its
+  // way or was refused. The header's form has a Save button, so it draws its own.
+  const fieldProps: TitleFieldProps = {
+    ref: field,
+    value: draft ?? "",
+    readOnly: busy,
+    "aria-invalid": refused !== undefined || undefined,
+    "aria-errormessage": refused !== undefined ? errorId : undefined,
+    onChange: (event) => {
+      setDraft(event.target.value);
+      if (refused !== undefined) onReset?.();
+    },
+    onKeyDown: (event) => onFieldKey(event, { enter: true }),
+    onBlur: () => {
+      if (!busy && refused === undefined) setDraft(undefined);
+    },
+  };
+  return { draft, setDraft, busy, refused, errorId, editable, edit, save, close, onFieldKey, fieldProps };
 }
+
+/** What a field drawn in place of a name takes from `useTitleDraft`; its owner adds its class and its label. */
+export type TitleFieldProps = InputHTMLAttributes<HTMLInputElement> & { ref: Ref<HTMLInputElement> };
 
 /** The session's title in its header, and renaming it there: the backend keeps the title, so its own tools show it too. */
 export function SessionTitle({ title, untitled, onRename, renaming, onReset, disabled, children, initialDraft, force }: SessionTitleProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const { draft, setDraft, busy, editable, edit: startEdit, save, close, onFieldKey } = useTitleDraft({
+  const { draft, setDraft, busy, editable, edit, save, close, onFieldKey } = useTitleDraft({
     title,
     untitled,
     onRename,
@@ -137,13 +168,6 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
     field,
     home: heading,
   });
-  // The old title is selected when the field first takes focus, to type over; not again, or a refusal's return
-  // to the field would select the draft being corrected.
-  const selected = useRef(false);
-  const edit = () => {
-    selected.current = false;
-    startEdit();
-  };
 
   if (draft === undefined || !onRename) {
     // The title itself is the control: no button beside it. A pointer double-clicks it; the keyboard focuses it and
@@ -190,14 +214,7 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
           value={draft}
           readOnly={busy}
           data-force={force}
-          // Opened by the user: they type the new title at once, over the old one.
-          autoFocus={initialDraft === undefined}
-          onFocus={(event) => {
-            if (initialDraft === undefined && !selected.current) {
-              selected.current = true;
-              event.target.select();
-            }
-          }}
+          // Opened by the user, it takes focus with the old title selected to type over (useTitleDraft).
           onChange={(event) => setDraft(event.target.value)}
           // Enter submits the form.
           onKeyDown={(event) => onFieldKey(event)}
