@@ -14,7 +14,6 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-12-05 PROTO-CLAUDE-CODE-STREAM: R54 counts a fixture "whose recorded arguments are the adapter's own invocation", but since #865 every recording carries the recorders' guard as `--settings` (only a PreToolUse hook that runs `scripts/scratch-guard-hook.mjs`), which the adapter never passes. Read literally, no fixture recorded from now on counts, and the adapter's R54 test fails at the newest tested version once #753 raises it. Meanwhile the shape comparison (#751) counts a recording as Ersa's own invocation with the guard's `--settings` set aside, and a test asserts that; the adapter's test still reads R54 literally.
 
 
 
