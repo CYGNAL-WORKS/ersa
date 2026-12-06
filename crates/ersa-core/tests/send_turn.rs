@@ -203,9 +203,9 @@ async fn a_send_behind_an_earlier_request_reports_checking() {
 
 /// A send waiting its turn while another connection's send has the
 /// session's slot: that send reports for the session, and when it ends the
-/// waiting one takes the reports over at once (PROTO-CORE-API,
-/// `session.send_progress`), well inside its own pace of five seconds.
-// verifies: PROTO-CORE-API-R90
+/// waiting one takes the reports over at once, in the phase it is in
+/// (PROTO-CORE-API-R191), well inside its own pace of five seconds.
+// verifies: PROTO-CORE-API-R191
 #[tokio::test(flavor = "multi_thread")]
 async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
     // At Core's own pace of 5 seconds, which the handover must beat by far;
@@ -226,7 +226,8 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
         }
     };
 
-    // Held behind a stop on its own connection, the send reports `checking`.
+    // Held behind a stop on its own connection, the send reports `checking`
+    // (PROTO-CORE-API-R90).
     client.request("session.stop", json!({ "id": id })).await;
     client
         .request("session.send", json!({ "id": id, "text": "again" }))
@@ -244,14 +245,22 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
         .await;
     client.notification_where(reports("handing_over")).await;
 
-    // It ends. The waiting send reports at once, `checking` again, where
-    // its own pace would have it wait seconds more.
+    // It ends. The waiting send reports at once, in whatever phase it is in,
+    // where its own pace would have it wait seconds more. The send ahead's
+    // `handing_over` may still be unread on this connection, so the first
+    // report of another phase is the waiting send's.
     let mut third = core.client().await;
     third.result("session.interrupt", json!({ "id": id })).await;
     let answered = other.response(ahead).await;
     assert!(answered.get("result").is_some(), "{answered:#}");
     let ended = Instant::now();
-    client.notification_where(reports("checking")).await;
+    client
+        .notification_where(|line: &Value| {
+            line["method"] == "session.send_progress"
+                && line["params"]["session_id"] == id.as_str()
+                && line["params"]["phase"] != "handing_over"
+        })
+        .await;
     assert!(
         ended.elapsed() <= SLACK,
         "the waiting send reported {:?} after the send ahead of it ended",
