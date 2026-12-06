@@ -16,7 +16,7 @@ const session = (id: string, workspace_id: string, created_at: string): Session 
   unseen: false,
   tile: { state: "idle", pending: [] },
 });
-const ids = (sessions: Session[]) => sessions.map((s) => s.id);
+const ids = (sessions: readonly Session[]) => sessions.map((s) => s.id);
 const byGroup = (tree: Tree) => tree.groups.map((g) => [g.key, ids(g.sessions)]);
 
 describe("the rail's tree", () => {

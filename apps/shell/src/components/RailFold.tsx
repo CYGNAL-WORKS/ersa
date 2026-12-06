@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from "react";
+import { t } from "../catalog";
 import { useSizeEase } from "../theme/motion";
 
 /**
@@ -20,4 +21,23 @@ export function Fold({
   const ref = useSizeEase<HTMLDivElement & HTMLLIElement>(shown);
   const className = rest.className ? `rail-fold ${rest.className}` : "rail-fold";
   return <Frame ref={ref} {...rest} className={className} data-folded={folded || undefined} />;
+}
+
+/**
+ * The mark that leads a collapsed count when any of what it folds away needs the user: a glyph in the tone of what they
+ * want (docs/design/RAIL.md, A project heading; The count). A collapsed heading's count and a tile's count of the tiles
+ * beneath it both carry it. `hidden` keeps it in the page, faded out by the motion module's motion-hides, so it fades in
+ * and out as the count collapses and expands.
+ */
+export function WantGlyph({ tone, hidden, id }: { tone?: "accent" | "caution"; hidden?: boolean; id?: string }) {
+  return (
+    <span
+      id={id}
+      className="glyph want-glyph motion-hides"
+      data-tone={tone}
+      data-hidden={hidden || tone === undefined || undefined}
+      role="img"
+      aria-label={t("rail.tile.needsYouWant")}
+    />
+  );
 }

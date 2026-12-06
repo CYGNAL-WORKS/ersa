@@ -1,5 +1,5 @@
 import { BackendMark } from "./BackendMark";
-import { Archive, ChevronRight, LoaderCircle } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, GitFork, LoaderCircle } from "lucide-react";
 import {
   type CSSProperties,
   type FocusEvent,
@@ -15,14 +15,18 @@ import { t } from "../catalog";
 import type { BackendInfo, Session } from "../protocol/core-api.gen";
 
 import { type TileView, tileOf } from "../session/tile";
-import { type Exit, breatheOnce, usePresence } from "../theme/motion";
+import { type Exit, type Presence, breatheOnce, usePresence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
+import { WantGlyph } from "./RailFold";
 import { SessionRoot, type TileActions, useTileMenu } from "./TileMenu";
 import "./SessionTile.css";
 
 /** The shelf slides back the way it came, toward its tile by space-md, over motion-settle (RAIL.md, The shelf). */
 const SLIDES_BACK: Exit = { motion: "arrive", from: "start", by: "--space-md", duration: "--motion-settle" };
+
+/** The count fades out as its last tile beneath goes, as it faded in, over motion-quick: a mark (DESIGN.md, Motion). */
+const COUNT_FADES: Exit = { motion: "fade", duration: "--motion-quick" };
 
 /** Each host's backends, by host id, as `backend.list` gives them. */
 export type Backends = Readonly<Record<string, readonly BackendInfo[]>>;
@@ -34,8 +38,20 @@ export interface OpenShelf {
   render: (domId: string) => ReactNode;
 }
 
-/** For the gallery: show a pointer or keyboard state on one tile without one. */
-export type ForcedTile = { id: string; state: "hover" | "focus" | "pressed" };
+/** For the gallery: show a pointer or keyboard state on one tile without one, or on its count. */
+export type ForcedTile = { id: string; state: "hover" | "focus" | "pressed"; part?: "count" };
+
+/**
+ * The tiles beneath a tile, as its count shows them (docs/design/RAIL.md, The count): how many, the tone of what they
+ * want when any needs the user, whether they are collapsed, the element that holds them, and what choosing it does.
+ */
+export interface StartedCount {
+  count: number;
+  tone?: "accent" | "caution";
+  folded: boolean;
+  controls: string;
+  onToggle: () => void;
+}
 
 /**
  * A session's tile (docs/design/RAIL.md, A tile): two lines with no box. Line one is the backend's icon, the title
@@ -54,6 +70,8 @@ export function SessionTile({
   initialMenu,
   initialDraft,
   forking,
+  started,
+  forceCount,
 }: {
   session: Session;
   /** What its menu can do, as the sessions page's row takes them. */
@@ -70,6 +88,10 @@ export function SessionTile({
   initialDraft?: string;
   /** A fork of this session is on its way: it says so in place of its state. */
   forking?: boolean;
+  /** The tiles beneath this one, which its count shows and collapses (FLOW-ORGANIZE-SESSIONS-R43); none, no count. */
+  started?: StartedCount;
+  /** For the gallery: a pointer or keyboard state on its count rather than on the tile. */
+  forceCount?: ForcedTile["state"];
 }) {
   const view = tileOf(session, backends, { forking, active });
   const needsYou = view.mark === "needsYou";
@@ -99,6 +121,14 @@ export function SessionTile({
   // (FLOW-APPROVE-PERMISSION-R26); there it stays a mark that names the want.
   const handle = needsYou && !active;
   const tone = shelf?.tone ?? view.tone;
+  // The count stays drawn while it fades out after its last tile beneath goes (DESIGN.md, Motion: Exit), and fades in
+  // when a tile first has tiles beneath it; a tile first drawn with them shows its count at once.
+  const count = usePresence(started, COUNT_FADES);
+  const countArrives = useRef(started === undefined);
+  if (started === undefined && count.shown === undefined) countArrives.current = true;
+  const counted = count.shown;
+  // The count's mark shows only while the tiles beneath are collapsed and one of them needs the user.
+  const countMark = counted !== undefined && counted.folded && counted.tone !== undefined;
   return (
     <>
       {/* The tile makes its session active; the chevron, laid over its trailing square, opens its shelf. */}
@@ -108,6 +138,10 @@ export function SessionTile({
         className="session"
         data-force={force}
         data-needs-you={needsYou || undefined}
+        // Line two leaves room for the count laid over its trailing side: its figure's digits and, when shown, its mark.
+        data-started={counted !== undefined || undefined}
+        data-started-mark={countMark || undefined}
+        style={counted !== undefined ? ({ "--started-digits": String(counted.count).length } as CSSProperties) : undefined}
         aria-current={active || undefined}
         onClick={() => onSelect(session.id)}
         {...rootHandlers}
@@ -141,6 +175,7 @@ export function SessionTile({
         </span>
       </SessionRoot>
       {moreAndMenu}
+      {counted !== undefined && <Count started={counted} presence={count} arrives={countArrives.current} force={forceCount} />}
       {handle && (
         <button
           ref={chevronButton}
@@ -287,6 +322,43 @@ export function TileItem({
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * The count of the tiles beneath a tile, at line two's trailing side (docs/design/RAIL.md, The count): a control laid
+ * over the tile, as More and the chevron are, since one control can't sit in another. Choosing it collapses or expands
+ * them (FLOW-ORGANIZE-SESSIONS-R43). Its name says the figure it shows and what it counts, led by the want's name while
+ * its mark shows, and it reports whether they are expanded.
+ */
+function Count({ started, presence, arrives, force }: { started: StartedCount; presence: Presence<StartedCount>; arrives: boolean; force?: ForcedTile["state"] }) {
+  const id = useId();
+  const mark = `${id}-mark`;
+  const label = `${id}-label`;
+  const shown = started.folded && started.tone !== undefined;
+  return (
+    <button
+      ref={presence.ref}
+      type="button"
+      className={arrives ? "session-count motion-fade" : "session-count"}
+      data-force={force}
+      aria-expanded={!started.folded}
+      aria-controls={started.controls}
+      aria-labelledby={shown ? `${mark} ${label}` : label}
+      onClick={started.onToggle}
+    >
+      <WantGlyph id={mark} tone={started.tone} hidden={!started.folded} />
+      <span className="session-count-fork">
+        <Icon icon={GitFork} size="icon-xs" />
+      </span>
+      <span className="session-count-figure">{started.count}</span>
+      <span className="session-count-chevron">
+        <Icon icon={ChevronDown} size="icon-sm" />
+      </span>
+      <span id={label} hidden>
+        {t("rail.tile.startedCountLabel", { count: started.count })}
+      </span>
+    </button>
   );
 }
 

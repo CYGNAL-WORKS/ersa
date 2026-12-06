@@ -9,10 +9,10 @@ import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { type Place, arrive, placesOf, rearrange, useSizeEase } from "../theme/motion";
-import { Fold } from "./RailFold";
+import { Fold, WantGlyph } from "./RailFold";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
-import { type Backends, type ForcedTile, type OpenShelf, SessionTile, TileItem } from "./SessionTile";
+import { type Backends, type ForcedTile, type OpenShelf, SessionTile, type StartedCount, TileItem } from "./SessionTile";
 import { type TileActions, type TileHandlers, tileActions } from "./TileMenu";
 import { besideGone, useFocusRestore } from "./useFocusRestore";
 import { type TitleFieldProps, useTitleDraft } from "./SessionTitle";
@@ -103,9 +103,13 @@ interface RailTreeProps extends TileHandlers {
   collapsed?: ReadonlySet<string>;
   /** The user collapsed or expanded a group's heading, named by its key. */
   onToggle?: (key: string) => void;
+  /** The sessions whose tiles have the tiles beneath them collapsed, in every grouping (FLOW-ORGANIZE-SESSIONS-R44). */
+  collapsedStarted?: ReadonlySet<string>;
+  /** The user chose a tile's count, collapsing or expanding the tiles beneath it (R43). */
+  onToggleStarted?: (id: string) => void;
   /** The arrangement could not be read, so the rail shows the defaults, or a change to it could not be saved, so it was undone (R15). */
   arrangeProblem?: ArrangeProblem;
-  /** For the gallery: a pointer or keyboard state on one tile or one heading, the menu open, the trust question asked. */
+  /** For the gallery: a pointer or keyboard state on one tile, its count (`part: "count"`) or one heading, the menu open, the trust question asked. */
   force?: ForcedTile;
   forceHeading?: { id: string; state: "hover" | "focus" | "pressed" };
   initialMenu?: string;
@@ -220,7 +224,16 @@ export function RailTree(props: RailTreeProps) {
   // So does a new section's heading as it is shown and as it goes.
   const arranged = `${groupBy}/${show}/${groupBy === "date" ? now.toDateString() : ""}/${groupBy === "section" ? sectionList.map((x) => x.id).join() : ""}/${newSection ? "new" : ""}`;
   const lastArranged = useRef(arranged);
-  const placings = sessions.state === "ready" ? new Map(sessions.sessions.map((s) => [s.id, `${s.pinned}/${s.section_id}/${sortValueOf(s, sortBy)}`])) : undefined;
+  const listed = projects.state === "ready" ? projects.projects : [];
+  const all = sessions.state === "ready" ? sessions.sessions : [];
+  // Grouped by section with the sections not read, every session sits under no heading, as with the projects.
+  const sectionsLost = groupBy === "section" && props.sections?.state === "error";
+  const tree = treeOf(listed, workspaces, all, { groupBy: sectionsLost ? "none" : groupBy, sortBy, show, now, sections: sectionList });
+  // The tile each session sits beneath, when it sits beneath one: a session that comes to sit beneath a tile, or leaves
+  // one, slides there as a pinned one does.
+  const under = new Map([...tree.beneath].flatMap(([top, list]) => list.map((s) => [s.id, top] as const)));
+  const placings =
+    sessions.state === "ready" ? new Map(sessions.sessions.map((s) => [s.id, `${s.pinned}/${s.section_id}/${under.get(s.id) ?? ""}/${sortValueOf(s, sortBy)}`])) : undefined;
   const lastPlacings = useRef(placings);
   const werePlaced = lastPlacings.current;
   lastPlacings.current = placings;
@@ -232,11 +245,6 @@ export function RailTree(props: RailTreeProps) {
   } else if (werePlaced && placings && [...placings].some(([id, placing]) => werePlaced.has(id) && werePlaced.get(id) !== placing)) {
     rearranging.current = true;
   }
-  const listed = projects.state === "ready" ? projects.projects : [];
-  const all = sessions.state === "ready" ? sessions.sessions : [];
-  // Grouped by section with the sections not read, every session sits under no heading, as with the projects.
-  const sectionsLost = groupBy === "section" && props.sections?.state === "error";
-  const tree = treeOf(listed, workspaces, all, { groupBy: sectionsLost ? "none" : groupBy, sortBy, show, now, sections: sectionList });
   // A session waiting to move into a new section moves one change at a time too: while another is on its way, the
   // field reads busy and Enter waits.
   const newSectionSaving = newSection?.for !== undefined && Object.values(moving ?? {}).some((m) => m.state === "sending");
@@ -285,18 +293,39 @@ export function RailTree(props: RailTreeProps) {
   const loose = tree.loose.filter((s) => !(reading && workspaces[s.workspace_id] === undefined && isNew(s)));
   // The Pinned group's tiles' element, which its heading's toggle says it controls.
   const pinnedTiles = useId();
+  // A group's tiles, and those beneath them: what its heading holds, counts and folds away.
+  const held = (tops: readonly Session[]) => tops.flatMap((s) => [s, ...(tree.beneath.get(s.id) ?? [])]);
   // Whether a group is collapsed, and how its heading turns it.
-  const folded = (key: string, sessions: readonly Session[]) => {
+  const folded = (key: string, tops: readonly Session[]) => {
     const closed = props.collapsed?.has(key) ?? false;
     const toggle = () => {
       // A shelf whose tile is folded away closes with it.
-      if (!closed && shelf && sessions.some((s) => s.id === shelf.id)) onCloseShelf?.(shelf.id);
+      if (!closed && shelf && held(tops).some((s) => s.id === shelf.id)) onCloseShelf?.(shelf.id);
       props.onToggle?.(key);
     };
     return { folded: closed, toggle };
   };
+  // The tiles beneath a tile: whether they are collapsed, the element they sit in, and what choosing its count does
+  // (FLOW-ORGANIZE-SESSIONS-R43). Expanded unless the user collapsed them (R44).
+  const startedIds = useId();
+  const startedOf = (s: Session): StartedCount | undefined => {
+    const list = tree.beneath.get(s.id);
+    if (!list) return undefined;
+    const closed = props.collapsedStarted?.has(s.id) ?? false;
+    return {
+      ...collapsedOf(list),
+      folded: closed,
+      controls: `${startedIds}-${s.id}`,
+      onToggle: () => {
+        // A shelf whose tile is folded away closes with it, as with a heading.
+        if (!closed && shelf && list.some((x) => x.id === shelf.id)) onCloseShelf?.(shelf.id);
+        props.onToggleStarted?.(s.id);
+      },
+    };
+  };
   const tile = (s: Session) => {
     const open = shelf?.id === s.id ? shelf : undefined;
+    const forced = force?.id === s.id ? force : undefined;
     return (
       <TileItem key={s.id} id={s.id} shelf={open} onClose={onCloseShelf}>
         {(shelfDomId) => (
@@ -307,7 +336,9 @@ export function RailTree(props: RailTreeProps) {
               session={s}
               backends={backends}
               active={s.id === activeId}
-              force={force?.id === s.id ? force.state : undefined}
+              force={forced?.part === undefined ? forced?.state : undefined}
+              forceCount={forced?.part === "count" ? forced.state : undefined}
+              started={startedOf(s)}
               onSelect={onSelect}
               shelf={open && { tone: open.tone, domId: shelfDomId }}
               onChevron={onChevron}
@@ -323,9 +354,23 @@ export function RailTree(props: RailTreeProps) {
       </TileItem>
     );
   };
+  // Each tile, followed by the tiles beneath it, inset, in a frame that slides closed and open as its count collapses
+  // and expands them (FLOW-ORGANIZE-SESSIONS-R40, R43); folded away, they take no focus and are not read.
   const tiles = (shown: readonly Session[]) => (
     <ul className="rail-tiles" ref={movesInPlace}>
-      {shown.map(tile)}
+      {shown.flatMap((s) => {
+        const started = startedOf(s);
+        const list = tree.beneath.get(s.id);
+        if (!started || !list) return [tile(s)];
+        return [
+          tile(s),
+          <Fold as="li" key={`started:${s.id}`} id={started.controls} className="rail-started" folded={started.folded} inert={started.folded || undefined}>
+            <ul className="rail-tiles rail-started-tiles" ref={movesInPlace}>
+              {list.map(tile)}
+            </ul>
+          </Fold>,
+        ];
+      })}
     </ul>
   );
   // The Pinned group leads the rail, and is absent while nothing pinned is shown (LAY-SHELL, Groups).
@@ -368,7 +413,7 @@ export function RailTree(props: RailTreeProps) {
                   <GroupToggle
                     folded={pinned.folded}
                     controls={pinnedTiles}
-                    summary={collapsedOf(tree.pinned)}
+                    summary={collapsedOf(held(tree.pinned))}
                     toggle={pinned.toggle}
                     name={t("rail.group.pinnedHeading")}
                   >
@@ -384,7 +429,8 @@ export function RailTree(props: RailTreeProps) {
             </Fold>
             {withNewSection(tree.groups, draftHeading, (group) => {
               const closed = folded(group.key, group.sessions);
-              const held = group.sessions.length > 0 && tiles(group.sessions);
+              const drawn = group.sessions.length > 0 && tiles(group.sessions);
+              const summary = collapsedOf(held(group.sessions));
               if (group.kind === "date" || group.kind === "no_section")
                 return (
                   <PlainGroup
@@ -392,10 +438,10 @@ export function RailTree(props: RailTreeProps) {
                     name={group.kind === "date" ? t(DATE_NAMES[group.key]) : t("rail.group.noSectionHeading")}
                     slide={headingSlide(group.key)}
                     folded={closed.folded}
-                    summary={collapsedOf(group.sessions)}
+                    summary={summary}
                     toggle={closed.toggle}
                   >
-                    {held}
+                    {drawn}
                   </PlainGroup>
                 );
               if (group.kind === "section")
@@ -413,15 +459,15 @@ export function RailTree(props: RailTreeProps) {
                     initialMenu={props.initialSectionMenu === group.key}
                     initialDraft={props.initialSectionDraft?.id === group.key ? props.initialSectionDraft.draft : undefined}
                     folded={closed.folded}
-                    summary={collapsedOf(group.sessions)}
+                    summary={summary}
                     toggle={closed.toggle}
                   >
-                    {held}
+                    {drawn}
                   </SectionGroup>
                 );
               return (
-                <ProjectGroup key={group.key} project={group.project} {...props} folded={closed.folded} summary={collapsedOf(group.sessions)} toggle={closed.toggle}>
-                  {held}
+                <ProjectGroup key={group.key} project={group.project} {...props} folded={closed.folded} summary={summary} toggle={closed.toggle}>
+                  {drawn}
                 </ProjectGroup>
               );
             })}
@@ -475,12 +521,17 @@ function movesInPlace(list: HTMLUListElement | null): void {
 }
 
 /**
- * Where focus that follows a tile drawn afresh goes: `part` of the tile (the tile itself or its More), or, while its
- * group is collapsed and the tile out of reach, the group's heading (docs/design/RAIL.md, Menus).
+ * Where focus that follows a tile drawn afresh goes: `part` of the tile (the tile itself or its More), or, while it is
+ * out of reach, what folded it away: its group's heading while the group is collapsed, else the count of the tile it
+ * sits beneath (docs/design/RAIL.md, Menus).
  */
 function tileFocus(item: HTMLElement, part: ".session" | ".session-more"): HTMLElement | null | undefined {
-  const folded = item.closest<HTMLElement>("[inert]");
-  return folded ? folded.closest(".rail-project")?.querySelector<HTMLElement>(".rail-heading-toggle") : item.querySelector<HTMLElement>(part);
+  // The outermost fold holding it: a collapsed group's, else a collapsed line's.
+  let folded = item.closest<HTMLElement>("[inert]");
+  for (let up = folded?.parentElement?.closest<HTMLElement>("[inert]"); up; up = up.parentElement?.closest<HTMLElement>("[inert]")) folded = up;
+  if (!folded) return item.querySelector<HTMLElement>(part);
+  if (folded.classList.contains("rail-started")) return folded.previousElementSibling?.querySelector<HTMLElement>(".session-count");
+  return folded.closest(".rail-project")?.querySelector<HTMLElement>(".rail-heading-toggle");
 }
 
 /**
@@ -752,7 +803,7 @@ function GroupToggle({
             )}
             <span className="rail-heading-count motion-hides" data-hidden={(!folded && notTrusted) || undefined}>
               {/* Led by a mark in the tone of what they want, when any of them needs the user. */}
-              {summary.tone && <span className="glyph" data-tone={summary.tone} role="img" aria-label={t("rail.tile.needsYouWant")} />}
+              {summary.tone && <WantGlyph tone={summary.tone} />}
               {t("rail.heading.sessionCountStatus", { count: summary.count })}
             </span>
           </span>
