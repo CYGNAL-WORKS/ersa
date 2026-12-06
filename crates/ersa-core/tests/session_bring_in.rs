@@ -106,6 +106,7 @@ async fn offered_ids(client: &mut Client) -> Vec<String> {
 /// backend-only session; and it keeps its Ersa id across a restart of Core.
 // verifies: FLOW-RESUME-SESSION-R26
 // verifies: FLOW-RESUME-SESSION-R32
+// verifies: PROTO-CORE-API-R188
 #[tokio::test(flavor = "multi_thread")]
 async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_starts() {
     let (backend, core, mut client, root, isolated) = setup().await;
@@ -142,7 +143,15 @@ async fn a_record_brought_in_is_a_session_like_one_ersa_started_and_nothing_star
     ] {
         assert_eq!(session[field], value, "{field}: {session:#}");
     }
-    for absent in ["section_id", "model_request", "deleting", "sending"] {
+    // No starting session either: only `start_session` gives one
+    // (PROTO-CORE-API-R188).
+    for absent in [
+        "section_id",
+        "started_by",
+        "model_request",
+        "deleting",
+        "sending",
+    ] {
         assert!(session.get(absent).is_none(), "{absent}: {session:#}");
     }
     // No backend started for it.

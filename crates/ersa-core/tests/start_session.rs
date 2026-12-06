@@ -711,3 +711,150 @@ async fn a_call_cancelled_as_the_backend_becomes_ready_leaves_the_session() {
         0
     );
 }
+
+/// `start_session` called through start `n`'s server, held at the fake's
+/// start gate until a second client sees the new session's first tile:
+/// the new session as that client then lists it, while its backend is
+/// still starting, and the call's answer once let go.
+async fn started_while_held(s: &Setup, n: usize, title: &str) -> (Value, Value) {
+    let mut watcher = s.core.client().await;
+    let known = session_ids(&mut watcher).await;
+    let held = s.fake.start_gate.lock().await;
+    let calling = tokio::spawn({
+        let server = server(&s.fake, n);
+        // "idle" is the message the fake ends a turn on.
+        let arguments = json!({ "title": title, "message": "idle" });
+        async move { server.message(call(arguments)).await }
+    });
+    let tile = watcher
+        .notification_where(|n| {
+            n["method"] == "session.tile"
+                && !known
+                    .iter()
+                    .any(|id| n["params"]["session_id"] == id.as_str())
+        })
+        .await;
+    let id = tile["params"]["session_id"].as_str().unwrap().to_string();
+    let first = listed(&mut watcher, &id).await;
+    assert_eq!(first["state"], "starting");
+    drop(held);
+    let answer = calling.await.unwrap().expect("an answer");
+    assert_eq!(answer["result"]["structuredContent"]["session_id"], id);
+    (first, answer["result"].clone())
+}
+
+fn id_of(session: &Value) -> String {
+    session["id"].as_str().unwrap().to_string()
+}
+
+/// A started session is stored with its caller as its starting session and
+/// in its caller's section, or in none when the caller is in none, so the
+/// first `session.list` that has it already says both; Core keeps them
+/// across a restart; and no other session has a starting session: not the
+/// caller, which the Interface created, nor a fork of a started session.
+// verifies: PROTO-HARNESS-TOOLS-R10
+// verifies: PROTO-CORE-API-R188
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_session_lists_its_starting_session_and_section_across_a_restart() {
+    let s = setup().await;
+    let mut client = s.core.client().await;
+    let lead = caller(&mut client, &s.workspace_id, json!({})).await;
+    let section = client
+        .result("section.create", json!({ "name": "Work" }))
+        .await;
+    let section = id_of(&section);
+    client
+        .result(
+            "session.arrange",
+            json!({ "id": lead, "section_id": section }),
+        )
+        .await;
+
+    // In the caller's section: listed so from the first.
+    let (first, _) = started_while_held(&s, 0, "In the section").await;
+    let in_section = id_of(&first);
+    assert_eq!(first["started_by"], lead.as_str());
+    assert_eq!(first["section_id"], section.as_str());
+    // The caller in none: the new session in none.
+    client
+        .result("session.arrange", json!({ "id": lead, "section_id": null }))
+        .await;
+    let (first, _) = started_while_held(&s, 0, "In none").await;
+    let in_none = id_of(&first);
+    assert_eq!(first["started_by"], lead.as_str());
+    assert_eq!(first.get("section_id"), None);
+    // Sessions it did not start have none.
+    let listed_lead = listed(&mut client, &lead).await;
+    assert_eq!(listed_lead.get("started_by"), None, "{listed_lead:#}");
+    wait_for_state(&mut client, &in_section, "idle").await;
+    let fork = client
+        .result("session.fork", json!({ "id": in_section }))
+        .await;
+    let fork = id_of(&fork);
+    let forked = listed(&mut client, &fork).await;
+    assert_eq!(forked.get("started_by"), None, "{forked:#}");
+    assert_eq!(forked["section_id"], section.as_str());
+
+    // Kept across a restart, from the store.
+    let Setup { fake, core, .. } = s;
+    let records = Arc::clone(&fake.records);
+    let (_core, mut client) = support::restarted(core, FakeAdapter::with_records(records)).await;
+    let again = listed(&mut client, &in_section).await;
+    assert_eq!(again["started_by"], lead.as_str());
+    assert_eq!(again["section_id"], section.as_str());
+    let again = listed(&mut client, &in_none).await;
+    assert_eq!(again["started_by"], lead.as_str());
+    assert_eq!(again.get("section_id"), None);
+    for other in [&lead, &fork] {
+        let again = listed(&mut client, other).await;
+        assert_eq!(again.get("started_by"), None, "{again:#}");
+    }
+}
+
+/// Removing a starting session, and deleting one, leaves the sessions it
+/// started with no starting session at once, and after a restart.
+// verifies: PROTO-CORE-API-R190
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_or_deleting_a_starting_session_leaves_its_started_sessions_with_none() {
+    let s = setup().await;
+    let mut client = s.core.client().await;
+    let lead = caller(&mut client, &s.workspace_id, json!({})).await;
+    let (first, _) = started_while_held(&s, 0, "Started by lead").await;
+    let middle = id_of(&first);
+    wait_for_state(&mut client, &middle, "idle").await;
+    // The second start of the fake's is the started session's.
+    let (first, _) = started_while_held(&s, 1, "Started by middle").await;
+    let last = id_of(&first);
+    assert_eq!(first["started_by"], middle.as_str());
+
+    // `session.remove` of the stopped lead.
+    client.result("session.stop", json!({ "id": lead })).await;
+    wait_for_state(&mut client, &lead, "ended").await;
+    client.result("session.remove", json!({ "id": lead })).await;
+    let now = listed(&mut client, &middle).await;
+    assert_eq!(now.get("started_by"), None, "{now:#}");
+    assert_eq!(
+        listed(&mut client, &last).await["started_by"],
+        middle.as_str()
+    );
+
+    // `session.delete` of the middle one, in its own isolated workspace.
+    let workspace = json!({ "id": listed(&mut client, &middle).await["workspace_id"] });
+    let token = support::deleting::token(&mut client, &workspace).await;
+    client
+        .result("session.delete", json!({ "id": middle, "token": token }))
+        .await;
+    until("the middle session is deleted", async || {
+        let ids = session_ids(&mut client).await;
+        seen(!ids.contains(&middle), ids)
+    })
+    .await;
+    let now = listed(&mut client, &last).await;
+    assert_eq!(now.get("started_by"), None, "{now:#}");
+
+    let Setup { fake, core, .. } = s;
+    let records = Arc::clone(&fake.records);
+    let (_core, mut client) = support::restarted(core, FakeAdapter::with_records(records)).await;
+    let again = listed(&mut client, &last).await;
+    assert_eq!(again.get("started_by"), None, "{again:#}");
+}
