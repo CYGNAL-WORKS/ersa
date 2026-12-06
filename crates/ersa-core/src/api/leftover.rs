@@ -326,3 +326,45 @@ pub(super) fn sharing_folder<'a>(
     sharing.sort_by(|a, b| a.id.cmp(&b.id));
     sharing
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ersa_protocol::core_api::Vcs;
+
+    fn project(id: &str, name: &str) -> Project {
+        Project {
+            id: id.to_string(),
+            host_id: "local".to_string(),
+            path: format!("/repos/{id}"),
+            name: name.to_string(),
+            vcs: Vcs::Git,
+            trusted: false,
+        }
+    }
+
+    fn ids(sharing: Vec<&Project>) -> Vec<&str> {
+        sharing.into_iter().map(|p| p.id.as_str()).collect()
+    }
+
+    /// The projects of one name share its folder, by id; another name's
+    /// does not. On Windows the name is compared without case, as the file
+    /// system compares it; elsewhere with case.
+    #[test]
+    fn projects_of_one_folder_name_share_it_by_id() {
+        let root = std::env::temp_dir().join("worktrees");
+        let projects = [
+            project("p3", "app"),
+            project("p1", "app"),
+            project("p2", "App"),
+            project("p4", "other"),
+        ];
+        let sharing = ids(sharing_folder(&projects, &root, "app"));
+        if cfg!(windows) {
+            assert_eq!(sharing, ["p1", "p2", "p3"]);
+        } else {
+            assert_eq!(sharing, ["p1", "p3"]);
+        }
+        assert_eq!(ids(sharing_folder(&projects, &root, "other")), ["p4"]);
+    }
+}
