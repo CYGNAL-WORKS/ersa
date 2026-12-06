@@ -17,18 +17,20 @@
 // placeholders. An --mcp-config file among the extra flags names the
 // repository by that placeholder; the CLI gets an expanded copy.
 //
-// Set ERSA_CLAUDE to the claude executable if it is not on PATH.
+// ERSA_CLAUDE names a `.mjs` stand-in to run in place of the CLI; the
+// installed CLI (ERSA_CLAUDE naming it, or `claude` on PATH) starts only on
+// the owner's word (claude-invocation.mjs, The owner's word).
 // Fixtures are the evidence behind PROTO-CLAUDE-CODE-STREAM; never hand-edit them.
 
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { cliVersion, recordingRun, scratchFolder } from "./claude-invocation.mjs";
+import { claudeOrRefuse, cliVersion, recordingRun, scratchFolder } from "./claude-invocation.mjs";
 import { expandMcpConfig, nextFixtureNumber, writeRecording } from "./redact.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
-const CLAUDE = process.env.ERSA_CLAUDE || "claude";
+const CLAUDE = claudeOrRefuse();
 const [name, prompt, ...extra] = process.argv.slice(2);
 
 if (!name || !prompt) {

@@ -138,6 +138,27 @@ pub async fn ersa_session(
     client
         .result("session.stop", json!({ "id": session["id"] }))
         .await;
+    // What the record says of the session (its title, first and last times)
+    // comes from a read Core begins only after the stop has its answer, and
+    // lands all at once. Wait for it, in process, so a test reads what Core
+    // keeps rather than racing that read (#876). The fake's summary always
+    // has a title: the session's first message.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !core
+        .core()
+        .sessions
+        .list()
+        .iter()
+        .any(|s| s.id == session["id"] && s.title.is_some())
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Core never held what the record says of {}: its one read after the stop \
+             failed or took longer than Core gives it, and nothing reads it again",
+            session["id"]
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     // The id Core holds for it in the backend, as stored.
     let rows = core.core().store.sessions().await.unwrap();
     let row = rows.iter().find(|row| row.id == session["id"]).unwrap();

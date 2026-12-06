@@ -39,7 +39,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CASES, SESSION_MODEL } from "./claude-cases.mjs";
-import { cliVersion, encodeCwd, isScratchFolder, removeAtExit } from "./claude-invocation.mjs";
+import { claudeOrRefuse, cliVersion, encodeCwd, isScratchFolder, removeAtExit } from "./claude-invocation.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const FIXTURES = join(HERE, "..", "docs", "briefs", "protocol", "fixtures", "claude-code");
@@ -217,16 +217,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const { recorder, argv: args } of r.commands) console.log(`node scripts/record-claude-${recorder}.mjs ${args.map(quote).join(" ")}`);
     process.exit(0);
   }
-  // The real CLI runs on the owner's word alone, as the live checks do
-  // (docs/agents/live-checks.md). A stand-in, a script the recorders run
-  // under Node (claude-invocation.mjs, commandFor), needs none; ERSA_CLAUDE
-  // naming a program, the real CLI among them, still does.
-  const standIn = /\.[cm]?js$/.test(process.env.ERSA_CLAUDE ?? "");
-  if (!standIn && process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE !== "1") {
-    console.error("not run: this records with the real Claude Code, which runs only on the owner's word: ERSA_OWNER_ALLOWS_REAL_CLAUDE=1, set by him for one run (docs/agents/live-checks.md). A stand-in script named in ERSA_CLAUDE needs no word.");
-    process.exit(1);
-  }
-  const claude = process.env.ERSA_CLAUDE || "claude";
+  // The real CLI runs on the owner's word alone, as for every recorder
+  // (claude-invocation.mjs); a stand-in needs none. Refused here, before
+  // any case starts.
+  const claude = claudeOrRefuse();
   const version = cliVersion(claude);
   if (!version) {
     console.error(`could not run ${claude} --version`);

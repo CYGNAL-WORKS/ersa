@@ -55,16 +55,59 @@ export function encodeCwd(path) {
   return `${encoded.slice(0, 200)}-${Math.abs(h).toString(36)}`;
 }
 
+// ---- The owner's word
+
+// The installed Claude Code is the owner's: it runs only on his word, the
+// variable live checks read too (docs/agents/live-checks.md), set by him for
+// one run to exactly "1". A stand-in a test names needs no word. A stand-in
+// is a `.mjs` script: the installed program is never one (the native
+// `claude.exe` or `claude`, or an npm package's `.js` bin), so naming the
+// real executable in ERSA_CLAUDE does not pass for a stand-in.
+export const OWNER_WORD = "ERSA_OWNER_ALLOWS_REAL_CLAUDE";
+export const REFUSAL = `not run: this starts the real Claude Code, which runs only on the owner's word: ${OWNER_WORD}=1, set by him for one run (docs/agents/live-checks.md). A stand-in named in ERSA_CLAUDE (a .mjs script) needs no word.`;
+export const isStandIn = (claude) => /\.mjs$/i.test(claude);
+
+// Why `claude` may not start in a run with `env`, or null when it may.
+export const ownerWordRefusal = (claude, env = process.env) => (isStandIn(claude) || env[OWNER_WORD] === "1" ? null : REFUSAL);
+
+// `env` less the word: it is the recorder's, for this run alone, so it never
+// reaches the CLI or a tool it runs.
+function withoutOwnerWord(env) {
+  const { [OWNER_WORD]: _word, ...rest } = env;
+  return rest;
+}
+
+// The CLI a recorder names: ERSA_CLAUDE, else `claude` on PATH.
+export const namedClaude = () => process.env.ERSA_CLAUDE || "claude";
+
+// `claude`, when it is a stand-in or the owner gave his word for this run.
+// Otherwise it says why and ends the run before anything starts, so a
+// recorder calls it first.
+export function claudeOrRefuse(claude = namedClaude()) {
+  const refusal = ownerWordRefusal(claude);
+  if (refusal) {
+    console.error(refusal);
+    process.exit(1);
+  }
+  return claude;
+}
+
 // The program to start for `claude`, and the arguments it needs first: a
 // script (the tests' `.mjs` stand-in, or a package's `.js` bin) runs under
-// this Node; the real CLI runs as itself.
-export const commandFor = (claude) => (/\.[cm]?js$/.test(claude) ? [process.execPath, [claude]] : [claude, []]);
+// this Node; the real CLI runs as itself. Every start of the CLI comes
+// through here, so it throws for the installed program without the owner's
+// word, whatever a recorder checked before.
+export function commandFor(claude, env = process.env) {
+  const refusal = ownerWordRefusal(claude, env);
+  if (refusal) throw new Error(refusal);
+  return /\.[cm]?js$/i.test(claude) ? [process.execPath, [claude]] : [claude, []];
+}
 
 // A one-shot command of the CLI that starts no session (`--version`,
 // `auth status`), run to its end within a minute.
 export function runCommand(claude, args, env = process.env) {
   const [exe, exeArgs] = commandFor(claude);
-  return spawnSync(exe, [...exeArgs, ...args], { encoding: "utf8", env, windowsHide: true, timeout: 60_000 });
+  return spawnSync(exe, [...exeArgs, ...args], { encoding: "utf8", env: withoutOwnerWord(env), windowsHide: true, timeout: 60_000 });
 }
 
 // The version `claude --version` answers, or undefined when it does not run.
@@ -257,7 +300,7 @@ export const NO_PAIR = { names: [], ids: [], mcpServers: [] };
 // or runs without the hook having checked it, and reads the hook's log as it
 // goes. A refusal stops every CLI and ends every wait: `run.refused` says
 // why, and a stopped run writes nothing.
-export function recordingRun({ claude = process.env.ERSA_CLAUDE || "claude", pair = NO_PAIR, settings, allowTools = false } = {}) {
+export function recordingRun({ claude = namedClaude(), pair = NO_PAIR, settings, allowTools = false } = {}) {
   cleanUpOnExit();
   const [exe, exeArgs] = commandFor(claude);
   const started = Date.now();
@@ -294,7 +337,7 @@ export function recordingRun({ claude = process.env.ERSA_CLAUDE || "claude", pai
   // runs no session (`auth login`, `auth logout`), which takes no settings.
   run.start = (args, { cwd, env = process.env, guarded = true } = {}) => {
     const fullArgs = guarded ? [...args, "--settings", guardedSettings(settings)] : args;
-    const fullEnv = guarded ? { ...env, ERSA_GUARD_PAIR: JSON.stringify(pair), ERSA_GUARD_LOG: guardLog } : env;
+    const fullEnv = withoutOwnerWord(guarded ? { ...env, ERSA_GUARD_PAIR: JSON.stringify(pair), ERSA_GUARD_LOG: guardLog } : env);
     const child = spawn(exe, [...exeArgs, ...fullArgs], { cwd, env: fullEnv, detached: process.platform !== "win32", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     running.add(child);
     // Each line each way, timed from the run's start; stderr also as it came.

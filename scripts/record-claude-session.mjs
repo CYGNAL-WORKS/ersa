@@ -117,7 +117,9 @@
 // its kind and its chain links (`uuid`, `parentUuid`, `logicalParentUuid`,
 // `isSidechain`) and marked `"ersa_elided": true`, because those bodies are
 // internal to the CLI and carry its system prompt and the recording machine's
-// configuration. Set ERSA_CLAUDE to the claude executable if it is not on PATH.
+// configuration. ERSA_CLAUDE names a `.mjs` stand-in to run in place of the
+// CLI; the installed CLI (ERSA_CLAUDE naming it, or `claude` on PATH) starts
+// only on the owner's word (claude-invocation.mjs, The owner's word).
 //
 // With --bare, the CLI also gets `--bare`, its minimal mode, which Ersa never
 // passes: the recording shows what a session looks like if a future CLI starts
@@ -143,11 +145,11 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { READ_ENTRIES, SHOWN_ENTRIES, nextFixtureNumber, writeRecording } from "./redact.mjs";
-import { ENV_REMOVED, ENV_SET, ERSA_ARGS, PICTURE, cliVersion, encodeCwd, isScratchFolder, keepFolder, recordingRun, removeScratch, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
+import { ENV_REMOVED, ENV_SET, ERSA_ARGS, PICTURE, claudeOrRefuse, cliVersion, encodeCwd, isScratchFolder, keepFolder, recordingRun, removeScratch, scratchEnv, scratchFolder, scratchRepo } from "./claude-invocation.mjs";
 import { MCP_SERVER, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
-const CLAUDE = process.env.ERSA_CLAUDE || "claude";
+const CLAUDE = claudeOrRefuse();
 
 const parse = (line) => {
   try {

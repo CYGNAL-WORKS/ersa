@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ENV_REMOVED, ENV_SET, recordingRun, scratchEnv } from "./claude-invocation.mjs";
+import { ENV_REMOVED, ENV_SET, OWNER_WORD, REFUSAL, cliVersion, commandFor, namedClaude, ownerWordRefusal, recordingRun, runCommand, scratchEnv } from "./claude-invocation.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const FAKE = join(HERE, "fixtures", "fake-claude-session.mjs");
@@ -219,8 +219,147 @@ test("no recorder keeps its own copy of the driver: every CLI start, tree stop, 
   assert.ok(recorders.length >= 3);
   for (const file of recorders) {
     const text = readFileSync(join(HERE, file), "utf8");
-    for (const copy of ["taskkill", "process.kill(-", "mkdtempSync", 'process.on("exit"', "ERSA_GUARD_LOG", "guardTool", "commandFor("]) {
+    for (const copy of ["taskkill", "process.kill(-", "mkdtempSync", 'process.on("exit"', "ERSA_GUARD_LOG", "guardTool", "commandFor(", "process.env.ERSA_CLAUDE", OWNER_WORD]) {
       assert.ok(!text.includes(copy), `${file} carries its own ${copy}`);
+    }
+  }
+});
+
+// ---- The owner's word: the installed CLI starts only on it
+
+// The environment of a run with no stand-in named and no word given.
+function withoutWord(env = process.env) {
+  const out = { ...env };
+  delete out.ERSA_CLAUDE;
+  delete out[OWNER_WORD];
+  return out;
+}
+
+test("the installed CLI is refused without the owner's word, by whatever path it is named; a .mjs stand-in needs none", () => {
+  const installed = ["claude", "C:\\Users\\someone\\.local\\bin\\claude.exe", "/usr/local/bin/claude", "/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js", "C:\\npm\\claude.cmd", "cli.cjs", "stand-in.mjs.exe"];
+  const standIns = [FAKE, "C:\\temp\\FAKE.MJS"];
+  assert.equal(OWNER_WORD, "ERSA_OWNER_ALLOWS_REAL_CLAUDE");
+  assert.equal(REFUSAL, `not run: this starts the real Claude Code, which runs only on the owner's word: ${OWNER_WORD}=1, set by him for one run (docs/agents/live-checks.md). A stand-in named in ERSA_CLAUDE (a .mjs script) needs no word.`);
+  // Only "1" is the word. These objects are never handed to a process.
+  for (const word of [undefined, "", "0", "true", "yes", " 1"]) {
+    const env = word === undefined ? {} : { [OWNER_WORD]: word };
+    for (const claude of installed) {
+      assert.equal(ownerWordRefusal(claude, env), REFUSAL, `${claude} with ${JSON.stringify(word)}`);
+      assert.throws(() => commandFor(claude, env), { message: REFUSAL });
+    }
+    for (const claude of standIns) {
+      assert.equal(ownerWordRefusal(claude, env), null);
+      assert.deepEqual(commandFor(claude, env), [process.execPath, [claude]]);
+    }
+  }
+  const word = { [OWNER_WORD]: "1" };
+  for (const claude of installed) assert.equal(ownerWordRefusal(claude, word), null);
+  assert.deepEqual(commandFor("claude", word), ["claude", []]);
+  const bin = "/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js";
+  assert.deepEqual(commandFor(bin, word), [process.execPath, [bin]]);
+});
+
+test("the driver's own starts refuse the installed CLI without the owner's word, before they make anything", () => {
+  const saved = { ...process.env };
+  const temp = mkdtempSync(join(tmpdir(), "ersa-invocation-word-"));
+  try {
+    for (const key of Object.keys(process.env)) delete process.env[key];
+    // PATH is an empty folder, so were the refusal gone, `claude` would
+    // start nothing real.
+    const env = withoutWord(saved);
+    for (const key of Object.keys(env)) if (/^path$/i.test(key)) delete env[key];
+    Object.assign(process.env, env, { PATH: temp, TEMP: temp, TMP: temp, TMPDIR: temp });
+    assert.equal(namedClaude(), "claude");
+    assert.throws(() => runCommand("claude", ["--version"]), { message: REFUSAL });
+    assert.throws(() => cliVersion("claude"), { message: REFUSAL });
+    assert.throws(() => recordingRun(), { message: REFUSAL });
+    assert.throws(() => recordingRun({ claude: "C:\\Users\\someone\\.local\\bin\\claude.exe" }), { message: REFUSAL });
+    // No guard folder or other scratch was made.
+    assert.deepEqual(readdirSync(temp), []);
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("the owner's word never reaches the CLI or what it starts", async () => {
+  const saved = process.env[OWNER_WORD];
+  const root = mkdtempSync(join(tmpdir(), "ersa-invocation-word-"));
+  try {
+    // A stand-in that prints the word as it sees it. The word is set on this
+    // test's process only for the stand-in's run, and given to it in `env`.
+    const echo = join(root, "echo-word.mjs");
+    writeFileSync(echo, `console.log(JSON.stringify(process.env[${JSON.stringify(OWNER_WORD)}] ?? null));\n`);
+    process.env[OWNER_WORD] = "1";
+    assert.equal(runCommand(echo, [], { ...process.env }).stdout.trim(), "null");
+    const run = recordingRun({ claude: echo });
+    const cli = run.start([], { guarded: false, env: { ...process.env } });
+    await cli.exited;
+    run.finish();
+    assert.deepEqual(cli.stdout.map((l) => l.line), ["null"]);
+    assert.equal(cli.env[OWNER_WORD], undefined);
+  } finally {
+    if (saved === undefined) delete process.env[OWNER_WORD];
+    else process.env[OWNER_WORD] = saved;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Each recorder with no stand-in named and no word given, in each of the
+// ways it starts the CLI, the signed-out scratch ones among them.
+const RECORDERS = [
+  ["record-claude-session.mjs", ["name", "hello"]],
+  ["record-claude-session.mjs", ["name", "--signed-out", "hello"]],
+  ["record-claude-sign-in.mjs", ["--ending", "stopped"]],
+  ["record-claude-sign-in.mjs", ["--ending", "no-account"]],
+  ["record-claude-sign-in.mjs", ["--cli-version", "9.8.7", "--ending", "stopped"]],
+  ["record-claude-structure.mjs", ["name", "--scratch"]],
+  ["record-claude-structure.mjs", ["name", "--scratch", "--signed-in"]],
+  ["record-claude-structure.mjs", ["name", "--project", "."]],
+  ["record-claude.mjs", ["name", "hello"]],
+  // A usage the recorder would refuse: the word is asked for first, so a
+  // broken usage check still reaches nothing.
+  ["record-claude-session.mjs", []],
+  ["record-claude-structure.mjs", []],
+];
+
+test("with no stand-in named and no word given, each recorder refuses before it starts or writes anything", async () => {
+  for (const [file, args] of RECORDERS) {
+    for (const named of [undefined, "claude.exe"]) {
+      const root = mkdtempSync(join(tmpdir(), "ersa-invocation-word-"));
+      try {
+        const [bin, temp, home, out] = ["bin", "temp", "home", "out"].map((d) => join(root, d));
+        for (const d of [bin, temp, home]) mkdirSync(d);
+        // PATH holds no CLI and no npm, so were the refusal gone, `claude`
+        // and npm would start nothing real. The folder holds a `claude` and
+        // an `npm` that mark that they ran: on POSIX the scripts; on Windows
+        // npm's `.cmd`, which npm runs through cmd as (the driver starts
+        // `claude` without a shell, which finds only an .exe).
+        const marker = join(root, "started");
+        for (const name of ["claude", "npm"]) {
+          writeFileSync(join(bin, name), `#!/bin/sh\necho "$0" >> "${marker}"\n`, { mode: 0o755 });
+          writeFileSync(join(bin, `${name}.cmd`), `@echo %0>> "${marker}"\r\n`);
+        }
+        const env = withoutWord();
+        for (const key of Object.keys(env)) if (/^path$/i.test(key)) delete env[key];
+        Object.assign(env, { PATH: bin, TEMP: temp, TMP: temp, TMPDIR: temp, HOME: home, USERPROFILE: home });
+        // A path that names the installed program, not a stand-in.
+        if (named) env.ERSA_CLAUDE = join(bin, named);
+        const outArgs = args.length && file !== "record-claude.mjs" ? ["--out", out] : [];
+        const child = spawn(process.execPath, [join(HERE, file), ...args, ...outArgs], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+        let stderr = "";
+        child.stderr.on("data", (d) => (stderr += d));
+        const code = await new Promise((resolve) => child.on("exit", resolve));
+        const what = `${file} ${args.join(" ")}${named ? ` (ERSA_CLAUDE ${named})` : ""}`;
+        assert.equal(code, 1, what);
+        assert.equal(stderr.trim(), REFUSAL, what);
+        assert.ok(!existsSync(marker), `${what} started ${existsSync(marker) && readFileSync(marker, "utf8")}`);
+        assert.deepEqual(readdirSync(temp), [], what);
+        assert.ok(!existsSync(out), what);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     }
   }
 });
