@@ -374,8 +374,7 @@
 
 /* It fades in as a tile first has tiles beneath it, and out as the last goes, over motion-quick: a mark. Its glyph
    fades as they collapse and expand. */
-.session-count.motion-fade,
-.session-count > .want-glyph {
+.session-count.motion-fade {
   --motion-length: var(--motion-quick);
 }
 

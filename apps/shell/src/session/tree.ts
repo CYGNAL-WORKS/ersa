@@ -132,10 +132,15 @@ function topsOf(shown: readonly Session[], sections: readonly Section[] | undefi
   const byId = new Map(shown.map((s) => [s.id, s]));
   const listed = new Set(sections?.map((section) => section.id));
   const sectionOf = (s: Session) => (s.section_id !== undefined && s.section_id !== null && listed.has(s.section_id) ? s.section_id : NO_SECTION_KEY);
+  // A session started by itself has no starting session (R49).
+  const rawStarterOf = (s: Session) => (s.started_by === undefined || s.started_by === s.id ? undefined : byId.get(s.started_by));
+  const looped = loopsOf(shown, rawStarterOf);
   // The session a shown session sits beneath, when it nests at all.
   const starterOf = (s: Session): Session | undefined => {
-    const starter = s.started_by === undefined ? undefined : byId.get(s.started_by);
-    if (!starter || starter.id === s.id) return undefined;
+    const starter = rawStarterOf(s);
+    // A line that leads back round, which Core never lists, and what its sessions started, sit in their own places
+    // (R49), whatever the user placed where. So no line followed below ever comes back on itself.
+    if (!starter || looped.has(s.id) || looped.has(starter.id)) return undefined;
     // Pinned while its starting session is not: the user placed it apart. The other way, it follows its starting session.
     if (s.pinned && !starter.pinned) return undefined;
     if (sections && sectionOf(s) !== sectionOf(starter)) return undefined;
@@ -143,19 +148,30 @@ function topsOf(shown: readonly Session[], sections: readonly Section[] | undefi
   };
   const tops = new Map<string, string>();
   for (const s of shown) {
-    // Up the line to the session that sits in its own place. A line that comes back on itself, which Core never
-    // lists, has no such session, so its sessions sit in their own places.
-    const line = new Set([s.id]);
+    // Up the line to the session that sits in its own place: the tile it sits beneath (R40).
     let top = s;
-    let next = starterOf(top);
-    while (next && !line.has(next.id)) {
-      line.add(next.id);
-      top = next;
-      next = starterOf(top);
-    }
-    if (next === undefined && top !== s) tops.set(s.id, top.id);
+    for (let next = starterOf(top); next; next = starterOf(top)) top = next;
+    if (top !== s) tops.set(s.id, top.id);
   }
   return tops;
+}
+
+/** The ids of the sessions whose starting sessions lead back round to them (FLOW-ORGANIZE-SESSIONS-R49). */
+function loopsOf(shown: readonly Session[], starterOf: (s: Session) => Session | undefined): Set<string> {
+  const looped = new Set<string>();
+  const walked = new Set<string>();
+  for (const s of shown) {
+    // Up from s, until a session walked before: a loop is found once, on the walk that first comes round to it.
+    const path: string[] = [];
+    for (let at: Session | undefined = s; at && !walked.has(at.id); at = starterOf(at)) {
+      walked.add(at.id);
+      path.push(at.id);
+      const next = starterOf(at);
+      const from = next ? path.indexOf(next.id) : -1;
+      if (from >= 0) for (const id of path.slice(from)) looped.add(id);
+    }
+  }
+  return looped;
 }
 
 // The user's locale, as the webview reports it (R09).

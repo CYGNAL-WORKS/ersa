@@ -485,4 +485,17 @@ describe("the tiles beneath a tile", () => {
     // A session started by itself has no starting session, so what it started sits beneath it.
     expect(beneath(tree)).toEqual({ self: ["from-self"] });
   });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R49
+  it("shows each session of a line that leads back round in its own place though one is pinned, and nests beneath what one of them started", () => {
+    const tree = arranged([
+      { ...started("a", "b", at(9)), pinned: true },
+      started("b", "a", at(10)),
+      started("from-loop", "b", at(11)),
+      started("grandchild", "from-loop", at(12)),
+    ]);
+    expect(ids(tree.pinned)).toEqual(["a"]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["from-loop", "b"]]);
+    expect(beneath(tree)).toEqual({ "from-loop": ["grandchild"] });
+  });
 });

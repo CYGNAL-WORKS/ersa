@@ -1506,6 +1506,33 @@ describe("archiving a session from its tile, and an archived session read-only",
     expect(document.activeElement).toBe(tileNamed("Read the logs"));
   });
 
+  // verifies: FLOW-ORGANIZE-SESSIONS-R43
+  it("moves focus past tiles folded away beneath a collapsed count when a tile is archived", async () => {
+    // In alpha: X, then A with B and C beneath it, collapsed, then D.
+    const line = (archived: { [id: string]: boolean } = {}) =>
+      [
+        { ...session("x", "alpha", "2026-11-01T12:00:00Z"), title: "X" },
+        { ...session("a", "alpha", "2026-11-01T09:00:00Z"), title: "A" },
+        { ...session("b", "alpha", "2026-11-01T10:00:00Z"), title: "B", started_by: "a" },
+        { ...session("c", "alpha", "2026-11-01T11:00:00Z"), title: "C", started_by: "a" },
+        { ...session("d", "alpha", "2026-11-01T08:00:00Z"), title: "D" },
+      ].map((s) => ({ ...s, archived: archived[s.id] ?? false }));
+    const list = { current: line() };
+    await open(list, {
+      "settings.get": () => ({ rail: { collapsed_started: ["a"] } }),
+      "session.set_archived": (params: { id: string; archived: boolean }) => {
+        list.current = line({ [params.id]: params.archived });
+        return list.current.find((s) => s.id === params.id);
+      },
+    });
+    expect(within(rail()).getByRole("button", { name: "2 started sessions" }).getAttribute("aria-expanded")).toBe("false");
+    within(rail()).getByRole("button", { name: "More for D" }).focus();
+    chooseArchive("D", /^Archive/);
+    await settle();
+    expect(tileNamed("D")).toBeUndefined();
+    expect(document.activeElement).toBe(tileNamed("A"));
+  });
+
   it("shows the new-session screen when the active session is archived", async () => {
     const list = { current: titled() };
     await open(list, {
