@@ -650,3 +650,63 @@ async fn a_session_not_yet_dated_keeps_no_placeholder_while_its_earlier_record_i
         "{session:#}"
     );
 }
+
+/// A backend that names a new session on its stream with the record a
+/// session Core holds is on, as one that reports one id for two sessions
+/// would: Core stores that id for the new session as the backend names it,
+/// and changes nothing of the session already on the record.
+// verifies: FLOW-RESUME-SESSION-R45
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backend_naming_a_new_session_with_a_held_record_is_taken_as_it_names_it() {
+    let (backend, core, mut client, root, _isolated) = setup().await;
+    backend.record("rec-1", "from the terminal", &path(&root), &path(&root));
+    let brought = client
+        .result("session.bring_in", bring_in("rec-1", &root))
+        .await;
+    let (rows_before, listed_before) = held(&core).await;
+    let of = |rows: &[ersa_core::persistence::SessionRow], id: &Value| {
+        rows.iter().find(|row| row.id == *id).cloned()
+    };
+    let listed_of = |listed: &Value, id: &Value| {
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == *id)
+            .cloned()
+    };
+
+    *backend.names_new.lock().unwrap() = Some("rec-1".into());
+    let made = client
+        .result(
+            "session.create",
+            json!({ "workspace_id": root["id"], "backend": fake::BACKEND }),
+        )
+        .await;
+    // Stored once the backend has started and named it.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let (rows, _) = held(&core).await;
+        let named = of(&rows, &made["id"]).and_then(|row| row.backend_session_id);
+        if named.as_deref() == Some("rec-1") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the id the backend named was never stored for the new session"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let (rows, listed) = held(&core).await;
+    let made_listed = listed_of(&listed, &made["id"]).unwrap();
+    assert_eq!(
+        made_listed["backend_session_id"], "rec-1",
+        "{made_listed:#}"
+    );
+    // The session already on the record is as it was.
+    assert_eq!(of(&rows, &brought["id"]), of(&rows_before, &brought["id"]));
+    assert_eq!(
+        listed_of(&listed, &brought["id"]),
+        listed_of(&listed_before, &brought["id"])
+    );
+}
