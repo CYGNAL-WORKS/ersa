@@ -7,7 +7,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 
 import { SEND_TOOL, guardTool, guardedSettings, readGuardLog } from "./scratch-pair.mjs";
@@ -172,6 +172,10 @@ export function removeAtExit(dir) {
 
 // A new folder under the temp folder, removed when the run ends unless kept.
 export const scratchFolder = (prefix = "ersa-rec-") => removeAtExit(mkdtempSync(join(tmpdir(), prefix)));
+
+// Whether a folder is one scratchFolder makes, directly under the temp folder:
+// only such a folder, and the CLI's record folder for it, may a recorder delete.
+export const isScratchFolder = (dir) => typeof dir === "string" && basename(dir).startsWith("ersa-rec-") && resolve(dirname(dir)) === resolve(tmpdir());
 
 // Leaves a scratch folder in place when the run ends (`--keep`).
 export const keepFolder = (dir) => scratch.delete(dir);

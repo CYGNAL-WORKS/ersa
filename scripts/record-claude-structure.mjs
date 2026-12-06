@@ -4,7 +4,7 @@
 // (FLOW-RESUME-SESSION, Waiting on the owner; ADR 0042).
 //
 //   node scripts/record-claude-structure.mjs <name> --project <folder> [--out <dir>]
-//   node scripts/record-claude-structure.mjs <name> --scratch [--signed-in] [--out <dir>]
+//   node scripts/record-claude-structure.mjs <name> --scratch [--signed-in [--compacted-by-itself]] [--out <dir>]
 //
 // --project reads every record file directly in the CLI's folder for
 // <folder>, `<config>/projects/<encoded folder>/*.jsonl`, where <config> is
@@ -33,6 +33,11 @@
 // the run ends it removes that one folder and the repository. It lists,
 // reads and removes nothing else of the CLI's configuration (the CLI's own
 // per-session files outside `projects/` stay, as for any session).
+//
+// --scratch --signed-in --compacted-by-itself makes one case in place of
+// those: a session the CLI compacts by itself, not by a /compact sent to it
+// (compactedByItselfCases), then resumed, in the same configuration and on
+// the same model.
 //
 // Writes docs/briefs/protocol/fixtures/claude-code/<version>/structure/<NN>-<name>.json,
 // or <NN>-<name>.json under --out, where <version> is what `claude --version`
@@ -475,11 +480,14 @@ const PLANTED = join(FIXTURES, "2.1.316", "record", "27-compact-between-turns.js
 // removes it with the scratch repository. Signed out (the default), in a new
 // scratch configuration folder; with `live`, in the configuration of whoever
 // runs it, signed in, on the cheapest model.
-async function scratch(name, outDir, { live = false } = {}) {
+async function scratch(name, outDir, { live = false, byItself = false } = {}) {
   // A signed-in run keeps the runner's own configuration folder; only the
   // CLI's record folder for the new scratch repository is ever removed.
   const configDir = live ? process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude") : scratchFolder("ersa-rec-config-");
   const env = runEnv(live ? process.env.CLAUDE_CONFIG_DIR : configDir);
+  // The CLI's own share of the context at which it compacts by itself, set
+  // low so a few short turns reach it (the variable is in 2.1.330's executable).
+  if (byItself) env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = AUTOCOMPACT_PCT;
   if (live && !signedIn(env)) {
     // Never a sign-in: that is the runner's to make.
     console.error("not recorded: the CLI is signed out");
@@ -522,7 +530,8 @@ async function scratch(name, outDir, { live = false } = {}) {
     const file = join(projectDir, `${id}.jsonl`);
     return existsSync(file) && readFileSync(file, "utf8").includes('"compact_boundary"');
   };
-  const made = await (live ? signedInCases : signedOutCases)({ cli, start, copy, say, compacted, projectDir, version });
+  const cases = byItself ? compactedByItselfCases : live ? signedInCases : signedOutCases;
+  const made = await cases({ cli, start, copy, say, compacted, projectDir, version });
   if (run.finish()) throw new Error(`stopped: ${run.refused}`);
 
   const records = readRecords(projectDir).map((r) => ({ ...r, made_as: made.madeAs.get(r.id) ?? "not made by a case: written by the CLI on its own" }));
@@ -621,6 +630,29 @@ async function signedInCases({ cli, start, copy, say, compacted, projectDir }) {
   return { madeAs, notMade };
 }
 
+// A conversation the CLI compacts by itself (#751): whether it goes on under
+// another session id, and whether a record then begins as a continuation
+// does (PROTO-CLAUDE-CODE-STREAM, Session record). Six short messages, one
+// at a time, to a session told to compact early, then a resume with one more.
+// Whatever the CLI did, the records are recorded; a compaction it never made
+// is written as not made.
+const AUTOCOMPACT_PCT = "1";
+const BY_ITSELF_MESSAGES = 6;
+async function compactedByItselfCases({ cli, start, say, projectDir }) {
+  const madeAs = new Map();
+  const notMade = [];
+  const words = ["one", "two", "three", "four", "five", "six"].slice(0, BY_ITSELF_MESSAGES);
+  const a = await start(...words.map(say));
+  madeAs.set(a.id, `case 1: a session started with CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=${AUTOCOMPACT_PCT} and sent six messages, one at a time; then resumed with one more`);
+  for (const id of a.ids.filter((i) => i !== a.id)) madeAs.set(id, "case 1: a session id the CLI's stream named after the first, while the conversation went on");
+  const resumed = await cli(["--resume", a.id], say("seven"));
+  for (const id of resumed.ids.filter((i) => !madeAs.has(i))) madeAs.set(id, "case 1: the session id the CLI's stream named on the resume");
+  const anyBoundary = readRecords(projectDir).some((r) => r.text.includes('"compact_boundary"'));
+  if (!anyBoundary) notMade.push(`A compaction the CLI started by itself: it did not compact within six messages with CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=${AUTOCOMPACT_PCT}.`);
+  notMade.push("A resume the CLI offers from a summary of a long session: that offer is its picker's. " + NO_PICKER);
+  return { madeAs, notMade };
+}
+
 function project(name, folder, outDir) {
   const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
   const dir = join(config, "projects", encodeCwd(resolve(folder)));
@@ -655,15 +687,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const flag = (name) => argv.includes(name) && !!argv.splice(argv.indexOf(name), 1);
   const isScratch = flag("--scratch");
   const live = flag("--signed-in");
+  const byItself = flag("--compacted-by-itself");
   const folder = option("--project");
   const outDir = option("--out");
   const [name, ...rest] = argv;
-  if (!name || rest.length || !/^[a-z0-9-]+$/.test(name) || isScratch === (folder !== undefined) || (live && !isScratch)) {
+  if (!name || rest.length || !/^[a-z0-9-]+$/.test(name) || isScratch === (folder !== undefined) || (live && !isScratch) || (byItself && !live)) {
     console.error("usage: node scripts/record-claude-structure.mjs <name> --project <folder> [--out <dir>]");
-    console.error("       node scripts/record-claude-structure.mjs <name> --scratch [--signed-in] [--out <dir>]");
+    console.error("       node scripts/record-claude-structure.mjs <name> --scratch [--signed-in [--compacted-by-itself]] [--out <dir>]");
     process.exit(1);
   }
-  const { file, count } = isScratch ? await scratch(name, outDir, { live }) : project(name, folder, outDir);
+  const { file, count } = isScratch ? await scratch(name, outDir, { live, byItself }) : project(name, folder, outDir);
   // The path written, and how many records: nothing from the records.
   console.log(`wrote ${file} (${count} records)`);
 }
