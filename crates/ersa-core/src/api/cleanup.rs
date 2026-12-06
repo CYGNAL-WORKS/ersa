@@ -60,6 +60,20 @@ pub(super) async fn list(
             params.inactive_days
         )));
     }
+    // Each session that is not running follows its conversation first, and
+    // its record is read again, so one whose conversation the backend
+    // carried on under a newer record is judged by that record
+    // (FLOW-CLEAN-UP-R35), as the sweep judges it (R34). The sessions of a
+    // workspace that could not follow this time, or of every workspace when
+    // the sessions could not be read, are not judged inactive: their own
+    // records may be ones their conversations have left.
+    let unfollowed = core
+        .sessions
+        .follow_conversations(|host| core.session_transport_for(host))
+        .await;
+    core.sessions
+        .reread_records(|host| core.session_transport_for(host))
+        .await;
     let world = World::read(core).await?;
     let mut items = Vec::new();
     let mut unread = Vec::new();
@@ -82,7 +96,14 @@ pub(super) async fn list(
 
     for workspace in &world.workspaces {
         let survey = surveys.get(&workspace.project_id);
-        let judged = judge_workspace(core, &world, workspace, Some(params.inactive_days), survey);
+        let followed = unfollowed
+            .as_ref()
+            .is_some_and(|unfollowed| !unfollowed.contains(&workspace.id));
+        let inactive = Inactive {
+            days: params.inactive_days,
+            followed,
+        };
+        let judged = judge_workspace(core, &world, workspace, Some(inactive), survey);
         if let Some(item) = judged.await? {
             items.push(item);
         }
@@ -382,9 +403,19 @@ impl World {
     }
 }
 
+/// How `cleanup.list` judges whether a workspace's sessions are inactive.
+#[derive(Clone, Copy)]
+struct Inactive {
+    /// How many days without activity make a session inactive.
+    days: u32,
+    /// Whether the workspace's sessions followed their conversations this
+    /// time: when not, none is judged inactive (FLOW-CLEAN-UP-R35).
+    followed: bool,
+}
+
 /// `workspace` as a `workspace` or `leftover` item, if it is one now.
-/// With `inactive_days`, as `cleanup.list` judges a workspace: its sessions
-/// all archived, or all inactive that long and none pinned, unseen or
+/// With `inactive`, as `cleanup.list` judges a workspace: its sessions all
+/// archived, or all inactive that long and none pinned, unseen or
 /// subscribed to. Without, as inspect judges one: by what it is now, never
 /// by how long it has gone unused. `survey` is its project's, needed only
 /// for a put-away one.
@@ -392,7 +423,7 @@ async fn judge_workspace(
     core: &Core,
     world: &World,
     workspace: &Workspace,
-    inactive_days: Option<u32>,
+    inactive: Option<Inactive>,
     survey: Option<&Survey>,
 ) -> Result<Option<CleanupItem>, ApiError> {
     // A root workspace is the user's own folder.
@@ -433,7 +464,7 @@ async fn judge_workspace(
         .iter()
         .map(|row| world.sessions.iter().find(|s| s.id == row.id))
         .collect();
-    if let Some(days) = inactive_days {
+    if let Some(Inactive { days, followed }) = inactive {
         let archived = there.iter().all(|row| row.archived);
         let now = core.sweep_now();
         let inactive = |session: &Option<&Session>| {
@@ -448,7 +479,8 @@ async fn judge_workspace(
                     .is_ok_and(|at| now - at >= time::Duration::days(i64::from(days)))
             })
         };
-        let unused = sessions.iter().all(inactive)
+        let unused = followed
+            && sessions.iter().all(inactive)
             && there
                 .iter()
                 .all(|row| !row.pinned && !row.unseen && !core.sessions.is_subscribed(&row.id));

@@ -94,6 +94,8 @@ impl SessionManager {
         // when Core holds a session on one of them, the conversation is
         // Ersa's already, and admission refuses with that session
         // (PROTO-CORE-API-R186).
+        // Its ids, for the date the conversation began (FLOW-RESUME-SESSION-R44).
+        let earlier_ids = earlier.clone();
         let earlier: Vec<RecordOf> = earlier
             .iter()
             .map(|id| RecordOf {
@@ -172,6 +174,13 @@ impl SessionManager {
             });
         }
         wait_for_summaries(summaries, "the record of a session brought in").await;
+        // A record that carries a conversation on dates from when the
+        // conversation began, in the answer as in every list after it
+        // (FLOW-RESUME-SESSION-R44).
+        if !earlier_ids.is_empty() {
+            self.date_from_earlier(&folder, vec![(Arc::clone(&handle), earlier_ids)])
+                .await;
+        }
         // A window that did not ask learns of it as of any session it does
         // not know.
         send_current_tile(&self.tiles, &handle);

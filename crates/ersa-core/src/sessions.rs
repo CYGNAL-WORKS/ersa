@@ -56,6 +56,8 @@ use ersa_protocol::core_api::{
 use ersa_protocol::events::{
     Envelope, ErrorCode, ErrorEvent, Event, LifecycleState, NoticeCode, NoticeLevel, SessionNotice,
 };
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 
@@ -140,10 +142,11 @@ pub const RECORD_READ_LIMIT: Duration = Duration::from_secs(30);
 /// How long a run that would have a workspace's sessions follow their
 /// conversation waits while another run has the workspace's turn
 /// ([`crate::admission::Command::Follow`]): the other's listing (5 s), its
-/// reads of when records were last active and its moves. A run that gives
-/// up leaves the workspace's sessions where they are this time, and the
+/// reads of when records were last active, its moves and its reads of when
+/// its sessions' conversations began (5 s each). A run that gives up
+/// leaves the workspace's sessions where they are this time, and the
 /// sweep then judges none of them.
-pub const FOLLOW_TURN_LIMIT: Duration = Duration::from_secs(15);
+pub const FOLLOW_TURN_LIMIT: Duration = Duration::from_secs(20);
 
 /// How long Core waits on a session's backend and its record, and how
 /// often it reports a send's progress, as [`crate::CoreConfig`] sets them. Copied into each session's handle, so
@@ -634,7 +637,9 @@ struct Presented {
     /// (PROTO-CLAUDE-CODE-STREAM-R36), kept in memory only.
     title: Option<String>,
     /// RFC 3339: from the record when it has said, else when Core first
-    /// started the session's backend, else [`UNKNOWN_TIME`].
+    /// started the session's backend, else [`UNKNOWN_TIME`]. What Core sends
+    /// is [`Presented::date_created`], which weighs it against
+    /// `earlier_began`.
     created_at: String,
     /// What the record last said of the session's model, effort and
     /// permission mode, and what its live stream last reported of them
@@ -661,6 +666,14 @@ struct Presented {
     /// listing holds no record of the session's own. Held in memory only, as
     /// the adapter's to say (ADR 0042).
     earlier_records: Option<Vec<String>>,
+    /// RFC 3339: the earliest first entry among the earlier records the
+    /// adapter last reported with the session's record, for when its
+    /// conversation began before that record (FLOW-RESUME-SESSION-R44).
+    /// `None` while they hold none, a record the backend no longer has not
+    /// counting. While one of them can't be read, the date the session was
+    /// last given; while they are not known, as it was. Held in memory
+    /// only: Core stores no date for a session (ADR 0042).
+    earlier_began: Option<String>,
     /// How many titles the session has taken other than its record's: a
     /// rename Core made, or one the backend announced. A read of the record
     /// begun before one holds the title from before it, so does not put
@@ -669,6 +682,28 @@ struct Presented {
 }
 
 impl Presented {
+    /// The session's date created, as every session and tile Core sends
+    /// carries it: the earliest of its record's own first entry and the
+    /// first entries of its conversation's earlier records, so a session
+    /// that followed its conversation keeps the date it began
+    /// (FLOW-RESUME-SESSION-R44). Of two equal times, the record's own.
+    fn date_created(&self) -> String {
+        let Some(began) = &self.earlier_began else {
+            return self.created_at.clone();
+        };
+        // A session nothing dated has no time to weigh against.
+        if self.created_at == UNKNOWN_TIME {
+            return began.clone();
+        }
+        // Compared as times: the same time can be written with fractions of
+        // different lengths, which as text sort apart.
+        let parse = |at: &str| OffsetDateTime::parse(at, &Rfc3339).ok();
+        match (parse(&self.created_at), parse(began)) {
+            (Some(own), Some(earlier)) if earlier < own => began.clone(),
+            _ => self.created_at.clone(),
+        }
+    }
+
     /// Takes a title from a rename Core made, or from the backend's
     /// announcement on its live stream.
     fn took_title(&mut self, title: &str) {
@@ -718,11 +753,12 @@ impl Presented {
             self.last_activity_at = at;
         }
         // The record's wrapper is the backend's and changes between
-        // versions: a time that is not RFC 3339 is not used.
-        let mut redated = false;
+        // versions: a time that is not RFC 3339 is not used. What changes is
+        // the date Core sends, which an earlier record may hold
+        // (FLOW-RESUME-SESSION-R44).
+        let dated = self.date_created();
         match summary.created_at {
             Some(at) if is_rfc3339(&at) => {
-                redated = at != self.created_at;
                 self.created_at = at;
             }
             Some(at) => {
@@ -730,6 +766,7 @@ impl Presented {
             }
             None => {}
         }
+        let redated = self.date_created() != dated;
         retitled || redated || reactive
     }
 }
@@ -921,6 +958,7 @@ impl Handle {
                 last_activity_at: None,
                 record_found: false,
                 earlier_records: None,
+                earlier_began: None,
                 titles_taken: 0,
             }),
             hub: Mutex::default(),
@@ -1074,6 +1112,7 @@ impl Handle {
         let (state, tile) = self.state_and_tile_in(&hub, &ending);
         let listed = settings::listed(&row, &presented.recorded, &presented.reported);
         let backend_session_id = self.carried_backend_id(&row, &presented);
+        let created_at = presented.date_created();
         Session {
             id: row.id,
             // The backend's id, so the user can resume the session in the
@@ -1091,7 +1130,7 @@ impl Handle {
             mode: row.mode,
             title: presented.title,
             state,
-            created_at: presented.created_at,
+            created_at,
             last_event_seq: hub.last_seq(),
             sending: self.send_phase(),
             archived: row.archived,
@@ -3668,6 +3707,7 @@ fn send_tile(tiles: &TileHub, handle: &Handle, tile: &Tile) {
     // As `session.list` has it, so a window that already has the session
     // learns an id Core comes to carry, or stops carrying (FLOW-RESUME-SESSION-R20).
     let backend_session_id = handle.carried_backend_id(&row, &presented);
+    let created_at = presented.date_created();
     // Every tile carries the title and the date created, so a coalesced
     // tile never loses a change to either (PROTO-CORE-API-R83, R105).
     let params = SessionTileParams {
@@ -3675,7 +3715,7 @@ fn send_tile(tiles: &TileHub, handle: &Handle, tile: &Tile) {
         tile: tile.clone(),
         last_activity_at: presented.last_activity_at,
         title: presented.title,
-        created_at: presented.created_at,
+        created_at,
         backend_session_id,
     };
     tiles.publish(
@@ -3991,6 +4031,7 @@ mod tests {
             last_activity_at: None,
             record_found: false,
             earlier_records: None,
+            earlier_began: None,
             titles_taken: 0,
         };
         let begun = presented.titles_taken;
@@ -4031,6 +4072,7 @@ mod tests {
             last_activity_at: None,
             record_found: false,
             earlier_records: None,
+            earlier_began: None,
             titles_taken: 0,
         };
         let summary = || RecordSummary {
@@ -4059,6 +4101,7 @@ mod tests {
             last_activity_at: None,
             record_found: false,
             earlier_records: None,
+            earlier_began: None,
             titles_taken: 0,
         };
         let summary = |at: Option<&str>| RecordSummary {

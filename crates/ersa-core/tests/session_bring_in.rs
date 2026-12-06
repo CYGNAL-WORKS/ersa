@@ -513,3 +513,34 @@ async fn a_folder_that_does_not_answer_in_5_seconds_or_is_still_listed_is_permis
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
+
+/// A record brought in that carries on a conversation begun in an earlier
+/// record is answered dated from that record's first entry, as every list
+/// after it dates it.
+// verifies: FLOW-RESUME-SESSION-R44
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_brought_in_dates_from_when_its_conversation_began() {
+    let (backend, _core, mut client, _root, isolated) = setup().await;
+    let folder = path(&isolated);
+    let at = |ts: &str| {
+        let mut user = fake::recorded_user("m-1", "carried on");
+        user.ts = Some(ts.into());
+        vec![user]
+    };
+    backend.record_of("rec-old", at("2026-11-01T09:00:00.000Z"), &folder, &folder);
+    backend.record_of("rec-new", at("2026-11-05T09:00:00.000Z"), &folder, &folder);
+    backend.carry_on("rec-new", &["rec-old"]);
+
+    let session = client
+        .result("session.bring_in", bring_in("rec-new", &isolated))
+        .await;
+
+    assert_eq!(
+        session["created_at"], "2026-11-01T09:00:00.000Z",
+        "{session:#}"
+    );
+    let id = session["id"].as_str().unwrap();
+    let listed = client.result("session.list", json!({})).await;
+    let listed = listed.as_array().unwrap().iter().find(|s| s["id"] == id);
+    assert_eq!(listed.unwrap()["created_at"], "2026-11-01T09:00:00.000Z");
+}
