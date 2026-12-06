@@ -27,9 +27,8 @@ use ersa_protocol::core_api::{
 
 use super::cleanup::{self, BRANCH_ID, FOLDER_ID, WORKSPACE_ID};
 use super::handlers::{self, Remover, RepositoryTurns};
-use super::{ApiError, put_away};
+use super::{ApiError, leftover, put_away};
 use crate::admission::Refusal;
-use crate::platform;
 use crate::settings;
 use crate::state::Core;
 use crate::workspace::{self, Worktrees as _};
@@ -264,17 +263,12 @@ async fn sharing_turns(core: &Core, id: &str) -> Result<Vec<Box<dyn Send>>, ApiE
         .find(|p| p.id == project_id)
         .ok_or_else(|| gone(id))?;
     let root = settings::workspaces_root(&core.store.settings().await?, &core.config.data_dir);
-    // Compared as the file system compares names: without case on Windows.
-    let key = |name: &str| platform::path_key(&root.join(name).display().to_string());
-    let mut sharing: Vec<&str> = projects
-        .iter()
-        .filter(|other| key(&other.name) == key(&project.name))
-        .map(|other| other.id.as_str())
-        .collect();
-    sharing.sort();
     let mut turns = Vec::new();
-    for project in sharing {
-        let asked = RepositoryTurns { core, project };
+    for other in leftover::sharing_folder(&projects, &root, &project.name) {
+        let asked = RepositoryTurns {
+            core,
+            project: &other.id,
+        };
         turns.push(asked.turn().await?);
     }
     Ok(turns)

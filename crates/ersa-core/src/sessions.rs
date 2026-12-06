@@ -75,6 +75,7 @@ mod bring_in;
 mod follow;
 mod fork;
 mod inactive;
+pub(crate) use inactive::last_active;
 mod put_back;
 mod resume;
 mod send;
