@@ -391,3 +391,26 @@
   animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
+
+/* The mark that leads a collapsed count (RailFold.tsx, WantGlyph), on a heading or a tile, fades in and out over
+   motion-quick, as a mark does (DESIGN.md, Motion: Enter), in step with the count it leads. */
+.want-glyph.motion-hides {
+  --motion-length: var(--motion-quick);
+}
+
+/* The tiles beneath a tile (docs/design/RAIL.md, Tiles beneath a tile): inset by the leading column and its gap, so
+   each one's backend's icon sits under the title above, space-xs apart and space-xs below the tile. The gap above them
+   lies inside the frame, so it closes with them as the count collapses them. */
+.rail-started {
+  margin-top: calc(-1 * var(--space-xs));
+}
+
+.rail-started-tiles {
+  padding-top: var(--space-xs);
+  padding-inline-start: calc(var(--size-icon-sm) + var(--space-sm));
+}
+
+/* A tile sliding beneath another, or out from beneath it, shows while it slides, as one sliding into a group does. */
+.rail-tree[data-sliding] .rail-started:not([data-folded]) {
+  overflow: visible;
+}

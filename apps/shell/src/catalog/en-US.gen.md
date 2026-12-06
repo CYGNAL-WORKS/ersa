@@ -494,6 +494,16 @@ Needs you
 
 Needs you · {count}
 
+### `rail.tile.startedCountLabel`
+
+#### `one`
+
+{count} started session
+
+#### `other`
+
+{count} started sessions
+
 ### `rail.delete.busyReason`
 
 Stop the session to delete it

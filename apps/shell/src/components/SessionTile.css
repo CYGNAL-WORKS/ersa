@@ -340,3 +340,90 @@
   border-color: var(--color-ink);
   border-right-color: transparent;
 }
+
+/* The count of the tiles beneath a tile (docs/design/RAIL.md, The count): a control without an edge laid over line
+   two's trailing side, as the chevron is over line one's, size-control-sm high and centred on line two. From the
+   leading edge, space-xs apart: the want's glyph while collapsed and one of them needs the user, git-fork in
+   ink-faint, the figure in ui-small, ink-muted, tabular, and a chevron in ink-faint, down while they show and right
+   while they are collapsed. */
+.session-count {
+  grid-area: 1 / 1;
+  justify-self: end;
+  align-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  height: var(--size-control-sm);
+  /* Inside the tile's edge and padding at the side. Below, space-sm from the tile's foot: line two is a little lower than
+     the count is high, so the count's centre falls within a pixel of line two's. */
+  margin-inline-end: calc(var(--line-hairline) + var(--space-sm));
+  margin-block-end: var(--space-sm);
+  padding: 0 var(--space-xs);
+  font: inherit;
+  font-size: var(--type-ui-small-size);
+  line-height: var(--type-ui-small-leading);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: var(--line-hairline) solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--motion-quick) var(--motion-ease-out);
+}
+
+/* It fades in as a tile first has tiles beneath it, and out as the last goes, over motion-quick: a mark. Its glyph
+   fades as they collapse and expand. */
+.session-count.motion-fade {
+  --motion-length: var(--motion-quick);
+}
+
+/* A control without an edge (DESIGN.md, Pointer and press). On the active tile, its veil lies over the tile's fill. */
+.session-count:hover,
+.session-count[data-force="hover"] {
+  background: var(--material-hover);
+}
+
+.session-count:active,
+.session-count[data-force="pressed"] {
+  background: var(--material-pressed);
+}
+
+.session-count:focus-visible,
+.session-count[data-force="focus"] {
+  outline: none;
+  border-color: var(--color-ink);
+}
+
+.session-count-fork,
+.session-count-chevron {
+  display: inline-flex;
+  color: var(--color-ink-faint);
+}
+
+.session-count-chevron {
+  transition: transform var(--motion-quick) var(--motion-ease-out);
+}
+
+.session-count[aria-expanded="false"] .session-count-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Line two's words end before the count, space-xs short of it. The count's width, part by part: its edges and padding
+   at each side, git-fork, the gap after it, its figure's digits (each 1ch, its figures being tabular; SessionTile.tsx
+   sets how many), the gap after them, and the chevron; and, while it shows, the glyph and its gap. */
+.session {
+  --started-digits: 1;
+  --started-count-width: calc(
+    var(--line-hairline) + var(--space-xs) + var(--size-icon-xs) + var(--space-xs) + var(--started-digits) * 1ch + var(--space-xs) +
+      var(--size-icon-sm) + var(--space-xs) + var(--line-hairline)
+  );
+}
+
+.session[data-started] .session-detail {
+  margin-inline-end: calc(var(--started-count-width) + var(--space-xs));
+}
+
+.session[data-started][data-started-mark] .session-detail {
+  margin-inline-end: calc(var(--size-glyph) + var(--space-xs) + var(--started-count-width) + var(--space-xs));
+}

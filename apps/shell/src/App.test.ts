@@ -1042,13 +1042,86 @@ describe("arranging the rail", () => {
     choose("Group by", "None");
     reset();
     await settle();
-    expect(sets(core).at(-1)).toEqual({ rail: { group_by: null, sort_by: null, show: null, collapsed: null } });
+    expect(sets(core).at(-1)).toEqual({ rail: { group_by: null, sort_by: null, show: null, collapsed: null, collapsed_started: null } });
     expect(headings()).toEqual(["Pinned", "alpha", "beta", "gamma"]);
     expect(toggle("beta").getAttribute("aria-expanded")).toBe("true");
     expect(tiles()).toEqual(["s1", "s2"]);
     fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
     expect(screen.getByRole("menuitem", { name: /^Show/ }).textContent).toContain("Active");
     expect(core.calls.map((c) => c.method)).not.toContain("session.arrange");
+  });
+
+  describe("the tiles beneath a tile", () => {
+    // s1, in alpha, started s3 and s4; s4 waits on a permission request.
+    const started = (id: string, at: string, more: Partial<Session> = {}): Session => ({ ...session(id, "alpha", at), started_by: "s1", ...more });
+    const waiting: Session["tile"] = { state: "waiting_user", pending: [{ kind: "permission", request_id: "r1" } as Session["tile"]["pending"][number]] };
+    const line = [...sessions, started("s3", "2026-11-02T10:00:00Z"), started("s4", "2026-11-02T11:00:00Z", { state: "waiting_user", tile: waiting })];
+    const count = () => within(rail()).getByRole("button", { name: /started sessions$/ });
+    const beneath = () => document.getElementById(count().getAttribute("aria-controls") ?? "");
+    const shownBeneath = () => [...(beneath()?.querySelectorAll<HTMLElement>("[data-session-id]") ?? [])].map((el) => el.dataset.sessionId);
+    const glyph = () => count().querySelector(".want-glyph");
+
+    // verifies: FLOW-ORGANIZE-SESSIONS-R40
+    // verifies: FLOW-ORGANIZE-SESSIONS-R43
+    it("shows how many tiles are beneath a tile, collapses and expands them, and marks the count while one needing you is collapsed", async () => {
+      const core = await open({ "session.list": () => line });
+      // Beneath s1, in alpha's group, newest first; s1 keeps its own place.
+      expect(tiles()).toEqual(["s1", "s4", "s3", "s2"]);
+      expect(shownBeneath()).toEqual(["s4", "s3"]);
+      expect(count().closest("[data-session-id]")?.getAttribute("data-session-id")).toBe("s1");
+      expect(count().querySelector(".session-count-figure")?.textContent).toBe("2");
+      expect(count().getAttribute("aria-expanded")).toBe("true");
+      expect(beneath()?.hasAttribute("inert")).toBe(false);
+      // Expanded, the count carries no mark, though s4 needs the user: its own tile shows it.
+      expect(count().getAttribute("aria-labelledby")?.split(" ")).toHaveLength(1);
+      expect(glyph()?.hasAttribute("data-hidden")).toBe(true);
+      fireEvent.click(count());
+      const collapsed = within(rail()).getByRole("button", { name: "Needs you 2 started sessions" });
+      expect(collapsed.getAttribute("aria-expanded")).toBe("false");
+      expect(beneath()?.hasAttribute("inert")).toBe(true);
+      expect(beneath()?.hasAttribute("data-folded")).toBe(true);
+      expect(glyph()?.getAttribute("data-tone")).toBe("caution");
+      expect(glyph()?.hasAttribute("data-hidden")).toBe(false);
+      expect(sets(core)).toEqual([{ rail: { collapsed_started: ["s1"] } }]);
+      fireEvent.click(collapsed);
+      expect(count().getAttribute("aria-expanded")).toBe("true");
+      expect(beneath()?.hasAttribute("inert")).toBe(false);
+      expect(sets(core).at(-1)).toEqual({ rail: { collapsed_started: [] } });
+    });
+
+    // verifies: FLOW-ORGANIZE-SESSIONS-R43
+    it("counts three tiles beneath, with no mark while none of them needs you", async () => {
+      await open({ "session.list": () => [...sessions, started("s3", "2026-11-02T10:00:00Z"), started("s4", "2026-11-02T11:00:00Z"), started("s5", "2026-11-02T12:00:00Z")] });
+      expect(count().querySelector(".session-count-figure")?.textContent).toBe("3");
+      fireEvent.click(count());
+      expect(within(rail()).getByRole("button", { name: "3 started sessions" }).getAttribute("aria-expanded")).toBe("false");
+      expect(glyph()?.hasAttribute("data-hidden")).toBe(true);
+    });
+
+    // verifies: FLOW-ORGANIZE-SESSIONS-R44
+    it("keeps the tiles beneath collapsed in every grouping, across a restart of Core and of Ersa, and Reset to defaults expands them", async () => {
+      // Never collapsed: expanded.
+      const core = await open({ "session.list": () => line });
+      expect(count().getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(count());
+      choose("Group by", "Date");
+      expect(count().getAttribute("aria-expanded")).toBe("false");
+      choose("Group by", "None");
+      expect(count().getAttribute("aria-expanded")).toBe("false");
+      // Core restarts: the window reads the settings again.
+      await reconnect(core);
+      expect(count().getAttribute("aria-expanded")).toBe("false");
+      reset();
+      await settle();
+      expect(sets(core).at(-1)).toEqual({ rail: { group_by: null, sort_by: null, show: null, collapsed: null, collapsed_started: null } });
+      expect(count().getAttribute("aria-expanded")).toBe("true");
+      cleanup();
+
+      // Ersa restarts: a new window reads what Core kept.
+      await open({ "session.list": () => line, "settings.get": () => ({ rail: { group_by: "date", collapsed_started: ["s1"] } }) });
+      expect(count().getAttribute("aria-expanded")).toBe("false");
+      expect(beneath()?.hasAttribute("inert")).toBe(true);
+    });
   });
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R11
@@ -1433,6 +1506,33 @@ describe("archiving a session from its tile, and an archived session read-only",
     expect(document.activeElement).toBe(tileNamed("Read the logs"));
   });
 
+  // verifies: FLOW-ORGANIZE-SESSIONS-R43
+  it("moves focus past tiles folded away beneath a collapsed count when a tile is archived", async () => {
+    // In alpha: X, then A with B and C beneath it, collapsed, then D.
+    const line = (archived: { [id: string]: boolean } = {}) =>
+      [
+        { ...session("x", "alpha", "2026-11-01T12:00:00Z"), title: "X" },
+        { ...session("a", "alpha", "2026-11-01T09:00:00Z"), title: "A" },
+        { ...session("b", "alpha", "2026-11-01T10:00:00Z"), title: "B", started_by: "a" },
+        { ...session("c", "alpha", "2026-11-01T11:00:00Z"), title: "C", started_by: "a" },
+        { ...session("d", "alpha", "2026-11-01T08:00:00Z"), title: "D" },
+      ].map((s) => ({ ...s, archived: archived[s.id] ?? false }));
+    const list = { current: line() };
+    await open(list, {
+      "settings.get": () => ({ rail: { collapsed_started: ["a"] } }),
+      "session.set_archived": (params: { id: string; archived: boolean }) => {
+        list.current = line({ [params.id]: params.archived });
+        return list.current.find((s) => s.id === params.id);
+      },
+    });
+    expect(within(rail()).getByRole("button", { name: "2 started sessions" }).getAttribute("aria-expanded")).toBe("false");
+    within(rail()).getByRole("button", { name: "More for D" }).focus();
+    chooseArchive("D", /^Archive/);
+    await settle();
+    expect(tileNamed("D")).toBeUndefined();
+    expect(document.activeElement).toBe(tileNamed("A"));
+  });
+
   it("shows the new-session screen when the active session is archived", async () => {
     const list = { current: titled() };
     await open(list, {
@@ -1768,6 +1868,39 @@ describe("pinning a session from its tile", () => {
     await settle();
     expect(groupOf("Write the notes")).toBe("Pinned");
     expect(document.activeElement).toBe(within(rail()).getByRole("button", { name: /^Pinned/ }));
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R48
+  it.each([
+    ["the count of the tile it now sits beneath", false],
+    ["the heading of its group, which holds that tile collapsed too", true],
+  ] as const)("gives keyboard focus, as a moved tile lands beneath a tile whose tiles beneath are collapsed, to %s", async (_, groupCollapsed) => {
+    // s3 and s4 were started by s1; s3, pinned, sits apart in the Pinned group until it is unpinned.
+    let listed: Session[] = [
+      { ...session("s1", "alpha", "2026-11-01T09:00:00Z"), title: "Fix the build" },
+      { ...session("s3", "alpha", "2026-11-01T10:00:00Z"), title: "Check the installer", started_by: "s1", pinned: true },
+      { ...session("s4", "alpha", "2026-11-01T11:00:00Z"), title: "Write the changelog", started_by: "s1" },
+    ];
+    const core = fakeCore({
+      "session.list": () => listed,
+      "settings.get": () => ({ rail: { collapsed_started: ["s1"], ...(groupCollapsed ? { collapsed: { project: ["alpha"] } } : {}) } }),
+      "session.arrange": (params: { id: string; pinned: boolean }) => {
+        listed = listed.map((s) => (s.id === params.id ? { ...s, pinned: params.pinned } : s));
+        return listed.find((s) => s.id === params.id);
+      },
+    });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    const count = within(rail()).getByRole("button", { name: "1 started session" });
+    const tile = [...rail().querySelectorAll<HTMLElement>(".session")].find((el) => el.textContent?.includes("Check the installer"));
+    tile?.focus();
+    fireEvent.keyDown(tile as HTMLElement, { key: "F10", shiftKey: true });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
+    await settle();
+    await settle();
+    expect(within(rail()).getByRole("button", { name: "2 started sessions" })).toBe(count);
+    expect(document.activeElement).toBe(groupCollapsed ? within(rail()).getByRole("button", { name: /^alpha/ }) : count);
   });
 
   it("slides each moved tile and heading from where it was over motion-settle with motion-ease-in-out", async () => {

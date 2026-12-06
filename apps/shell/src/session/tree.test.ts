@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Section, Session } from "../protocol/core-api.gen";
-import { type Tree, collapsedOf, dateGroupOf, treeOf } from "./tree";
+import { type Tree, type TreeArrangement, collapsedOf, dateGroupOf, treeOf } from "./tree";
 
 const project = (id: string): Project => ({ id, host_id: "local", path: `D:\\${id}`, name: id, vcs: "git", trusted: true });
 const session = (id: string, workspace_id: string, created_at: string): Session => ({
@@ -16,7 +16,7 @@ const session = (id: string, workspace_id: string, created_at: string): Session 
   unseen: false,
   tile: { state: "idle", pending: [] },
 });
-const ids = (sessions: Session[]) => sessions.map((s) => s.id);
+const ids = (sessions: readonly Session[]) => sessions.map((s) => s.id);
 const byGroup = (tree: Tree) => tree.groups.map((g) => [g.key, ids(g.sessions)]);
 
 describe("the rail's tree", () => {
@@ -334,5 +334,168 @@ describe("what a collapsed heading says", () => {
 
   it("marks a kind of request this window doesn't know as caution", () => {
     expect(collapsedOf([waiting("u", ["elicitation"])])).toEqual({ count: 1, tone: "caution" });
+  });
+});
+
+describe("the tiles beneath a tile", () => {
+  const projects = [project("ersa"), project("engine")];
+  const workspaces = { "w-ersa": { project_id: "ersa" }, "w-engine": { project_id: "engine" } };
+  const now = new Date(2026, 10, 7, 12, 0);
+  const at = (hours: number, day = 7) => new Date(2026, 10, day, hours).toISOString();
+  const started = (id: string, by: string, created: string, more: Partial<Session> = {}): Session => ({ ...session(id, "w-ersa", created), started_by: by, ...more });
+  const arranged = (sessions: Session[], more: Partial<TreeArrangement> = {}) =>
+    treeOf(projects, workspaces, sessions, { groupBy: "project", sortBy: "created", show: "active", now, ...more });
+  const beneath = (tree: Tree) => Object.fromEntries([...tree.beneath].map(([id, under]) => [id, ids(under)]));
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R40
+  // verifies: FLOW-ORGANIZE-SESSIONS-R42
+  it("sits a started session beneath its starting session's tile, in that tile's group, which keeps its own place", () => {
+    const tree = arranged([
+      session("lead", "w-ersa", at(9)),
+      session("other", "w-ersa", at(10)),
+      started("first", "lead", at(11)),
+      // In engine's workspace, but beneath lead, in ersa's group.
+      { ...started("second", "lead", at(12)), workspace_id: "w-engine" },
+    ]);
+    // lead keeps its place by its own date created, after other, though its started sessions are newer.
+    expect(byGroup(tree)).toEqual([
+      ["ersa", ["other", "lead"]],
+      ["engine", []],
+    ]);
+    expect(beneath(tree)).toEqual({ lead: ["second", "first"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R40
+  it("nests a line two deep beneath the one top tile, so tiles nest one level only", () => {
+    const tree = arranged([session("top", "w-ersa", at(9)), started("child", "top", at(10)), started("grandchild", "child", at(11))]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["top"]]);
+    expect(beneath(tree)).toEqual({ top: ["grandchild", "child"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R42
+  it.each([
+    ["created", ["c", "b", "a"]],
+    ["last_activity", ["a", "c", "b"]],
+    ["name", ["b", "a", "c"]],
+  ] as const)("sorts the tiles beneath a tile by the rail's sort: %s", (sortBy, order) => {
+    const tree = arranged(
+      [
+        session("top", "w-ersa", at(8)),
+        started("a", "top", at(9), { title: "Mango", last_activity_at: at(15) }),
+        started("b", "top", at(10), { title: "Apple" }),
+        started("c", "top", at(11), { title: "Zebra", last_activity_at: at(13) }),
+      ],
+      { sortBy },
+    );
+    expect(beneath(tree)).toEqual({ top: order });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R40
+  // verifies: FLOW-ORGANIZE-SESSIONS-R42
+  it("grouped by date, sits a started session in its starting session's date group, though made after midnight", () => {
+    const tree = arranged([session("top", "w-ersa", at(23, 6)), started("next-day", "top", at(1, 7)), session("today", "w-ersa", at(2, 7))], { groupBy: "date" });
+    expect(byGroup(tree)).toEqual([
+      ["today", ["today"]],
+      ["yesterday", ["top"]],
+    ]);
+    expect(beneath(tree)).toEqual({ top: ["next-day"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R40
+  it("grouped by none, sits it beneath its starting session's tile in the one list", () => {
+    const tree = arranged([session("top", "w-ersa", at(9)), started("s", "top", at(10))], { groupBy: "none" });
+    expect(ids(tree.loose)).toEqual(["top"]);
+    expect(beneath(tree)).toEqual({ top: ["s"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R40
+  // verifies: FLOW-ORGANIZE-SESSIONS-R41
+  it("follows a pinned starting session into the Pinned group, and shows a started session pinned alone in its own place", () => {
+    const tree = arranged([
+      { ...session("pinned-top", "w-ersa", at(9)), pinned: true },
+      started("follows", "pinned-top", at(10)),
+      { ...started("both-pinned", "pinned-top", at(11)), pinned: true },
+      session("top", "w-ersa", at(8)),
+      { ...started("apart", "top", at(12)), pinned: true },
+    ]);
+    expect(ids(tree.pinned)).toEqual(["apart", "pinned-top"]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["top"]]);
+    expect(beneath(tree)).toEqual({ "pinned-top": ["both-pinned", "follows"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R41
+  it("grouped by section, shows a started session in another section, No section counting as one, in its own place", () => {
+    const sections: Section[] = [
+      { id: "x", name: "X", created_at: at(1) },
+      { id: "y", name: "Y", created_at: at(2) },
+    ];
+    const listed = [
+      { ...session("top", "w-ersa", at(8)), section_id: "x" },
+      { ...started("same", "top", at(9)), section_id: "x" },
+      { ...started("other", "top", at(10)), section_id: "y" },
+      started("none", "top", at(11)),
+      session("loose-top", "w-ersa", at(7)),
+      started("with-none", "loose-top", at(12)),
+      { ...started("from-none", "loose-top", at(13)), section_id: "x" },
+    ];
+    const bySection = arranged(listed, { groupBy: "section", sections });
+    expect(byGroup(bySection)).toEqual([
+      ["x", ["from-none", "top"]],
+      ["y", ["other"]],
+      ["no_section", ["none", "loose-top"]],
+    ]);
+    expect(beneath(bySection)).toEqual({ top: ["same"], "loose-top": ["with-none"] });
+    // Sections set apart only while grouping by section.
+    expect(beneath(arranged(listed, { sections }))).toEqual({ top: ["none", "other", "same"], "loose-top": ["from-none", "with-none"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R41
+  it.each([
+    ["archived while the rail shows active sessions", "active", { archived: true }, {}],
+    ["active while the rail shows archived sessions", "archived", {}, { archived: true }],
+  ] as const)("shows a started session in its own place when its starting session is %s", (_, show, top, child) => {
+    const tree = arranged([{ ...session("top", "w-ersa", at(9)), ...top }, { ...started("child", "top", at(10)), ...child }], { show });
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["child"]]);
+    expect(beneath(tree)).toEqual({});
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R40
+  it("showing all, nests an archived started session beneath an active one", () => {
+    const tree = arranged([session("top", "w-ersa", at(9)), { ...started("child", "top", at(10)), archived: true }], { show: "all" });
+    expect(beneath(tree)).toEqual({ top: ["child"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R41
+  it("shows a started session whose starting session isn't listed, as a dormant or deleted one isn't, in its own place, and its own started sessions beneath it", () => {
+    const tree = arranged([started("orphan", "gone", at(9)), started("child", "orphan", at(10))]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["orphan"]]);
+    expect(beneath(tree)).toEqual({ orphan: ["child"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R49
+  it("takes a session started by itself as started by none, and shows a line that leads back round, and what it started, each in its own place", () => {
+    const tree = arranged([
+      started("a", "b", at(9)),
+      started("b", "a", at(10)),
+      started("from-loop", "a", at(11)),
+      started("self", "self", at(12)),
+      started("from-self", "self", at(13)),
+    ]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["self", "from-loop", "b", "a"]]);
+    // A session started by itself has no starting session, so what it started sits beneath it.
+    expect(beneath(tree)).toEqual({ self: ["from-self"] });
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R49
+  it("shows each session of a line that leads back round in its own place though one is pinned, and nests beneath what one of them started", () => {
+    const tree = arranged([
+      { ...started("a", "b", at(9)), pinned: true },
+      started("b", "a", at(10)),
+      started("from-loop", "b", at(11)),
+      started("grandchild", "from-loop", at(12)),
+    ]);
+    expect(ids(tree.pinned)).toEqual(["a"]);
+    expect(byGroup(tree)[0]).toEqual(["ersa", ["from-loop", "b"]]);
+    expect(beneath(tree)).toEqual({ "from-loop": ["grandchild"] });
   });
 });

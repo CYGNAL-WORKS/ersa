@@ -39,7 +39,7 @@ import { answered, sessionDrafts } from "./session/draft";
 import { type Follower, type Kept, type SendProgress, type SessionView, type Sending, follow, keptAfter, progressOf, progressed, waitingOf } from "./session/follow";
 import { type Moving, sectionsUnavailable, useSections } from "./session/sections";
 import { initialStage, showsScreen, stage } from "./session/stage";
-import { RESET_PATCH, choicePatch, collapsePatch, useLocalDay, useRailArrangement } from "./session/arrangement";
+import { RESET_PATCH, choicePatch, collapsePatch, collapseStartedPatch, useLocalDay, useRailArrangement } from "./session/arrangement";
 import { useSessionNote, useSignIns } from "./session/signIn";
 import { StartStop, lastUsedFrom, readBackends, rememberPatch, startSession } from "./session/start";
 import { mergeWorkspaces } from "./session/workspaces";
@@ -600,6 +600,13 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     const next = new Set(collapsed);
     if (!next.delete(key)) next.add(key);
     arrange(collapsePatch(arrangement.groupBy, [...next]));
+  };
+  // A tile's count collapsed or expanded: kept in Core for the tile in every grouping (FLOW-ORGANIZE-SESSIONS-R44).
+  const collapsedStarted = new Set(arrangement.collapsedStarted);
+  const toggleStarted = (id: string) => {
+    const next = new Set(collapsedStarted);
+    if (!next.delete(id)) next.add(id);
+    arrange(collapseStartedPatch([...next]));
   };
   const select = (id: string) => dispatch({ type: "select", id });
 
@@ -1171,6 +1178,8 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               onNewSession={newSession}
               collapsed={collapsed}
               onToggle={toggleGroup}
+              collapsedStarted={collapsedStarted}
+              onToggleStarted={toggleStarted}
               onPin={pin}
               onMove={moveToSection}
               moving={movingShown}

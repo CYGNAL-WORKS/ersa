@@ -422,6 +422,29 @@ const pinnedTree: Parameters<typeof RailTree>[0] = {
 };
 
 /**
+ * A started line (FLOW-ORGANIZE-SESSIONS-R40): "Plan the release" started three sessions, whose tiles sit beneath its
+ * tile, inset; one works and one waits on a permission request. A tile of ersa's own follows it.
+ */
+const startedLine: Session[] = [
+  session("t1", "Plan the release", "2026-11-01T09:00:00Z", { state: "idle", pending: [], cost_usd_total: 1.24, ...ring }),
+  { ...session("t2", "Write the changelog", "2026-11-01T09:10:00Z", { state: "running", pending: [], cost_usd_total: 0.31, ...ring }), started_by: "t1" },
+  { ...session("t3", "Check the installer on a clean machine", "2026-11-01T09:20:00Z", { state: "waiting_user", pending: [{ kind: "permission", request_id: "t3r" }], cost_usd_total: 0.07, ...ring }), started_by: "t1" },
+  { ...session("t4", "Draft the announcement", "2026-11-01T09:30:00Z", { state: "idle", pending: [], cost_usd_total: 0.12, ...ring }), started_by: "t1" },
+  session("t5", "Tidy the gallery", "2026-11-01T08:00:00Z", { state: "idle", pending: [], cost_usd_total: 0.19, ...ring }),
+];
+const startedTree: Parameters<typeof RailTree>[0] = { ...ersaOnly, sessions: { state: "ready", sessions: startedLine }, activeId: undefined };
+/** The same line with nothing waiting on the user, for a collapsed count with no mark. */
+const startedQuiet: Parameters<typeof RailTree>[0] = {
+  ...startedTree,
+  sessions: { state: "ready", sessions: startedLine.map((s) => (s.id === "t3" ? { ...s, state: "idle", tile: { ...s.tile, state: "idle", pending: [] } } : s)) },
+};
+/** The line's starting session pinned: the tiles beneath it follow it into the Pinned group. */
+const startedPinned: Parameters<typeof RailTree>[0] = {
+  ...startedTree,
+  sessions: { state: "ready", sessions: startedLine.map((s) => (s.id === "t1" ? { ...s, pinned: true } : s)) },
+};
+
+/**
  * The tree grouped by section (FLOW-ORGANIZE-SESSIONS-R04): "Docs" holds two sessions, "Later", made after it, holds
  * none, and the rest are in no section. Rename and Delete keep their last call on the page, as the headings' do.
  */
@@ -1409,6 +1432,17 @@ const entries: Entry[] = [
       ["Pinned", <RailTree {...pinnedTree} />],
       // The Pinned group holds s1, which waits on a permission request, so its count leads with the caution mark.
       ["Pinned, collapsed", <RailTree {...pinnedTree} collapsed={new Set([PINNED_KEY])} />],
+      // Started sessions (RAIL.md, Tiles beneath a tile; The count): expanded, collapsed, and collapsed with one waiting
+      // on a permission request, so the count leads with the caution mark.
+      ["Started sessions", <RailTree {...startedTree} />],
+      ["Started sessions, collapsed", <RailTree {...startedQuiet} collapsedStarted={folded("t1")} />],
+      ["Started sessions, collapsed, one needs you", <RailTree {...startedTree} collapsedStarted={folded("t1")} />],
+      ["Started sessions, count, pointer over it", <RailTree {...startedTree} force={{ id: "t1", state: "hover", part: "count" }} />],
+      ["Started sessions, count, pressed", <RailTree {...startedTree} force={{ id: "t1", state: "pressed", part: "count" }} />],
+      ["Started sessions, count, keyboard focus", <RailTree {...startedTree} collapsedStarted={folded("t1")} force={{ id: "t1", state: "focus", part: "count" }} />],
+      ["Started sessions, count on the active tile, pointer over it", <RailTree {...startedTree} activeId="t1" force={{ id: "t1", state: "hover", part: "count" }} />],
+      ["Started sessions, a tile beneath active", <RailTree {...startedTree} activeId="t2" />],
+      ["Started sessions, pinned", <RailTree {...startedPinned} />],
       ["A session with no project", <RailTree {...ersaOnly} sessions={{ state: "ready", sessions: treeSessions }} />],
       ["Projects not read", <RailTree {...tree} projects={{ state: "error", message: "the database is locked" }} />],
       ["Sessions not read", <RailTree {...tree} sessions={{ state: "error", message: "the database is locked" }} />],

@@ -25,13 +25,18 @@ export interface RailArrangement {
    * grouping with none collapsed may be absent.
    */
   collapsed: Partial<Record<GroupBy, readonly string[]>>;
+  /**
+   * The sessions whose tiles have the tiles beneath them collapsed, by id, the same in every grouping
+   * (FLOW-ORGANIZE-SESSIONS-R44); every other tile's are expanded.
+   */
+  collapsedStarted: readonly string[];
 }
 
 /** The choices the arrange menu names: the arrangement but for what is collapsed. */
 export type ArrangeChoices = Pick<RailArrangement, "groupBy" | "sortBy" | "show">;
 
 /** What Reset to defaults returns to (R14), and what settings that hold nothing of the rail read as. */
-export const DEFAULT_ARRANGEMENT: RailArrangement = { groupBy: "project", sortBy: "created", show: "active", collapsed: {} };
+export const DEFAULT_ARRANGEMENT: RailArrangement = { groupBy: "project", sortBy: "created", show: "active", collapsed: {}, collapsedStarted: [] };
 
 /** A JSON merge patch (RFC 7386), as `settings.set` takes it. */
 export type Patch = { rail: Record<string, unknown> };
@@ -48,11 +53,16 @@ export function collapsePatch(groupBy: GroupBy, keys: readonly string[]): Patch 
   return { rail: { collapsed: { [groupBy]: [...keys] } } };
 }
 
+/** The patch that keeps `ids` as the sessions whose tiles beneath are collapsed (R44); an array replaces the one Core has. */
+export function collapseStartedPatch(ids: readonly string[]): Patch {
+  return { rail: { collapsed_started: [...ids] } };
+}
+
 /**
- * Reset to defaults (R14): each `rail.*` key sent as null, which removes it, so each reads as its default. Pins and
+ * Reset to defaults (R14, R44): each `rail.*` key sent as null, which removes it, so each reads as its default. Pins and
  * sections are not settings, so they stay.
  */
-export const RESET_PATCH: Patch = { rail: { group_by: null, sort_by: null, show: null, collapsed: null } };
+export const RESET_PATCH: Patch = { rail: { group_by: null, sort_by: null, show: null, collapsed: null, collapsed_started: null } };
 
 /** The rail's arrangement in `settings`. Settings are the user's and may hold anything: what does not read is the default. */
 export function arrangementOf(settings: unknown): RailArrangement {
@@ -66,7 +76,9 @@ export function arrangementOf(settings: unknown): RailArrangement {
     const keys = stored?.[g];
     if (Array.isArray(keys)) collapsed[g] = keys.filter((k): k is string => typeof k === "string");
   }
-  return { groupBy, sortBy, show, collapsed };
+  const started = rail?.collapsed_started;
+  const collapsedStarted = Array.isArray(started) ? started.filter((id): id is string => typeof id === "string") : [];
+  return { groupBy, sortBy, show, collapsed, collapsedStarted };
 }
 
 /** `target` with `patch` merged in, as RFC 7386 gives: objects merge key by key, null removes, anything else replaces. */

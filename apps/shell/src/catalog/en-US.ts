@@ -204,6 +204,9 @@ export const enUS = {
       questionWant: "Has a question",
       needsYouWant: "Needs you",
       needsYouCountWant: "Needs you · {count}",
+      // The count on a tile with started sessions' tiles beneath it, heard, not shown: the figure it shows and what it
+      // counts (docs/design/RAIL.md, The count). Led by needsYouWant while they are collapsed and one needs the user.
+      startedCountLabel: { one: "{count} started session", other: "{count} started sessions" },
     },
     // The delete question (docs/design/RAIL.md, The delete question; FLOW-ARCHIVE-DELETE-SESSION, step 4).
     delete: {
