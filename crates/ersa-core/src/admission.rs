@@ -953,6 +953,9 @@ pub enum RowChange {
         pinned: Option<bool>,
         section: Option<Option<Id>>,
         unseen: Option<bool>,
+        /// Detached to top level: the session has no starting session from
+        /// now on (PROTO-CORE-API-R189).
+        detach: bool,
     },
     /// Where the session's delete is.
     Deleting(Deleting),
@@ -2357,7 +2360,11 @@ fn write(row: &mut SessionRow, change: RowChange) {
             pinned,
             section,
             unseen,
+            detach,
         } => {
+            if detach {
+                row.started_by = None;
+            }
             if let Some(pinned) = pinned {
                 row.pinned = pinned;
             }

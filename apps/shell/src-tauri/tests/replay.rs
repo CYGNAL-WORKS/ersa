@@ -189,23 +189,23 @@ async fn received(name: &str, program: &Path) -> Value {
                 }
                 Ok(None) => panic!("the link's event channel closed"),
                 // Quiet: the capture is complete once every recorded line
-                // is in the session's raw log (Core projects a line as it
-                // takes it in) and Core lists no event past the last one
-                // received. Silence alone never ends it.
+                // is in the session's raw log and Core lists no event past
+                // the last one received. Silence alone never ends it.
                 //
-                // A known gap, #808: Core puts a batch's lines in the raw
-                // log before it publishes the batch's events, and lists only
-                // published ones, so a check that lands between the two
-                // ends the capture without that batch. Closing it is #808's.
+                // Core makes a batch's lines readable only once it has
+                // published the batch's events (#808), so the raw log is
+                // read first: when it holds every line, every event was
+                // published before the listing below is taken, and the
+                // listing's last seq is the recording's last.
                 Err(_) => {
-                    let after = link
-                        .request("session.list", None)
-                        .await
-                        .expect("session.list");
                     let raw = link
                         .request("session.raw_log", Some(json!({ "id": id })))
                         .await
                         .expect("session.raw_log");
+                    let after = link
+                        .request("session.list", None)
+                        .await
+                        .expect("session.list");
                     let fed = raw.as_array().expect("raw log entries").len();
                     if fed == recorded && after[0]["last_event_seq"].as_u64() == last_seq {
                         return after;

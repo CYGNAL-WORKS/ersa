@@ -10,8 +10,8 @@ import type { Sending } from "./follow";
 
 export type SectionsView = { state: "loading" } | { state: "ready"; sections: Section[] } | { state: "error"; message: string };
 
-/** A change to a session's place on its way to Core, or why Core refused the last: a pin or a move to a section. */
-export type Moving = Sending & { change: "pin" | "section" };
+/** A change to a session's place on its way to Core, or why Core refused the last: a pin, a move to a section, or Detach to top level. */
+export type Moving = Sending & { change: "pin" | "section" | "detach" };
 
 /** Why nothing can be put in a section now: the sections are still being read, or can't be (FLOW-ORGANIZE-SESSIONS-R34). */
 export function sectionsUnavailable(sections: SectionsView | undefined): string | undefined {

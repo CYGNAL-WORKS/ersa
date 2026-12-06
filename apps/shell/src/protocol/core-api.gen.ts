@@ -698,6 +698,10 @@ export interface SessionArrangeParams {
    * Marks the session unseen or seen; left as it was when absent.
    */
   unseen?: boolean;
+  /**
+   * Detach to top level: null leaves the session with no starting session, and a session with none is left as it is; left as it was when absent. Any other value answers invalid_params and changes nothing.
+   */
+  started_by?: null;
 }
 /**
  * The user's Delete: stops the session, deletes its isolated workspace's folder and branch when no other session uses the workspace and the branch holds no commit only it holds, deletes its record from its backend, and removes it. While it runs, requests that would change the session or its workspace answer invalid_state with detail busy.

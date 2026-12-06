@@ -122,6 +122,17 @@ export function treeOf(
 }
 
 /**
+ * The sessions whose tiles sit beneath `id`'s tile in the rail as arranged, as `treeOf` places them: those a move of it
+ * to a section takes along, so they stay beneath it (FLOW-ORGANIZE-SESSIONS-R50). `sections` is given while grouping
+ * by section, as for `treeOf`.
+ */
+export function beneathOf(sessions: readonly Session[], id: string, show: Show, sections: readonly Section[] | undefined): Session[] {
+  const shown = sessions.filter((s) => shows(show, s));
+  const tops = topsOf(shown, sections);
+  return shown.filter((s) => tops.get(s.id) === id);
+}
+
+/**
  * For each shown session whose tile sits beneath another, the id of that tile (FLOW-ORGANIZE-SESSIONS, Where a started
  * session sits). A started session sits beneath its starting session when the rail shows that session and the user
  * has not placed the two apart (R41); its starting session's tile, or the tile that one sits beneath, is the tile it

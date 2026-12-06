@@ -666,6 +666,8 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
                 *lock(&handle.ending) = Some((fact.clone(), ts.clone()));
             }
         }
+        // The batch's raw lines, kept back until its events are published.
+        let mut lines = Vec::new();
         let (events, tile, turn, announced, title_changed, reported) = {
             let mut hub = lock(&handle.hub);
             let Some(view) = hub.view.as_mut() else {
@@ -680,7 +682,7 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
                     Fed::Line(line) => {
                         events.extend(view.live(&line));
                         lines_done = line.index + 1;
-                        lock(&handle.raw).push(line);
+                        lines.push(line);
                     }
                     Fed::Fact { fact, ts } => events.extend(view.lifecycle(&fact, &ts)),
                 }
@@ -758,7 +760,20 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
                 activity_changed = true;
             }
         }
-        publish(&mut lock(&handle.hub), &handle.id, &events);
+        // The batch's lines become readable with its events, under one hold
+        // of the hub's lock, which a read of the raw log takes too: a client
+        // that finds a line finds every event the lines up to it made listed
+        // in `session.list`, so it knows when it has heard them all (issue
+        // #808), and one that has an event finds its line. The raw log is
+        // held in memory only, so a Core that stops here keeps neither.
+        {
+            let mut hub = lock(&handle.hub);
+            publish(&mut hub, &handle.id, &events);
+            let mut raw = lock(&handle.raw);
+            for line in lines {
+                raw.push(line);
+            }
+        }
         // A turn has ended, so the backend has had the session's first
         // message: look for its record under the id Core chose, and carry
         // the id while the look finds it (FLOW-RESUME-SESSION-R33, R19).

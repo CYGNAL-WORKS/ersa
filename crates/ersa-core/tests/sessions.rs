@@ -880,12 +880,25 @@ async fn pipelined_requests_about_one_session_keep_their_order() {
     let stop = client.request("session.stop", json!({ "id": id })).await;
     let remove = client.request("session.remove", json!({ "id": id })).await;
 
+    // The interrupt waits only for the last send's slot, not its answer
+    // (PROTO-CORE-API-R25), so it may cut the last send short; every send
+    // before it is already past that point and keeps its turn.
+    let last = sends.pop().expect("300 sends");
     let mut turns = Vec::new();
-    for request in sends {
+    for (i, request) in sends.into_iter().enumerate() {
         let response = client.response(request).await;
-        turns.push(response["result"]["turn"].as_u64().expect("a turn"));
+        // Print which send came back without a turn, and what it said.
+        let turn = response["result"]["turn"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("send {i} had no turn: {response:#}"));
+        turns.push(turn);
     }
-    assert_eq!(turns, (1..=300).collect::<Vec<_>>());
+    assert_eq!(turns, (1..300).collect::<Vec<_>>());
+    let last = client.response(last).await;
+    assert!(
+        last["result"]["turn"] == 300 || last["error"]["data"]["reason"] == "send_stopped",
+        "the last send answered neither turn 300 nor send_stopped: {last:#}"
+    );
     assert!(client.response(interrupt).await.get("result").is_some());
     assert_eq!(client.response(stop).await["result"]["state"], "ended");
     let removed = client.response(remove).await;

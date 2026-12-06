@@ -229,6 +229,7 @@ const tree: Parameters<typeof RailTree>[0] = {
   },
   onPin: (id, pinned) => (document.body.dataset.railCall = `pin ${id} ${pinned}`),
   onMove: (id, sectionId) => (document.body.dataset.railCall = `move ${id} ${sectionId}`),
+  onDetach: (id) => (document.body.dataset.railCall = `detach ${id}`),
   onNewSection: (id) => (document.body.dataset.railCall = `newSection ${id}`),
   onMark: (id, unseen) => (document.body.dataset.railCall = `mark ${id} ${unseen}`),
   onArchive: (id, archived) => (document.body.dataset.railCall = `archive ${id} ${archived}`),
@@ -1443,6 +1444,9 @@ const entries: Entry[] = [
       ["Started sessions, count on the active tile, pointer over it", <RailTree {...startedTree} activeId="t1" force={{ id: "t1", state: "hover", part: "count" }} />],
       ["Started sessions, a tile beneath active", <RailTree {...startedTree} activeId="t2" />],
       ["Started sessions, pinned", <RailTree {...startedPinned} />],
+      // Detach to top level on a started session's menu, after Move to section (LAY-SHELL, A tile's menu), and refused.
+      ["Tile menu, started session", room(<RailTree {...startedTree} initialTileMenu="t2" />)],
+      ["Detach refused", <RailTree {...startedTree} moving={{ t2: { state: "failed", message: "the database is locked", change: "detach" } }} />],
       ["A session with no project", <RailTree {...ersaOnly} sessions={{ state: "ready", sessions: treeSessions }} />],
       ["Projects not read", <RailTree {...tree} projects={{ state: "error", message: "the database is locked" }} />],
       ["Sessions not read", <RailTree {...tree} sessions={{ state: "error", message: "the database is locked" }} />],
