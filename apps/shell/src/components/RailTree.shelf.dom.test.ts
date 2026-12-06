@@ -283,3 +283,25 @@ describe("the shelf and keyboard focus", () => {
     expect(shelf()).not.toBeNull();
   });
 });
+
+describe("the shelf of a tile beneath another", () => {
+  it("closes as the tile's count collapses the tiles beneath it, as a heading's collapse closes one", () => {
+    const closed: string[] = [];
+    const toggled: string[] = [];
+    render(
+      createElement(RailTree, {
+        projects: { state: "ready", projects: [{ id: "p", host_id: "local", path: "D:/code/p", name: "p", vcs: "git", trusted: true }] },
+        sessions: { state: "ready", sessions: [active, { ...waiting, started_by: "b" }] },
+        workspaces: { w: { project_id: "p" } },
+        activeId: "b",
+        onSelect: () => {},
+        shelf: { id: "a", tone: "caution", render: () => createElement("div", { className: "shelf" }) },
+        onCloseShelf: (id: string) => closed.push(id),
+        onToggleStarted: (id: string) => toggled.push(id),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "1 started session" }));
+    expect(closed).toEqual(["a"]);
+    expect(toggled).toEqual(["b"]);
+  });
+});
