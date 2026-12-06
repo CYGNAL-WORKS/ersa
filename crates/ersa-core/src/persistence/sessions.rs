@@ -118,8 +118,8 @@ impl Store {
                         session.permission_mode_at,
                         // A starting session whose row went before this one is
                         // stored is no starting session: the subquery finds no
-                        // row and stores NULL, where naming it would fail the
-                        // insert (PROTO-CORE-API-R190).
+                        // row and stores NULL, so the column never names a
+                        // session Core does not hold (PROTO-CORE-API-R190).
                         session.started_by,
                     ],
                     |row| Ok((row.get(0)?, row.get(1)?)),

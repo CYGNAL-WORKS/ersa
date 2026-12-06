@@ -192,11 +192,14 @@ pub async fn listed_times(backend: &Backend, folder: &str, n: usize) {
 /// Makes the store `conn` holds what a Core from before the change for
 /// existing installs wrote (FLOW-RESUME-SESSION-R31): at schema 15, with
 /// the mark of a session stored from the backend's records, which `listed`
-/// carry, as `session.list` once stored every record it found.
+/// carry, as `session.list` once stored every record it found, and without
+/// what later migrations add (migration 17's starting session).
 pub fn as_written_before_the_change(conn: &rusqlite::Connection, listed: &[&Value]) {
     conn.execute_batch(
         "ALTER TABLE sessions ADD COLUMN started_elsewhere INTEGER NOT NULL DEFAULT 0
              CHECK (started_elsewhere IN (0, 1));
+         DROP TRIGGER sessions_started_by_cleared;
+         ALTER TABLE sessions DROP COLUMN started_by;
          PRAGMA user_version = 15;",
     )
     .unwrap();
