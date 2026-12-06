@@ -278,6 +278,9 @@ pub enum Point {
     /// Once a session `start_session` started has its backend ready, before
     /// Core waits for the start's lines to be projected.
     StartProjecting,
+    /// Once a delete's open-elsewhere check has joined one still running,
+    /// before it waits on that one.
+    OpenElsewhereJoined,
 }
 
 /// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]

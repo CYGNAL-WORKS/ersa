@@ -492,43 +492,59 @@ async fn refused_with_nothing_deleted_when_another_process_has_the_session_open(
 /// A delete tried again while the registry check hangs waits on the check
 /// still running, never starts one beside it: each try answers that the
 /// registry cannot say, and however many tries there are, one check (one
-/// blocking thread) is left. Once the registry answers, a new try asks it
-/// again rather than take an answer from before its own stop, and deletes.
+/// blocking thread) is left. A try that joined that check, begun before its
+/// own stop, does not take its answer when it comes: it asks again, and
+/// deletes on the new answer.
 // verifies: PROTO-CORE-API-R56
 #[tokio::test(flavor = "multi_thread")]
 async fn deletes_tried_again_while_the_registry_hangs_leave_one_check() {
     let fake = Arc::new(FakeAdapter::new(1));
-    let (core, mut client) = start(&fake).await;
+    let joined = Arc::new(Gate::default());
+    let holds = Arc::clone(&joined);
+    let (core, mut client) = start_with(&fake, move |config| {
+        config.holds.set(ersa_core::Point::OpenElsewhereJoined, holds);
+    })
+    .await;
     let (project, _repo) = project(&mut client, core.dir.path()).await;
     let (workspace, _folder) = isolated(&mut client, &project).await;
     let id = idle_session(&mut client, &workspace).await;
-
-    let gate = Arc::clone(&fake.open_check_gate);
-    let held = gate.lock().await;
-    for _ in 0..3 {
-        let shown = token(&mut client, &workspace).await;
-        let error = client
-            .error("session.delete", json!({ "id": id, "token": shown }))
-            .await;
-        assert_eq!(kind(&error), "invalid_state", "{error}");
-        assert_eq!(error["data"]["reason"], "open_unknown", "{error}");
-    }
     let arrived = &fake.stats.open_checks_arrived;
+
+    let registry = Arc::clone(&fake.open_check_gate);
+    let held = registry.lock().await;
+    for attempt in 0..3 {
+        let shown = token(&mut client, &workspace).await;
+        let params = json!({ "id": id, "token": shown });
+        let pending = client.request("session.delete", params).await;
+        // The first try starts the check; each later one joins it.
+        if attempt > 0 {
+            reached(&joined).await;
+            joined.go();
+        }
+        let response = client.response(pending).await;
+        let error = &response["error"];
+        assert_eq!(kind(error), "invalid_state", "{response}");
+        assert_eq!(error["data"]["reason"], "open_unknown", "{response}");
+    }
     assert_eq!(arrived.load(Ordering::SeqCst), 1);
 
-    // The registry answers the check left running; the next try begins
-    // after it ended, so asks again.
+    // A fourth try joins the check, which then answers, before the try
+    // waits on it: that answer began before this try's stop.
+    let shown = token(&mut client, &workspace).await;
+    let pending = client
+        .request("session.delete", json!({ "id": id, "token": shown }))
+        .await;
+    reached(&joined).await;
     drop(held);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while fake.stats.open_checks.lock().unwrap().is_empty() {
         assert!(tokio::time::Instant::now() < deadline, "never answered");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let shown = token(&mut client, &workspace).await;
-    let deleted = client
-        .result("session.delete", json!({ "id": id, "token": shown }))
-        .await;
-    assert_eq!(deleted["workspace_deleted"], true, "{deleted}");
+    joined.go();
+    let response = client.response(pending).await;
+    assert_eq!(response["result"]["workspace_deleted"], true, "{response}");
+    // Asked again once that check had ended, never beside it.
     assert_eq!(arrived.load(Ordering::SeqCst), 2);
 }
 

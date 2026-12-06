@@ -550,10 +550,25 @@ async fn read_once<T: Send + 'static>(
     start: impl FnOnce() -> tokio::task::JoinHandle<T>,
     still_current: impl AsyncFnOnce(&T) -> bool,
 ) -> Option<T> {
+    read_once_joined(slot, timeout, start, still_current, async {}).await
+}
+
+/// [`read_once`], running `joined` when it joins a read already running,
+/// before it waits on it: where a test holds a caller that has joined.
+async fn read_once_joined<T: Send + 'static>(
+    slot: &ReadSlot<T>,
+    timeout: Duration,
+    start: impl FnOnce() -> tokio::task::JoinHandle<T>,
+    still_current: impl AsyncFnOnce(&T) -> bool,
+    joined: impl Future<Output = ()>,
+) -> Option<T> {
     let mut start = Some(start);
     let first = {
         let mut slot = slot.lock().await;
         join_or_start(&mut slot, &mut start);
+        if start.is_some() {
+            joined.await;
+        }
         wait(&mut slot, timeout).await?
     };
     // Started here: what it read is current.
@@ -2260,7 +2275,16 @@ impl SessionManager {
             return Ok(OpenElsewhere::No);
         };
         let adapter = self.adapter_of(&row.backend)?;
-        let asked = ask_open_elsewhere_once(&handle, adapter, transport, &backend_id, Some(since));
+        // Where a test holds a delete that joined a check still running.
+        let joined = self.holds.stop(Point::OpenElsewhereJoined);
+        let asked = ask_open_elsewhere_once(
+            &handle,
+            adapter,
+            transport,
+            &backend_id,
+            Some(since),
+            joined,
+        );
         Ok(asked.await)
     }
 
@@ -2993,6 +3017,7 @@ async fn ask_open_elsewhere_once(
     transport: Arc<dyn Transport>,
     backend_id: &str,
     since: Option<tokio::time::Instant>,
+    joined: impl Future<Output = ()>,
 ) -> OpenElsewhere {
     let id = backend_id.to_string();
     let start = move || {
@@ -3003,7 +3028,7 @@ async fn ask_open_elsewhere_once(
     let fresh = async |(began, _): &(tokio::time::Instant, OpenElsewhere)| {
         since.is_none_or(|since| *began >= since)
     };
-    match read_once(slot, OPEN_ELSEWHERE_CHECK, start, fresh).await {
+    match read_once_joined(slot, OPEN_ELSEWHERE_CHECK, start, fresh, joined).await {
         Some((_, answer)) => answered(&handle.id, answer),
         // Still running, kept for the next caller to join; or it failed,
         // and `wait` logged how beside this.
@@ -3053,24 +3078,27 @@ async fn notice_if_open_elsewhere(
     backend_id: &str,
     consequence: &str,
 ) {
-    let notice = match ask_open_elsewhere_once(handle, adapter, transport, backend_id, None).await {
-        OpenElsewhere::No => return,
-        OpenElsewhere::Yes { pids } => SessionNotice {
-            level: NoticeLevel::Warning,
-            code: NoticeCode::SessionOpenElsewhere,
-            message: format!(
-                "Another process ({}) has this session open, and {consequence}.",
-                pids_named(&pids)
-            ),
-            pid: pids.first().copied(),
-        },
-        OpenElsewhere::Unknown => SessionNotice {
-            level: NoticeLevel::Info,
-            code: NoticeCode::SessionOpenCheckFailed,
-            message: "Ersa could not tell whether another process has this session open.".into(),
-            pid: None,
-        },
-    };
+    let notice =
+        match ask_open_elsewhere_once(handle, adapter, transport, backend_id, None, async {}).await
+        {
+            OpenElsewhere::No => return,
+            OpenElsewhere::Yes { pids } => SessionNotice {
+                level: NoticeLevel::Warning,
+                code: NoticeCode::SessionOpenElsewhere,
+                message: format!(
+                    "Another process ({}) has this session open, and {consequence}.",
+                    pids_named(&pids)
+                ),
+                pid: pids.first().copied(),
+            },
+            OpenElsewhere::Unknown => SessionNotice {
+                level: NoticeLevel::Info,
+                code: NoticeCode::SessionOpenCheckFailed,
+                message: "Ersa could not tell whether another process has this session open."
+                    .into(),
+                pid: None,
+            },
+        };
     let mut hub = lock(&handle.hub);
     let Some(view) = hub.view.as_mut() else {
         tracing::info!(session = %handle.id, code = ?notice.code, "no one is reading the session to tell");
