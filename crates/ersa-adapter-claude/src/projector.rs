@@ -1653,12 +1653,9 @@ fn take_images(content: Option<MessageContent>) -> (Vec<ToolImage>, Option<Messa
     // The CLI's note of where it kept a copy of an image is not the tool's
     // content either, as it is not a message (fixture 2.1.330/10). A result
     // with no images keeps its blocks as they were, even none.
+    let empty = rest.is_empty();
     let rest = MessageContent::Blocks(rest);
-    let only_images = !images.is_empty()
-        && match &rest {
-            MessageContent::Blocks(blocks) => blocks.is_empty() || names_cached_images(&rest),
-            MessageContent::Text(_) => false,
-        };
+    let only_images = !images.is_empty() && (empty || names_cached_images(&rest));
     (images, (!only_images).then_some(rest))
 }
 

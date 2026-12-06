@@ -10,11 +10,12 @@ import { Icon } from "./Icon";
 import "./AttachedImage.css";
 
 /**
- * An image as itself, named "Attached image" in a message and by its tool on a tool's card (DESIGN.md, Layout). Its place takes its final size at once, from the
- * width and height its own header states (turned upright), capped at size-attachment-image with its proportions kept,
- * and is material-tile until the image is drawn, which then fades in, so nothing in the bubble moves. An image that
- * fails to draw after its place is set keeps that place and shows the image icon and "Attached image" in it. One of a
- * kind the window can't show, or that fails to load with no place set, is the attachment with an image icon.
+ * An image as itself, named by `label`: "Attached image" in a message, by its tool on a tool's card (DESIGN.md,
+ * Layout). Its place takes its final size at once, from the width and height its own header states (turned upright),
+ * capped at size-attachment-image with its proportions kept, and is material-tile until the image is drawn, which then
+ * fades in, so nothing around it moves. An image that fails to draw after its place is set keeps that place and shows
+ * the image icon and its name in it. One of a kind the window can't show, or that fails to load with no place set, is
+ * the attachment with an image icon, under its name.
  */
 export function AttachedImage({ image, label = t("transcript.attachment.imageLabel") }: { image: { media_type: string; data: string }; label?: string }) {
   const [state, setState] = useState<"drawing" | "drawn" | "failed">("drawing");

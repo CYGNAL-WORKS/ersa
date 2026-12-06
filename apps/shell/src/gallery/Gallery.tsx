@@ -765,6 +765,8 @@ const pictureCall: Event = {
   target_kind: "path",
   target: "D:\\Projects\\ersa\\docs\\design\\sky.png",
 };
+// A PNG's header alone, stating 640 by 480: its place is set from it, and then it fails to draw.
+const headerOnly = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 128, 0, 0, 1, 224, 8, 6, 0, 0, 0));
 const pictureDone: Event = { type: "tool.result", tool_use_id: "p1", content: "", is_error: false, images: [{ media_type: "image/png", data: picture.trim() }] };
 
 const turnStopped: Event = { type: "turn.completed", turn: 1, outcome: "interrupted", duration_ms: 9000, is_error: false };
@@ -1744,6 +1746,11 @@ const entries: Entry[] = [
       ],
       ["A subagent's calls, open", <Card steps={subagent} id="a1" initialOpen />],
       ["An image it returned, open", <Card steps={[[0, pictureCall], [1, pictureDone]]} id="p1" initialOpen />],
+      [
+        "Failed with an image and its text, open",
+        <Card steps={[[0, pictureCall], [1, { ...pictureDone, is_error: true, content: "The picture is larger than the model takes; it was scaled down." } as Event]]} id="p1" initialOpen />,
+      ],
+      ["An image that fails to draw, open", <Card steps={[[0, pictureCall], [1, { ...pictureDone, images: [{ media_type: "image/png", data: headerOnly }] } as Event]]} id="p1" initialOpen />],
       // As narrow as a bubble, so the target overflows.
       [
         "Failed with no input and no output, open",
