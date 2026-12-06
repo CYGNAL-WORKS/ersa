@@ -693,7 +693,7 @@ async fn a_backend_naming_a_new_session_with_a_held_record_is_taken_as_it_names_
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "the backend's id was never stored: {named:?}"
+            "the id the backend named was never stored for the new session"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
