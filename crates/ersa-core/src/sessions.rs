@@ -2148,9 +2148,10 @@ mod tests {
                 line: "title:Named".into(),
             };
             fed.send(Fed::Line(line)).unwrap();
-            // In the raw log once projected, under the hub's lock.
+            // Projecting once the pipeline holds the hub's lock, which
+            // nothing else here takes: it then waits there for the title.
             let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            while lock(&handle.raw).is_empty() {
+            while handle.hub.try_lock().is_ok() {
                 assert!(std::time::Instant::now() < deadline, "never projected");
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -2174,6 +2175,91 @@ mod tests {
         }
         pipeline.await.unwrap();
         assert_eq!(lock(&handle.presented).title.as_deref(), Some("Named"));
+    }
+
+    /// A client that finds every line it expects in the raw log, and no
+    /// event listed past the last it received, has every event those lines
+    /// made: a raw line is readable only once its batch's events are
+    /// published, never between the batch's projection and its publication
+    /// (issue #808).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_raw_line_is_readable_only_once_its_events_are_published() {
+        let adapter = Arc::new(GatedReads::default());
+        let dir = tempfile::tempdir().unwrap();
+        let manager = gated_manager(dir.path(), &adapter);
+        let handle = manager.handle("s-gated").unwrap();
+        let projector: Box<dyn ersa_adapter::Projector> = Box::<Titling>::default();
+        let (view, events) = View::open("s-gated", "gated", Some(projector), &[]);
+        lock(&handle.hub).install("s-gated", view, &events);
+        let (fed, fed_rx) = mpsc::unbounded_channel();
+        let pipeline = tokio::spawn(run_pipeline(Pipeline {
+            store: manager.store.clone(),
+            handle: Arc::clone(&handle),
+            fed: fed_rx,
+            progress: watch::channel(Progress::default()).0,
+            tiles: manager.tiles.clone(),
+            adapter: Arc::clone(&adapter) as Arc<dyn Adapter>,
+            transport: Arc::new(ersa_adapter::LocalTransport),
+        }));
+
+        // What a client reads: the raw log's lines, and the last event
+        // `session.list` reports, which is the last one published.
+        let raw_lines = |manager: &SessionManager| {
+            manager
+                .raw_log("s-gated", 0, u64::MAX, usize::MAX, usize::MAX, |line| {
+                    (line.index, 0)
+                })
+                .unwrap()
+        };
+        let before = lock(&handle.hub).last_seq();
+
+        // Held here, the session's presented values cannot be written: the
+        // pipeline projects the batch, lets the hub's lock go, and waits to
+        // apply what the stream reported, before it publishes.
+        let looking = Arc::clone(&handle);
+        let manager = Arc::new(manager);
+        let reading = Arc::clone(&manager);
+        let looked = tokio::task::spawn_blocking(move || {
+            let (handle, manager) = (looking, reading);
+            let presented = lock(&handle.presented);
+            let line = RawLine {
+                index: 0,
+                ts: now_rfc3339(),
+                dir: Direction::Backend,
+                line: "plain".into(),
+            };
+            fed.send(Fed::Line(line)).unwrap();
+            // Wait until the view has projected the line: the pipeline is
+            // then past projection and short of publication.
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            let projected = loop {
+                if let Ok(hub) = handle.hub.try_lock() {
+                    let projected = hub.view.as_ref().and_then(View::last_seq);
+                    if projected != before {
+                        break projected;
+                    }
+                }
+                assert!(std::time::Instant::now() < deadline, "never projected");
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            // In that window the line is not yet readable, so a client that
+            // finds it finds its events listed too.
+            assert!(
+                raw_lines(&manager).is_empty(),
+                "the raw log holds a line whose events are not yet published"
+            );
+            assert_eq!(lock(&handle.hub).last_seq(), before);
+            drop(presented);
+            projected
+        });
+        let projected = match looked.await {
+            Ok(projected) => projected,
+            Err(e) => std::panic::resume_unwind(e.into_panic()),
+        };
+        pipeline.await.unwrap();
+        // Once published, the line is readable and its events are listed.
+        assert_eq!(raw_lines(&manager), vec![0]);
+        assert_eq!(lock(&handle.hub).last_seq(), projected);
     }
 
     #[tokio::test]
