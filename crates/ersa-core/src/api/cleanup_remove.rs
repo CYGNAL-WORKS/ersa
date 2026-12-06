@@ -26,7 +26,7 @@ use ersa_protocol::core_api::{
 };
 
 use super::cleanup::{self, BRANCH_ID, FOLDER_ID, WORKSPACE_ID};
-use super::handlers::{self, Remover, RepositoryTurns};
+use super::handlers::{self, Remover};
 use super::{ApiError, put_away};
 use crate::admission::Refusal;
 use crate::platform;
@@ -205,10 +205,7 @@ async fn branch_item(
         .into_iter()
         .find(|p| p.id == project_id)
         .ok_or_else(|| gone(id))?;
-    let turns = RepositoryTurns {
-        core,
-        project: &project.id,
-    };
+    let turns = handlers::turns_of(core, &project.id);
     let turn = turns.turn().await?;
     // Judged again in the turn: still an `ersa/…` branch nothing uses
     // (FLOW-CLEAN-UP-R14), and what removing it loses as it was shown.
@@ -246,7 +243,7 @@ async fn folder_item(core: &Core, id: &str, token: &str, discard: bool) -> Resul
     }
     drop(turns);
     let path = now.path.ok_or_else(|| gone(id))?;
-    let tries = workspace::FolderTries::from_config(&core.config, Arc::new(()));
+    let tries = workspace::TrySettings::from_config(&core.config).holding(Arc::new(()));
     workspace::remove_folder(&path, &tries).await?;
     tracing::info!(item = %id, path, "cleanup.remove deleted a folder, as the user approved");
     Ok(())
@@ -274,7 +271,7 @@ async fn sharing_turns(core: &Core, id: &str) -> Result<Vec<Box<dyn Send>>, ApiE
     sharing.sort();
     let mut turns = Vec::new();
     for project in sharing {
-        let asked = RepositoryTurns { core, project };
+        let asked = handlers::turns_of(core, project);
         turns.push(asked.turn().await?);
     }
     Ok(turns)

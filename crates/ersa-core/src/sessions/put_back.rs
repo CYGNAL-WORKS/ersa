@@ -16,7 +16,9 @@ use std::time::Instant;
 
 use super::*;
 use crate::admission::{self, end_held};
-use crate::workspace::{self, Checkout, FolderTries, RemovalChecks, VcsError, Worktrees};
+use crate::workspace::{
+    self, Checkout, FolderTries, RemovalChecks, TrySettings, VcsError, Worktrees,
+};
 
 /// Where a session's workspace comes back, and how its git work runs: what
 /// putting it back takes that the session manager does not keep. Looked up
@@ -39,23 +41,9 @@ pub struct PutBack {
     /// and then for its first turn at the project's worktrees, together,
     /// and for each later turn (PROTO-CORE-API-R124, R132).
     pub turn_wait: Duration,
-    /// How tries at what a put-away left at the path run; `held` is
-    /// replaced by the put-back's own hold.
-    pub folder_tries: FolderTries,
-}
-
-/// The project's turns, each waited for at most `wait`.
-struct Turns {
-    admission: Arc<Admission>,
-    project: String,
-    wait: Duration,
-}
-
-#[ersa_adapter::async_trait]
-impl Worktrees for Turns {
-    async fn turn(&self) -> Result<Box<dyn Send>, VcsError> {
-        workspace::project_turn(&self.admission, &self.project, self.wait).await
-    }
+    /// How tries at what a put-away left at the path run, each keeping
+    /// the put-back's own hold.
+    pub folder_tries: TrySettings,
 }
 
 impl SessionManager {
@@ -155,13 +143,13 @@ async fn put_back(
     // returns: a try given up on that is still stuck holds the workspace,
     // so nothing else removes it or puts it back beside that try.
     let putting_back = Arc::new(putting_back);
-    let tries = FolderTries {
-        held: Arc::clone(&putting_back) as _,
-        ..spec.folder_tries.clone()
-    };
+    let tries = spec
+        .folder_tries
+        .clone()
+        .holding(Arc::clone(&putting_back) as _);
     let turns = workspace::HeldFirst::new(
         turn,
-        Turns {
+        workspace::ProjectTurns {
             admission: Arc::clone(&admission),
             project: spec.project_id.clone(),
             wait: spec.turn_wait,

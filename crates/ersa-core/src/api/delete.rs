@@ -202,11 +202,8 @@ async fn delete_files(
         &workspace.vcs_ref,
         // Forced: the user was shown what the workspace held.
         workspace::RemovalChecks::FORCED,
-        workspace::FolderTries::from_config(&core.config, Arc::clone(held) as _),
-        &handlers::RepositoryTurns {
-            core,
-            project: &project.id,
-        },
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(held) as _),
+        &handlers::turns_of(core, &project.id),
     )
     .await?;
     Ok(kept)

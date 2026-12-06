@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use ersa_protocol::core_api::{Project, Workspace, WorkspaceState};
 
-use super::handlers::{self, Remover, RepositoryTurns};
+use super::handlers::{self, Remover};
 use crate::platform;
 use crate::settings;
 use crate::state::Core;
@@ -246,7 +246,7 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
     sharing.sort();
     let mut turns = Vec::new();
     for id in &sharing {
-        let asked = RepositoryTurns { core, project: id };
+        let asked = handlers::turns_of(core, id);
         match asked.turn().await {
             Ok(turn) => turns.push(turn),
             Err(_) => return,

@@ -108,10 +108,7 @@ async fn put_away(
     };
 
     // (2) Past the wait, no git work begins and nothing was stored.
-    let turns = handlers::RepositoryTurns {
-        core,
-        project: &project.id,
-    };
+    let turns = handlers::turns_of(core, &project.id);
     let turn = match workspace::Worktrees::turn(&turns).await {
         Ok(turn) => turn,
         Err(e) => {
@@ -189,7 +186,7 @@ async fn put_away(
             after_failed_add: false,
             discard_branch: false,
         },
-        workspace::FolderTries::from_config(&core.config, Arc::clone(&putting_away) as _),
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(&putting_away) as _),
         &turns,
     )
     .await;

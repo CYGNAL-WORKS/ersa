@@ -730,10 +730,7 @@ pub(super) async fn workspace_create(
     }
 
     // The repository's turn, kept through the add and any clean-up of it.
-    let turns = RepositoryTurns {
-        core,
-        project: &project.id,
-    };
+    let turns = turns_of(core, &project.id);
     let turn = match turns.turn().await {
         Ok(turn) => turn,
         Err(e) => {
@@ -775,19 +772,14 @@ pub(super) async fn workspace_create(
     Ok(workspace)
 }
 
-/// The turns of a project's repository to have its worktrees changed, asked
+/// The turns of `project`'s repository to have its worktrees changed, asked
 /// of admission: a change waits while another is under way, at most
 /// `worktree_turn_wait` ([`workspace::WORKTREE_TURN_WAIT`]).
-pub(super) struct RepositoryTurns<'a> {
-    pub core: &'a Core,
-    pub project: &'a str,
-}
-
-#[ersa_adapter::async_trait]
-impl workspace::Worktrees for RepositoryTurns<'_> {
-    async fn turn(&self) -> Result<Box<dyn Send>, VcsError> {
-        let wait = self.core.config.worktree_turn_wait;
-        workspace::project_turn(&self.core.admission, self.project, wait).await
+pub(super) fn turns_of(core: &Core, project: &str) -> workspace::ProjectTurns {
+    workspace::ProjectTurns {
+        admission: Arc::clone(&core.admission),
+        project: project.to_string(),
+        wait: core.config.worktree_turn_wait,
     }
 }
 
@@ -947,10 +939,7 @@ pub(super) async fn remove_workspace(
             discard_branch: approval.discard,
         },
     };
-    let turns = RepositoryTurns {
-        core,
-        project: &project.id,
-    };
+    let turns = turns_of(core, &project.id);
     // The project's turn first (R118), so the sweep can judge the
     // workspace again where nothing of Ersa's changes the project's
     // worktrees under it. Past the wait no git work begins (R119, R124).
@@ -994,7 +983,7 @@ pub(super) async fn remove_workspace(
         &workspace.path,
         &workspace.vcs_ref,
         checks,
-        workspace::FolderTries::from_config(&core.config, Arc::clone(&removing) as _),
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(&removing) as _),
         &workspace::HeldFirst::new(turn, turns),
     )
     .await;

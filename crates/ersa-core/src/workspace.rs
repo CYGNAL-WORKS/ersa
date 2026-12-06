@@ -432,6 +432,21 @@ pub async fn project_turn(
     }
 }
 
+/// A project's turns at its repository's worktrees ([`project_turn`]),
+/// each waited for at most `wait`.
+pub struct ProjectTurns {
+    pub admission: Arc<crate::admission::Admission>,
+    pub project: String,
+    pub wait: Duration,
+}
+
+#[ersa_adapter::async_trait]
+impl Worktrees for ProjectTurns {
+    async fn turn(&self) -> Result<Box<dyn Send>, VcsError> {
+        project_turn(&self.admission, &self.project, self.wait).await
+    }
+}
+
 /// What deleting a put-away workspace would lose (PROTO-CORE-API-R123):
 /// its folder is gone, so no uncommitted, ignored or stranded file or
 /// commit is left, and as unshared the commits that `branches` (the stored
@@ -1718,7 +1733,14 @@ pub async fn git_worktree_delete(
 ) -> Result<bool, VcsError> {
     // Kept, not read: holding it is the turn.
     let mut _turn = worktrees.turn().await?;
-    let as_folder = match git_worktree_remove(transport, repo, path, checks, tries.first_wait).await
+    let as_folder = match git_worktree_remove(
+        transport,
+        repo,
+        path,
+        checks,
+        tries.settings.first_wait,
+    )
+    .await
     {
         // Done as far as git is concerned, which after discarding a killed
         // add means only that git no longer lists it: files it left go as a
@@ -1904,6 +1926,13 @@ pub struct FolderTries {
     /// file system call that hangs delays past the answer: a delete's
     /// claim, so nothing begins a second removal beside one still stuck.
     pub held: Arc<dyn std::any::Any + Send + Sync>,
+    pub settings: TrySettings,
+}
+
+/// How long and how often tries at a folder run, apart from what each
+/// keeps: a put-back carries these until it has its own hold to give them.
+#[derive(Clone)]
+pub struct TrySettings {
     /// How long each try may take: [`GIT_TIMEOUT`], as a git call has,
     /// except in tests that let it run out.
     pub limit: Duration,
@@ -1918,19 +1947,22 @@ pub struct FolderTries {
     pub first_wait: Duration,
 }
 
-impl FolderTries {
-    /// The tries every removal makes, as Core's `config` sets them, each
-    /// keeping `held` on its thread.
-    pub fn from_config(
-        config: &crate::CoreConfig,
-        held: Arc<dyn std::any::Any + Send + Sync>,
-    ) -> FolderTries {
-        FolderTries {
-            held,
+impl TrySettings {
+    /// The tries every removal makes, as Core's `config` sets them.
+    pub fn from_config(config: &crate::CoreConfig) -> TrySettings {
+        TrySettings {
             limit: config.folder_removal_limit,
             holds: config.holds.clone(),
             window: config.folder_try_window,
             first_wait: config.removal_first_wait,
+        }
+    }
+
+    /// These tries, each keeping `held` on its thread.
+    pub fn holding(self, held: Arc<dyn std::any::Any + Send + Sync>) -> FolderTries {
+        FolderTries {
+            held,
+            settings: self,
         }
     }
 }
@@ -1938,7 +1970,7 @@ impl FolderTries {
 /// Deletes the folder at `path` and everything in it, retried while files
 /// are busy, as worktree removal is. A link inside is removed, never
 /// followed. A folder already gone is not an error. Each try is a blocking
-/// job under [`FILE_SYSTEM`]'s cap, given `tries.limit`, so a folder on a
+/// job under [`FILE_SYSTEM`]'s cap, given `tries.settings.limit`, so a folder on a
 /// drive that stops answering fails the delete rather than hold it for
 /// ever, and keeps `tries.held` until its thread returns. Once Core gives
 /// up on a try, at its deadline or because the request was dropped, the try
@@ -1950,8 +1982,8 @@ pub async fn remove_folder(path: &str, tries: &FolderTries) -> Result<(), VcsErr
     let once = || async move {
         let folder = std::path::PathBuf::from(path);
         let call_off = call_off.clone();
-        let (held, holds) = (Arc::clone(&tries.held), tries.holds.clone());
-        let deadline = Deadline::after(tries.limit);
+        let (held, holds) = (Arc::clone(&tries.held), tries.settings.holds.clone());
+        let deadline = Deadline::after(tries.settings.limit);
         blocking(deadline, "deleting the workspace's folder", move |at| {
             let _held = held;
             // In tests, the folder that does not answer.
@@ -1970,7 +2002,13 @@ pub async fn remove_folder(path: &str, tries: &FolderTries) -> Result<(), VcsErr
         message: format!("the folder {path} could not be deleted"),
         stderr,
     };
-    retried_within(tries.window, tries.first_wait, once, failed).await
+    retried_within(
+        tries.settings.window,
+        tries.settings.first_wait,
+        once,
+        failed,
+    )
+    .await
 }
 
 /// `e` with git's own words, for the diagnostic log.
@@ -2864,13 +2902,13 @@ mod tests {
             .build()
             .unwrap();
         let path = folder.display().to_string();
-        let tries = FolderTries {
-            held: Arc::new(()),
+        let tries = TrySettings {
             limit: Duration::ZERO,
             holds: Holds::default(),
             window: FOLDER_TRY_WINDOW,
             first_wait: REMOVAL_FIRST_WAIT,
-        };
+        }
+        .holding(Arc::new(()));
         let result = runtime.block_on(remove_folder(&path, &tries));
         drop(runtime);
         let Err(VcsError::Failed { message, .. }) = result else {
@@ -2908,8 +2946,7 @@ mod tests {
             }
         }
         let let_go = LetGo(Arc::clone(&gate));
-        let tries = FolderTries {
-            held: Arc::clone(&held) as _,
+        let tries = TrySettings {
             limit: Duration::from_millis(50),
             holds: {
                 let mut holds = Holds::default();
@@ -2918,7 +2955,8 @@ mod tests {
             },
             window: FOLDER_TRY_WINDOW,
             first_wait: REMOVAL_FIRST_WAIT,
-        };
+        }
+        .holding(Arc::clone(&held) as _);
         let path = folder.display().to_string();
         let result = remove_folder(&path, &tries).await;
         drop(tries);

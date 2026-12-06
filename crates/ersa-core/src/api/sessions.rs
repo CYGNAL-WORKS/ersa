@@ -479,11 +479,8 @@ async fn discard_workspace(core: &Core, project: &Project, workspace: &Workspace
         workspace::RemovalChecks::FORCED,
         // Kept by each try at the folder until its thread returns, as
         // `workspace.remove` keeps it (PROTO-CORE-API-R107).
-        workspace::FolderTries::from_config(&core.config, Arc::clone(&removing) as _),
-        &handlers::RepositoryTurns {
-            core,
-            project: &project.id,
-        },
+        workspace::TrySettings::from_config(&core.config).holding(Arc::clone(&removing) as _),
+        &handlers::turns_of(core, &project.id),
     )
     .await;
     let id = workspace.id.clone();
@@ -581,9 +578,7 @@ async fn resumption(core: &Core, id: &str) -> Result<Resumption, ApiError> {
         backend_version,
         ..
     } = starting(core, &project, &row.backend).await?;
-    // The folder's tries hold nothing until the put-back gives them its
-    // own hold.
-    let folder_tries = workspace::FolderTries::from_config(&core.config, Arc::new(()));
+    let folder_tries = workspace::TrySettings::from_config(&core.config);
     let git = core.transport_for(&project.host_id).ok_or_else(|| {
         ApiError::new(
             ersa_protocol::core_api::ErrorKind::TransportError,
