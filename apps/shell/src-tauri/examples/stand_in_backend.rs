@@ -18,7 +18,8 @@
 //!   resolves to the model `ANTHROPIC_MODEL` names, when it names one; it answers
 //!   `get_settings` with `low` as the effort a session given none runs
 //!   with, so detection marks it the default effort; it then accepts
-//!   each change of model, permission mode or effort as the CLI does.
+//!   each change of model, permission mode or effort, and each rename, as
+//!   the CLI does.
 //!   With `CLAUDE_CONFIG_DIR` set, its first message writes a session record
 //!   under the `--session-id` it was started with, as the CLI does, so
 //!   Core's look finds the session there (FLOW-RESUME-SESSION-R33); the
@@ -37,6 +38,10 @@
 //!   answer gives, so a check sees the answer reached it. Sent `peer`, it
 //!   delivers a message from another session named `scratch-a`, as the
 //!   CLI delivers one with a `peer` origin (2.1.330/06-pair-messaging-b).
+//!   Sent `start <title>`, it calls Ersa's harness tool `start_session`
+//!   with that title and the first message `hello`, as the CLI carries a
+//!   tool call to the server `ersa` (an `mcp_message`, 2.1.330/10-mcp-tool-calls),
+//!   and reads the answer as any other.
 //!   With `ERSA_STAND_IN_SIGNED_OUT` naming a file too, while that file is
 //!   there its `initialize` answer carries the account a signed-out CLI
 //!   reports, so Core lists it as signed out (PROTO-CLAUDE-CODE-STREAM-R83);
@@ -162,6 +167,29 @@ fn ask_to_write(request_id: &str, name: &str) {
                 "destination": "session",
             }],
             "tool_use_id": format!("toolu_{request_id}"),
+        },
+    });
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{request}");
+    let _ = out.flush();
+}
+
+/// Calls the harness tool `start_session` with `title` and the first
+/// message `hello`: one `tools/call` to the server `ersa`, JSON-RPC id `id`,
+/// carried as the CLI carries one (`mcp_message`).
+fn start_session(request_id: &str, id: u32, title: &str) {
+    let request = serde_json::json!({
+        "type": "control_request",
+        "request_id": request_id,
+        "request": {
+            "subtype": "mcp_message",
+            "server_name": "ersa",
+            "message": {
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "tools/call",
+                "params": { "name": "start_session", "arguments": { "title": title, "message": "hello" } },
+            },
         },
     });
     let mut out = std::io::stdout().lock();
@@ -344,6 +372,12 @@ fn answer_initialize() {
             if said(&message, "peer") {
                 deliver_peer_message();
             }
+            if let Some(title) =
+                text_of(&message).and_then(|t| t.strip_prefix("start ").map(String::from))
+            {
+                asked += 1;
+                start_session(&format!("stand-in-start-{asked}"), asked, &title);
+            }
             if let Some(name) =
                 text_of(&message).and_then(|t| t.strip_prefix("write ").map(String::from))
             {
@@ -369,7 +403,7 @@ fn answer_initialize() {
             Some("set_permission_mode") => {
                 serde_json::json!({ "mode": message["request"]["mode"] })
             }
-            Some("set_model" | "apply_flag_settings") => serde_json::json!({}),
+            Some("set_model" | "apply_flag_settings" | "rename_session") => serde_json::json!({}),
             Some("get_settings") => serde_json::json!({ "applied": { "effort": "low" } }),
             _ => serde_json::Value::Null,
         };

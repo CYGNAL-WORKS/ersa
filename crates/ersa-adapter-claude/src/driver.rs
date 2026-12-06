@@ -554,6 +554,23 @@ impl Adapter for ClaudeAdapter {
         choices()
     }
 
+    /// Ranked from the mode that asks most to the one that asks least:
+    /// `plan` (asks before any change), `default` (asks for each),
+    /// `acceptEdits` (lets file edits through), `auto` (a classifier answers
+    /// for the person). A mode not ranked here, such as `bypassPermissions`
+    /// set in the person's own settings, asks least of all
+    /// (PROTO-CLAUDE-CODE-STREAM-R96).
+    fn asks_less(&self, mode: &str, than: &str) -> bool {
+        const MOST_TO_LEAST: [&str; 4] = ["plan", "default", "acceptEdits", "auto"];
+        let rank = |mode: &str| {
+            MOST_TO_LEAST
+                .iter()
+                .position(|ranked| *ranked == mode)
+                .unwrap_or(MOST_TO_LEAST.len())
+        };
+        rank(mode) > rank(than)
+    }
+
     fn set_environment(&self, spec: &mut ProcessSpec) {
         spec.env_remove
             .extend(INHERITED_VARIABLES.map(String::from));
