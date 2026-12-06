@@ -21,6 +21,11 @@ use tokio::time::Instant;
 /// [`EVERY`] and its [`SLACK`], so the send is held past its second report.
 const HELD: Duration = Duration::from_secs(2);
 
+/// The `checking` reports a send makes before the run it waits for is let
+/// go: at once, then at least [`EVERY`] apart, so the send is held past
+/// [`HELD`].
+const WHILE_HELD: usize = 3;
+
 /// The slack a busy machine gets over [`EVERY`] between reports, and over
 /// "at once" for the first one.
 const SLACK: Duration = Duration::from_millis(800);
@@ -128,20 +133,20 @@ fn assert_reported_throughout(
 /// The send was reported again while it waited, not only as it began: a
 /// send that reports once and then stays quiet can leave a single gap
 /// under [`assert_reported_throughout`]'s bound when the hold began well
-/// before the send did. As the send takes its turn it reports `checking`
-/// once more (PROTO-CORE-API, `session.send_progress`: a waiting send
-/// getting its turn reports at once), so the last `checking` is that one,
-/// and every one before it came while the send waited. Counted by phase
-/// rather than by a time window, so a slow setup before the send cannot
-/// move a report across it.
+/// before the send did. The tests let the run go only after [`WHILE_HELD`]
+/// `checking` reports, each of which came while the send waited, so at
+/// least two of them is what is guaranteed. The report as the send takes its
+/// turn is not: it says whatever phase the send is in when it first reports,
+/// which may already be `starting` (PROTO-CORE-API, `session.send_progress`).
+/// Counted by phase rather than by a time window, so a slow setup before the
+/// send cannot move a report across it.
 fn assert_reported_again(reports: &[(String, Instant)]) {
     let checking = reports
         .iter()
         .filter(|(phase, _)| phase == "checking")
         .count();
-    let while_waiting = checking.saturating_sub(1);
     assert!(
-        while_waiting >= 2,
+        checking >= 2,
         "not reported again while it waited: {reports:?}"
     );
 }
@@ -155,25 +160,42 @@ fn a_waiting_send_is_reported_at_least_every_5_seconds() {
     assert_eq!(config.send_progress_every, Duration::from_secs(5));
 }
 
-/// A send behind a stop on the same connection waits for the stop, which
-/// takes a while, and reports `checking` meanwhile.
+/// A send behind a stop on the same connection waits for the stop, which is
+/// held winding the run down until the send has reported [`WHILE_HELD`]
+/// times, and reports `checking` meanwhile.
 // verifies: PROTO-CORE-API-R90
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_behind_an_earlier_request_reports_checking() {
-    let core = start_fake(FakeAdapter::slow_stop(HELD), |config| {
+    let wind_down = Arc::new(ersa_core::Gate::default());
+    let core = start_fake(FakeAdapter::new(1), |config| {
+        config
+            .holds
+            .set(ersa_core::Point::WindDown, Arc::clone(&wind_down));
         config.send_progress_every = EVERY;
     })
     .await;
+    let _wound_down = support::LetGo(Arc::clone(&wind_down));
     let id = running_session(&core).await;
     let mut client = core.client().await;
 
+    // The stop is held at the gate: the send behind it waits until the
+    // test lets it go, however long the reports take.
     let holding = Instant::now();
     client.request("session.stop", json!({ "id": id })).await;
+    support::reached(&wind_down).await;
     let sent = Instant::now();
     let send = client
         .request("session.send", json!({ "id": id, "text": "again" }))
         .await;
-    let (answer, answered, reports) = reports_until_answer(&mut client, send, &id, |_| {}).await;
+    let mut let_go = false;
+    let (answer, answered, reports) = reports_until_answer(&mut client, send, &id, |reports| {
+        let checking = reports.iter().filter(|(phase, _)| phase == "checking");
+        if !let_go && checking.count() == WHILE_HELD {
+            let_go = true;
+            wind_down.go();
+        }
+    })
+    .await;
     assert!(answer.get("result").is_some(), "{answer:#}");
     assert_reported_throughout(holding, sent, answered, &reports);
     assert_reported_again(&reports);
@@ -181,9 +203,9 @@ async fn a_send_behind_an_earlier_request_reports_checking() {
 
 /// A send waiting its turn while another connection's send has the
 /// session's slot: that send reports for the session, and when it ends the
-/// waiting one takes the reports over at once (PROTO-CORE-API,
-/// `session.send_progress`), well inside its own pace of five seconds.
-// verifies: PROTO-CORE-API-R90
+/// waiting one takes the reports over at once, in the phase it is in
+/// (PROTO-CORE-API-R191), well inside its own pace of five seconds.
+// verifies: PROTO-CORE-API-R191
 #[tokio::test(flavor = "multi_thread")]
 async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
     // At Core's own pace of 5 seconds, which the handover must beat by far;
@@ -204,7 +226,8 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
         }
     };
 
-    // Held behind a stop on its own connection, the send reports `checking`.
+    // Held behind a stop on its own connection, the send reports `checking`
+    // (PROTO-CORE-API-R90).
     client.request("session.stop", json!({ "id": id })).await;
     client
         .request("session.send", json!({ "id": id, "text": "again" }))
@@ -222,14 +245,22 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
         .await;
     client.notification_where(reports("handing_over")).await;
 
-    // It ends. The waiting send reports at once, `checking` again, where
-    // its own pace would have it wait seconds more.
+    // It ends. The waiting send reports at once, in whatever phase it is in,
+    // where its own pace would have it wait seconds more. The send ahead's
+    // `handing_over` may still be unread on this connection, so the first
+    // report of another phase is the waiting send's.
     let mut third = core.client().await;
     third.result("session.interrupt", json!({ "id": id })).await;
     let answered = other.response(ahead).await;
     assert!(answered.get("result").is_some(), "{answered:#}");
     let ended = Instant::now();
-    client.notification_where(reports("checking")).await;
+    client
+        .notification_where(|line: &Value| {
+            line["method"] == "session.send_progress"
+                && line["params"]["session_id"] == id.as_str()
+                && line["params"]["phase"] != "handing_over"
+        })
+        .await;
     assert!(
         ended.elapsed() <= SLACK,
         "the waiting send reported {:?} after the send ahead of it ended",
@@ -243,10 +274,6 @@ async fn a_waiting_send_reports_at_once_when_the_send_ahead_of_it_ends() {
 // verifies: PROTO-CORE-API-R90
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_waiting_for_a_run_winding_down_reports_checking() {
-    /// The `checking` reports the send makes before the run is let go: at
-    /// once, then at least [`EVERY`] apart, so the send is held past
-    /// [`HELD`].
-    const WHILE_HELD: usize = 3;
     let wind_down = Arc::new(ersa_core::Gate::default());
     let core = start_fake(FakeAdapter::new(1), |config| {
         config
