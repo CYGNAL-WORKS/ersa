@@ -27,17 +27,14 @@ pub(super) async fn archive(core: &Core) {
     // conversation on, once it has moved there (FLOW-CLEAN-UP-R34). A
     // session that could not follow this time is not judged this time: its
     // own record may be one its conversation has left.
-    let Some(unfollowed) = core
+    let unfollowed = core
         .sessions
-        .follow_conversations(|host| core.session_transport_for(host))
-        .await
-    else {
+        .follow_and_reread(|host| core.session_transport_for(host))
+        .await;
+    let Some(unfollowed) = unfollowed else {
         tracing::warn!("the sweep judged no session: their conversations could not be followed");
         return;
     };
-    core.sessions
-        .reread_records(|host| core.session_transport_for(host))
-        .await;
     // A day is 24 hours on the sweep's clock: the setting counts days of
     // no activity, not calendar dates. `days` is at most 30.
     let cutoff = core.sweep_now() - time::Duration::days(days as i64);
