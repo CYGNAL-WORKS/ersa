@@ -1,4 +1,4 @@
-import { Component, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Component, type CSSProperties, type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Ellipsis, Pin, Plus, ShieldAlert } from "lucide-react";
 import { t } from "../catalog";
 import type { ProjectsView, SessionsView } from "../core/connection";
@@ -9,12 +9,13 @@ import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { type Place, arrive, placesOf, rearrange, useSizeEase } from "../theme/motion";
+import { Fold } from "./RailFold";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
 import { type Backends, type ForcedTile, type OpenShelf, SessionTile, TileItem } from "./SessionTile";
 import { type TileActions, type TileHandlers, tileActions } from "./TileMenu";
 import { besideGone, useFocusRestore } from "./useFocusRestore";
-import { useTitleDraft } from "./SessionTitle";
+import { type TitleFieldProps, useTitleDraft } from "./SessionTitle";
 import { TrustQuestion } from "./TrustQuestion";
 import "./RailTree.css";
 import "./Tip.css";
@@ -310,7 +311,7 @@ export function RailTree(props: RailTreeProps) {
               onSelect={onSelect}
               shelf={open && { tone: open.tone, domId: shelfDomId }}
               onChevron={onChevron}
-              {...actionsOf(s)}
+              actions={actionsOf(s)}
               forking={props.forking?.[s.id]?.state === "sending"}
               initialMenu={props.initialMoveMenu === s.id ? "move" : initialTileMenu === s.id}
               initialDraft={initialTileDraft?.id === s.id ? initialTileDraft.draft : undefined}
@@ -330,8 +331,6 @@ export function RailTree(props: RailTreeProps) {
   // The Pinned group leads the rail, and is absent while nothing pinned is shown (LAY-SHELL, Groups).
   const pinned = folded(PINNED_KEY, tree.pinned);
   const pinnedEmpty = tree.pinned.length === 0;
-  // The Pinned group's height eases open and closed (DESIGN.md, Motion: Resize).
-  const pinnedFrame = useSizeEase<HTMLLIElement>(pinnedEmpty);
   // After the Pinned group's ease, which React runs first, so its height is still the one it had when the rail is
   // measured, and what lies below it slides only as far as the ease moves it.
   const before = useRef<Map<string, Place>>(undefined);
@@ -363,7 +362,7 @@ export function RailTree(props: RailTreeProps) {
           <ul className="rail-projects">
             {/* Always drawn, so it can open and fade in as the first session is pinned and close and fade out as the
                 last is unpinned (DESIGN.md: nothing pops in). Empty, it is closed, out of reach and not read. */}
-            <li ref={pinnedFrame} className="rail-pinned" data-empty={pinnedEmpty || undefined} inert={pinnedEmpty || undefined} aria-hidden={pinnedEmpty || undefined}>
+            <Fold as="li" className="rail-pinned" folded={pinnedEmpty} inert={pinnedEmpty || undefined} aria-hidden={pinnedEmpty || undefined}>
               <div className="rail-project" data-collapsed={pinned.folded || undefined}>
                 <div className="rail-heading" data-slide={headingSlide(PINNED_KEY)}>
                   <GroupToggle
@@ -382,7 +381,7 @@ export function RailTree(props: RailTreeProps) {
                   {tiles(tree.pinned)}
                 </GroupTiles>
               </div>
-            </li>
+            </Fold>
             {withNewSection(tree.groups, draftHeading, (group) => {
               const closed = folded(group.key, group.sessions);
               const held = group.sessions.length > 0 && tiles(group.sessions);
@@ -773,14 +772,14 @@ function GroupToggle({
  * fading in, while it has something to say, and takes no room while it has nothing.
  */
 function ProjectNote({ children }: { children: string }) {
-  // Its height eases to hold the words, or to nothing (DESIGN.md, Motion: Resize).
-  const ref = useSizeEase<HTMLDivElement>(children);
+  // Its height eases to hold the words, or to nothing (DESIGN.md, Motion: Resize). Not inert while folded: its status
+  // must be there for a screen reader before the words arrive.
   return (
-    <div ref={ref} className="rail-project-note" data-open={children ? "" : undefined}>
+    <Fold className="rail-project-note" folded={!children} shown={children}>
       <p className="rail-project-note-text" role="status">
         {children}
       </p>
-    </div>
+    </Fold>
   );
 }
 
@@ -789,11 +788,10 @@ function ProjectNote({ children }: { children: string }) {
  * away, they take no focus and are not read.
  */
 function GroupTiles({ id, folded, children }: { id: string; folded: boolean; children: ReactNode }) {
-  const ref = useSizeEase<HTMLDivElement>(folded);
   return (
-    <div ref={ref} id={id} className="rail-group-tiles" inert={folded || undefined}>
+    <Fold id={id} className="rail-group-tiles" folded={folded} inert={folded || undefined}>
       <div className="rail-group-tiles-inner">{children}</div>
-    </div>
+    </Fold>
   );
 }
 
@@ -831,13 +829,12 @@ function SectionGroup({
   const tilesId = useId();
   const home = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const errorId = useId();
   const id = section.id;
   const deleting = removing?.[id];
   const unavailable = offline ? t("rail.tile.offlineReason") : deleting?.state === "sending" ? t("rail.heading.savingProgress") : undefined;
   // Editing the name in place, as a tile's title is edited (useTitleDraft): Enter saves, Escape restores, and a
   // refusal keeps the field and the name typed, with Core's reason beneath (FLOW-ORGANIZE-SESSIONS, Variations).
-  const { draft, setDraft, busy, refused, edit, onFieldKey } = useTitleDraft({
+  const { draft, refused, errorId, edit, fieldProps } = useTitleDraft({
     title: section.name,
     onRename: onRename && ((name: string) => onRename(id, name)),
     renaming: renaming?.[id],
@@ -848,33 +845,12 @@ function SectionGroup({
     home,
   });
   const editing = draft !== undefined;
-  // The field takes focus as it opens, its text selected to type over.
-  useEffect(() => {
-    if (!editing || initialDraft !== undefined) return;
-    field.current?.focus();
-    field.current?.select();
-  }, [editing, initialDraft]);
   const label = t("rail.section.moreLabel", { section: section.name });
   return (
     <li className="rail-project" data-collapsed={folded || undefined}>
       <div className="rail-heading" data-slide={headingSlide(id)} data-force={force} data-editing={editing || undefined}>
         {editing ? (
-          <SectionNameField
-            field={field}
-            value={draft}
-            busy={busy}
-            refusedBy={refused !== undefined ? errorId : undefined}
-            onChange={(name) => {
-              setDraft(name);
-              // Typing again leaves an earlier refusal behind.
-              if (refused !== undefined) onRenameReset?.(id);
-            }}
-            onKeyDown={(event) => onFieldKey(event, { enter: true })}
-            // Leaving the field without Enter restores the name, unless a rename is on its way or was refused.
-            onBlur={() => {
-              if (!busy && refused === undefined) setDraft(undefined);
-            }}
-          />
+          <SectionNameField {...fieldProps} />
         ) : (
           <GroupToggle ref={home} folded={folded} controls={children ? tilesId : undefined} summary={summary} toggle={toggle} name={section.name} />
         )}
@@ -962,12 +938,13 @@ function NewSectionHeading({ draft, saving }: { draft: NewSectionDraft; saving: 
     <li className="rail-project">
       <div className="rail-heading" data-slide={headingSlide("new-section")} data-editing>
         <SectionNameField
-          field={field}
+          ref={field}
           value={name}
-          busy={busy}
-          refusedBy={refused !== undefined ? errorId : undefined}
-          onChange={(value) => {
-            setName(value);
+          readOnly={busy}
+          aria-invalid={refused !== undefined || undefined}
+          aria-errormessage={refused !== undefined ? errorId : undefined}
+          onChange={(event) => {
+            setName(event.target.value);
             // Typing again leaves an earlier refusal behind.
             if (refused !== undefined) draft.onReset();
           }}
@@ -1004,44 +981,17 @@ function NewSectionHeading({ draft, saving }: { draft: NewSectionDraft; saving: 
 
 /**
  * A section heading's name as a field, renaming one or naming a new one (docs/design/RAIL.md, A group heading): in
- * place of the name, after the chevron, so the heading keeps its height. While the name is on its way it takes no
- * typing; refused, it names the note that says why.
+ * place of the name, after the chevron, so the heading keeps its height. Renaming, it takes the field's rules from
+ * `useTitleDraft`, as a tile's title field does; a new section's heading gives its own, since it makes nothing rather
+ * than restoring a name.
  */
-function SectionNameField({
-  field,
-  value,
-  busy,
-  refusedBy,
-  onChange,
-  onKeyDown,
-  onBlur,
-}: {
-  field: RefObject<HTMLInputElement | null>;
-  value: string;
-  busy: boolean;
-  /** The id of the note saying why the name was refused, while it was. */
-  refusedBy?: string;
-  onChange: (value: string) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  onBlur: () => void;
-}) {
+function SectionNameField(field: TitleFieldProps) {
   return (
     <h3 className="rail-heading-title rail-heading-rename">
       <span className="rail-heading-chevron">
         <Icon icon={ChevronDown} size="icon-sm" />
       </span>
-      <input
-        ref={field}
-        className="rail-heading-field"
-        aria-label={t("rail.section.nameLabel")}
-        value={value}
-        readOnly={busy}
-        aria-invalid={refusedBy !== undefined || undefined}
-        aria-errormessage={refusedBy}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-        onBlur={onBlur}
-      />
+      <input className="rail-heading-field" aria-label={t("rail.section.nameLabel")} {...field} />
     </h3>
   );
 }

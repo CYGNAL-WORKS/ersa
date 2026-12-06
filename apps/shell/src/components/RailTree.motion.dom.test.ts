@@ -513,7 +513,7 @@ describe("a region of the rail that opens and closes", () => {
     document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
     // Open, a region is as tall as what it holds; closed, its stylesheet gives it no height.
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const closed = this.matches(".rail-project[data-collapsed] > .rail-group-tiles, .rail-pinned[data-empty], .rail-project-note:not([data-open])");
+      const closed = this.matches(".rail-fold[data-folded]");
       return { height: closed ? 0 : 64, width: 0 } as DOMRect;
     };
   });
@@ -585,7 +585,7 @@ describe("a region of the rail that opens and closes", () => {
     // runs, otherwise the height its stylesheet gives it.
     const pinnedHeight = () => {
       const easing = runs.find((r) => r.el === pinned && r.state === "running");
-      return easing ? parseFloat(String(easing.keyframes[0]!.height)) : pinned.hasAttribute("data-empty") ? 0 : 64;
+      return easing ? parseFloat(String(easing.keyframes[0]!.height)) : pinned.hasAttribute("data-folded") ? 0 : 64;
     };
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
       return this.matches("li.rail-project > .rail-heading") ? pinnedHeight() : 0;
