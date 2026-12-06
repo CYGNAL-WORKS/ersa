@@ -1140,6 +1140,7 @@ impl Handle {
             archived: row.archived,
             pinned: row.pinned,
             section_id: row.section_id,
+            started_by: row.started_by,
             unseen: row.unseen,
             last_activity_at: presented.last_activity_at,
             deleting: row.deleting,
@@ -1523,7 +1524,9 @@ impl SessionManager {
             .await
             .map_err(|refusal| refused_session(refusal, &row.workspace_id, &row.id))?;
         // Only what was given the backend is stored, with when (PROTO-CORE-API-R71).
-        self.store.insert_session(row.clone()).await?;
+        // As stored: a started session's section is its starting
+        // session's as the insert found it (PROTO-HARNESS-TOOLS-R10).
+        let row = self.store.insert_session(row).await?;
         admitted.end(Report::SessionStored {
             row: Box::new(row.clone()),
         });
@@ -4459,6 +4462,7 @@ mod tests {
             effort_at: None,
             permission_mode_at: None,
             unseen: false,
+            started_by: None,
         };
         // Admission has the session and its workspace, as once it is
         // created: a removal is decided there.
@@ -5462,6 +5466,7 @@ mod tests {
                 effort_at: None,
                 permission_mode_at: None,
                 unseen: false,
+                started_by: None,
             })
             .await
             .unwrap();

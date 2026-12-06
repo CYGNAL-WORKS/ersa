@@ -80,6 +80,7 @@ fn row(id: &str, workspace: &str) -> SessionRow {
         forked_from: None,
         forked_through: None,
         unseen: false,
+        started_by: None,
     }
 }
 
@@ -6818,4 +6819,62 @@ fn a_second_sign_in_a_cancel_its_end_and_shutdown_in_every_state_of_a_sign_in() 
             assert_eq!(state.sign_in(&of), phase, "{context}");
         }
     }
+}
+
+// -- A started session's starting session -----------------------------------
+
+/// The session admission holds as `session`'s starting session.
+fn started_by(state: &State, session: &str) -> Option<String> {
+    state.row(session).and_then(|row| row.started_by.clone())
+}
+
+/// A starting session that goes leaves the sessions it started with none,
+/// in the step that says it is gone, and touches no other session's.
+// verifies: PROTO-CORE-API-R190
+#[test]
+fn a_starting_session_that_goes_leaves_its_started_sessions_with_none() {
+    let mut existing = existing();
+    existing.sessions.push(row("lead", W));
+    for (session, by) in [("a", "lead"), ("b", "lead"), ("c", "a")] {
+        let mut started = row(session, W);
+        started.started_by = Some(by.into());
+        existing.sessions.push(started);
+    }
+    let mut state = State::restored(existing);
+
+    let gone = Report::SessionGone {
+        session: "lead".into(),
+    };
+    assert_eq!(report(&mut state, gone), Outcome::Noted);
+    assert_eq!(started_by(&state, "a"), None);
+    assert_eq!(started_by(&state, "b"), None);
+    assert_eq!(started_by(&state, "c").as_deref(), Some("a"));
+}
+
+/// A started session's row stored after its starting session went (the
+/// store cleared it) holds none; one whose starting session is there
+/// holds it.
+// verifies: PROTO-CORE-API-R190
+// verifies: PROTO-HARNESS-TOOLS-R10
+#[test]
+fn a_started_session_stored_after_its_starting_session_went_has_none() {
+    let mut state = world_with(&["lead"]);
+    let stored = |session: &str| {
+        let mut started = row(session, W);
+        started.started_by = Some("lead".into());
+        Report::SessionStored {
+            row: Box::new(started),
+        }
+    };
+    command(&mut state, create_session(W, "kept"));
+    assert_eq!(report(&mut state, stored("kept")), Outcome::Noted);
+    assert_eq!(started_by(&state, "kept").as_deref(), Some("lead"));
+
+    command(&mut state, create_session(W, "late"));
+    let gone = Report::SessionGone {
+        session: "lead".into(),
+    };
+    report(&mut state, gone);
+    assert_eq!(report(&mut state, stored("late")), Outcome::Noted);
+    assert_eq!(started_by(&state, "late"), None);
 }

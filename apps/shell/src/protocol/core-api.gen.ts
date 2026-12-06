@@ -482,6 +482,10 @@ export type SendPhase1 = "checking" | "putting_back" | "copying" | "starting" | 
  */
 export type Id3 = string;
 /**
+ * An identifier Core issues.
+ */
+export type Id4 = string;
+/**
  * One line of a session's raw log: whole as `line`, or, when it is longer than the request's `clip`, as `head` and `size` in place of `line`.
  */
 export type RawLogEntry =
@@ -528,7 +532,7 @@ export type CleanupItem = CleanupItem1;
 /**
  * An identifier Core issues.
  */
-export type Id4 = string;
+export type Id5 = string;
 /**
  * The item as cleanup.list gives it, with what removing it would lose (FLOW-CLEAN-UP-R30, R26).
  */
@@ -536,7 +540,7 @@ export type CleanupInspectResult = CleanupInspectResult1;
 /**
  * An identifier Core issues.
  */
-export type Id5 = string;
+export type Id6 = string;
 export type BackendListResult = BackendInfo[];
 export type ModeListResult = {
   name: string;
@@ -1258,6 +1262,7 @@ export interface Session {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1528,6 +1533,7 @@ export interface Session1 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1589,6 +1595,7 @@ export interface Session2 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1650,6 +1657,7 @@ export interface Session3 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1711,6 +1719,7 @@ export interface Session4 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1772,6 +1781,7 @@ export interface Session5 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1833,6 +1843,7 @@ export interface Session6 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1894,6 +1905,7 @@ export interface Session7 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -1955,6 +1967,7 @@ export interface Session8 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2016,6 +2029,7 @@ export interface Session9 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2094,6 +2108,7 @@ export interface Session10 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2180,6 +2195,7 @@ export interface Session11 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2241,6 +2257,7 @@ export interface Session12 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2302,6 +2319,7 @@ export interface Session13 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2363,6 +2381,7 @@ export interface Session14 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2424,6 +2443,7 @@ export interface Session15 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2485,6 +2505,7 @@ export interface Session16 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2546,6 +2567,7 @@ export interface Session17 {
    */
   pinned: boolean;
   section_id?: Id3;
+  started_by?: Id4;
   /**
    * Whether the session is unseen: the user's arrangement, which Core stores. session.arrange sets it.
    */
@@ -2612,7 +2634,7 @@ export interface CleanupItem1 {
   id: string;
   kind: CleanupKind;
   project_id: Id;
-  workspace_id?: Id4;
+  workspace_id?: Id5;
   /**
    * The folder. Absent for a branch.
    */
@@ -2650,7 +2672,7 @@ export interface CleanupInspectResult1 {
   id: string;
   kind: CleanupKind;
   project_id: Id;
-  workspace_id?: Id5;
+  workspace_id?: Id6;
   /**
    * The folder. Absent for a branch.
    */

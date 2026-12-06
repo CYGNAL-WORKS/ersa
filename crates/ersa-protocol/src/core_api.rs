@@ -674,6 +674,13 @@ pub struct Session {
     /// (ADR 0026).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section_id: Option<String>,
+    /// The id of the session's starting session: the session that started
+    /// it through the harness tools server's `start_session`. Absent for
+    /// every other session, a fork and one brought in included, and once
+    /// the starting session is deleted or removed, so it always names a
+    /// session Core holds (PROTO-CORE-API-R188, R190).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<String>,
     /// Whether the session is unseen: the user's arrangement, which Core
     /// stores (ADR 0033, PROTO-CORE-API-R78).
     pub unseen: bool,
