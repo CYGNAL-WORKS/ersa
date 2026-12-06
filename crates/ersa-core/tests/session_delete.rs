@@ -502,7 +502,9 @@ async fn deletes_tried_again_while_the_registry_hangs_leave_one_check() {
     let joined = Arc::new(Gate::default());
     let holds = Arc::clone(&joined);
     let (core, mut client) = start_with(&fake, move |config| {
-        config.holds.set(ersa_core::Point::OpenElsewhereJoined, holds);
+        config
+            .holds
+            .set(ersa_core::Point::OpenElsewhereJoined, holds);
     })
     .await;
     let (project, _repo) = project(&mut client, core.dir.path()).await;
