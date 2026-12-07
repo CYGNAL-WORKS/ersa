@@ -1026,6 +1026,17 @@ pub struct ArrangeParams {
     pub section_id: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen: Option<bool>,
+    /// Detach to top level: `null` (`Some(None)`) leaves the session with no
+    /// starting session. Read as `section_id` is, so a missing field and
+    /// `null` differ; Core refuses an id here (`Some(Some(_))`) with
+    /// `invalid_params`, since only a session that starts one gives it one
+    /// (PROTO-CORE-API-R189).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub started_by: Option<Option<String>>,
 }
 
 /// Reads a field that is present, `null` included, as `Some`. Used with

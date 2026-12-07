@@ -400,6 +400,10 @@ pub struct FakeAdapter {
     pub reads_fail: Arc<AtomicBool>,
     /// The same for every look at a record's version.
     pub versions_fail: Arc<AtomicBool>,
+    /// When set, the id a new session is named on its stream in place of
+    /// one of the fake's own: a backend that reports one id for two
+    /// sessions (FLOW-RESUME-SESSION-R45).
+    pub names_new: Arc<Mutex<Option<String>>>,
     /// The same for every read of a record's settings for a relaunch.
     pub settings_fail: Arc<AtomicBool>,
     /// Held by a test to hold every backend's start, before it is ready,
@@ -615,6 +619,7 @@ impl FakeAdapter {
             settings_gate: Arc::default(),
             reads_fail: Arc::default(),
             versions_fail: Arc::default(),
+            names_new: Arc::default(),
             settings_fail: Arc::default(),
             start_gate: Arc::default(),
             quiet_restart: false,
@@ -897,6 +902,7 @@ impl Adapter for FakeAdapter {
             .resume
             .clone()
             .or_else(|| config.backend_session_id.clone())
+            .or_else(|| self.names_new.lock().unwrap().clone())
             .unwrap_or_else(|| format!("fake-{}", NEXT_SESSION.fetch_add(1, Ordering::SeqCst)));
         // Message ids go on from the record's, so a resumed session's are new.
         let kept = self

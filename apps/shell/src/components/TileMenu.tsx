@@ -88,6 +88,8 @@ export interface TileActions {
   mark?: TileMark;
   fork?: TileItem;
   move?: TileMove;
+  /** Detach to top level, on a started session only (FLOW-ORGANIZE-SESSIONS-R46). */
+  detach?: TileItem;
   copyId?: TileItem;
   archive?: TileArchive;
   remove?: TileDelete;
@@ -105,7 +107,9 @@ export interface TileHandlers {
   onPin?: (id: string, pinned: boolean) => void;
   /** Moves a session to a section, or to none for null (R03). */
   onMove?: (id: string, sectionId: string | null) => void;
-  /** Pins, unpins and moves on their way, and why the last was refused (R15). */
+  /** Leaves a started session with no starting session: Detach to top level (R46). */
+  onDetach?: (id: string) => void;
+  /** Pins, unpins, moves and detaches on their way, and why the last was refused (R15). */
   moving?: Readonly<Record<string, Moving>>;
   /** The user's sections, which Move to section offers. */
   sections?: SectionsView;
@@ -133,7 +137,7 @@ export interface TileHandlers {
 
 /** A session's menu actions, each unavailable with its reason while it can't be used. */
 export function tileActions(s: Session, h: TileHandlers): TileActions {
-  const { onRename, onPin, onMark, onMove, onNewSection, onFork, onArchive, onDelete, offline = false } = h;
+  const { onRename, onPin, onMark, onMove, onDetach, onNewSection, onFork, onArchive, onDelete, offline = false } = h;
   const offlineReason = offline ? t("rail.tile.offlineReason") : undefined;
   // One pin or move at a time, so each move in the rail is measured from where the last one left it.
   const saving = Object.values(h.moving ?? {}).some((p) => p.state === "sending");
@@ -165,6 +169,9 @@ export function tileActions(s: Session, h: TileHandlers): TileActions {
         onNew: () => onNewSection(s.id),
         unavailable: offlineReason ?? savingReason ?? sectionsUnavailable(h.sections),
       },
+    // Only a started session has a starting session to leave; one naming itself has none (R49). It moves a tile as
+    // Pin does, so it waits its turn as Pin does (docs/design/RAIL.md, The count).
+    detach: onDetach && isStarted(s) ? { onChoose: () => onDetach(s.id), unavailable: offlineReason ?? savingReason } : undefined,
     fork: onFork && { onChoose: () => onFork(s.id), unavailable: forkUnavailable(s, offline, h.forking?.[s.id]) },
     copyId: copyIdAction(s),
     archive: onArchive && {
@@ -173,6 +180,11 @@ export function tileActions(s: Session, h: TileHandlers): TileActions {
     },
     remove: onDelete && { onAsk: () => onDelete(s.id), unavailable: deleteUnavailable(s, offline) },
   };
+}
+
+/** Whether a session is a started session: Core lists a starting session for it, and not itself (R49). */
+function isStarted(s: Session): boolean {
+  return s.started_by !== undefined && s.started_by !== s.id;
 }
 
 // Copy session ID asks Core nothing, so it stays available while Ersa can't reach Core. While Core lists no
@@ -204,7 +216,7 @@ function markUnavailable(s: Session, h: TileHandlers, offlineReason: string | un
 export function useTileMenu({
   session,
   title,
-  actions: { rename, pin, mark, fork, move, copyId, archive, remove },
+  actions: { rename, pin, mark, fork, move, detach, copyId, archive, remove },
   beforeChevron,
   initialMenu,
   initialDraft,
@@ -297,6 +309,8 @@ export function useTileMenu({
             ? [plainItem(t("rail.tile.forkButton"), fork)]
             : []),
           ...(move ? [moveEntry(move)] : []),
+          // After Move to section, as in Claude Desktop's menu (LAY-SHELL, A tile's menu).
+          ...(detach ? [plainItem(t("rail.tile.detachButton"), detach)] : []),
           ...(copyId
             ? [plainItem(t("rail.tile.copySessionIdButton"), copyId)]
             : []),

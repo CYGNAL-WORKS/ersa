@@ -3,6 +3,8 @@ import { t } from "../catalog";
 import type { Sending } from "../session/follow";
 import { Button, ButtonLabels } from "./Button";
 import { Icon } from "./Icon";
+// The composer's column and its status line's place, which the note stands in.
+import "./Composer.css";
 import "./ArchivedNote.css";
 
 /**
@@ -25,10 +27,11 @@ export function ArchivedNote({
   const puttingBack = busy && resuming.progress?.phase === "puttingBack";
   const words = t("composer.puttingBackProgress");
   return (
-    <div className="archived">
+    // The composer's column, so swapping the note for the composer moves nothing.
+    <div className="composer">
       {/* A refused resume leaves the session archived and says why, where the composer's status line would. */}
       {resuming?.state === "failed" && (
-        <p className="problem archived-problem" role="alert">
+        <p className="problem composer-status-problem" role="alert">
           {t("composer.archived.resumeError")} {resuming.message}
         </p>
       )}

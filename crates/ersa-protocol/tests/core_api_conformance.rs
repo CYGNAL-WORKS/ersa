@@ -666,6 +666,7 @@ fn params_examples() -> Vec<(Method, Value)> {
                 pinned: Some(true),
                 section_id: Some(Some("sec-1".into())),
                 unseen: Some(false),
+                started_by: None,
             }),
         ),
         (
@@ -675,6 +676,7 @@ fn params_examples() -> Vec<(Method, Value)> {
                 pinned: None,
                 section_id: Some(None),
                 unseen: None,
+                started_by: Some(None),
             }),
         ),
         (Method::SectionList, to_value(&Empty {})),
@@ -1193,6 +1195,12 @@ fn track_a_shapes_stay_closed() {
     validate_core_api("session.arrange.params", &arrange).expect("unseen is arrangeable");
     arrange["unseen"] = json!("yes");
     assert!(validate_core_api("session.arrange.params", &arrange).is_err());
+
+    // `started_by` takes null alone: Detach to top level (PROTO-CORE-API-R189).
+    let mut detach = json!({ "id": "s-1", "started_by": null });
+    validate_core_api("session.arrange.params", &detach).expect("null detaches");
+    detach["started_by"] = json!("s-2");
+    assert!(validate_core_api("session.arrange.params", &detach).is_err());
 }
 
 #[test]
@@ -1250,6 +1258,7 @@ fn arrange_params_tell_a_missing_section_from_a_null_one() {
         pinned: None,
         section_id: Some(None),
         unseen: None,
+        started_by: None,
     });
     assert_eq!(null, json!({ "id": "s-1", "section_id": null }));
 }

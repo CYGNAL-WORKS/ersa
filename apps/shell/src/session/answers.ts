@@ -17,9 +17,14 @@ export type Reply = { answers: QuestionAnswered["answers"] } | "decline";
 
 /**
  * An answer on its way, not taken with why, or unknown: sent, but the call got no answer, so Ersa can't tell whether
- * Core applied it. Once its decision or answer arrives as an event, it is gone.
+ * Core applied it. Once its decision or answer arrives as an event, it is gone. One on its way holds a permission
+ * request's decision or a question's reply, each under its own name, so neither is read as the other.
  */
-export type Answer = { state: "sending"; decision: Decision | Reply } | { state: "failed"; message: string } | { state: "unknown" };
+export type Answer =
+  | { state: "sending"; decision: Decision }
+  | { state: "sending"; reply: Reply }
+  | { state: "failed"; message: string }
+  | { state: "unknown" };
 
 /** Answers by session id, then by request id. */
 export type Answers = Readonly<Record<string, Readonly<Record<string, Answer>>>>;
@@ -72,12 +77,12 @@ export function answering(client: CoreClient, change: (update: (answers: Answers
     });
 
   // One answer at a time to a request, kept on its way until Core's event for it arrives.
-  const send = (id: string, requestId: string, decision: Decision | Reply, call: () => Promise<unknown>) => {
+  const send = (id: string, requestId: string, sending: Answer & { state: "sending" }, call: () => Promise<unknown>) => {
     const key = keyOf(id, requestId);
     if (onItsWay.has(key)) return;
     onItsWay.add(key);
     taken.delete(key);
-    set(id, requestId, { state: "sending", decision });
+    set(id, requestId, sending);
     call().then(
       // Core took it; it stays on its way until its event arrives or the connection changes (attached), so the
       // answers stay unavailable.
@@ -94,11 +99,11 @@ export function answering(client: CoreClient, change: (update: (answers: Answers
 
   return {
     decide(id, requestId, decision) {
-      send(id, requestId, decision, () => client.call("session.decide_permission", decideParams(id, requestId, decision)));
+      send(id, requestId, { state: "sending", decision }, () => client.call("session.decide_permission", decideParams(id, requestId, decision)));
     },
 
     answer(id, requestId, reply) {
-      send(id, requestId, reply, () => client.call("session.answer_question", answerParams(id, requestId, reply)));
+      send(id, requestId, { state: "sending", reply }, () => client.call("session.answer_question", answerParams(id, requestId, reply)));
     },
 
     attached() {

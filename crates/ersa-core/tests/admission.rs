@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use ersa_core::admission::{
     Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
     ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run, SectionPhase, SendIs,
-    SendStage, Sending, Setting, SignInOf, SignInPhase, State, WorkspacePhase, step,
+    SendStage, Sending, SessionEntry, Setting, SignInOf, SignInPhase, State, WorkspacePhase, step,
 };
 use ersa_core::persistence::SessionRow;
 use ersa_protocol::core_api::Deleting;
@@ -767,6 +767,7 @@ fn writes(_session: &str) -> Vec<RowChange> {
             pinned: Some(true),
             section: Some(Some(SECTION.into())),
             unseen: None,
+            detach: false,
         },
         RowChange::Deleting(Deleting::Running),
         RowChange::Mode("plan".into()),
@@ -843,6 +844,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: Some(true),
         section: None,
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", pin);
     expected.pinned = true;
@@ -851,6 +853,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: None,
         section: Some(Some(SECTION.into())),
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", into_section);
     expected.section_id = Some(SECTION.into());
@@ -859,6 +862,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: Some(false),
         section: None,
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", unpin);
     expected.pinned = false;
@@ -867,6 +871,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: Some(true),
         section: Some(None),
         unseen: None,
+        detach: false,
     };
     wrote(&mut state, "s1", out_of_it);
     (expected.pinned, expected.section_id) = (true, None);
@@ -875,6 +880,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: None,
         section: None,
         unseen: Some(true),
+        detach: false,
     };
     wrote(&mut state, "s1", mark_unseen);
     expected.unseen = true;
@@ -883,6 +889,7 @@ fn each_write_changes_the_row_it_names_and_no_other() {
         pinned: None,
         section: None,
         unseen: Some(false),
+        detach: false,
     };
     wrote(&mut state, "s1", mark_seen);
     expected.unseen = false;
@@ -1718,6 +1725,7 @@ fn a_section_s_removal_and_an_arrangement_into_it_land_in_one_order() {
         pinned: None,
         section: Some(Some(SECTION.into())),
         unseen: None,
+        detach: false,
     };
     let removed = || Report::SectionRemoved {
         section: SECTION.into(),
@@ -2732,6 +2740,35 @@ fn of_two_bring_ins_of_one_record_one_brings_it_in() {
     );
 }
 
+/// The session that holds `record` and that a person sees, restated: the
+/// first by Ersa id whose stored row is on it (a dormant one and one marked
+/// deleting included), or whose move to it is under way.
+fn stored_holder(state: &State, record: &RecordOf) -> Option<String> {
+    let holds = |s: &SessionEntry| {
+        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to }) if to == record);
+        let on_it = s.row.as_ref().is_some_and(|row| {
+            row.backend == record.backend && row.backend_session_id.as_ref() == Some(&record.id)
+        });
+        moving_to || on_it
+    };
+    let (session, _) = state.sessions().find(|(_, s)| holds(s))?;
+    Some(session.clone())
+}
+
+/// The session admitted for `record` whose row is not stored yet, restated.
+fn arriving_holder(state: &State, record: &RecordOf) -> Option<String> {
+    let arriving = |s: &SessionEntry| s.row.is_none() && s.arriving_for.as_ref() == Some(record);
+    let (session, _) = state.sessions().find(|(_, s)| arriving(s))?;
+    Some(session.clone())
+}
+
+/// Which session a `RecordHeld` refusal names when more than one holds the
+/// record, restated: a stored one, the session a person sees, before one
+/// admitted and not yet stored, which nobody is shown yet.
+fn expected_holder(state: &State, record: &RecordOf) -> Option<String> {
+    stored_holder(state, record).or_else(|| arriving_holder(state, record))
+}
+
 /// The first of R171's refusals that admission decides which applies in
 /// `state`, restated for the explorer to hold every reachable state to; or
 /// `Held` while the project is still being added.
@@ -2743,19 +2780,8 @@ fn expected_refusal(state: &State, workspace: &str, record: &RecordOf) -> Option
     let Some(entry) = state.workspace(workspace) else {
         return refused(Refusal::NoWorkspace);
     };
-    // Whoever holds it, stored: a session dormant or marked deleting too,
-    // or one whose move to it is under way.
-    let holder = state.sessions().find(|(_, s)| {
-        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to }) if to == record);
-        moving_to
-            || s.row.as_ref().is_some_and(|row| {
-                row.backend == record.backend && row.backend_session_id.as_ref() == Some(&record.id)
-            })
-    });
-    if let Some((session, _)) = holder {
-        return refused(Refusal::RecordHeld {
-            session: session.clone(),
-        });
+    if let Some(session) = stored_holder(state, record) {
+        return refused(Refusal::RecordHeld { session });
     }
     let project = state.project(&entry.project).map(|p| p.phase);
     let busy = entry.deleting.is_some()
@@ -2980,29 +3006,13 @@ fn expected_store_brought_in(
     if state.session(session).is_some() {
         return Outcome::Refused(Refusal::SessionExists);
     }
-    let arriving = state
-        .sessions()
-        .find(|(_, s)| s.row.is_none() && s.arriving_for.as_ref() == Some(record));
-    if let Some((arriving, _)) = arriving {
-        return Outcome::Refused(Refusal::RecordHeld {
-            session: arriving.clone(),
-        });
+    if let Some(session) = arriving_holder(state, record) {
+        return Outcome::Refused(Refusal::RecordHeld { session });
     }
-    // Restated: the first earlier record that a session's row holds, or
-    // that a session admitted and not yet stored is arriving for.
-    for earlier in earlier {
-        let holder = state.sessions().find(|(_, s)| match &s.row {
-            Some(row) => {
-                row.backend == earlier.backend
-                    && row.backend_session_id.as_ref() == Some(&earlier.id)
-            }
-            None => s.arriving_for.as_ref() == Some(earlier),
-        });
-        if let Some((holder, _)) = holder {
-            return Outcome::Refused(Refusal::RecordHeld {
-                session: holder.clone(),
-            });
-        }
+    // The first earlier record a session holds: stored, moving to it, or
+    // admitted and not yet stored.
+    if let Some(session) = earlier.iter().find_map(|e| expected_holder(state, e)) {
+        return Outcome::Refused(Refusal::RecordHeld { session });
     }
     let reserved = state.bringing_in().find(|(r, _)| *r == record);
     if !matches!(reserved, Some((_, None))) {
@@ -3328,6 +3338,85 @@ fn a_move_holds_its_new_record_from_its_admission() {
     assert_eq!(refused_unchanged(&state, second), held_by_s1);
 }
 
+/// When two sessions are on one record, a stored one and one admitted for
+/// it and not yet stored, a bring-in's refusal names the stored one: the
+/// session a person sees, where the other is not shown yet. A bring-in of
+/// the record, and one whose earlier records hold it, say so; a move onto
+/// the record, whose refusal nobody is shown, names it the same way. The
+/// scheduled walks reached this state when a backend named a session with a record another
+/// session was admitted for, which admission takes as the backend names it
+/// and which changes nothing of the other session (issue #856).
+// verifies: PROTO-CORE-API-R192
+// verifies: PROTO-CORE-API-R186
+// verifies: FLOW-RESUME-SESSION-R45
+#[test]
+fn a_record_two_sessions_hold_is_refused_with_the_one_a_person_sees() {
+    let mut existing = existing();
+    existing.sessions.push(row("s2", W));
+    existing.sessions.push(SessionRow {
+        backend_session_id: Some("r0".into()),
+        ..row("s3", W)
+    });
+    let mut state = State::restored(existing);
+    // `s1` is admitted for the record and not stored; then `s2` is written
+    // onto it. "s1" comes first by id, so naming it would be the id order.
+    assert!(matches!(
+        command(&mut state, bring_in_continuing(W)),
+        Outcome::Admitted(_)
+    ));
+    assert!(matches!(
+        command(&mut state, store_continuing_unreported(W, "s1")),
+        Outcome::Admitted(_)
+    ));
+    let arriving = state.session("s1").cloned();
+    assert_eq!(
+        wrote(&mut state, "s2", RowChange::BackendId(CONTINUING.into())),
+        Outcome::Noted
+    );
+    let named = state
+        .row("s2")
+        .and_then(|row| row.backend_session_id.clone());
+    assert_eq!(named.as_deref(), Some(CONTINUING));
+    assert_eq!(state.session("s1").cloned(), arriving);
+    let held_by_s2 = Outcome::Refused(Refusal::RecordHeld {
+        session: "s2".into(),
+    });
+    let onto_it = |session: &str| Command::Move {
+        session: session.into(),
+        from: "r0".into(),
+        to: continuing(),
+    };
+    assert_eq!(refused_unchanged(&state, onto_it("s3")), held_by_s2);
+
+    // A bring-in of the record itself, asked and stored.
+    assert_eq!(
+        refused_unchanged(&state, bring_in_continuing(W)),
+        held_by_s2
+    );
+    assert_eq!(
+        refused_unchanged(&state, store_continuing_unreported(W, "s4")),
+        held_by_s2
+    );
+
+    // A bring-in of a record that carries the conversation on.
+    let later = RecordOf {
+        backend: "fake".into(),
+        id: "r3".into(),
+    };
+    let bring = Command::BringIn {
+        workspace: W.into(),
+        record: later.clone(),
+    };
+    assert!(matches!(command(&mut state, bring), Outcome::Admitted(_)));
+    let store = Command::StoreBroughtIn {
+        workspace: W.into(),
+        session: "s4".into(),
+        record: later,
+        earlier: vec![continuing()],
+    };
+    assert_eq!(refused_unchanged(&state, store), held_by_s2);
+}
+
 /// A move's end ends the move alone, and no other end ends a move.
 // verifies: FLOW-RESUME-SESSION-R42
 #[test]
@@ -3549,16 +3638,7 @@ fn expected_move(state: &State, session: &str, from: &str, to: &RecordOf) -> Out
     }
     // Read from every session here, not through `holder_of`: one whose row
     // is on `to`, one moving to it, or one arriving for it holds it.
-    let holder = state.sessions().find(|(_, s)| {
-        let on_it = s.row.as_ref().is_some_and(|row| {
-            row.backend == to.backend && row.backend_session_id.as_ref() == Some(&to.id)
-        });
-        let moving_to = matches!(&s.exclusive, Some(Exclusive::Move { to: t }) if t == to);
-        let arriving = s.row.is_none() && s.arriving_for.as_ref() == Some(to);
-        on_it || moving_to || arriving
-    });
-    if let Some((holder, _)) = holder {
-        let session = holder.clone();
+    if let Some(session) = expected_holder(state, to) {
         return Outcome::Refused(Refusal::RecordHeld { session });
     }
     if state.bringing_in().any(|(record, _)| record == to) {
@@ -5406,6 +5486,13 @@ impl Walks {
     }
 }
 
+/// Seeds the scheduled run (ARCH-CORE-R24) found a walk breaking a check
+/// from, walked on every check besides the counted ones so what they found
+/// stays found. Both reached a record that two sessions held, a stored one
+/// and one admitted and not yet stored, and a move onto it whose refusal
+/// the model named the other session for (issue #856).
+const FOUND_BY_THE_SCHEDULE: [u64; 2] = [1_796_565_498_022_457, 1_796_478_331_038_011];
+
 // The exhaustive worlds above each leave some kind of input out, with the
 // reason no row they keep reads it. This takes no such reason on trust: it
 // walks the one world with every input there is (two sessions, sections,
@@ -5420,7 +5507,7 @@ fn a_walk_over_the_whole_world_keeps_what_admission_promises() {
     let one = std::env::var("ERSA_WALK").ok();
     let seeds: Vec<u64> = match &one {
         Some(seed) => vec![seed.parse().expect("ERSA_WALK is a number")],
-        None => (1..=2_000).collect(),
+        None => (1..=2_000).chain(FOUND_BY_THE_SCHEDULE).collect(),
     };
     let mut passed: HashSet<State> = HashSet::new();
     let failed = AtomicBool::new(false);

@@ -27,6 +27,7 @@ pub struct Backend {
     pub unreadable: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     pub delete_gate: Arc<tokio::sync::Mutex<()>>,
     pub stats: Arc<fake::Stats>,
+    pub names_new: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl Backend {
@@ -42,6 +43,7 @@ impl Backend {
         adapter.unreadable = Arc::clone(&self.unreadable);
         adapter.delete_gate = Arc::clone(&self.delete_gate);
         adapter.stats = Arc::clone(&self.stats);
+        adapter.names_new = Arc::clone(&self.names_new);
         Arc::new(adapter)
     }
 

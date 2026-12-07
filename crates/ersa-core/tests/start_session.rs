@@ -858,3 +858,81 @@ async fn removing_or_deleting_a_starting_session_leaves_its_started_sessions_wit
     let again = listed(&mut client, &last).await;
     assert_eq!(again.get("started_by"), None, "{again:#}");
 }
+
+/// Detach to top level: `session.arrange` with `started_by: null` leaves a
+/// started session with no starting session, in its answer, in the list and
+/// after a restart, while the sessions it started keep it as theirs. A
+/// session with none is left as it is, and any other value of `started_by`
+/// is `invalid_params` and changes nothing.
+// verifies: PROTO-CORE-API-R189
+// verifies: FLOW-ORGANIZE-SESSIONS-R47
+#[tokio::test(flavor = "multi_thread")]
+async fn detaching_a_started_session_leaves_it_none_and_keeps_its_own() {
+    let s = setup().await;
+    let mut client = s.core.client().await;
+    let lead = caller(&mut client, &s.workspace_id, json!({})).await;
+    let (first, _) = started_while_held(&s, 0, "Started by lead").await;
+    let middle = id_of(&first);
+    wait_for_state(&mut client, &middle, "idle").await;
+    let (first, _) = started_while_held(&s, 1, "Started by middle").await;
+    let last = id_of(&first);
+    assert_eq!(first["started_by"], middle.as_str());
+
+    // Any value but null is refused, naming another session or its own
+    // starting session alike, and nothing changes.
+    for value in [json!(last), json!(lead), json!(""), json!(1)] {
+        let error = client
+            .error(
+                "session.arrange",
+                json!({ "id": middle, "started_by": value, "pinned": true }),
+            )
+            .await;
+        assert_eq!(error["code"], -32602, "{value}: {error:#}");
+        let now = listed(&mut client, &middle).await;
+        assert_eq!(now["started_by"], lead.as_str(), "{value}: {now:#}");
+        assert_eq!(now["pinned"], false, "{value}: {now:#}");
+    }
+
+    // Detached: none from Core's answer on, and the fields not given are
+    // left as they were.
+    let detached = client
+        .result(
+            "session.arrange",
+            json!({ "id": middle, "started_by": null }),
+        )
+        .await;
+    assert_eq!(detached["id"], middle.as_str());
+    assert_eq!(detached.get("started_by"), None, "{detached:#}");
+    assert_eq!(detached["pinned"], false);
+    let now = listed(&mut client, &middle).await;
+    assert_eq!(now.get("started_by"), None, "{now:#}");
+    // What it started still names it (FLOW-ORGANIZE-SESSIONS-R47).
+    assert_eq!(
+        listed(&mut client, &last).await["started_by"],
+        middle.as_str()
+    );
+
+    // A session with none is left as it is.
+    let unchanged = client
+        .result("session.arrange", json!({ "id": lead, "started_by": null }))
+        .await;
+    assert_eq!(unchanged.get("started_by"), None, "{unchanged:#}");
+    let again = client
+        .result(
+            "session.arrange",
+            json!({ "id": middle, "started_by": null }),
+        )
+        .await;
+    assert_eq!(again.get("started_by"), None, "{again:#}");
+
+    // Kept across a restart, from the store.
+    let Setup { fake, core, .. } = s;
+    let records = Arc::clone(&fake.records);
+    let (_core, mut client) = support::restarted(core, FakeAdapter::with_records(records)).await;
+    let again = listed(&mut client, &middle).await;
+    assert_eq!(again.get("started_by"), None, "{again:#}");
+    assert_eq!(
+        listed(&mut client, &last).await["started_by"],
+        middle.as_str()
+    );
+}

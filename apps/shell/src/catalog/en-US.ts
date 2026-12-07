@@ -158,6 +158,11 @@ export const enUS = {
       newSectionButton: "New section…",
       // Followed by Core's reason, beneath the tile.
       moveError: "Ersa can't move this session.",
+      // After Move to section, on a started session only: it becomes a session of its own (FLOW-ORGANIZE-SESSIONS-R46).
+      // Claude Desktop's words.
+      detachButton: "Detach to top level",
+      // Followed by Core's reason, beneath the tile.
+      detachError: "Ersa can't detach this session.",
       renameButton: "Rename",
       // The key that does the same as Rename, at the item's trailing edge.
       renameKey: "F2",
