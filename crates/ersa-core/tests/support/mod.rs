@@ -629,8 +629,9 @@ pub fn fresh_git_repo_on(dir: &Path, branch: &str) {
 /// side by side may each make one: renaming onto a folder that is already
 /// there fails, and the one that lost the race removes its own.
 fn template_repo(branch: &str) -> PathBuf {
-    // Raise the number when the recipe in `fresh_git_repo_on` changes, so
-    // templates made by the old one are not used.
+    // Raise the number when the recipe in `fresh_git_repo_on`, or the seal
+    // it makes the repository with (`sealed::SET`), changes, so templates
+    // made by the old one are not used. Templates outlive a run.
     const RECIPE: u32 = 1;
     // One test at a time in this binary checks for and makes a template,
     // so its parallel tests do not all make the same one at its start.

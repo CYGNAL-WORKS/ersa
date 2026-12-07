@@ -209,7 +209,7 @@ fn a_copied_repository_is_the_same_as_a_fresh_one() {
             &["config", "--local", "--list"],
             &["status", "--porcelain", "--untracked-files=all"],
             &["rev-parse", "HEAD^{tree}"],
-            &["log", "--format=%s %an <%ae> %P"],
+            &["log", "--format=%s %an <%ae> %cn <%ce> %P"],
             &["for-each-ref", "--format=%(refname)"],
         ] {
             assert_eq!(

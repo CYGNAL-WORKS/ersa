@@ -19,6 +19,9 @@ use ersa_adapter::{Process, ProcessSpec, Transport};
 /// configuration (Git for Windows' `etc/gitconfig` and `ProgramData` file
 /// included) nor the system attributes are read. The identity a commit needs
 /// comes from git's own identity variables, not from any configuration.
+/// The test support's template repositories are made with these
+/// (`support::git_repo_on`): a change here raises the number of the
+/// template's recipe there.
 ///
 /// Git's automatic maintenance is off (`maintenance.auto=false`, given as
 /// configuration through the environment): otherwise every commit starts a
