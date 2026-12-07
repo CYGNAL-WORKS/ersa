@@ -430,7 +430,9 @@ async fn a_stop_before_the_backends_start_began_waits_for_no_exit() {
     let (core, mut client) = start(&fake, |config| {
         // Past the stop limit, so a stop that waited for it would fail.
         config.cancelled_start_grace = LIMIT * 60;
-        config.holds.set(Point::BackendStart, Arc::clone(&backend_start));
+        config
+            .holds
+            .set(Point::BackendStart, Arc::clone(&backend_start));
         config.holds.set(Point::StopAsked, Arc::clone(&stop_asked));
     })
     .await;
