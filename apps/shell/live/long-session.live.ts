@@ -307,7 +307,9 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 /** Starts a session in the project with `message` as its first, and waits for its first turn to end; its id. */
 async function newSession(page: Page, message: string, sessions: number): Promise<string> {
   await rail(page).getByRole("button", { name: /^New session in / }).click();
-  const words = page.getByRole("textbox", { name: "Message" });
+  // Its own composer, not the one of the session shown before it, which has the same name.
+  const words = page.getByRole("region", { name: "New session" }).getByRole("textbox", { name: "Message" });
+  await expect(words).toBeVisible();
   await words.fill(message);
   await words.press("Enter");
   const tiles = rail(page).locator("[data-session-id]");
