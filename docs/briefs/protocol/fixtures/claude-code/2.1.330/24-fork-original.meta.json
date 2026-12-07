@@ -1,0 +1,121 @@
+{
+  "recorded_at": "2026-12-06T15:29:15.207Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--session-id",
+    "7cedf0da-9042-4414-adc9-4354bb53be64",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "7cedf0da-9042-4414-adc9-4354bb53be64",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 1
+  },
+  "session_record": "record/24-fork-original.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 3389,
+  "stderr": "",
+  "stdout_lines": 29,
+  "stdout_timing_ms": [
+    787,
+    870,
+    874,
+    1269,
+    1747,
+    1747,
+    1747,
+    1747,
+    1774,
+    1796,
+    1968,
+    1968,
+    1968,
+    1968,
+    1968,
+    1972,
+    1978,
+    1984,
+    1984,
+    2095,
+    2102,
+    2883,
+    2883,
+    2883,
+    2884,
+    2884,
+    2889,
+    2889,
+    2894
+  ],
+  "sent": [
+    {
+      "t": 340,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 787,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Read README.md with the Read tool, then reply with the single word: done\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Read README.md with the Read tool, then reply with the single word: done",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}

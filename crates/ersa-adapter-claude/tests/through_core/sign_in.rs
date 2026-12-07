@@ -2,6 +2,7 @@
 //! playing the recorded lines, over Core's real socket, so the adapter and
 //! Core agree about when a sign-in has started and when it has ended.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -208,13 +209,102 @@ async fn a_recorded_sign_in_through_core_starts_and_ends_signed_in() {
     }
 }
 
-/// The owner's recording of 2026-11-28 (`notes-2026-11-28.txt`): a session
-/// whose message failed as not signed in, a sign-in that ended signed in,
-/// and that session's next message, answered on the process that ran all
-/// along; then the same session stopped and resumed.
-const RUNNING: &str = "30-sign-in-finished-running";
-const RESUMED: &str = "31-sign-in-finished-resumed";
-const SIGN_IN: &str = "29-sign-in-finished";
+/// A recorded `finished` sign-in (`scripts/record-claude-sign-in.mjs`): a
+/// session whose message failed as not signed in, a sign-in that ended
+/// signed in, and that session's next message, answered on the process that
+/// ran all along; then the same session stopped and resumed. Each name is a
+/// file stem under `<version>/sign-in/`.
+struct Finished {
+    version: String,
+    /// The sign-in's process.
+    sign_in: String,
+    /// The session that ran all along.
+    running: String,
+    /// That session, stopped and resumed.
+    resumed: String,
+    /// The running session's record as it stood when it stopped, which the
+    /// recorder keeps beside its recording and names in its meta's
+    /// `session_record`; None for a recording made before it kept one.
+    record: Option<PathBuf>,
+}
+
+/// The newest complete `finished` recording under `root`: the highest
+/// version, then the highest number. The recorder writes a set's files in
+/// turn, so the sign-in is numbered just before the running session and its
+/// resume just after. The owner records a new one with
+/// `node scripts/record-claude-sign-in.mjs --ending finished`, which the
+/// replay then reads with no change here.
+fn newest_finished(root: &Path) -> Finished {
+    // A version folder's name as numbers, so 2.1.330 is newer than 2.1.99.
+    let version_of = |name: &str| -> Option<Vec<u64>> {
+        name.split('.').map(|part| part.parse().ok()).collect()
+    };
+    const RUNNING: &str = "-sign-in-finished-running.meta.json";
+    let mut best: Option<(Vec<u64>, u32, Finished)> = None;
+    for entry in std::fs::read_dir(root).expect("the fixtures folder") {
+        let version = entry.unwrap().file_name().to_string_lossy().into_owned();
+        let (Some(order), folder) = (version_of(&version), root.join(&version).join("sign-in"))
+        else {
+            continue;
+        };
+        let Ok(files) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for file in files {
+            let name = file.unwrap().file_name().to_string_lossy().into_owned();
+            let Some(number) = name
+                .strip_suffix(RUNNING)
+                .and_then(|n| n.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let Some(before) = number.checked_sub(1) else {
+                continue;
+            };
+            let sign_in = format!("{before:02}-sign-in-finished");
+            let running = format!("{number:02}-sign-in-finished-running");
+            let resumed = format!("{:02}-sign-in-finished-resumed", number + 1);
+            // The recorder writes a run's files whether or not it went as
+            // asked, so a set counts only when its sign-in finished and its
+            // resumed session answered `initialize`.
+            let meta_of = |stem: &str| -> Value {
+                std::fs::read_to_string(folder.join(format!("{stem}.meta.json")))
+                    .ok()
+                    .and_then(|text| serde_json::from_str(&text).ok())
+                    .unwrap_or(Value::Null)
+            };
+            let complete = meta_of(&sign_in)["outcome"] == "finished"
+                && meta_of(&resumed)["answered_initialize"] == true;
+            let newer = best
+                .as_ref()
+                .is_none_or(|(v, n, _)| (&order, number) > (v, *n));
+            if !complete || !newer {
+                continue;
+            }
+            let meta: Value = serde_json::from_str(
+                &std::fs::read_to_string(folder.join(&name)).expect("the running meta"),
+            )
+            .expect("the running meta is JSON");
+            let record = meta["session_record"]
+                .as_str()
+                .map(|path| folder.join(path));
+            let set = Finished {
+                version: version.clone(),
+                sign_in,
+                running,
+                resumed,
+                record,
+            };
+            best = Some((order.clone(), number, set));
+        }
+    }
+    best.expect("a recorded finished sign-in").2
+}
+
+/// The set the replays below read.
+fn finished() -> Finished {
+    newest_finished(&fixtures_root())
+}
 
 /// The real Claude adapter, starting its sessions on one stand-in and its
 /// sign-in on another, so a test can tell the session's processes from the
@@ -429,8 +519,9 @@ struct AfterSignIn {
 /// The session's stand-in plays fixture 30 for the session's first process
 /// and `then` for any started after it.
 async fn after_sign_in(then: Vec<Script>) -> AfterSignIn {
-    let running = sign_in_recording("2.1.330", RUNNING);
-    let finished = sign_in_recording("2.1.330", SIGN_IN);
+    let set = finished();
+    let running = sign_in_recording(&set.version, &set.running);
+    let finished = sign_in_recording(&set.version, &set.sign_in);
     let title = Script::recorded(&recording_of("2.1.316", "43-session-title"));
     // A new session's first message is followed by the request to name it
     // (PROTO-CLAUDE-CODE-STREAM-R49), which the recorder did not send.
@@ -535,7 +626,8 @@ async fn a_message_after_signing_in_goes_to_the_backend_that_was_running() {
     let all = &replay.events;
     assert!(of_kind(all, "session.ended").is_empty(), "{all:#?}");
 
-    let running = sign_in_recording("2.1.330", RUNNING);
+    let set = finished();
+    let running = sign_in_recording(&set.version, &set.running);
     assert_eq!(user_lines(&sessions, 0), user_lines_sent(&running));
     sessions.settled(0).await;
     assert_eq!(sessions.spawned().len(), 1);
@@ -554,7 +646,8 @@ async fn a_message_after_signing_in_goes_to_the_backend_that_was_running() {
 // verifies: FLOW-RESUME-SESSION-R02
 #[tokio::test(flavor = "multi_thread")]
 async fn the_session_stopped_after_signing_in_resumes_and_answers() {
-    let resumed = sign_in_recording("2.1.330", RESUMED);
+    let set = finished();
+    let resumed = sign_in_recording(&set.version, &set.resumed);
     let mut replay = after_sign_in(vec![session_script(&resumed)]).await;
     let sessions = replay.sessions.clone();
     replay.send_second().await;
@@ -566,25 +659,37 @@ async fn the_session_stopped_after_signing_in_resumes_and_answers() {
         .await;
     sessions.exited(0).await;
 
-    // The CLI wrote a record of the session as it ran, which a resume needs
-    // and the recording did not keep (`notes-2026-11-28.txt`, Session
-    // records). It stands in here as the record of 2.1.316's resume
-    // recording, under this session's id, where the adapter looks for it.
+    // The CLI wrote a record of the session as it ran, which a resume needs:
+    // the one the recorder kept beside the recording, put where the adapter
+    // looks for it. It is the resumed session's own, so it is written as it
+    // was kept.
     let cwd = sessions.spawned()[0]
         .cwd
         .clone()
         .expect("the session's folder");
     let folder = replay.home.path().join("projects").join(encoded_cwd(&cwd));
     std::fs::create_dir_all(&folder).unwrap();
-    let record =
-        std::fs::read_to_string(fixtures_root().join("2.1.316/record/28-resume-original.jsonl"))
-            .unwrap();
     let session_id = recorded_session_id(&resumed);
-    std::fs::write(
-        folder.join(format!("{session_id}.jsonl")),
-        record.replace("c40e1ae0-6180-4454-acae-6cbc509f659b", &session_id),
-    )
-    .unwrap();
+    let record = match &set.record {
+        Some(kept) => {
+            let record = std::fs::read_to_string(kept).expect("the kept record");
+            for entry in record.lines().map(parse) {
+                if let Some(id) = entry["sessionId"].as_str() {
+                    assert_eq!(id, session_id, "the kept record is another session's");
+                }
+            }
+            record
+        }
+        // A recording made before the recorder kept the record (2.1.330's of
+        // 2026-11-28, `notes-2026-11-28.txt`, Session records): 2.1.316's
+        // resume recording's record stands in, under this session's id.
+        None => {
+            std::fs::read_to_string(fixtures_root().join("2.1.316/record/28-resume-original.jsonl"))
+                .unwrap()
+                .replace("c40e1ae0-6180-4454-acae-6cbc509f659b", &session_id)
+        }
+    };
+    std::fs::write(folder.join(format!("{session_id}.jsonl")), record).unwrap();
 
     let message = messages_sent(&resumed).remove(0);
     replay
@@ -742,4 +847,96 @@ async fn a_canceled_sign_in_through_core_withdraws_the_wait_and_leaves_nothing()
 
     drop(client);
     let _dir = shut_down(core).await;
+}
+
+/// The replays read the newest complete `finished` recording, by version
+/// number and then by its own, and the record its running meta names: once
+/// the owner records one with the recorder that keeps the record, the resume
+/// replay reads that record rather than 2.1.316's.
+#[test]
+fn the_replay_reads_the_newest_finished_sign_in_and_the_record_it_kept() {
+    let root = tempdir();
+    let put = |path: &str, text: &str| {
+        let file = root.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let set = |version: &str, first: u32, meta: &str| {
+        let folder = format!("{version}/sign-in");
+        put(
+            &format!("{folder}/{first:02}-sign-in-finished.meta.json"),
+            FINISHED,
+        );
+        put(
+            &format!(
+                "{folder}/{:02}-sign-in-finished-running.meta.json",
+                first + 1
+            ),
+            meta,
+        );
+        put(
+            &format!(
+                "{folder}/{:02}-sign-in-finished-resumed.meta.json",
+                first + 2
+            ),
+            RESUMED,
+        );
+    };
+    const FINISHED: &str = r#"{ "outcome": "finished" }"#;
+    const RESUMED: &str = r#"{ "answered_initialize": true }"#;
+    let kept = |n: u32| {
+        format!(r#"{{ "session_record": "record/{n:02}-sign-in-finished-running.jsonl" }}"#)
+    };
+    // 2.1.99 sorts after 2.1.330 as text, and holds the highest number.
+    set("2.1.99", 20, &kept(21));
+    // An older set, before the recorder kept a record.
+    set("2.1.330", 0, "{}");
+    set("2.1.330", 3, &kept(4));
+    // A running session with no resume recorded beside it.
+    put("2.1.330/sign-in/09-sign-in-finished.meta.json", FINISHED);
+    put(
+        "2.1.330/sign-in/10-sign-in-finished-running.meta.json",
+        &kept(10),
+    );
+
+    let newest = newest_finished(root.path());
+    assert_eq!(newest.version, "2.1.330");
+    assert_eq!(
+        [newest.sign_in, newest.running, newest.resumed],
+        [
+            "03-sign-in-finished",
+            "04-sign-in-finished-running",
+            "05-sign-in-finished-resumed"
+        ]
+    );
+    assert_eq!(
+        newest.record,
+        Some(
+            root.path()
+                .join("2.1.330/sign-in/record/04-sign-in-finished-running.jsonl")
+        )
+    );
+
+    // A newer set whose sign-in did not finish, or whose resume the CLI
+    // refused, is no recording of this case.
+    set("2.1.330", 11, &kept(12));
+    put(
+        "2.1.330/sign-in/11-sign-in-finished.meta.json",
+        r#"{ "outcome": "stopped by the host after 600 s" }"#,
+    );
+    set("2.1.330", 14, &kept(15));
+    put(
+        "2.1.330/sign-in/16-sign-in-finished-resumed.meta.json",
+        r#"{ "answered_initialize": false }"#,
+    );
+    assert_eq!(
+        newest_finished(root.path()).running,
+        "04-sign-in-finished-running"
+    );
+
+    // A newer set whose session left no record names none.
+    set("2.1.330", 17, r#"{ "session_record": null }"#);
+    let newest = newest_finished(root.path());
+    assert_eq!(newest.running, "18-sign-in-finished-running");
+    assert_eq!(newest.record, None);
 }

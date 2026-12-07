@@ -601,19 +601,50 @@ fn a_cli_newer_than_tested_gets_a_warning_notice_and_the_session_continues() {
             level: NoticeLevel::Warning,
             code: NoticeCode::BackendVersionUntested,
             message:
-                "Claude Code 2.2.0 is newer than the newest version Ersa was tested with (2.1.316)."
+                "Claude Code 2.2.0 is newer than the newest version Ersa was tested with (2.1.330)."
                     .into(),
             pid: None,
         })
     );
 
-    for version in ["2.1.302", "2.1.0"] {
+    for version in ["2.1.330", "2.1.316", "2.1.302", "2.1.0"] {
         let tested = init_response(version);
         let projected = events(&log(&[(Host, INIT_REQUEST), (Backend, &tested)]));
         assert!(
             matches!(projected[1], Event::BackendPassthrough(ref p) if p.kind == "control_response/success"),
             "{version}: {projected:?}"
         );
+    }
+}
+
+// The newest release recorded is within the tested range: its recordings,
+// whose CLI answers its own version, carry no untested-version notice.
+// verifies: PROTO-CLAUDE-CODE-STREAM-R10
+#[test]
+fn no_recording_of_the_newest_recorded_release_gets_the_untested_notice() {
+    // The version folders, compared as numbers (`2.1.330` after `2.1.99`).
+    let version = |name: &str| -> Vec<u64> {
+        name.split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect()
+    };
+    let newest = fs::read_dir(common::fixtures_root())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir())
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .max_by_key(|name| version(name))
+        .unwrap();
+    let recordings: Vec<_> = fixtures()
+        .into_iter()
+        .filter(|f| f.name.starts_with(&format!("{newest}/")))
+        .collect();
+    assert!(!recordings.is_empty(), "no recordings of {newest}");
+    for fixture in recordings {
+        let untested = events(&fixture.raw_log()).into_iter().find(|e| {
+            matches!(e, Event::SessionNotice(n) if n.code == NoticeCode::BackendVersionUntested)
+        });
+        assert_eq!(untested, None, "{}", fixture.name);
     }
 }
 

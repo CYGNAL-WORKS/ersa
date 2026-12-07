@@ -1,0 +1,2 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Reply with the single word: ok","type":"user.message"},"message_id":"4aff1bfe-fbf1-4e99-b224-d04d2e2a3cd1","ts":"2026-12-06T15:29:13.251Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011Chki8WK4dzpYZ87dQPMfg/0","final":true,"text":"ok","type":"assistant.text"},"message_id":"1d26b9bb-0d38-4d8f-8587-e7c37af5b5ef","ts":"2026-12-06T15:29:14.388Z"}

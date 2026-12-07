@@ -299,6 +299,78 @@ const DRIVE_RE = /\b[A-Za-z]:(?:(?:\\\\|\/)[^\\/"'`\s]+)+/g;
 const MUNGED_RE = /\b[A-Za-z]--[A-Za-z0-9][A-Za-z0-9-]*/g;
 const allowed = (m) => /^C:(?:\\\\|\/)(?:Users(?:\\\\|\/)user|Windows)\b/i.test(m) || /^C--Users-user\b/.test(m);
 
+// A streamed reply can split a placeholder path across two lines, so one line's
+// string ends right after the users folder. That cut passes only when the same
+// field on the next line goes on with the placeholder: a delta that starts with
+// `user` and a separator, or the joined text (the cut string, then `user` and a
+// separator). Any other field on the next line does not count, so a real user
+// name where the string goes on still fails.
+const ENDS_AT_USERS_RE = /C:[\\/]Users[\\/]$/i;
+const PLACEHOLDER_NEXT_RE = /^user[\\/]/;
+
+// Every string in a parsed JSON line, with the path of keys that leads to it.
+function* stringsIn(value, path = []) {
+  if (typeof value === "string") yield { path, value };
+  else if (value && typeof value === "object") {
+    for (const [key, inner] of Object.entries(value)) yield* stringsIn(inner, [...path, key]);
+  }
+}
+const valueAt = (value, path) => path.reduce((inner, key) => (inner && typeof inner === "object" ? inner[key] : undefined), value);
+const parseLine = (line) => {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+};
+
+const cutBeforePlaceholder = (text, m) => {
+  if (!/^C:(?:\\\\|\/)Users$/i.test(m[0])) return false;
+  if (!/^(?:\\\\|\/)"/.test(text.slice(m.index + m[0].length))) return false;
+  const lines = text.split("\n");
+  const n = lineOf(text, m.index) - 1;
+  // A line that is not JSON, or a missing next line, parses to nothing: it
+  // has no cuts, or no field to go on in, so it fails below.
+  const line = parseLine(lines[n]);
+  const next = parseLine(lines[n + 1]);
+  // Every string on this line cut at the users folder must go on as the
+  // placeholder in its own field; the match is one of them.
+  const cuts = [...stringsIn(line)].filter(({ value }) => ENDS_AT_USERS_RE.test(value));
+  return (
+    cuts.length > 0 &&
+    cuts.every(({ path, value }) => {
+      const goesOn = valueAt(next, path);
+      if (typeof goesOn !== "string") return false;
+      const rest = goesOn.startsWith(value) ? goesOn.slice(value.length) : goesOn;
+      return PLACEHOLDER_NEXT_RE.test(rest);
+    })
+  );
+};
+
+test("guard: a path cut after the users folder passes only when the next line goes on with the placeholder", () => {
+  const passes = (lines) => {
+    const text = lines.join("\n");
+    return [...text.matchAll(DRIVE_RE)].every((m) => allowed(m[0]) || cutBeforePlaceholder(text, m));
+  };
+  const cut = String.raw`{"text":"- C:\\Users\\"}`;
+  assert.equal(passes([cut, String.raw`{"text":"user\\AppData"}`]), true, "the next delta goes on with the placeholder");
+  assert.equal(passes([cut, String.raw`{"text":"- C:\\Users\\user\\AppData"}`]), true, "the next projection joins the path");
+  assert.equal(passes([cut, String.raw`{"text":"jodoe\\AppData"}`]), false, "a real name in the next delta");
+  assert.equal(passes([cut, String.raw`{"text":"jodoe\\AppData","cwd":"C:\\Users\\user\\x"}`]), false, "the placeholder is in another field");
+  assert.equal(passes([cut, String.raw`{"other":"user\\x","text":"jodoe\\AppData"}`]), false, "a placeholder delta in another field");
+  assert.equal(passes([cut, String.raw`{"text":"- C:\\Users\\jodoe\\user\\x"}`]), false, "the joined text goes on with a real name");
+  const twoCuts = String.raw`{"a":"C:\\Users\\","b":"C:\\Users\\"}`;
+  assert.equal(passes([twoCuts, String.raw`{"a":"user\\x","b":"user\\y"}`]), true, "two cuts on one line, each goes on as the placeholder");
+  assert.equal(passes([twoCuts, String.raw`{"a":"user\\x","b":"jodoe\\x"}`]), false, "two cuts on one line, one goes on with a real name");
+  assert.equal(passes([cut, String.raw`{"text":"username\\AppData"}`]), false, "a real name that starts with the placeholder");
+  assert.equal(passes([String.raw`{"text":"- C:\\Users\\"`, String.raw`{"text":"user\\AppData"}`]), false, "the cut line is not JSON");
+  const nextOk = String.raw`{"a":"user\\y","b":"user\\z"}`;
+  assert.equal(passes([String.raw`{"a":"D:\\x\\","b":"C:\\Users\\"}`, nextOk]), false, "another drive's path cut beside a placeholder cut");
+  assert.equal(passes([String.raw`{"a":"C:\\Users","b":"C:\\Users\\"}`, nextOk]), false, "a users folder with no separator beside a placeholder cut");
+  assert.equal(passes([cut]), false, "nothing follows the cut");
+  assert.equal(passes([String.raw`{"text":"- C:\\Users"}`, String.raw`{"text":"user\\AppData"}`]), false, "the string does not end at a separator");
+});
+
 // A finding names the file, the line and the kind of detail, never the value:
 // the guard's output reaches CI's public log.
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
@@ -316,7 +388,7 @@ test("guard: no recording or golden carries a real email, home path, path on the
     // Test sources build their own lines, with invented values.
     if (file.endsWith(".rs")) continue;
     for (const re of [DRIVE_RE, MUNGED_RE]) {
-      for (const m of text.matchAll(re)) if (!allowed(m[0])) at(m, "a path on the recording machine");
+      for (const m of text.matchAll(re)) if (!allowed(m[0]) && !cutBeforePlaceholder(text, m)) at(m, "a path on the recording machine");
     }
     for (const { line, field } of accountDetails(text)) found.push(`${file}:${line}: ${field} as recorded`);
     for (const { line, kind } of secretsIn(text)) found.push(`${file}:${line}: ${kind}`);
