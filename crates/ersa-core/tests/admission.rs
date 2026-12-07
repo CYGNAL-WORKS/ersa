@@ -4880,8 +4880,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// How many threads explore at once in this whole test binary: as many as a
 /// CI runner has processors, and no more. Each world is a test of its own and
 /// libtest runs tests side by side, so the explorations share these few
-/// processors rather than each taking its own: the binary then needs no more
-/// of the machine than one exploration did, and leaves the rest of it to the
+/// processors rather than each taking its own: the binary then explores on
+/// no more threads than one exploration did, and leaves the rest of it to the
 /// test binaries running beside it and to the person whose machine it is.
 fn exploring_threads() -> usize {
     std::thread::available_parallelism()
