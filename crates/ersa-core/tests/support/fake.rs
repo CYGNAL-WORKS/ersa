@@ -415,6 +415,8 @@ pub struct FakeAdapter {
     quiet_restart: bool,
     /// A backend that takes a stop and never exits.
     stop_hangs: bool,
+    /// A backend whose start, dropped part way, never reports its exit.
+    withholds_exit: bool,
     /// How long a backend takes to exit once stopped.
     stop_delay: std::time::Duration,
     /// What the backend reports when asked for its models.
@@ -624,6 +626,7 @@ impl FakeAdapter {
             start_gate: Arc::default(),
             quiet_restart: false,
             stop_hangs: false,
+            withholds_exit: false,
             stop_delay: std::time::Duration::ZERO,
             name: BACKEND,
             title_rules: TitleRules {
@@ -659,6 +662,15 @@ impl FakeAdapter {
     pub fn unstoppable() -> Self {
         FakeAdapter {
             stop_hangs: true,
+            ..FakeAdapter::new(1)
+        }
+    }
+
+    /// An adapter whose start, dropped part way as a stop drops it, never
+    /// reports its process's exit: for the wait Core gives that exit.
+    pub fn withholding_exit() -> Self {
+        FakeAdapter {
+            withholds_exit: true,
             ..FakeAdapter::new(1)
         }
     }
@@ -875,8 +887,9 @@ impl Adapter for FakeAdapter {
         }
         // Dropped while it waits here, as a stop drops a start, its
         // process ends and the sink hears so, as a real adapter's half-made
-        // session kills its process when dropped.
-        let half_made = ExitOnDrop(Some(Arc::clone(&sink)));
+        // session kills its process when dropped; a fake that withholds the
+        // exit arms nothing.
+        let half_made = ExitOnDrop((!self.withholds_exit).then(|| Arc::clone(&sink)));
         tokio::time::sleep(self.start_delay).await;
         drop(self.start_gate.lock().await);
         half_made.disarm();

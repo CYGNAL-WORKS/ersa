@@ -373,6 +373,79 @@ async fn shutdown_gives_running_sessions_the_limit_together_then_goes_on() {
     assert!(took < limit * 2, "shut down after {took:?}");
 }
 
+/// After a stop interrupts a backend's start, Core gives the half-started
+/// process 10 seconds to report its exit: the default the tests below
+/// shorten.
+#[test]
+fn a_cancelled_start_is_given_10_seconds_to_exit() {
+    let config = CoreConfig::new(std::env::temp_dir()).unwrap();
+    assert_eq!(config.cancelled_start_grace, Duration::from_secs(10));
+}
+
+/// A stop that interrupts a start ends the session once the half-started
+/// process reports its exit, and, for one that never reports it, once the
+/// grace has run out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
+    for withholds in [false, true] {
+        let fake = Arc::new(if withholds {
+            FakeAdapter::withholding_exit()
+        } else {
+            FakeAdapter::new(1)
+        });
+        // Past the stop limit for a backend that reports its exit, so a
+        // stop that waited for the grace would fail.
+        let grace = if withholds { LIMIT } else { LIMIT * 60 };
+        let (core, mut client) = start(&fake, |config| config.cancelled_start_grace = grace).await;
+        // Every start waits part way until the test has stopped it.
+        let held = fake.start_gate.lock().await;
+        let id = new_session(&core, &mut client).await;
+        fake.stats.started(1).await;
+
+        let began = Instant::now();
+        let stopped = client.result("session.stop", json!({ "id": id })).await;
+        let took = began.elapsed();
+        assert_eq!(stopped["state"], "ended", "{stopped:#}");
+        if withholds {
+            ran_out(took, LIMIT);
+        } else {
+            assert!(took < LIMIT * 10, "stopped after {took:?}");
+        }
+        drop(held);
+    }
+}
+
+/// A stop that lands before the backend's start has begun waits for no
+/// exit: no process was started to report one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_before_the_backends_start_began_waits_for_no_exit() {
+    let fake = Arc::new(FakeAdapter::withholding_exit());
+    let backend_start = Arc::new(Gate::default());
+    let stop_asked = Arc::new(Gate::default());
+    let (core, mut client) = start(&fake, |config| {
+        // Past the stop limit, so a stop that waited for it would fail.
+        config.cancelled_start_grace = LIMIT * 60;
+        config.holds.set(Point::BackendStart, Arc::clone(&backend_start));
+        config.holds.set(Point::StopAsked, Arc::clone(&stop_asked));
+    })
+    .await;
+    let _started = LetGo(Arc::clone(&backend_start));
+    let _asked = LetGo(Arc::clone(&stop_asked));
+    let id = new_session(&core, &mut client).await;
+    reached(&backend_start).await;
+    let stop = client.request("session.stop", json!({ "id": id })).await;
+    reached(&stop_asked).await;
+
+    // The stop has asked before the run asks the adapter to start.
+    let began = Instant::now();
+    backend_start.open();
+    stop_asked.open();
+    let stopped = client.response(stop).await;
+    let took = began.elapsed();
+    assert_eq!(stopped["result"]["state"], "ended", "{stopped:#}");
+    assert!(took < LIMIT * 10, "stopped after {took:?}");
+}
+
 /// The record events a fresh view of the stopped session `id` opens with,
 /// up to its `session.ended`.
 async fn opened(client: &mut Client, id: &str) -> Vec<Value> {
