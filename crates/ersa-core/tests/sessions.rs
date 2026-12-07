@@ -859,6 +859,12 @@ async fn a_request_waiting_on_one_session_does_not_hold_up_another() {
     assert_eq!(sent["result"]["turn"], 1);
 }
 
+/// Whether `response` is an `invalid_state` refusal whose `data.reason` is
+/// `reason`.
+fn refused_because(response: &Value, reason: &str) -> bool {
+    kind(&response["error"]) == "invalid_state" && response["error"]["data"]["reason"] == reason
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pipelined_requests_about_one_session_keep_their_order() {
     let (core, _) = start_fake(FakeAdapter::new(1)).await;
@@ -880,9 +886,13 @@ async fn pipelined_requests_about_one_session_keep_their_order() {
     let stop = client.request("session.stop", json!({ "id": id })).await;
     let remove = client.request("session.remove", json!({ "id": id })).await;
 
-    // The interrupt waits only for the last send's slot, not its answer
-    // (PROTO-CORE-API-R25), so it may cut the last send short; every send
-    // before it is already past that point and keeps its turn.
+    // The interrupt and the stop wait only for the last send's slot, not
+    // its answer, so they may overtake it; every send before it was answered
+    // before the last had its slot, and keeps its turn. The interrupt may
+    // cancel the last send before its hand-over (PROTO-CORE-API-R25,
+    // `send_stopped`), or the stop may end the backend before the hand-over
+    // reaches it (`session_not_running`). Either way the message was not
+    // sent, which is when a send answers an error (PROTO-CORE-API-R26).
     let last = sends.pop().expect("300 sends");
     let mut turns = Vec::new();
     for (i, request) in sends.into_iter().enumerate() {
@@ -896,8 +906,10 @@ async fn pipelined_requests_about_one_session_keep_their_order() {
     assert_eq!(turns, (1..300).collect::<Vec<_>>());
     let last = client.response(last).await;
     assert!(
-        last["result"]["turn"] == 300 || last["error"]["data"]["reason"] == "send_stopped",
-        "the last send answered neither turn 300 nor send_stopped: {last:#}"
+        last["result"]["turn"] == 300
+            || refused_because(&last, "send_stopped")
+            || refused_because(&last, "session_not_running"),
+        "the last send answered neither turn 300, send_stopped nor session_not_running: {last:#}"
     );
     assert!(client.response(interrupt).await.get("result").is_some());
     assert_eq!(client.response(stop).await["result"]["state"], "ended");
@@ -910,8 +922,10 @@ async fn pipelined_requests_about_one_session_keep_their_order() {
 /// answered with its turn, none starts the session again, and the stop then
 /// ends it. Together the messages take longer than the 5 seconds a stop
 /// waits behind requests that do not move. A stop waits for the last
-/// message's slot, not its answer (PROTO-CORE-API, Sending), so the last
-/// one may be cut short, but it never starts the session again either.
+/// message's slot, not its answer (PROTO-CORE-API, Sending), so it may end
+/// the backend before the last message reaches it: that message was not
+/// sent and answers `session_not_running` (PROTO-CORE-API-R26), and it
+/// never starts the session again either.
 // verifies: PROTO-CORE-API-R117
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_waits_behind_messages_that_keep_going_through() {
@@ -945,9 +959,11 @@ async fn a_stop_waits_behind_messages_that_keep_going_through() {
         (1..=SLOW).map(|turn| json!(turn)).collect::<Vec<_>>()
     );
     let last = client.response(last).await;
+    // No interrupt is sent, so the last message is never `send_stopped`.
     assert!(
-        [json!(SLOW + 1), Value::Null].contains(&last["result"]["turn"]),
-        "{last:#}"
+        last["result"]["turn"] == SLOW + 1 || refused_because(&last, "session_not_running"),
+        "the last send answered neither turn {} nor session_not_running: {last:#}",
+        SLOW + 1
     );
     assert_eq!(client.response(stop).await["result"]["state"], "ended");
     assert_eq!(
