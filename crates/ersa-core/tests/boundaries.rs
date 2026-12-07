@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use serde_json::Value;
 
@@ -27,7 +28,17 @@ fn workspace_root() -> PathBuf {
 /// adds every optional dependency, so nothing behind a feature that is off by
 /// default escapes a check; `--locked` reads the lockfile as it is and never
 /// changes it. Without `--filter-platform` the graph covers every platform.
-fn cargo_metadata() -> Value {
+///
+/// Asked once per run of this binary and shared by every test that reads it:
+/// the tests run on threads of one process, and the first to get here runs
+/// `cargo metadata` while any other waits for its answer.
+fn cargo_metadata() -> &'static Value {
+    static METADATA: OnceLock<Value> = OnceLock::new();
+    METADATA.get_or_init(ask_cargo_metadata)
+}
+
+/// Runs `cargo metadata` for [`cargo_metadata`].
+fn ask_cargo_metadata() -> Value {
     // CARGO is the cargo that is building this test, so the check uses the
     // same toolchain as the build it checks.
     let output = Command::new(env!("CARGO"))
@@ -224,7 +235,7 @@ fn workspace_members(metadata: &Value) -> Vec<(String, PathBuf, &Value)> {
 #[test]
 fn only_the_binary_depends_on_a_concrete_adapter() {
     let metadata = cargo_metadata();
-    let members = workspace_members(&metadata);
+    let members = workspace_members(metadata);
     assert!(
         members.iter().any(|(name, _, _)| name == "ersa-core"),
         "the workspace should include Core"
@@ -278,7 +289,7 @@ fn sources_and_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn no_crate_names_an_adapter_outside_its_registration() {
     let metadata = cargo_metadata();
-    let members = workspace_members(&metadata);
+    let members = workspace_members(metadata);
     // A crate name, and the name Rust code uses for it.
     let adapters: Vec<(String, String)> = members
         .iter()

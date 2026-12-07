@@ -8,7 +8,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
     Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
@@ -2959,7 +2959,7 @@ fn a_record_of_a_conversation_a_session_holds_is_refused_with_that_session_when_
 // verifies: PROTO-CORE-API-R171
 #[test]
 fn every_input_in_every_reachable_state_of_a_bring_in_keeps_what_admission_promises() {
-    let states = explore_with(world_inputs("brought in"), 1, false);
+    let states = explored("brought in");
     // A second bring-in of the record waiting on the first, and the first's
     // session admitted and stored.
     assert!(states.iter().any(|s| {
@@ -3511,7 +3511,7 @@ fn following_inputs() -> Vec<Input> {
 // verifies: FLOW-RESUME-SESSION-R41
 #[test]
 fn every_input_in_every_reachable_state_of_following_keeps_what_admission_promises() {
-    let states = explore_with(world_inputs("following"), 2, false);
+    let states = explored("following");
     assert!(states.iter().any(|s| s.following().count() == 2));
     assert!(
         states
@@ -3592,7 +3592,7 @@ fn moved_inputs() -> Vec<Input> {
 // verifies: FLOW-RESUME-SESSION-R42
 #[test]
 fn every_input_in_every_reachable_state_of_a_move_keeps_what_admission_promises() {
-    let states = explore_with(world_inputs("moved"), 1, true);
+    let states = explored("moved");
     let moving = |s: &State| matches!(exclusive_of(s, "s1"), Some(Exclusive::Move { .. }));
     // A move under way with a command waiting for it, a message sent
     // beside one, and a session moved.
@@ -3667,41 +3667,115 @@ fn every_input(sessions: &[&str], runs: bool, sections: bool, sends: bool) -> Ve
 /// inputs its rows read, as `brought_in_inputs` and `moved_inputs` are: one
 /// built from `every_input` with every kind turned on takes minutes to
 /// explore on every check.
-fn worlds() -> Vec<(&'static str, Vec<Input>)> {
+///
+/// Each world is explored by a test of its own, so the worlds run side by
+/// side and a failure names its world: `cargo test -p ersa-core --test
+/// admission <that test> -- --exact` explores it alone.
+fn worlds() -> Vec<World> {
+    // How many commands may be held at once, whether the writes a row reads
+    // are explored from ([`explore`]), and how many states the world reaches
+    // go with each world's inputs. The count is exact, so a world that comes
+    // to reach fewer states, or more, fails until its count is written here
+    // again on purpose.
+    let world = |name, held, sends, states, inputs| World {
+        name,
+        held,
+        sends,
+        states,
+        inputs,
+    };
     vec![
         // One project, its two workspaces, one session and its run.
-        ("small", every_input(&["s1"], true, false, false)),
+        world(
+            "small",
+            2,
+            false,
+            27_856,
+            every_input(&["s1"], true, false, false),
+        ),
         // Two sessions in the workspaces they share, without their runs.
-        ("pairs", every_input(&["s1", "s2"], false, false, false)),
+        world(
+            "pairs",
+            1,
+            false,
+            9_201,
+            every_input(&["s1", "s2"], false, false, false),
+        ),
         // Archive, arrange and a section, without a run.
-        ("arranged", every_input(&["s1"], false, true, false)),
+        world(
+            "arranged",
+            2,
+            false,
+            28_633,
+            every_input(&["s1"], false, true, false),
+        ),
         // The send slot, the fork's mark, the run and the archive, in a
         // project and workspaces that stay as they are.
-        ("sent", every_input(&["s1"], true, false, true)),
+        world(
+            "sent",
+            1,
+            true,
+            51_282,
+            every_input(&["s1"], true, false, true),
+        ),
         // A fork with the project and its workspaces coming and going.
-        ("forked", forked_inputs()),
+        world("forked", 1, false, 692, forked_inputs()),
         // Changes to the repository's worktrees, with the project and its
         // workspaces coming and going: no other row reads them.
-        ("worktrees", worktrees_inputs()),
+        world("worktrees", 2, false, 109, worktrees_inputs()),
         // Putting a workspace away, against everything that can be under
         // way on a session there or on the workspace.
-        ("put away", put_away_world()),
+        world("put away", 1, false, 9_318, put_away_world()),
         // Two backends' sign-ins and shutdown: a sign-in touches no
         // project, workspace, session or section, and no row of theirs
         // reads one.
-        ("signing in", signing_in_world()),
+        world("signing in", 2, false, 100, signing_in_world()),
         // A sign-in waiting in the queue beside a command of another kind:
         // the queue is the one part of the state both read.
-        ("signing in beside", signing_in_beside()),
+        world("signing in beside", 2, false, 4_530, signing_in_beside()),
         // Bringing a record in, against everything its row reads.
-        ("brought in", brought_in_inputs()),
+        world("brought in", 1, false, 19_770, brought_in_inputs()),
         // A session's move to a newer record, against everything under way
         // on the session and a second session taking that record.
-        ("moved", moved_inputs()),
+        world("moved", 1, true, 44_614, moved_inputs()),
         // Runs taking a workspace's turn to follow its sessions: nothing
         // else reads a turn, and a turn reads nothing else.
-        ("following", following_inputs()),
+        world("following", 2, false, 28, following_inputs()),
     ]
+}
+
+/// One of the [`worlds`]: its inputs, and how it is explored.
+struct World {
+    name: &'static str,
+    /// How many commands may be held at once.
+    held: usize,
+    /// Whether the writes a row reads are explored from ([`explore`]).
+    sends: bool,
+    /// How many states it reaches, exactly: a world that loses or gains
+    /// some fails its tests.
+    states: usize,
+    inputs: Vec<Input>,
+}
+
+/// The one of the [`worlds`] named `name`.
+fn world_named(name: &str) -> World {
+    let world = worlds().into_iter().find(|world| world.name == name);
+    world.expect("a world of that name")
+}
+
+/// Every state the world `name` reaches, explored as [`worlds`] says, and
+/// as many as it says.
+fn explored(name: &str) -> HashSet<State> {
+    let World {
+        held,
+        sends,
+        states,
+        inputs,
+        ..
+    } = world_named(name);
+    let reached = explore_with(inputs, held, sends);
+    assert_eq!(reached.len(), states, "the states {name} reaches");
+    reached
 }
 
 /// The backend `backend`'s sign-in on the local host.
@@ -3806,11 +3880,6 @@ fn worktrees_inputs() -> Vec<Input> {
     let mut inputs = inputs_of(&[], false, false, false, true);
     inputs.extend(worktree_change());
     inputs
-}
-
-fn world_inputs(name: &str) -> Vec<Input> {
-    let found = worlds().into_iter().find(|(world, _)| *world == name);
-    found.expect("a world of that name").1
 }
 
 /// A fork's row reads whether its session's workspace is held, by a delete
@@ -4354,7 +4423,7 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     // A sign-in's step changes its sign-ins and the sign-ins waiting in
     // the queue, and nothing else; every other step leaves sign-ins as
     // they were. The worlds without sign-ins leave them out on that ground
-    // (see `no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in`).
+    // (see `no_row_of_an_input_the_world_keeps_reads_a_sign_in`).
     if about_a_sign_in(input) {
         assert!(same_but_sign_ins(before, after), "{}", context());
     } else {
@@ -4833,6 +4902,47 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// How many threads explore at once in this whole test binary: as many as a
+/// CI runner has processors, and no more. Each world is a test of its own and
+/// libtest runs tests side by side, so the explorations share these few
+/// processors rather than each taking its own: the binary then explores on
+/// no more threads than one exploration did, and leaves the rest of it to the
+/// test binaries running beside it and to the person whose machine it is.
+fn exploring_threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(4)
+}
+
+/// How many threads are exploring now, across every exploration.
+static EXPLORING: Mutex<usize> = Mutex::new(0);
+/// Signalled when a thread stops exploring for a while.
+static TURN_ENDED: Condvar = Condvar::new();
+
+/// One thread's turn to explore, of the [`exploring_threads`] there are;
+/// the turn ends when this is dropped, a panic's unwinding included.
+struct Turn;
+
+impl Turn {
+    /// Waits for a turn.
+    fn take() -> Turn {
+        let mut exploring = lock(&EXPLORING);
+        while *exploring >= exploring_threads() {
+            exploring = TURN_ENDED
+                .wait(exploring)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        *exploring += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *lock(&EXPLORING) -= 1;
+        TURN_ENDED.notify_one();
+    }
+}
 /// How each state an exploration reached was first reached: the place in
 /// the level before of the state it came from, and the input that led from
 /// there. Kept this way a state takes five bytes, and is made again when its
@@ -4928,6 +5038,9 @@ impl Explorers<'_> {
             // last one made again is kept for the next.
             let mut kept: Option<(usize, State)> = None;
             loop {
+                // A turn for each chunk, so the explorations under way take
+                // turns on the binary's few processors.
+                let _turn = Turn::take();
                 let chunk = taken.fetch_add(1, Ordering::Relaxed);
                 if chunk >= chunks || self.failed.load(Ordering::Relaxed) {
                     break;
@@ -5046,11 +5159,8 @@ fn explore_from(
     sends: bool,
     visit: &(dyn Fn(&State) + Sync),
 ) -> usize {
-    // As many threads as a CI runner has, and no more: a run on someone's
-    // own machine leaves them the rest of it.
-    let threads = std::thread::available_parallelism()
-        .map_or(1, NonZeroUsize::get)
-        .min(4);
+    let threads = exploring_threads();
+
     let mut explorers = Explorers {
         inputs,
         held,
@@ -5104,7 +5214,7 @@ fn of_the_first_session(input: &Input) -> String {
 fn every_input_is_in_a_world() {
     let explored: HashSet<String> = worlds()
         .iter()
-        .flat_map(|(_, inputs)| inputs.iter().map(of_the_first_session))
+        .flat_map(|world| world.inputs.iter().map(of_the_first_session))
         .collect();
     let whole: HashSet<String> = every_input_of_the_whole_world(&["s1", "s2"])
         .iter()
@@ -5204,18 +5314,19 @@ fn every_input_is_in_a_world() {
     }
 }
 
+// Every world's test checks every step and every state it reaches as R22,
+// R15 and R17 say; each asserts what only its world reaches.
 // verifies: ARCH-CORE-R22
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
-fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
+fn every_input_in_every_reachable_state_of_the_small_world_keeps_what_admission_promises() {
     // The small world: one project, its two workspaces and one session,
     // given every input there is, with up to two commands held at once.
     // Every phase of a project, a workspace, a session and its run, every
     // operation, shutdown, and every way one command waits behind another
     // is reached.
-    let whole = explore_with(world_inputs("small"), 2, false);
-    assert!(whole.len() > 10_000, "only {} states", whole.len());
+    let whole = explored("small");
     for wanted in [
         WorkspacePhase::Creating,
         WorkspacePhase::Ready,
@@ -5255,7 +5366,13 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
             .any(|s| s.workspace(W).is_some_and(|w| w.deleting.is_some()))
     );
     assert!(whole.iter().any(|s| exclusive(s, "s1")));
+}
 
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R15
+// verifies: ARCH-CORE-R17
+#[test]
+fn every_input_in_every_reachable_state_of_two_sessions_keeps_what_admission_promises() {
     // Two sessions with every input is over a million states, minutes of
     // run. What two sessions add is what one does to the other through
     // the workspace they share: a delete's hold, a row still being stored,
@@ -5263,19 +5380,23 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
     // sessions and one command held at a time, without the inputs of a
     // run, which act on one session alone: a removal reads whether any
     // session is there, never whether one runs.
-    let pairs = explore_with(world_inputs("pairs"), 1, false);
-    assert!(pairs.len() > 1_000, "only {} states", pairs.len());
+    let pairs = explored("pairs");
     assert!(
         pairs
             .iter()
             .any(|s| s.sessions().filter(|(_, session)| session.stored()).count() == 2)
     );
+}
 
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R15
+// verifies: ARCH-CORE-R17
+#[test]
+fn every_input_in_every_reachable_state_of_a_fork_keeps_what_admission_promises() {
     // A fork against the removals: its row reads whether the session's
     // workspace is held, which the send's world below never changes by a
     // removal. One session, one command held at a time.
-    let forked = explore_with(world_inputs("forked"), 1, false);
-    assert!(forked.len() > 500, "only {} states", forked.len());
+    let forked = explored("forked");
     let with_fork =
         |wanted: fn(&State) -> bool| forked.iter().any(|s| forking(s, "s1") && wanted(s));
     // A fork under way while another workspace is removed, and while the
@@ -5294,13 +5415,18 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
             .iter()
             .any(|s| !forking(s, "s1") && s.session("s1").is_some())
     );
+}
 
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R15
+// verifies: ARCH-CORE-R17
+#[test]
+fn every_input_in_every_reachable_state_of_a_put_away_keeps_what_admission_promises() {
     // Putting a workspace away against everything under way on a session
     // there and on the workspace: one session, its run, a message and a
     // fork, one command held at a time. Each phase of a put-away is
     // reached, and a removal of a put-away workspace.
-    let put = explore_with(world_inputs("put away"), 1, false);
-    assert!(put.len() > 1_000, "only {} states", put.len());
+    let put = explored("put away");
     for wanted in [
         WorkspacePhase::PuttingAway,
         WorkspacePhase::PutAway,
@@ -5315,14 +5441,19 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
             "{wanted:?} was never reached with a session"
         );
     }
+}
 
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R15
+// verifies: ARCH-CORE-R17
+#[test]
+fn every_input_in_every_reachable_state_of_arranging_keeps_what_admission_promises() {
     // Archive, arrange, a section's coming and going, and a send's
     // question, with every other input but a run's: their rows read the
     // session's exclusive operation, whether its row is stored, and the
     // section's phase, never the run. One session, one section, up to two
     // commands held at once.
-    let arranged = explore_with(world_inputs("arranged"), 2, false);
-    assert!(arranged.len() > 1_000, "only {} states", arranged.len());
+    let arranged = explored("arranged");
     for wanted in [SectionPhase::Present, SectionPhase::Removing] {
         assert!(
             arranged.iter().any(|s| s.section(SECTION) == Some(wanted)),
@@ -5344,13 +5475,18 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
     assert!(held(|c| matches!(c, Command::Archive { .. })));
     assert!(held(|c| matches!(c, Command::RemoveSection { .. })));
     assert!(held(|c| matches!(c, Command::Arrange { .. })));
+}
 
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R15
+// verifies: ARCH-CORE-R17
+#[test]
+fn every_input_in_every_reachable_state_of_a_send_keeps_what_admission_promises() {
     // The send slot: one session, with every input of a run (a stopped
     // session takes a message only from a sender that can start it), the
     // archive, the session's delete and the row's marks a send is refused
     // for, and one command held at a time.
-    let sent = explore_with(world_inputs("sent"), 1, true);
-    assert!(sent.len() > 1_000, "only {} states", sent.len());
+    let sent = explored("sent");
     let reached = |wanted: Sending| sent.iter().any(|s| sending(s, "s1") == Some(wanted));
     for stage in [
         SendStage::Checking,
@@ -5386,10 +5522,16 @@ fn every_input_in_every_reachable_state_keeps_what_admission_promises() {
             .iter()
             .any(|s| forking(s, "s1") && sending(s, "s1").is_some())
     );
+}
+
+// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R15
+// verifies: ARCH-CORE-R17
+#[test]
+fn every_input_in_every_reachable_state_of_worktree_changes_keeps_what_admission_promises() {
     // Changes to the repository's worktrees, with the project and its
     // workspaces through every phase, up to two changes waiting.
-    let changed = explore_with(world_inputs("worktrees"), 2, false);
-    assert!(changed.len() > 100, "only {} states", changed.len());
+    let changed = explored("worktrees");
     let changing = |s: &State| s.project(P).is_some_and(|p| p.worktrees);
     assert!(changed.iter().any(|s| changing(s) && s.held().len() == 2));
     assert!(changed.iter().any(|s| {
@@ -5607,54 +5749,83 @@ fn owned((of, phase): (&SignInOf, &SignInPhase)) -> (SignInOf, SignInPhase) {
 // answered, the same change. That a sign-in's step changes nothing but
 // sign-ins, and no other step changes one, `check_step` and
 // `check_released` check on every step of every world.
+//
+// One test per world, so they run side by side and a failure names its
+// world; the list of worlds and the tests come from the one list below.
+macro_rules! no_row_reads_a_sign_in_in {
+    ($($test:ident: $world:literal,)*) => {
+        /// Every world with no sign-in, each checked by a test of its own.
+        const WITHOUT_SIGN_INS: &[&str] = &[$($world),*];
+        $(
+            #[test]
+            fn $test() {
+                no_row_of_an_input_the_world_keeps_reads_a_sign_in($world);
+            }
+        )*
+    };
+}
+
+// verifies: ARCH-CORE-R22
+no_row_reads_a_sign_in_in! {
+    no_row_of_an_input_the_small_world_keeps_reads_a_sign_in: "small",
+    no_row_of_an_input_of_two_sessions_reads_a_sign_in: "pairs",
+    no_row_of_an_input_of_arranging_reads_a_sign_in: "arranged",
+    no_row_of_an_input_of_a_send_reads_a_sign_in: "sent",
+    no_row_of_an_input_of_a_fork_reads_a_sign_in: "forked",
+    no_row_of_an_input_of_worktree_changes_reads_a_sign_in: "worktrees",
+    no_row_of_an_input_of_a_put_away_reads_a_sign_in: "put away",
+    no_row_of_an_input_of_a_bring_in_reads_a_sign_in: "brought in",
+    no_row_of_an_input_of_a_move_reads_a_sign_in: "moved",
+    no_row_of_an_input_of_following_reads_a_sign_in: "following",
+}
+
 // verifies: ARCH-CORE-R22
 #[test]
-fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
-    // Each world with no sign-in, as the checks of every input explore it:
-    // how many commands may be held, and whether a send's writes are
-    // explored from.
-    let explored = [
-        ("small", 2, false),
-        ("pairs", 1, false),
-        ("arranged", 2, false),
-        ("sent", 1, true),
-        ("forked", 1, false),
-        ("worktrees", 2, false),
-        ("put away", 1, false),
-        ("brought in", 1, false),
-        ("moved", 1, true),
-        ("following", 2, false),
-    ];
+fn every_world_without_a_sign_in_is_checked_for_one() {
     let without: HashSet<&str> = worlds()
         .iter()
-        .filter(|(_, inputs)| !inputs.iter().any(about_a_sign_in))
-        .map(|(name, _)| *name)
+        .filter(|world| !world.inputs.iter().any(about_a_sign_in))
+        .map(|world| world.name)
         .collect();
-    let names: HashSet<&str> = explored.iter().map(|(name, _, _)| *name).collect();
-    assert_eq!(names, without, "every world with no sign-in, and no other");
-    for (name, held, sends) in explored {
-        let inputs = world_inputs(name);
-        let starts = vec![with_sign_ins(State::default()), with_sign_ins(world())];
-        let under_way: Vec<_> = starts[0].sign_ins().map(owned).collect();
-        assert_eq!(under_way.len(), 3);
-        explore_from(starts, &inputs, held, sends, &|state| {
-            // Nothing the world holds ends or changes a sign-in.
-            assert!(state.sign_ins().map(owned).eq(under_way.iter().cloned()));
-            let bare = without_sign_ins(state);
-            for input in &inputs {
-                let mut with = state.clone();
-                let stepped = step(&mut with, input.clone());
-                let mut alone = bare.clone();
-                let stepped_alone = step(&mut alone, input.clone());
-                let context = || format!("{name}: {input:?}\nin {state:#?}");
-                assert_eq!(stepped.outcome, stepped_alone.outcome, "{}", context());
-                assert_eq!(stepped.released, stepped_alone.released, "{}", context());
-                // The same change, and the sign-ins as they were.
-                assert!(same_but_sign_ins(&with, &alone), "{}", context());
-                assert!(with.sign_ins().eq(state.sign_ins()), "{}", context());
-            }
-        });
-    }
+    let checked: HashSet<&str> = WITHOUT_SIGN_INS.iter().copied().collect();
+    assert_eq!(
+        checked, without,
+        "every world with no sign-in, and no other"
+    );
+}
+
+/// Explores the world `name` with three sign-ins under way, applying every
+/// input with and without them in every state it reaches.
+fn no_row_of_an_input_the_world_keeps_reads_a_sign_in(name: &str) {
+    let World {
+        held,
+        sends,
+        states,
+        inputs,
+        ..
+    } = world_named(name);
+    let starts = vec![with_sign_ins(State::default()), with_sign_ins(world())];
+    let under_way: Vec<_> = starts[0].sign_ins().map(owned).collect();
+    assert_eq!(under_way.len(), 3);
+    let reached = explore_from(starts, &inputs, held, sends, &|state| {
+        // Nothing the world holds ends or changes a sign-in.
+        assert!(state.sign_ins().map(owned).eq(under_way.iter().cloned()));
+        let bare = without_sign_ins(state);
+        for input in &inputs {
+            let mut with = state.clone();
+            let stepped = step(&mut with, input.clone());
+            let mut alone = bare.clone();
+            let stepped_alone = step(&mut alone, input.clone());
+            let context = || format!("{name}: {input:?}\nin {state:#?}");
+            assert_eq!(stepped.outcome, stepped_alone.outcome, "{}", context());
+            assert_eq!(stepped.released, stepped_alone.released, "{}", context());
+            // The same change, and the sign-ins as they were.
+            assert!(same_but_sign_ins(&with, &alone), "{}", context());
+            assert!(with.sign_ins().eq(state.sign_ins()), "{}", context());
+        }
+    });
+    // The sign-ins under way change no state's count, so as many as without.
+    assert_eq!(reached, states, "the states {name} reaches with sign-ins");
 }
 
 // A held sign-in waits in the one queue beside commands of every other
@@ -5665,7 +5836,7 @@ fn no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in() {
 // verifies: ARCH-CORE-R22
 #[test]
 fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
-    let states = explore_with(world_inputs("signing in beside"), 2, false);
+    let states = explored("signing in beside");
     let held = |first: fn(&Command) -> bool, second: fn(&Command) -> bool| {
         states
             .iter()
@@ -6757,7 +6928,7 @@ fn a_put_back_of_a_workspace_that_has_its_folder_does_nothing() {
 #[test]
 fn every_input_in_every_reachable_state_of_two_sign_ins_keeps_what_admission_promises() {
     // Up to two requests waiting for a sign-in that is ending.
-    let states = explore_with(world_inputs("signing in"), 2, false);
+    let states = explored("signing in");
     let (a, b) = (sign_in_of("a"), sign_in_of("b"));
     for phase in [
         SignInPhase::Starting,
