@@ -300,15 +300,53 @@ const MUNGED_RE = /\b[A-Za-z]--[A-Za-z0-9][A-Za-z0-9-]*/g;
 const allowed = (m) => /^C:(?:\\\\|\/)(?:Users(?:\\\\|\/)user|Windows)\b/i.test(m) || /^C--Users-user\b/.test(m);
 
 // A streamed reply can split a placeholder path across two lines, so one line's
-// string ends right after the users folder. That cut passes only when the next
-// line goes on with the placeholder: a string that starts with `user` and a
-// separator, or the joined path. A real user name there still fails.
+// string ends right after the users folder. That cut passes only when the same
+// field on the next line goes on with the placeholder: a delta that starts with
+// `user` and a separator, or the joined text (the cut string, then `user` and a
+// separator). Any other field on the next line does not count, so a real user
+// name where the string goes on still fails.
+const ENDS_AT_USERS_RE = /C:[\\/]Users[\\/]$/i;
+const PLACEHOLDER_NEXT_RE = /^user[\\/]/;
+
+// Every string in a parsed JSON line, with the path of keys that leads to it.
+function* stringsIn(value, path = []) {
+  if (typeof value === "string") yield { path, value };
+  else if (value && typeof value === "object") {
+    for (const [key, inner] of Object.entries(value)) yield* stringsIn(inner, [...path, key]);
+  }
+}
+const valueAt = (value, path) => path.reduce((inner, key) => (inner && typeof inner === "object" ? inner[key] : undefined), value);
+const parseLine = (line) => {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+};
+
 const cutBeforePlaceholder = (text, m) => {
   if (!/^C:(?:\\\\|\/)Users$/i.test(m[0])) return false;
-  const after = text.slice(m.index + m[0].length);
-  if (!/^(?:\\\\|\/)"/.test(after)) return false;
-  const nextLine = after.split("\n")[1] ?? "";
-  return /"user(?:\\\\|\/)|C:(?:\\\\|\/)Users(?:\\\\|\/)user(?:\\\\|\/)/i.test(nextLine);
+  const end = m.index + m[0].length;
+  if (!/^(?:\\\\|\/)"/.test(text.slice(end))) return false;
+  const lineStart = text.lastIndexOf("\n", m.index) + 1;
+  const lineEnd = text.indexOf("\n", end);
+  if (lineEnd < 0) return false;
+  const nextEnd = text.indexOf("\n", lineEnd + 1);
+  const line = parseLine(text.slice(lineStart, lineEnd));
+  const next = parseLine(text.slice(lineEnd + 1, nextEnd < 0 ? undefined : nextEnd));
+  if (line === undefined || next === undefined) return false;
+  // Every string on this line cut at the users folder must go on as the
+  // placeholder in its own field; the match is one of them.
+  const cuts = [...stringsIn(line)].filter(({ value }) => ENDS_AT_USERS_RE.test(value));
+  return (
+    cuts.length > 0 &&
+    cuts.every(({ path, value }) => {
+      const goesOn = valueAt(next, path);
+      if (typeof goesOn !== "string") return false;
+      const rest = goesOn.startsWith(value) ? goesOn.slice(value.length) : goesOn;
+      return PLACEHOLDER_NEXT_RE.test(rest);
+    })
+  );
 };
 
 test("guard: a path cut after the users folder passes only when the next line goes on with the placeholder", () => {
@@ -320,6 +358,9 @@ test("guard: a path cut after the users folder passes only when the next line go
   assert.equal(passes([cut, String.raw`{"text":"user\\AppData"}`]), true, "the next delta goes on with the placeholder");
   assert.equal(passes([cut, String.raw`{"text":"- C:\\Users\\user\\AppData"}`]), true, "the next projection joins the path");
   assert.equal(passes([cut, String.raw`{"text":"jodoe\\AppData"}`]), false, "a real name in the next delta");
+  assert.equal(passes([cut, String.raw`{"text":"jodoe\\AppData","cwd":"C:\\Users\\user\\x"}`]), false, "the placeholder is in another field");
+  assert.equal(passes([cut, String.raw`{"other":"user\\x","text":"jodoe\\AppData"}`]), false, "a placeholder delta in another field");
+  assert.equal(passes([cut, String.raw`{"text":"- C:\\Users\\jodoe\\user\\x"}`]), false, "the joined text goes on with a real name");
   assert.equal(passes([cut]), false, "nothing follows the cut");
   assert.equal(passes([String.raw`{"text":"- C:\\Users"}`, String.raw`{"text":"user\\AppData"}`]), false, "the string does not end at a separator");
 });
