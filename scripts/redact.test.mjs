@@ -326,15 +326,13 @@ const parseLine = (line) => {
 
 const cutBeforePlaceholder = (text, m) => {
   if (!/^C:(?:\\\\|\/)Users$/i.test(m[0])) return false;
-  const end = m.index + m[0].length;
-  if (!/^(?:\\\\|\/)"/.test(text.slice(end))) return false;
-  const lineStart = text.lastIndexOf("\n", m.index) + 1;
-  const lineEnd = text.indexOf("\n", end);
-  if (lineEnd < 0) return false;
-  const nextEnd = text.indexOf("\n", lineEnd + 1);
-  const line = parseLine(text.slice(lineStart, lineEnd));
-  const next = parseLine(text.slice(lineEnd + 1, nextEnd < 0 ? undefined : nextEnd));
-  if (line === undefined || next === undefined) return false;
+  if (!/^(?:\\\\|\/)"/.test(text.slice(m.index + m[0].length))) return false;
+  const lines = text.split("\n");
+  const n = lineOf(text, m.index) - 1;
+  // A line that is not JSON, or a missing next line, parses to nothing: it
+  // has no cuts, or no field to go on in, so it fails below.
+  const line = parseLine(lines[n]);
+  const next = parseLine(lines[n + 1]);
   // Every string on this line cut at the users folder must go on as the
   // placeholder in its own field; the match is one of them.
   const cuts = [...stringsIn(line)].filter(({ value }) => ENDS_AT_USERS_RE.test(value));
@@ -364,6 +362,11 @@ test("guard: a path cut after the users folder passes only when the next line go
   const twoCuts = String.raw`{"a":"C:\\Users\\","b":"C:\\Users\\"}`;
   assert.equal(passes([twoCuts, String.raw`{"a":"user\\x","b":"user\\y"}`]), true, "two cuts on one line, each goes on as the placeholder");
   assert.equal(passes([twoCuts, String.raw`{"a":"user\\x","b":"jodoe\\x"}`]), false, "two cuts on one line, one goes on with a real name");
+  assert.equal(passes([cut, String.raw`{"text":"username\\AppData"}`]), false, "a real name that starts with the placeholder");
+  assert.equal(passes([String.raw`{"text":"- C:\\Users\\"`, String.raw`{"text":"user\\AppData"}`]), false, "the cut line is not JSON");
+  const nextOk = String.raw`{"a":"user\\y","b":"user\\z"}`;
+  assert.equal(passes([String.raw`{"a":"D:\\x\\","b":"C:\\Users\\"}`, nextOk]), false, "another drive's path cut beside a placeholder cut");
+  assert.equal(passes([String.raw`{"a":"C:\\Users","b":"C:\\Users\\"}`, nextOk]), false, "a users folder with no separator beside a placeholder cut");
   assert.equal(passes([cut]), false, "nothing follows the cut");
   assert.equal(passes([String.raw`{"text":"- C:\\Users"}`, String.raw`{"text":"user\\AppData"}`]), false, "the string does not end at a separator");
 });
