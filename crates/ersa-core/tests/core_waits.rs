@@ -407,7 +407,9 @@ async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
         let took = began.elapsed();
         assert_eq!(stopped["state"], "ended", "{stopped:#}");
         if withholds {
-            ran_out(took, LIMIT);
+            // The configured grace, well short of the default 10 seconds.
+            assert!(took >= LIMIT, "stopped after {took:?}");
+            assert!(took < LIMIT * 8, "stopped after {took:?}");
         } else {
             assert!(took < LIMIT * 10, "stopped after {took:?}");
         }
