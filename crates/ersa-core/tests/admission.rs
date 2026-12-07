@@ -5264,7 +5264,7 @@ fn of_the_first_session(input: &Input) -> String {
     format!("{input:?}").replace("\"s2\"", "\"s1\"")
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 #[test]
 fn every_input_is_in_a_world() {
     let explored: HashSet<String> = worlds()
@@ -5298,9 +5298,9 @@ fn every_input_is_in_a_world() {
     }
 }
 
-// Every world's test checks every step and every state it reaches as R22,
+// Every world's test checks every step and every state it reaches as R28,
 // R15 and R17 say; each asserts what only its world reaches.
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5352,7 +5352,7 @@ fn every_input_in_every_reachable_state_of_the_small_world_keeps_what_admission_
     assert!(whole.iter().any(|s| exclusive(s, "s1")));
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5373,7 +5373,7 @@ fn every_input_in_every_reachable_state_of_two_sessions_keeps_what_admission_pro
     );
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5402,7 +5402,7 @@ fn every_input_in_every_reachable_state_of_a_fork_keeps_what_admission_promises(
     );
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5428,7 +5428,7 @@ fn every_input_in_every_reachable_state_of_a_put_away_keeps_what_admission_promi
     }
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5462,7 +5462,7 @@ fn every_input_in_every_reachable_state_of_arranging_keeps_what_admission_promis
     assert!(held(|c| matches!(c, Command::Arrange { .. })));
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5509,7 +5509,7 @@ fn every_input_in_every_reachable_state_of_a_send_keeps_what_admission_promises(
     );
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 // verifies: ARCH-CORE-R15
 // verifies: ARCH-CORE-R17
 #[test]
@@ -5750,8 +5750,7 @@ macro_rules! no_row_reads_a_sign_in_in {
     };
 }
 
-// verifies: ARCH-CORE-R22
-// verifies: ARCH-CORE-R25
+// verifies: ARCH-CORE-R30
 no_row_reads_a_sign_in_in! {
     no_row_of_an_input_the_small_world_keeps_reads_a_sign_in: "small",
     no_row_of_an_input_of_two_sessions_reads_a_sign_in: "pairs",
@@ -5765,7 +5764,7 @@ no_row_reads_a_sign_in_in! {
     no_row_of_an_input_of_following_reads_a_sign_in: "following",
 }
 
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R30
 #[test]
 fn every_world_without_a_sign_in_is_checked_for_one() {
     let without: HashSet<&str> = worlds()
@@ -5819,7 +5818,7 @@ fn no_row_of_an_input_the_world_keeps_reads_a_sign_in(name: &str) {
 // commands in order. Here two backends' sign-ins and changes to a
 // repository's worktrees, with shutdown, up to two commands held at once:
 // a sign-in waiting before or after another kind of command.
-// verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R28
 #[test]
 fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
     let states = explored("signing in beside");
@@ -6281,7 +6280,7 @@ const TWO_SESSIONS: [&str; 2] = ["pairs", "brought in"];
 // About six minutes in an optimized build, so it runs in the daily run,
 // not on every check: `cargo test -p ersa-core --release --test admission --
 // --ignored no_input`. `ERSA_WORLD=<name>` checks that world alone.
-// verifies: ARCH-CORE-R25
+// verifies: ARCH-CORE-R29
 #[test]
 #[ignore = "minutes"]
 fn no_input_reads_what_an_input_no_world_holds_beside_it_changes() {
