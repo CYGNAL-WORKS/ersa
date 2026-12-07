@@ -3672,22 +3672,33 @@ fn every_input(sessions: &[&str], runs: bool, sections: bool, sends: bool) -> Ve
 /// side and a failure names its world: `cargo test -p ersa-core --test
 /// admission <that test> -- --exact` explores it alone.
 fn worlds() -> Vec<World> {
-    // How many commands may be held at once, and whether the writes a row
-    // reads are explored from ([`explore`]), go with each world's inputs.
-    let world = |name, held, sends, inputs| World {
+    // How many commands may be held at once, whether the writes a row reads
+    // are explored from ([`explore`]), and how many states the world reaches
+    // go with each world's inputs. The count is exact, so a world that comes
+    // to reach fewer states, or more, fails until its count is written here
+    // again on purpose.
+    let world = |name, held, sends, states, inputs| World {
         name,
         held,
         sends,
+        states,
         inputs,
     };
     vec![
         // One project, its two workspaces, one session and its run.
-        world("small", 2, false, every_input(&["s1"], true, false, false)),
+        world(
+            "small",
+            2,
+            false,
+            27_856,
+            every_input(&["s1"], true, false, false),
+        ),
         // Two sessions in the workspaces they share, without their runs.
         world(
             "pairs",
             1,
             false,
+            9_201,
             every_input(&["s1", "s2"], false, false, false),
         ),
         // Archive, arrange and a section, without a run.
@@ -3695,34 +3706,41 @@ fn worlds() -> Vec<World> {
             "arranged",
             2,
             false,
+            28_633,
             every_input(&["s1"], false, true, false),
         ),
         // The send slot, the fork's mark, the run and the archive, in a
         // project and workspaces that stay as they are.
-        world("sent", 1, true, every_input(&["s1"], true, false, true)),
+        world(
+            "sent",
+            1,
+            true,
+            51_282,
+            every_input(&["s1"], true, false, true),
+        ),
         // A fork with the project and its workspaces coming and going.
-        world("forked", 1, false, forked_inputs()),
+        world("forked", 1, false, 692, forked_inputs()),
         // Changes to the repository's worktrees, with the project and its
         // workspaces coming and going: no other row reads them.
-        world("worktrees", 2, false, worktrees_inputs()),
+        world("worktrees", 2, false, 109, worktrees_inputs()),
         // Putting a workspace away, against everything that can be under
         // way on a session there or on the workspace.
-        world("put away", 1, false, put_away_world()),
+        world("put away", 1, false, 9_318, put_away_world()),
         // Two backends' sign-ins and shutdown: a sign-in touches no
         // project, workspace, session or section, and no row of theirs
         // reads one.
-        world("signing in", 2, false, signing_in_world()),
+        world("signing in", 2, false, 100, signing_in_world()),
         // A sign-in waiting in the queue beside a command of another kind:
         // the queue is the one part of the state both read.
-        world("signing in beside", 2, false, signing_in_beside()),
+        world("signing in beside", 2, false, 4_530, signing_in_beside()),
         // Bringing a record in, against everything its row reads.
-        world("brought in", 1, false, brought_in_inputs()),
+        world("brought in", 1, false, 19_770, brought_in_inputs()),
         // A session's move to a newer record, against everything under way
         // on the session and a second session taking that record.
-        world("moved", 1, true, moved_inputs()),
+        world("moved", 1, true, 44_614, moved_inputs()),
         // Runs taking a workspace's turn to follow its sessions: nothing
         // else reads a turn, and a turn reads nothing else.
-        world("following", 2, false, following_inputs()),
+        world("following", 2, false, 28, following_inputs()),
     ]
 }
 
@@ -3733,6 +3751,9 @@ struct World {
     held: usize,
     /// Whether the writes a row reads are explored from ([`explore`]).
     sends: bool,
+    /// How many states it reaches, exactly: a world that loses or gains
+    /// some fails its tests.
+    states: usize,
     inputs: Vec<Input>,
 }
 
@@ -3742,15 +3763,19 @@ fn world_named(name: &str) -> World {
     world.expect("a world of that name")
 }
 
-/// Every state the world `name` reaches, explored as [`worlds`] says.
+/// Every state the world `name` reaches, explored as [`worlds`] says, and
+/// as many as it says.
 fn explored(name: &str) -> HashSet<State> {
     let World {
         held,
         sends,
+        states,
         inputs,
         ..
     } = world_named(name);
-    explore_with(inputs, held, sends)
+    let reached = explore_with(inputs, held, sends);
+    assert_eq!(reached.len(), states, "the states {name} reaches");
+    reached
 }
 
 /// The backend `backend`'s sign-in on the local host.
@@ -4398,7 +4423,7 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
     // A sign-in's step changes its sign-ins and the sign-ins waiting in
     // the queue, and nothing else; every other step leaves sign-ins as
     // they were. The worlds without sign-ins leave them out on that ground
-    // (see `no_row_of_an_input_a_world_without_sign_ins_keeps_reads_a_sign_in`).
+    // (see `no_row_of_an_input_the_world_keeps_reads_a_sign_in`).
     if about_a_sign_in(input) {
         assert!(same_but_sign_ins(before, after), "{}", context());
     } else {
@@ -5302,7 +5327,6 @@ fn every_input_in_every_reachable_state_of_the_small_world_keeps_what_admission_
     // operation, shutdown, and every way one command waits behind another
     // is reached.
     let whole = explored("small");
-    assert!(whole.len() > 10_000, "only {} states", whole.len());
     for wanted in [
         WorkspacePhase::Creating,
         WorkspacePhase::Ready,
@@ -5357,7 +5381,6 @@ fn every_input_in_every_reachable_state_of_two_sessions_keeps_what_admission_pro
     // run, which act on one session alone: a removal reads whether any
     // session is there, never whether one runs.
     let pairs = explored("pairs");
-    assert!(pairs.len() > 1_000, "only {} states", pairs.len());
     assert!(
         pairs
             .iter()
@@ -5374,7 +5397,6 @@ fn every_input_in_every_reachable_state_of_a_fork_keeps_what_admission_promises(
     // workspace is held, which the send's world below never changes by a
     // removal. One session, one command held at a time.
     let forked = explored("forked");
-    assert!(forked.len() > 500, "only {} states", forked.len());
     let with_fork =
         |wanted: fn(&State) -> bool| forked.iter().any(|s| forking(s, "s1") && wanted(s));
     // A fork under way while another workspace is removed, and while the
@@ -5405,7 +5427,6 @@ fn every_input_in_every_reachable_state_of_a_put_away_keeps_what_admission_promi
     // fork, one command held at a time. Each phase of a put-away is
     // reached, and a removal of a put-away workspace.
     let put = explored("put away");
-    assert!(put.len() > 1_000, "only {} states", put.len());
     for wanted in [
         WorkspacePhase::PuttingAway,
         WorkspacePhase::PutAway,
@@ -5433,7 +5454,6 @@ fn every_input_in_every_reachable_state_of_arranging_keeps_what_admission_promis
     // section's phase, never the run. One session, one section, up to two
     // commands held at once.
     let arranged = explored("arranged");
-    assert!(arranged.len() > 1_000, "only {} states", arranged.len());
     for wanted in [SectionPhase::Present, SectionPhase::Removing] {
         assert!(
             arranged.iter().any(|s| s.section(SECTION) == Some(wanted)),
@@ -5467,7 +5487,6 @@ fn every_input_in_every_reachable_state_of_a_send_keeps_what_admission_promises(
     // archive, the session's delete and the row's marks a send is refused
     // for, and one command held at a time.
     let sent = explored("sent");
-    assert!(sent.len() > 1_000, "only {} states", sent.len());
     let reached = |wanted: Sending| sent.iter().any(|s| sending(s, "s1") == Some(wanted));
     for stage in [
         SendStage::Checking,
@@ -5513,7 +5532,6 @@ fn every_input_in_every_reachable_state_of_worktree_changes_keeps_what_admission
     // Changes to the repository's worktrees, with the project and its
     // workspaces through every phase, up to two changes waiting.
     let changed = explored("worktrees");
-    assert!(changed.len() > 100, "only {} states", changed.len());
     let changing = |s: &State| s.project(P).is_some_and(|p| p.worktrees);
     assert!(changed.iter().any(|s| changing(s) && s.held().len() == 2));
     assert!(changed.iter().any(|s| {
@@ -5782,13 +5800,14 @@ fn no_row_of_an_input_the_world_keeps_reads_a_sign_in(name: &str) {
     let World {
         held,
         sends,
+        states,
         inputs,
         ..
     } = world_named(name);
     let starts = vec![with_sign_ins(State::default()), with_sign_ins(world())];
     let under_way: Vec<_> = starts[0].sign_ins().map(owned).collect();
     assert_eq!(under_way.len(), 3);
-    explore_from(starts, &inputs, held, sends, &|state| {
+    let reached = explore_from(starts, &inputs, held, sends, &|state| {
         // Nothing the world holds ends or changes a sign-in.
         assert!(state.sign_ins().map(owned).eq(under_way.iter().cloned()));
         let bare = without_sign_ins(state);
@@ -5805,6 +5824,8 @@ fn no_row_of_an_input_the_world_keeps_reads_a_sign_in(name: &str) {
             assert!(with.sign_ins().eq(state.sign_ins()), "{}", context());
         }
     });
+    // The sign-ins under way change no state's count, so as many as without.
+    assert_eq!(reached, states, "the states {name} reaches with sign-ins");
 }
 
 // A held sign-in waits in the one queue beside commands of every other
