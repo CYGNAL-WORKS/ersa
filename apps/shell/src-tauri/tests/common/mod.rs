@@ -202,9 +202,9 @@ pub async fn finish(checks: tokio::task::JoinHandle<()>, location: &CoreLocation
 /// (`crates/ersa-core/tests/support/sealed.rs`), which this crate cannot
 /// import. The global configuration is empty (Git for Windows reads
 /// `/dev/null` as its null device too), the system configuration and
-/// attributes are not read, and a commit's identity comes from git's own
-/// identity variables.
-pub const SEALED_GIT: [(&str, &str); 7] = [
+/// attributes are not read, a commit's identity comes from git's own
+/// identity variables, and git starts no automatic maintenance.
+pub const SEALED_GIT: [(&str, &str); 10] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_ATTR_NOSYSTEM", "1"),
@@ -212,6 +212,11 @@ pub const SEALED_GIT: [(&str, &str); 7] = [
     ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
     ("GIT_COMMITTER_NAME", "Ersa Tests"),
     ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+    // Git's automatic maintenance off, as configuration from the
+    // environment: removals run first, so this count replaces any inherited.
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "maintenance.auto"),
+    ("GIT_CONFIG_VALUE_0", "false"),
 ];
 
 /// Variables that would carry configuration in from the environment the
@@ -220,12 +225,12 @@ pub const UNSEALING_GIT: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT
 
 /// The environment a test's Core gets, so its own git (the worktrees it
 /// makes) is sealed too. A launched Core's environment can only be added to,
-/// so the variables that would carry configuration in are set to carry none:
-/// a count of zero, and no parameters.
+/// so the variables that would carry configuration in are set to carry only
+/// the seal's own: its count (in `SEALED_GIT`), and no parameters.
 fn sealed_core_env() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     SEALED_GIT
         .iter()
-        .chain(&[("GIT_CONFIG_COUNT", "0"), ("GIT_CONFIG_PARAMETERS", "")])
+        .chain(&[("GIT_CONFIG_PARAMETERS", "")])
         .map(|(name, value)| (name.into(), value.into()))
         .collect()
 }
