@@ -227,9 +227,8 @@ export async function testRust(argv, options = {}) {
     write = (s) => process.stdout.write(s),
     // At most three binaries at once. Each binary already runs its own tests
     // on one thread per logical processor, and a run can be no shorter than
-    // its slowest binary (admission's, its worlds explored side by side,
-    // about a minute and a half in a debug build); the rest fit in two
-    // lines beside it. More
+    // its slowest binary (admission's, about two minutes in a debug build
+    // on CI); the rest fit in two lines beside it. More
     // at once only adds load, and Core's 10-second budget for its git
     // queries runs out under load: in 28 tests at 24 at a time on a
     // 24-processor machine, in 2 at four at a time.
