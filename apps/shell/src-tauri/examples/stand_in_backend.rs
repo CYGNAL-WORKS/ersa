@@ -75,6 +75,9 @@ const SIGN_IN_REFUSED: &str = "This stand-in doesn't sign in.";
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use ersa_adapter::Direction;
+use ersa_core::replay::Recording;
+
 fn main() {
     if std::env::args().any(|arg| arg == "--version") {
         println!("2.1.302 (Claude Code)");
@@ -213,12 +216,7 @@ fn write_record() {
     let Some(home) = std::env::var_os("CLAUDE_CONFIG_DIR") else {
         return;
     };
-    let args: Vec<String> = std::env::args().collect();
-    let Some(id) = args
-        .iter()
-        .position(|a| a == "--session-id")
-        .and_then(|at| args.get(at + 1))
-    else {
+    let Some(id) = session_id_arg() else {
         return;
     };
     let dir = std::path::Path::new(&home)
@@ -353,16 +351,23 @@ fn report_read(id: &str, path: &str, content: serde_json::Value) {
     let _ = out.flush();
 }
 
-/// The two recordings `play` plays from: the CLI's stdout lines, and the
-/// essay's notes, which give when each of its lines arrived.
-const TOOL_TURN: &str = include_str!(
-    "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/04-summarize-notes.jsonl"
+/// The two recordings `play` plays from: the CLI's stdout lines and the
+/// recorder's notes, which give when each line arrived.
+const TOOL_TURN: (&str, &str) = (
+    include_str!(
+        "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/04-summarize-notes.jsonl"
+    ),
+    include_str!(
+        "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/04-summarize-notes.meta.json"
+    ),
 );
-const ESSAY_TURN: &str = include_str!(
-    "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/34-message-during-turn.jsonl"
-);
-const ESSAY_NOTES: &str = include_str!(
-    "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/34-message-during-turn.meta.json"
+const ESSAY_TURN: (&str, &str) = (
+    include_str!(
+        "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/34-message-during-turn.jsonl"
+    ),
+    include_str!(
+        "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/34-message-during-turn.meta.json"
+    ),
 );
 
 /// Plays recorded turn `n`: echoes the host's `message` as the CLI echoes a
@@ -371,36 +376,32 @@ const ESSAY_NOTES: &str = include_str!(
 /// even ones the essay; `live` plays the essay on its recorded timing.
 fn play_turn(message: &serde_json::Value, n: u32, live: bool) {
     let essay = live || n.is_multiple_of(2);
-    let recording = if essay { ESSAY_TURN } else { TOOL_TURN };
-    let lines: Vec<serde_json::Value> = recording
+    let (stdout, notes) = if essay { ESSAY_TURN } else { TOOL_TURN };
+    // Read as Core's replay server reads a recording, which refuses one whose
+    // times do not match its lines.
+    let notes = serde_json::from_str(notes).expect("the notes are JSON");
+    let recording = Recording::parse(stdout, notes).expect("the recording reads whole");
+    // The CLI's own lines, each with when it arrived in milliseconds.
+    let lines: Vec<(u64, serde_json::Value)> = recording
         .lines()
-        .map(|line| serde_json::from_str(line).expect("a recorded line is JSON"))
+        .iter()
+        .filter(|line| line.dir == Direction::Backend)
+        .map(|line| {
+            let value = serde_json::from_str(&line.line).expect("a recorded line is JSON");
+            (line.at_ms, value)
+        })
         .collect();
     // The recording's echo of its own prompt starts the turn, and its first
     // `result` ends it; what comes before is the handshake.
     let start = lines
         .iter()
-        .position(|v| v["type"] == "user" && v["isReplay"] == true)
+        .position(|(_, v)| v["type"] == "user" && v["isReplay"] == true)
         .expect("the recording echoes its prompt");
     let end = lines
         .iter()
-        .position(|v| v["type"] == "result")
+        .position(|(_, v)| v["type"] == "result")
         .expect("the recording ends a turn");
-    // When each line arrived, in milliseconds from the recording's start;
-    // none when the turn is written at once.
-    let timing: Vec<u64> = if live {
-        let notes: serde_json::Value =
-            serde_json::from_str(ESSAY_NOTES).expect("the notes are JSON");
-        notes["stdout_timing_ms"]
-            .as_array()
-            .expect("the notes time each line")
-            .iter()
-            .map(|t| t.as_u64().unwrap_or(0))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let session = session_id();
+    let session = session_id_arg().unwrap_or_else(|| "stand-in".into());
     let echo = serde_json::json!({
         "type": "user",
         "message": { "role": "user", "content": message["message"]["content"].clone() },
@@ -412,10 +413,13 @@ fn play_turn(message: &serde_json::Value, n: u32, live: bool) {
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{echo}");
     let _ = out.flush();
-    for (at, recorded) in lines.iter().enumerate().take(end + 1).skip(start + 1) {
-        if let (Some(&now), Some(&before)) = (timing.get(at), timing.get(at - 1)) {
-            std::thread::sleep(Duration::from_millis(now.saturating_sub(before)));
+    let mut before = lines[start].0;
+    for (at_ms, recorded) in &lines[start + 1..=end] {
+        // Written at once, unless live: then as far apart as recorded.
+        if live {
+            std::thread::sleep(Duration::from_millis(at_ms.saturating_sub(before)));
         }
+        before = *at_ms;
         let mut line = recorded.clone();
         own_ids(&mut line, n, &session);
         let _ = writeln!(out, "{line}");
@@ -451,14 +455,13 @@ fn own_ids(value: &mut serde_json::Value, n: u32, session: &str) {
     }
 }
 
-/// The session id Core started it with (`--session-id`), else `stand-in`.
-fn session_id() -> String {
+/// The session id Core started it with (`--session-id`), if it gave one.
+fn session_id_arg() -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     args.iter()
         .position(|a| a == "--session-id")
         .and_then(|at| args.get(at + 1))
         .cloned()
-        .unwrap_or_else(|| "stand-in".into())
 }
 
 /// Reads the host's lines, answering `initialize` with success and the

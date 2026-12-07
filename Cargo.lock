@@ -1018,6 +1018,7 @@ dependencies = [
 name = "ersa-shell"
 version = "0.1.0"
 dependencies = [
+ "ersa-adapter",
  "ersa-core",
  "ersa-protocol",
  "libc",

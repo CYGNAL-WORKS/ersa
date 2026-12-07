@@ -426,8 +426,15 @@ test("a long session: time to open, time to switch, and frame time while it stre
     expect((await openShort()).finished).toBe(true);
     return openLong();
   };
+  // Timed, then its cause from one more fresh open with every attribution on.
+  const openFreshWithCause = async () => {
+    openedLine("Open after the window loads", await openFresh());
+    await reloadWindow(ersa, true);
+    expect((await openShort()).finished).toBe(true);
+    spentLine("Cause of the open after the window loads", await attribute(page, cdp, openLong));
+  };
   say(`\n### ${FIRST_LENGTH} turns, 2 sessions`);
-  openedLine("Open after the window loads", await openFresh());
+  await openFreshWithCause();
 
   await send(FIRST_LENGTH + 1, TURNS);
   say(`Built ${TURNS} turns in all after ${Math.round((Date.now() - built) / 1000)} s.`);
@@ -478,7 +485,7 @@ test("a long session: time to open, time to switch, and frame time while it stre
   };
   const measure = async (heading: string) => {
     say(`\n### ${heading}`);
-    openedLine("Open after the window loads", await openFresh());
+    await openFreshWithCause();
     const toShort: number[] = [];
     const toLong: Opened[] = [];
     for (let i = 0; i < SWITCHES; i += 1) {
