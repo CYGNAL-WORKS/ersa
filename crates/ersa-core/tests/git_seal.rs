@@ -151,8 +151,12 @@ fn sealed_git_never_starts_maintenance() {
         .unwrap();
     assert!(status.success());
     let events = std::fs::read_to_string(&trace).unwrap();
-    // The trace is real: it recorded the commit itself.
-    assert!(events.contains(r#""argv":["git","#), "{events}");
+    // The trace is real: it recorded the commit itself. (By its command
+    // name: the program is `git` here and `git.exe` on some machines.)
+    assert!(
+        events.contains(r#""event":"cmd_name""#) && events.contains(r#""name":"commit""#),
+        "{events}"
+    );
     let children: Vec<&str> = events
         .lines()
         .filter(|event| event.contains(r#""event":"child_start""#))
