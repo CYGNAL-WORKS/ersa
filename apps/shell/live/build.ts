@@ -14,7 +14,9 @@ export default function build() {
     // `shell` so Windows finds pnpm's and cargo's .cmd and .exe shims on PATH.
     execFileSync(program, args, { cwd, stdio: "inherit", shell: true, windowsHide: true });
   // The Interface the window embeds.
-  run("pnpm", ["build"], path.join(root, "apps", "shell"));
+  // Unminified, so a CPU profile and React name their functions (long-session.live.ts); React stays its production
+  // build, which minifying does not choose.
+  run("pnpm", ["build", "--minify", "false"], path.join(root, "apps", "shell"));
   // Core, the stand-in backend, and the window with the Interface embedded (Tauri's custom-protocol feature).
   run(
     "cargo",

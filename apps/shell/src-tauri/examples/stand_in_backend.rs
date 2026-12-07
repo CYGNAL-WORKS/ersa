@@ -42,6 +42,15 @@
 //!   with that title and the first message `hello`, as the CLI carries a
 //!   tool call to the server `ersa` (an `mcp_message`, 2.1.330/10-mcp-tool-calls),
 //!   and reads the answer as any other.
+//!   Sent a message starting `play`, it echoes the message, as the CLI
+//!   echoes one it takes into a turn, and plays one recorded turn of the
+//!   real CLI: by turns a tool turn (2.1.330/04-summarize-notes: two tool
+//!   calls and a short answer) and an essay turn (the first turn of
+//!   2.1.330/34-message-during-turn: thinking, then about 400 words of
+//!   streamed markdown), each written at once; `play live` plays the essay
+//!   turn on its recorded timing instead. Each turn's ids get a suffix of
+//!   their own, so a long session made of them repeats none
+//!   (`live/long-session.live.ts`).
 //!   With `ERSA_STAND_IN_SIGNED_OUT` naming a file too, while that file is
 //!   there its `initialize` answer carries the account a signed-out CLI
 //!   reports, so Core lists it as signed out (PROTO-CLAUDE-CODE-STREAM-R83);
@@ -344,6 +353,114 @@ fn report_read(id: &str, path: &str, content: serde_json::Value) {
     let _ = out.flush();
 }
 
+/// The two recordings `play` plays from: the CLI's stdout lines, and the
+/// essay's notes, which give when each of its lines arrived.
+const TOOL_TURN: &str = include_str!(
+    "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/04-summarize-notes.jsonl"
+);
+const ESSAY_TURN: &str = include_str!(
+    "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/34-message-during-turn.jsonl"
+);
+const ESSAY_NOTES: &str = include_str!(
+    "../../../../docs/briefs/protocol/fixtures/claude-code/2.1.330/34-message-during-turn.meta.json"
+);
+
+/// Plays recorded turn `n`: echoes the host's `message` as the CLI echoes a
+/// message it takes into a turn, then writes the recording's first turn
+/// after its own echo, through its `result`. Odd turns are the tool turn,
+/// even ones the essay; `live` plays the essay on its recorded timing.
+fn play_turn(message: &serde_json::Value, n: u32, live: bool) {
+    let essay = live || n.is_multiple_of(2);
+    let recording = if essay { ESSAY_TURN } else { TOOL_TURN };
+    let lines: Vec<serde_json::Value> = recording
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a recorded line is JSON"))
+        .collect();
+    // The recording's echo of its own prompt starts the turn, and its first
+    // `result` ends it; what comes before is the handshake.
+    let start = lines
+        .iter()
+        .position(|v| v["type"] == "user" && v["isReplay"] == true)
+        .expect("the recording echoes its prompt");
+    let end = lines
+        .iter()
+        .position(|v| v["type"] == "result")
+        .expect("the recording ends a turn");
+    // When each line arrived, in milliseconds from the recording's start;
+    // none when the turn is written at once.
+    let timing: Vec<u64> = if live {
+        let notes: serde_json::Value =
+            serde_json::from_str(ESSAY_NOTES).expect("the notes are JSON");
+        notes["stdout_timing_ms"]
+            .as_array()
+            .expect("the notes time each line")
+            .iter()
+            .map(|t| t.as_u64().unwrap_or(0))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let session = session_id();
+    let echo = serde_json::json!({
+        "type": "user",
+        "message": { "role": "user", "content": message["message"]["content"].clone() },
+        "session_id": session,
+        "parent_tool_use_id": null,
+        "uuid": format!("stand-in-echo-{n}"),
+        "isReplay": true,
+    });
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{echo}");
+    let _ = out.flush();
+    for (at, recorded) in lines.iter().enumerate().take(end + 1).skip(start + 1) {
+        if let (Some(&now), Some(&before)) = (timing.get(at), timing.get(at - 1)) {
+            std::thread::sleep(Duration::from_millis(now.saturating_sub(before)));
+        }
+        let mut line = recorded.clone();
+        own_ids(&mut line, n, &session);
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    }
+}
+
+/// Gives every id in a recorded line turn `n`'s suffix, so no two played
+/// turns share a message, block or tool call, and names the stand-in's own
+/// session in place of the recorded one.
+fn own_ids(value: &mut serde_json::Value, n: u32, session: &str) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, field) in map.iter_mut() {
+                let id = field.as_str().map(String::from);
+                match (key.as_str(), id) {
+                    ("session_id", Some(_)) => *field = serde_json::json!(session),
+                    (
+                        "uuid" | "id" | "api_message_id" | "tool_use_id" | "parent_tool_use_id"
+                        | "request_id",
+                        Some(id),
+                    ) => *field = serde_json::json!(format!("{id}-t{n}")),
+                    _ => own_ids(field, n, session),
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                own_ids(item, n, session);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The session id Core started it with (`--session-id`), else `stand-in`.
+fn session_id() -> String {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter()
+        .position(|a| a == "--session-id")
+        .and_then(|at| args.get(at + 1))
+        .cloned()
+        .unwrap_or_else(|| "stand-in".into())
+}
+
 /// Reads the host's lines, answering `initialize` with success and the
 /// CLI's `default` model entry (PROTO-CLAUDE-CODE-STREAM, the handshake),
 /// `get_settings` with `low` applied as the effort, and each change of
@@ -352,6 +469,8 @@ fn report_read(id: &str, path: &str, content: serde_json::Value) {
 fn answer_initialize() {
     // How many permission requests it has made, for each its own id.
     let mut asked = 0;
+    // How many recorded turns it has played, so each turn's ids are its own.
+    let mut played: u32 = 0;
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { return };
@@ -371,6 +490,10 @@ fn answer_initialize() {
             }
             if said(&message, "peer") {
                 deliver_peer_message();
+            }
+            if text_of(&message).is_some_and(|t| t == "play" || t.starts_with("play ")) {
+                played += 1;
+                play_turn(&message, played, said(&message, "play live"));
             }
             if let Some(title) =
                 text_of(&message).and_then(|t| t.strip_prefix("start ").map(String::from))
