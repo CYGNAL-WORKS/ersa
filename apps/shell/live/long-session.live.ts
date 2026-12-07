@@ -26,6 +26,8 @@ const MANY = 10;
 const SWITCHES = 5;
 /** A frame longer than this missed at least one refresh of a 60 Hz display. */
 const DROPPED_MS = 25;
+/** Frames drawn idle, to read the display's refresh. */
+const IDLE_FRAMES = 200;
 /** The longest a measured step may take before it is reported as not finished. */
 const STEP_LIMIT_MS = 180_000;
 
@@ -377,9 +379,19 @@ test("a long session: time to open, time to switch, and frame time while it stre
   await cdp.send("Profiler.enable");
 
   // How often the out-of-sight window draws at all, idle: a window the system throttled would show it here.
-  const idleFrames = await recordFrames(page, () => page.waitForTimeout(2_000));
+  const idleFrames = await recordFrames(page, async () => {
+    await page.evaluate(
+      (count) =>
+        new Promise<void>((drawn) => {
+          let left = count;
+          const frame = () => (--left <= 0 ? drawn() : requestAnimationFrame(frame));
+          requestAnimationFrame(frame);
+        }),
+      IDLE_FRAMES,
+    );
+  });
   idleFrame = idleFrames.p50;
-  say(`Idle window: ${idleFrames.count} frames in 2 s, median frame ${idleFrames.p50.toFixed(1)} ms.`);
+  say(`Idle window: median frame ${idleFrames.p50.toFixed(1)} ms over ${idleFrames.count} frames.`);
 
   const folder = path.join(ersa.dir, "long-session");
   mkdirSync(folder);
