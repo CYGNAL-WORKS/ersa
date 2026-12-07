@@ -1,0 +1,148 @@
+{
+  "recorded_at": "2026-12-06T15:30:37.276Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "833fa524-5f9d-4932-be7f-3eecb0120c94",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "session_record": "record/39-compact-between-turns.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 6661,
+  "stderr": "",
+  "stdout_lines": 36,
+  "stdout_timing_ms": [
+    769,
+    865,
+    868,
+    1530,
+    2020,
+    2020,
+    2020,
+    2020,
+    2023,
+    2023,
+    2031,
+    2031,
+    2045,
+    2054,
+    5079,
+    5086,
+    5087,
+    5087,
+    5087,
+    5095,
+    5129,
+    5130,
+    5998,
+    5998,
+    5998,
+    6088,
+    6089,
+    6090,
+    6090,
+    6090,
+    6090,
+    6203,
+    6204,
+    6217,
+    6218,
+    6229
+  ],
+  "sent": [
+    {
+      "t": 361,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 769,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: first\"}]}}"
+    },
+    {
+      "t": 2046,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/compact\"}]}}"
+    },
+    {
+      "t": 5095,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: second\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Reply with the single word: first",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 2,
+      "text": "/compact",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 3,
+      "text": "Reply with the single word: second",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Write an essay of about 400 words on the history of lighthouses. Do not use any tools.","type":"user.message"},"message_id":"295b6a8d-9c50-418b-8663-a404ea290ad1","ts":"2026-12-06T15:30:09.124Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011ChkiCd6x9Fcq9k4oMgGDG/0","final":true,"type":"assistant.thinking"},"message_id":"dd48816e-3e42-485f-a7b7-9a54362c375a","ts":"2026-12-06T15:30:18.938Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011ChkiCd6x9Fcq9k4oMgGDG/1","final":true,"text":"**","type":"assistant.text"},"message_id":"1669eacc-cc75-4b8d-9e0b-b3fbbed813fb","ts":"2026-12-06T15:30:18.945Z"}
+{"backend_version":"2.1.330","event":{"origin":"system","text":"[Request interrupted by user]","type":"user.message"},"message_id":"b09dfca3-4ebe-4ab0-8fef-1e3fcaf7c2ee","ts":"2026-12-06T15:30:18.947Z"}
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Now reply with the single word: second","type":"user.message"},"message_id":"7e0a02cd-c7e6-4ead-96eb-a6dde45636e8","ts":"2026-12-06T15:30:18.958Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011ChkiDLveYue6SbwxhsGud/0","final":true,"text":"second","type":"assistant.text"},"message_id":"e16ae25b-cd41-4feb-89e7-77b4430f919c","ts":"2026-12-06T15:30:19.983Z"}

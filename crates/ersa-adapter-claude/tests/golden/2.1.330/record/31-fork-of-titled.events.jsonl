@@ -1,0 +1,4 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Reply with the single word: titled","type":"user.message"},"message_id":"121617da-ac58-4f0c-8285-db330eb269f6","ts":"2026-12-06T15:29:30.055Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011Chki9k4aJrnAVvvtSgsEz/0","final":true,"text":"titled","type":"assistant.text"},"message_id":"9eef62bd-8fbe-4f8c-b508-80d38d7c913a","ts":"2026-12-06T15:29:31.118Z"}
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Reply with the single word: forked","type":"user.message"},"message_id":"8291331a-082e-4ac6-82c0-a75c3d2d02b7","ts":"2026-12-06T15:29:32.405Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011Chki9v5LNjizCAUXJVszv/0","final":true,"text":"forked","type":"assistant.text"},"message_id":"8a29611c-4570-4232-85c9-f3bf5601e2af","ts":"2026-12-06T15:29:33.586Z"}

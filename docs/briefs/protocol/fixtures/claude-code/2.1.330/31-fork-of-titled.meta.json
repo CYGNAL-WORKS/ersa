@@ -1,0 +1,119 @@
+{
+  "recorded_at": "2026-12-06T15:29:31.886Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--resume",
+    "10e77381-38c9-4fd8-9e42-e1d54ffcf40c",
+    "--fork-session",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": false,
+  "session_id": "82c5cb68-645b-4cda-9135-d0157da24d39",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "fork_original": {
+    "session_id": "10e77381-38c9-4fd8-9e42-e1d54ffcf40c",
+    "cut_to_lines": null,
+    "before": {
+      "lines": 36,
+      "sha256": "4fee9c395c5e60c06ada1f6cfe050c9f89639d4dc329d7597bda471329f68d1e"
+    },
+    "after": {
+      "lines": 36,
+      "sha256": "4fee9c395c5e60c06ada1f6cfe050c9f89639d4dc329d7597bda471329f68d1e"
+    }
+  },
+  "session_record": "record/31-fork-of-titled.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 2295,
+  "stderr": "",
+  "stdout_lines": 14,
+  "stdout_timing_ms": [
+    433,
+    445,
+    539,
+    543,
+    1699,
+    1699,
+    1699,
+    1699,
+    1703,
+    1703,
+    1709,
+    1709,
+    1710,
+    1716
+  ],
+  "sent": [
+    {
+      "t": 10,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 446,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: forked\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Reply with the single word: forked",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}

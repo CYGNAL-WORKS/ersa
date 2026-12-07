@@ -53,4 +53,4 @@ pub const MIN_TESTED_VERSION: &str = "2.1.316";
 
 /// The newest CLI version the fixtures were recorded on. A newer CLI still
 /// runs, with a `session.notice` saying so (PROTO-CLAUDE-CODE-STREAM-R10).
-pub const MAX_TESTED_VERSION: &str = "2.1.316";
+pub const MAX_TESTED_VERSION: &str = "2.1.330";

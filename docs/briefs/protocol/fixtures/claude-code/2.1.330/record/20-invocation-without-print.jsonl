@@ -1,0 +1,32 @@
+{"type":"session-owner","ersa_elided":true}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-06T15:28:54.214Z","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-06T15:28:54.215Z","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e"}
+{"parentUuid":null,"isSidechain":false,"promptId":"1816d6a8-5c75-4207-a1d9-ac6ca7c45abe","type":"user","message":{"role":"user","content":[{"type":"text","text":"Reply with the single word OK."}]},"uuid":"b527c748-6b52-49e1-80e3-7cd3c39f7f9b","timestamp":"2026-12-06T15:28:54.291Z","permissionMode":"default","promptSource":"sdk","turnOrigin":"sdk","turnPromptId":"1816d6a8-5c75-4207-a1d9-ac6ca7c45abe","turnPosition":{"promptIndex":0,"turnIndex":1},"userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-QNZo2a","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"99764a46-c3f1-400a-845b-30321bb74a95","parentUuid":"b527c748-6b52-49e1-80e3-7cd3c39f7f9b","isSidechain":false,"attachment":{"type":"environment"},"ersa_elided":true}
+{"type":"attachment","uuid":"4d4c5e29-6220-4bdf-87fe-ceb7b7f9fb94","parentUuid":"99764a46-c3f1-400a-845b-30321bb74a95","isSidechain":false,"attachment":{"type":"model"},"ersa_elided":true}
+{"type":"attachment","uuid":"0c01616b-ca57-4ace-972b-882ce2669964","parentUuid":"4d4c5e29-6220-4bdf-87fe-ceb7b7f9fb94","isSidechain":false,"attachment":{"type":"output_style_instructions"},"ersa_elided":true}
+{"type":"attachment","uuid":"ee493247-c94b-4a07-9665-037a9d0e332f","parentUuid":"0c01616b-ca57-4ace-972b-882ce2669964","isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"086d4949-70e8-4dcb-94d2-1e3e0d3d58f0","parentUuid":"ee493247-c94b-4a07-9665-037a9d0e332f","isSidechain":false,"attachment":{"type":"agent_listing_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"f3d98b5c-4a8f-4e89-892d-e0a13f495bea","parentUuid":"086d4949-70e8-4dcb-94d2-1e3e0d3d58f0","isSidechain":false,"attachment":{"type":"skill_listing"},"ersa_elided":true}
+{"type":"attachment","uuid":"0d2c3b52-84d1-4268-af92-e09ef743cf9f","parentUuid":"f3d98b5c-4a8f-4e89-892d-e0a13f495bea","isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"ersa_elided":true}
+{"type":"attachment","uuid":"e08dd661-1dd4-4e5d-bbe5-49c56339bc39","parentUuid":"0d2c3b52-84d1-4268-af92-e09ef743cf9f","isSidechain":false,"attachment":{"type":"output_style"},"ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"attachment","uuid":"bc2f741c-8d06-4828-a6b4-98230a2132ad","parentUuid":"e08dd661-1dd4-4e5d-bbe5-49c56339bc39","isSidechain":false,"attachment":{"type":"session_context"},"ersa_elided":true}
+{"type":"attachment","uuid":"9602f44f-9086-4f0c-bc64-db9c97b3a020","parentUuid":"bc2f741c-8d06-4828-a6b4-98230a2132ad","isSidechain":false,"attachment":{"type":"date"},"ersa_elided":true}
+{"type":"attachment","uuid":"4ca36701-76b7-4586-919d-98732cad6faa","parentUuid":"9602f44f-9086-4f0c-bc64-db9c97b3a020","isSidechain":false,"attachment":{"type":"credential_org"},"ersa_elided":true}
+{"type":"attachment","uuid":"d8b373a3-51d4-4981-ae72-aeefc39739fd","parentUuid":"4ca36701-76b7-4586-919d-98732cad6faa","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"api-request-shape","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request","ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word OK.","leafUuid":"d8b373a3-51d4-4981-ae72-aeefc39739fd","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"ai-title","aiTitle":"Single word reply","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e"}
+{"parentUuid":"d8b373a3-51d4-4981-ae72-aeefc39739fd","isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011Chki77GT2RX58KVJTpciN","type":"message","role":"assistant","content":[{"type":"text","text":"OK"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":14276,"cache_read_input_tokens":31519,"output_tokens":4,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":14276,"ephemeral_5m_input_tokens":0},"inference_geo":"global","iterations":[{"input_tokens":2,"output_tokens":4,"cache_read_input_tokens":31519,"cache_creation_input_tokens":14276,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":14276},"type":"message"}],"speed":"standard","fallback_credit":null},"input_transformations":[],"diagnostics":null,"context_management":null},"apiBlockIndex":0,"requestId":"req_011Chki778GP7VFAHKBbDaWx","requestRef":"f96b277f-d2cd-4a64-93f2-a6326b997787","requestedModel":"claude-haiku-5-5","promptCacheRequested":"1h","type":"assistant","uuid":"1ece2dab-de47-42f0-9e2d-c822b441f856","timestamp":"2026-12-06T15:28:55.351Z","advisorModel":"claude-opus-5-5","effort":"medium","perTurnEffort":"medium","madeBy":"model","userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-QNZo2a","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"d42a1cb3-8029-41e5-8787-af6c5c33b0bf","parentUuid":"1ece2dab-de47-42f0-9e2d-c822b441f856","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word OK.","leafUuid":"d42a1cb3-8029-41e5-8787-af6c5c33b0bf","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e"}
+{"type":"ai-title","aiTitle":"Single word reply","sessionId":"612397d5-1ec1-4915-b48c-2a25db77073e"}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"cost-state","ersa_elided":true}
