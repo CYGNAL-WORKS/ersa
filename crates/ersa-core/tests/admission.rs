@@ -3,8 +3,8 @@
 //! exist. No Core runs here and nothing waits: an ordering is a list of
 //! inputs.
 
-use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -3522,7 +3522,8 @@ fn every_input_in_every_reachable_state_of_following_keeps_what_admission_promis
 
 /// What a move's rows read, with the move: one session in the isolated
 /// workspace, stored on [`R`], with its start and run, a stop's exclusive
-/// operation, its delete and removal, a message and a fork, a delete marked
+/// operation, its delete and removal, a message and a fork, a wait for the
+/// run's end and for the message's slot, a delete marked
 /// in its row, and shutdown; its move to [`CONTINUING`], its write and its
 /// end; and a second session brought in on [`CONTINUING`], which takes the
 /// move's record. Nothing else: the project and its workspaces stay as
@@ -3538,7 +3539,9 @@ fn moved_inputs() -> Vec<Input> {
         delete_session("s1"),
         remove_session("s1"),
         begin_removal("s1"),
+        await_run_end("s1"),
         send("s1"),
+        await_send("s1", SendIs::Taken),
         fork("s1"),
         move_on("s1"),
         bring_in_continuing(W),
@@ -3685,14 +3688,9 @@ fn worlds() -> Vec<World> {
         inputs,
     };
     vec![
-        // One project, its two workspaces, one session and its run.
-        world(
-            "small",
-            2,
-            false,
-            27_856,
-            every_input(&["s1"], true, false, false),
-        ),
+        // One project, its two workspaces, one session, its run, and
+        // arranging it, which takes its exclusive operation as a start does.
+        world("small", 2, false, 52_192, small_inputs()),
         // Two sessions in the workspaces they share, without their runs.
         world(
             "pairs",
@@ -3701,14 +3699,9 @@ fn worlds() -> Vec<World> {
             9_201,
             every_input(&["s1", "s2"], false, false, false),
         ),
-        // Archive, arrange and a section, without a run.
-        world(
-            "arranged",
-            2,
-            false,
-            28_633,
-            every_input(&["s1"], false, true, false),
-        ),
+        // Archive, arrange and a section, beside a start and a removal,
+        // without a run.
+        world("arranged", 2, false, 62_353, arranged_inputs()),
         // The send slot, the fork's mark, the run and the archive, in a
         // project and workspaces that stay as they are.
         world(
@@ -3725,7 +3718,7 @@ fn worlds() -> Vec<World> {
         world("worktrees", 2, false, 109, worktrees_inputs()),
         // Putting a workspace away, against everything that can be under
         // way on a session there or on the workspace.
-        world("put away", 1, false, 9_318, put_away_world()),
+        world("put away", 1, false, 39_680, put_away_world()),
         // Two backends' sign-ins and shutdown: a sign-in touches no
         // project, workspace, session or section, and no row of theirs
         // reads one.
@@ -3737,11 +3730,34 @@ fn worlds() -> Vec<World> {
         world("brought in", 1, false, 19_770, brought_in_inputs()),
         // A session's move to a newer record, against everything under way
         // on the session and a second session taking that record.
-        world("moved", 1, true, 44_614, moved_inputs()),
+        world("moved", 1, true, 54_294, moved_inputs()),
         // Runs taking a workspace's turn to follow its sessions: nothing
         // else reads a turn, and a turn reads nothing else.
         world("following", 2, false, 28, following_inputs()),
     ]
+}
+
+/// The small world: every input of one session, its run and Core
+/// closing, and arranging it into no section, which takes the session's one
+/// exclusive operation as a start does.
+fn small_inputs() -> Vec<Input> {
+    let mut inputs = every_input(&["s1"], true, false, false);
+    inputs.push(Input::Command(arrange("s1", None)));
+    inputs.push(Input::Report(Report::Ended(Operation::Arrange(
+        "s1".into(),
+    ))));
+    inputs
+}
+
+/// Archiving, arranging and a section, beside a start and a removal: a
+/// held arrangement a section's removal answers waits on the exclusive
+/// operation they take. Their run is left to the small world: an
+/// arrangement reads no run.
+fn arranged_inputs() -> Vec<Input> {
+    let mut inputs = every_input(&["s1"], false, true, false);
+    inputs.push(Input::Command(begin_start("s1")));
+    inputs.push(Input::Command(begin_removal("s1")));
+    inputs
 }
 
 /// One of the [`worlds`]: its inputs, and how it is explored.
@@ -3848,19 +3864,39 @@ fn putting_away() -> Vec<Input> {
 
 /// A put-away reads every operation that can be under way on a session in
 /// its workspace, and the workspace's own phase and hold: here, one
-/// session with a start and its run, a message and a fork, the project and
+/// session with a start, a removal and its run, a message and a fork, an
+/// archive, an arrangement and a move to a newer record, the project and
 /// its workspaces coming and going, and the put-away. A run's other inputs
 /// and shutdown act on the session alone; the small world has them.
 fn put_away_world() -> Vec<Input> {
     let mut inputs = every_input(&["s1"], false, false, false);
     inputs.extend(putting_away());
-    for command in [begin_start("s1"), launch("s1"), send("s1"), fork("s1")] {
+    for command in [
+        begin_start("s1"),
+        begin_removal("s1"),
+        launch("s1"),
+        send("s1"),
+        await_send("s1", SendIs::Taken),
+        fork("s1"),
+        archive("s1"),
+        arrange("s1", None),
+        move_on("s1"),
+    ] {
         inputs.push(Input::Command(command));
     }
-    for operation in [Operation::Run, Operation::Send, Operation::Fork] {
+    for operation in [
+        Operation::Run,
+        Operation::Send,
+        Operation::Fork,
+        Operation::Archive,
+        Operation::Arrange,
+        Operation::Move,
+    ] {
         inputs.push(Input::Report(Report::Ended(operation("s1".to_string()))));
     }
     inputs.push(Input::Report(run_ending("s1")));
+    inputs.push(Input::Report(stored_for_record(W, "s1")));
+    inputs.push(Input::Report(moved_on("s1")));
     inputs
 }
 
@@ -4724,13 +4760,24 @@ fn check_step(before: &State, input: &Input, outcome: &Outcome, after: &State) {
         assert!(!before.workspace_held(&workspace), "{}", context());
     }
     // A run begins only on a stopped session, and never once Core is
-    // closing; nor is a session created then.
+    // closing; nor does a start, asked for or answered from the queue, nor
+    // is a session created then.
     for (id, session) in after.sessions() {
         let was = before.session(id).map(|s| s.run);
         let began = session.run == Run::Running && was != Some(Run::Running);
         if began {
             assert_eq!(was, Some(Run::Stopped), "{}", context());
             assert!(!before.closing(), "{}", context());
+        }
+        let starting = |entry: Option<&SessionEntry>| {
+            entry.is_some_and(|entry| entry.exclusive == Some(Exclusive::Start))
+        };
+        if starting(Some(session)) && !starting(before.session(id)) {
+            assert!(
+                !before.closing(),
+                "a start began while closing: {}",
+                context()
+            );
         }
         assert!(
             was.is_some() || !before.closing(),
@@ -5229,84 +5276,13 @@ fn every_input_is_in_a_world() {
     let mut missing: Vec<&String> = explored.difference(&whole).collect();
     missing.sort();
     assert!(missing.is_empty(), "not in the whole world: {missing:#?}");
-    // Every kind of command and report there is, not only those listed
-    // here: a new one makes these matches fail to compile until it is
-    // counted, and the count fail until some input of it is in the world.
-    let kind = |input: &Input| -> &'static str {
-        match input {
-            Input::Command(command) => match command {
-                Command::AddProject { .. } => "AddProject",
-                Command::RemoveProject { .. } => "RemoveProject",
-                Command::CreateWorkspace { .. } => "CreateWorkspace",
-                Command::RemoveWorkspace { .. } => "RemoveWorkspace",
-                Command::PutAway { .. } => "PutAway",
-                Command::PutBack { .. } => "PutBack",
-                Command::CreateSession { .. } => "CreateSession",
-                Command::Move { .. } => "Move",
-                Command::BringIn { .. } => "BringIn",
-                Command::StoreBroughtIn { .. } => "StoreBroughtIn",
-                Command::DeleteSession { .. } => "DeleteSession",
-                Command::RemoveSession { .. } => "RemoveSession",
-                Command::BeginExclusive { .. } => "BeginExclusive",
-                Command::Archive { .. } => "Archive",
-                Command::Arrange { .. } => "Arrange",
-                Command::RemoveSection { .. } => "RemoveSection",
-                Command::Send { .. } => "Send",
-                Command::Interrupt { .. } => "Interrupt",
-                Command::Fork { .. } => "Fork",
-                Command::AwaitSend { .. } => "AwaitSend",
-                Command::BeginStart { .. } => "BeginStart",
-                Command::BeginRemoval { .. } => "BeginRemoval",
-                Command::Launch { .. } => "Launch",
-                Command::AwaitRunEnd { .. } => "AwaitRunEnd",
-                Command::Worktrees { .. } => "Worktrees",
-                Command::Follow { .. } => "Follow",
-                Command::SignIn(_) => "SignIn",
-                Command::CancelSignIn(_) => "CancelSignIn",
-            },
-            Input::Report(report) => match report {
-                Report::ProjectStored { .. } => "ProjectStored",
-                Report::ProjectRemoved { .. } => "ProjectRemoved",
-                Report::ProjectRemovalRefused { .. } => "ProjectRemovalRefused",
-                Report::WorkspaceReady { .. } => "WorkspaceReady",
-                Report::WorkspaceCreateFailed { .. } => "WorkspaceCreateFailed",
-                Report::WorkspaceRemoved { .. } => "WorkspaceRemoved",
-                Report::WorkspaceRemovalRefused { .. } => "WorkspaceRemovalRefused",
-                Report::WorkspaceRemovalFailed { .. } => "WorkspaceRemovalFailed",
-                Report::WorkspaceErrored { .. } => "WorkspaceErrored",
-                Report::WorkspaceDeleted { .. } => "WorkspaceDeleted",
-                Report::WorkspacePutAway { .. } => "WorkspacePutAway",
-                Report::PutAwayRefused { .. } => "PutAwayRefused",
-                Report::WorkspacePutBack { .. } => "WorkspacePutBack",
-                Report::PutBackRefused { .. } => "PutBackRefused",
-                Report::SessionStored { .. } => "SessionStored",
-                Report::RowWritten { .. } => "RowWritten",
-                Report::SectionStored { .. } => "SectionStored",
-                Report::SectionRemoved { .. } => "SectionRemoved",
-                Report::SendStage { .. } => "SendStage",
-                Report::StartEnded { .. } => "StartEnded",
-                Report::SessionGone { .. } => "SessionGone",
-                Report::RunEnding { .. } => "RunEnding",
-                Report::SignInStarted(_) => "SignInStarted",
-                Report::SignInEnding(_) => "SignInEnding",
-                Report::Closing => "Closing",
-                Report::GaveUp { .. } => "GaveUp",
-                Report::Ended(_) => "Ended",
-            },
-        }
-    };
+    // Every kind of command, report, operation's end and row write there
+    // is, not only those listed here: a new one fails to compile in
+    // `kind_of` until it is named, and the count fails until some input of
+    // it is in the world.
     let whole = every_input_of_the_whole_world(&["s1"]);
-    let kinds: HashSet<&str> = whole.iter().map(kind).collect();
-    assert_eq!(kinds.len(), 28 + 27, "{kinds:#?}");
-    // Every operation's end, and every kind of write.
-    let ends: HashSet<_> = whole
-        .iter()
-        .filter_map(|input| match input {
-            Input::Report(Report::Ended(operation)) => Some(std::mem::discriminant(operation)),
-            Input::Command(_) | Input::Report(_) => None,
-        })
-        .collect();
-    assert_eq!(ends.len(), 21, "the end of every kind of operation");
+    let kinds: HashSet<&str> = whole.iter().map(|input| kind_of(input).0).collect();
+    assert_eq!(kinds.len(), 28 + 25 + 21 + 7, "{kinds:#?}");
     for change in writes("s1") {
         let (session, change) = ("s1".to_string(), change);
         let written = Input::Report(Report::RowWritten { session, change });
@@ -5766,6 +5742,7 @@ macro_rules! no_row_reads_a_sign_in_in {
 }
 
 // verifies: ARCH-CORE-R22
+// verifies: ARCH-CORE-R25
 no_row_reads_a_sign_in_in! {
     no_row_of_an_input_the_small_world_keeps_reads_a_sign_in: "small",
     no_row_of_an_input_of_two_sessions_reads_a_sign_in: "pairs",
@@ -5857,6 +5834,396 @@ fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
     assert!(states.iter().any(|s| {
         s.closing() && s.sign_ins().next().is_some() && s.held().iter().any(worktrees)
     }));
+}
+
+// -- What no world holds together (ARCH-CORE-R25) ---------------------------
+
+/// The parts of admission's state, as the inputs that change them fall into:
+/// an input left out of a world is put in each phase its part reaches,
+/// together with the other inputs of its part that world leaves out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Part {
+    /// Projects and their workspaces coming and going.
+    Places,
+    /// Putting a workspace away and back.
+    PuttingAway,
+    /// A session's coming and going, and its stored row.
+    Sessions,
+    /// A session's exclusive operation, a start among them, and its run.
+    Runs,
+    Sends,
+    Forks,
+    /// Archiving, arranging, and the sections arranged into.
+    Sections,
+    BringingIn,
+    Moves,
+    Worktrees,
+    Following,
+    SignIns,
+    Closing,
+    /// Giving up a place in the queue of held commands.
+    Queue,
+}
+
+/// The row of the table `input` is decided by, as its name, and the part
+/// of the state it is about. Two inputs of one kind on other sessions,
+/// workspaces or records are one row: a world holds the row with the names
+/// it takes. A new kind of command or report fails to compile here until
+/// it is named and given a part.
+fn kind_of(input: &Input) -> (&'static str, Part) {
+    use Part::*;
+    match input {
+        Input::Command(command) => match command {
+            Command::AddProject { .. } => ("AddProject", Places),
+            Command::RemoveProject { .. } => ("RemoveProject", Places),
+            Command::CreateWorkspace { .. } => ("CreateWorkspace", Places),
+            Command::RemoveWorkspace { .. } => ("RemoveWorkspace", Places),
+            Command::PutAway { .. } => ("PutAway", PuttingAway),
+            Command::PutBack { .. } => ("PutBack", PuttingAway),
+            Command::CreateSession { .. } => ("CreateSession", Sessions),
+            Command::Move { .. } => ("Move", Moves),
+            Command::BringIn { .. } => ("BringIn", BringingIn),
+            Command::StoreBroughtIn { .. } => ("StoreBroughtIn", BringingIn),
+            Command::DeleteSession { .. } => ("DeleteSession", Sessions),
+            Command::RemoveSession { .. } => ("RemoveSession", Sessions),
+            Command::BeginExclusive { .. } => ("BeginExclusive", Runs),
+            Command::Archive { .. } => ("Archive", Sections),
+            Command::Arrange { .. } => ("Arrange", Sections),
+            Command::RemoveSection { .. } => ("RemoveSection", Sections),
+            Command::Send { .. } => ("Send", Sends),
+            Command::Interrupt { .. } => ("Interrupt", Sends),
+            Command::Fork { .. } => ("Fork", Forks),
+            Command::AwaitSend { .. } => ("AwaitSend", Sends),
+            Command::BeginStart { .. } => ("BeginStart", Runs),
+            Command::BeginRemoval { .. } => ("BeginRemoval", Runs),
+            Command::Launch { .. } => ("Launch", Runs),
+            Command::AwaitRunEnd { .. } => ("AwaitRunEnd", Runs),
+            Command::Worktrees { .. } => ("Worktrees", Worktrees),
+            Command::Follow { .. } => ("Follow", Following),
+            Command::SignIn(_) => ("SignIn", SignIns),
+            Command::CancelSignIn(_) => ("CancelSignIn", SignIns),
+        },
+        Input::Report(Report::Ended(operation)) => match operation {
+            Operation::AddProject(_) => ("Ended(AddProject)", Places),
+            Operation::RemoveProject(_) => ("Ended(RemoveProject)", Places),
+            Operation::CreateWorkspace(_) => ("Ended(CreateWorkspace)", Places),
+            Operation::RemoveWorkspace(_) => ("Ended(RemoveWorkspace)", Places),
+            Operation::PutAway(_) => ("Ended(PutAway)", PuttingAway),
+            Operation::PutBack(_) => ("Ended(PutBack)", PuttingAway),
+            Operation::CreateSession(_) => ("Ended(CreateSession)", Sessions),
+            Operation::BringIn(_) => ("Ended(BringIn)", BringingIn),
+            Operation::DeleteSession(_) => ("Ended(DeleteSession)", Sessions),
+            Operation::RemoveSession(_) => ("Ended(RemoveSession)", Sessions),
+            Operation::Exclusive(_) => ("Ended(Exclusive)", Runs),
+            Operation::Archive(_) => ("Ended(Archive)", Sections),
+            Operation::Arrange(_) => ("Ended(Arrange)", Sections),
+            Operation::Move(_) => ("Ended(Move)", Moves),
+            Operation::Send(_) => ("Ended(Send)", Sends),
+            Operation::Fork(_) => ("Ended(Fork)", Forks),
+            Operation::RemoveSection(_) => ("Ended(RemoveSection)", Sections),
+            Operation::Run(_) => ("Ended(Run)", Runs),
+            Operation::Worktrees(_) => ("Ended(Worktrees)", Worktrees),
+            Operation::Follow(_) => ("Ended(Follow)", Following),
+            Operation::SignIn(_) => ("Ended(SignIn)", SignIns),
+        },
+        Input::Report(Report::RowWritten { change, .. }) => match change {
+            RowChange::Archived(_) => ("RowWritten(Archived)", Sessions),
+            RowChange::Arranged { .. } => ("RowWritten(Arranged)", Sessions),
+            RowChange::Deleting(_) => ("RowWritten(Deleting)", Sessions),
+            RowChange::Mode(_) => ("RowWritten(Mode)", Sessions),
+            RowChange::BackendId(_) => ("RowWritten(BackendId)", Sessions),
+            RowChange::Requested { .. } => ("RowWritten(Requested)", Sessions),
+            RowChange::ForkLinkCleared => ("RowWritten(ForkLinkCleared)", Sessions),
+        },
+        Input::Report(report) => match report {
+            Report::ProjectStored { .. } => ("ProjectStored", Places),
+            Report::ProjectRemoved { .. } => ("ProjectRemoved", Places),
+            Report::ProjectRemovalRefused { .. } => ("ProjectRemovalRefused", Places),
+            Report::WorkspaceReady { .. } => ("WorkspaceReady", Places),
+            Report::WorkspaceCreateFailed { .. } => ("WorkspaceCreateFailed", Places),
+            Report::WorkspaceRemoved { .. } => ("WorkspaceRemoved", Places),
+            Report::WorkspaceRemovalRefused { .. } => ("WorkspaceRemovalRefused", Places),
+            Report::WorkspaceRemovalFailed { .. } => ("WorkspaceRemovalFailed", Places),
+            Report::WorkspaceErrored { .. } => ("WorkspaceErrored", Places),
+            Report::WorkspaceDeleted { .. } => ("WorkspaceDeleted", Places),
+            Report::WorkspacePutAway { .. } => ("WorkspacePutAway", PuttingAway),
+            Report::PutAwayRefused { .. } => ("PutAwayRefused", PuttingAway),
+            Report::WorkspacePutBack { .. } => ("WorkspacePutBack", PuttingAway),
+            Report::PutBackRefused { .. } => ("PutBackRefused", PuttingAway),
+            Report::SessionStored { .. } => ("SessionStored", Sessions),
+            Report::SectionStored { .. } => ("SectionStored", Sections),
+            Report::SectionRemoved { .. } => ("SectionRemoved", Sections),
+            Report::SendStage { .. } => ("SendStage", Sends),
+            Report::StartEnded { .. } => ("StartEnded", Runs),
+            Report::SessionGone { .. } => ("SessionGone", Sessions),
+            Report::RunEnding { .. } => ("RunEnding", Runs),
+            Report::SignInStarted(_) => ("SignInStarted", SignIns),
+            Report::SignInEnding(_) => ("SignInEnding", SignIns),
+            Report::Closing => ("Closing", Closing),
+            Report::GaveUp { .. } => ("GaveUp", Queue),
+            Report::Ended(_) | Report::RowWritten { .. } => unreachable!("matched above"),
+        },
+    }
+}
+
+/// Every two kinds of input some world holds together, each pair both ways.
+fn held_together() -> HashSet<(&'static str, &'static str)> {
+    let mut together = HashSet::new();
+    for world in worlds() {
+        let kinds: HashSet<&str> = world.inputs.iter().map(|input| kind_of(input).0).collect();
+        for &one in &kinds {
+            for &other in &kinds {
+                together.insert((one, other));
+            }
+        }
+    }
+    together
+}
+
+/// The states `from` reaches through `inputs` alone, each with the steps
+/// that led there, `from` itself left out: every phase those inputs reach
+/// beside what `from` holds. The kinds of input whose step changed the
+/// state are added to `changing`. A step that holds a command or answers
+/// one is not taken: the one order held commands wait in is read by every
+/// held command, and is left to the random sequences (R25).
+fn phases_of(
+    from: &State,
+    inputs: &[Input],
+    changing: &mut HashSet<&'static str>,
+) -> Vec<(State, Vec<(Input, Outcome)>)> {
+    let mut seen: HashSet<State> = HashSet::from([from.clone()]);
+    let mut phases: Vec<(State, Vec<(Input, Outcome)>)> = Vec::new();
+    // Breadth first: `phases[next]` is the next phase to take steps from.
+    let mut next = 0;
+    let (mut at, mut path) = (from.clone(), Vec::new());
+    loop {
+        for input in inputs {
+            let mut after = at.clone();
+            let stepped = step(&mut after, input.clone());
+            let held = stepped.outcome == Outcome::Held || !stepped.released.is_empty();
+            if after == at || held {
+                continue;
+            }
+            changing.insert(kind_of(input).0);
+            if seen.insert(after.clone()) {
+                let mut led = path.clone();
+                led.push((input.clone(), stepped.outcome));
+                phases.push((after, led));
+            }
+        }
+        let Some((state, led)) = phases.get(next) else {
+            break;
+        };
+        (at, path) = (state.clone(), led.clone());
+        next += 1;
+        // One part's phases, on one session, are few; more means the
+        // inputs grouped together are not one part.
+        assert!(
+            phases.len() < 2_000,
+            "{} phases from {from:#?}",
+            phases.len()
+        );
+    }
+    phases
+}
+
+/// The session `input` names, if it names one.
+fn session_named(input: &Input) -> Option<&'static str> {
+    let named = format!("{input:?}");
+    ["s1", "s2", "s3"]
+        .into_iter()
+        .find(|session| named.contains(&format!("\"{session}\"")))
+}
+
+/// How `input` in `with`, a phase `led` to from `state`, differs from it in
+/// `state` alone, if it does: its answer, the held commands it answers, or
+/// its change, seen by applying what led to the phase after it. The last
+/// also checks the other way: what led there reads nothing `input` changed.
+fn compare(state: &State, with: &State, led: &[(Input, Outcome)], input: &Input) -> Option<String> {
+    let mut alone = state.clone();
+    let stepped_alone = step(&mut alone, input.clone());
+    let mut beside = with.clone();
+    let stepped = step(&mut beside, input.clone());
+    if stepped.outcome != stepped_alone.outcome {
+        let (with, without) = (stepped.outcome, stepped_alone.outcome);
+        return Some(format!(
+            "answered {with:?} beside them, {without:?} without"
+        ));
+    }
+    if stepped.released != stepped_alone.released {
+        return Some("answered other held commands beside them".into());
+    }
+    // A held command it answered changes the state by its own row, and
+    // that row is checked as an input of the world in its own right.
+    if !stepped.released.is_empty() {
+        return None;
+    }
+    let mut after = alone;
+    for (other, answer) in led {
+        let again = step(&mut after, other.clone());
+        if &again.outcome != answer || !again.released.is_empty() {
+            let now = again.outcome;
+            return Some(format!(
+                "{other:?} answered {now:?} after it, {answer:?} before"
+            ));
+        }
+    }
+    (after != beside).then(|| "changed the state otherwise beside them".into())
+}
+
+/// What one world's exploration found: each kind of its inputs that read
+/// what left-out inputs change, with the kinds of those inputs, how often
+/// and a first example; and every pair of kinds it compared.
+#[derive(Default)]
+struct Compared {
+    read: BTreeMap<(&'static str, Vec<&'static str>), (usize, String)>,
+    pairs: HashSet<(&'static str, &'static str)>,
+}
+
+/// Explores `world`, and in every state it reaches puts the inputs it
+/// leaves out in each phase they reach: one part of the state at a time,
+/// on one session at a time, which keeps the phases few. Each input of the
+/// world is compared with and without the phase where no world holds its
+/// kind beside the kinds that led there ([`compare`]).
+fn compare_with_what_it_leaves_out(
+    world: &World,
+    together: &HashSet<(&'static str, &'static str)>,
+) -> Compared {
+    let kept: HashSet<&str> = world.inputs.iter().map(|input| kind_of(input).0).collect();
+    // Each input the world leaves out, as the walk's world holds it: on a
+    // session the world holds, and on one it does not. Sign-ins have their
+    // own check, on every check, and giving up a place is the queue's.
+    let left_out: Vec<Input> = every_input_of_the_whole_world(&["s1", "s2"])
+        .into_iter()
+        .filter(|input| {
+            let (kind, part) = kind_of(input);
+            !kept.contains(kind) && !matches!(part, Part::SignIns | Part::Queue)
+        })
+        .collect();
+    // For each part and session, the world's inputs grouped by which of
+    // those left-out inputs no world holds beside them: those are put in
+    // their phases together, and only those inputs compared against them.
+    let mut checks: Vec<(Vec<Input>, Vec<Input>)> = Vec::new();
+    let groups: HashSet<(Part, Option<&str>)> = left_out
+        .iter()
+        .map(|input| (kind_of(input).1, session_named(input)))
+        .collect();
+    for (part, session) in groups {
+        for input in &world.inputs {
+            let kind = kind_of(input).0;
+            let apart: Vec<Input> = left_out
+                .iter()
+                .filter(|other| kind_of(other).1 == part && session_named(other) == session)
+                .filter(|other| !together.contains(&(kind, kind_of(other).0)))
+                .cloned()
+                .collect();
+            if apart.is_empty() {
+                continue;
+            }
+            match checks.iter_mut().find(|(phased, _)| *phased == apart) {
+                Some((_, checked)) => checked.push(input.clone()),
+                None => checks.push((apart, vec![input.clone()])),
+            }
+        }
+    }
+    let found = Mutex::new(Compared::default());
+    let reached = explore(&world.inputs, world.held, world.sends, &|state| {
+        for (phased, checked) in &checks {
+            let mut changing = HashSet::new();
+            let phases = phases_of(state, phased, &mut changing);
+            if phases.is_empty() {
+                continue;
+            }
+            let mut read = Vec::new();
+            for (with, led) in &phases {
+                for input in checked {
+                    if let Some(why) = compare(state, with, led, input) {
+                        read.push((input, led, why));
+                    }
+                }
+            }
+            let mut found = lock(&found);
+            for input in checked {
+                for &other in &changing {
+                    found.pairs.insert((kind_of(input).0, other));
+                }
+            }
+            for (input, led, why) in read {
+                let mut others: Vec<&str> = led.iter().map(|(other, _)| kind_of(other).0).collect();
+                others.sort_unstable();
+                others.dedup();
+                let example = || format!("{why}: {input:?}\nafter {led:?}\nfrom {state:#?}");
+                let entry = found.read.entry((kind_of(input).0, others));
+                entry.or_insert_with(|| (0, example())).0 += 1;
+            }
+        }
+    });
+    let name = world.name;
+    assert_eq!(reached, world.states, "the states {name} reaches");
+    found.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
+// Each world leaves inputs out on the ground that no row of an input it
+// keeps reads what they change (R22). This checks every such claim against
+// the table, as the sign-in check above does for sign-ins: in every state
+// of every world, what it leaves out is put in each phase it reaches, and
+// every input of the world whose kind no world holds beside it must answer
+// alike, answer the same held commands and change the state alike. Then it
+// checks that every two kinds of input no world holds together were
+// compared so in some world: a world without a session can put no send in
+// a phase, so a send and a change to the worktrees are compared in the
+// send's world.
+//
+// About three minutes in an optimized build, so it runs in the daily walks'
+// run, not on every check: `cargo test -p ersa-core --release --test
+// admission -- --ignored no_input`. `ERSA_WORLD=<name>` checks that world
+// alone.
+// verifies: ARCH-CORE-R25
+#[test]
+#[ignore = "minutes"]
+fn no_input_reads_what_an_input_no_world_holds_beside_it_changes() {
+    let together = held_together();
+    let one = std::env::var("ERSA_WORLD").ok();
+    let mut compared: HashSet<(&str, &str)> = HashSet::new();
+    let mut read = Vec::new();
+    for world in worlds() {
+        if one.as_deref().is_some_and(|one| one != world.name) {
+            continue;
+        }
+        let started = std::time::Instant::now();
+        let found = compare_with_what_it_leaves_out(&world, &together);
+        eprintln!("{} in {:?}", world.name, started.elapsed());
+        compared.extend(found.pairs);
+        for ((kind, others), (times, example)) in found.read {
+            read.push(format!(
+                "{}: {kind} reads {others:?} ({times} states): {example}",
+                world.name
+            ));
+        }
+    }
+    assert!(read.is_empty(), "{}", read.join("\n\n"));
+    if one.is_some() {
+        return;
+    }
+    // Every two kinds no world holds together, compared one way or the
+    // other in some world.
+    let kinds: HashSet<(&str, Part)> = every_input_of_the_whole_world(&["s1", "s2"])
+        .iter()
+        .map(kind_of)
+        .collect();
+    let mut never: Vec<(&str, &str)> = Vec::new();
+    for &(one, one_part) in &kinds {
+        for &(other, other_part) in &kinds {
+            let ours = |part| !matches!(part, Part::SignIns | Part::Queue);
+            let apart = !together.contains(&(one, other));
+            let seen = compared.contains(&(one, other)) || compared.contains(&(other, one));
+            if one < other && ours(one_part) && ours(other_part) && apart && !seen {
+                never.push((one, other));
+            }
+        }
+    }
+    never.sort_unstable();
+    assert!(never.is_empty(), "compared in no world: {never:#?}");
 }
 
 // -- One change to a repository's worktrees at a time ----------------------
