@@ -1125,6 +1125,8 @@ interface ShelfMore {
   settle?: boolean;
   /** Its tile waits on a question, whatever the shelf shows. */
   asks?: boolean;
+  /** Throws as it renders, on purpose: the shelf's own boundary shows instead. */
+  throws?: boolean;
 }
 
 /** Every part a menu has (docs/design/RAIL.md, Menus), as the arrange and tile menus will use them. */
@@ -1243,7 +1245,7 @@ const shelfStates: [string, ShelfShows, more?: ShelfMore][] = [
   ["Reading failed", { state: "failed", message: "the session's events could not be read" }],
   ["A request Ersa can't show", { state: "unknown" }],
   // A request whose flags didn't arrive: the boundary check stops these, and the shelf's own boundary is the last guard.
-  ["A request that can't be drawn", { state: "permission", request: { ...shelfRequest, flags: undefined as never } }],
+  ["A request that can't be drawn", { state: "permission", request: { ...shelfRequest, flags: undefined as never } }, { throws: true }],
   ["Keyboard focus on the shelf itself", { state: "permission", request: shelfRequest }, { focus: true }],
   ["An answer on its way", { state: "permission", request: shelfRequest }, { answer: { state: "sending", decision: "allow" } }],
   ["An answer refused", { state: "permission", request: shelfRequest }, { answer: { state: "failed", message: "the session has ended" } }],
@@ -1274,6 +1276,20 @@ const deleteStates: [string, Exclude<DeletePhase, { kind: "deleted" }>][] = [
   ["Deleting", { kind: "deleting", earlier: false, goes: counted({ uncommitted: 3 }) }],
   ["Deletion failed", { kind: "failed", earlier: false, reason: "The folder is in use by another program: C:\\Users\\me\\.ersa\\workspaces\\ersa-7" }],
 ];
+
+/**
+ * Marks a specimen that throws on purpose, for its error boundary to show. Draws only its children; the gallery's root
+ * finds its name in a caught error's component stack and logs nothing for it (`expectedThrow`), so the console keeps
+ * errors for what is really wrong.
+ */
+export function ExpectedThrow({ children }: { children: ReactNode }) {
+  return children;
+}
+
+/** Whether a caught error was thrown beneath an `ExpectedThrow`, from the component stack React gives with it. */
+export function expectedThrow(componentStack: string | undefined): boolean {
+  return componentStack?.includes(`at ${ExpectedThrow.name} `) ?? false;
+}
 
 /** Throws while rendering, as a component given data it cannot read would. */
 function Unreadable(): never {
@@ -1714,7 +1730,16 @@ const entries: Entry[] = [
   {
     name: "Shelf",
     wide: true,
-    states: shelfStates.map(([label, shows, more]) => [label, <ShelfOpen shows={shows} more={more} />]),
+    states: shelfStates.map(([label, shows, more]) => [
+      label,
+      more?.throws ? (
+        <ExpectedThrow>
+          <ShelfOpen shows={shows} more={more} />
+        </ExpectedThrow>
+      ) : (
+        <ShelfOpen shows={shows} more={more} />
+      ),
+    ]),
   },
   {
     // A file or folder in a message in the transcript (FLOW-SEND-MESSAGE-R11; DESIGN.md, Layout): its states, and its path as
@@ -1865,7 +1890,9 @@ const entries: Entry[] = [
       [
         "A session that cannot be shown",
         <ErrorBoundary what="This session">
-          <Unreadable />
+          <ExpectedThrow>
+            <Unreadable />
+          </ExpectedThrow>
         </ErrorBoundary>,
       ],
     ],

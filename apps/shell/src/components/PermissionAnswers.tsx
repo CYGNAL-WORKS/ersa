@@ -71,7 +71,7 @@ export function AnswersBlock({ answer, live, reconnectingNote, children }: { ans
       )}
       {live && answer?.state === "unknown" && (
         // No failure: a caution glyph, as the composer's note for a message (FLOW-APPROVE-PERMISSION-R31).
-        <p className="answers-note answers-unknown" role="status">
+        <p className="answers-note glyph-line" role="status">
           <span className="glyph" data-tone="caution" aria-hidden="true" />
           <span>{t("rail.shelf.answerUnknownNote")}</span>
         </p>

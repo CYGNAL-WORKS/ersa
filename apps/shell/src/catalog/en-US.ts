@@ -487,13 +487,9 @@ export const enUS = {
     // An attachment above the words (docs/design/COMPOSER.md, Attachments; FLOW-SEND-MESSAGE-R09, R17).
     attachment: {
       listLabel: "Attachments",
-      bytesDetail: { one: "{count} byte", other: "{count} bytes" },
       linesDetail: { one: "{count} line", other: "{count} lines" },
       folderDetail: "Folder",
       copiedNote: "Will be copied into the workspace's .ersa folder",
-      kilobytesDetail: "{size} KB",
-      megabytesDetail: "{size} MB",
-      gigabytesDetail: "{size} GB",
       removeLabel: "Remove {name}",
       pastedName: "Pasted image",
       pastedTooLargeError: "This image is larger than 10 MB, the most Ersa sends in one message.",
@@ -745,6 +741,14 @@ export const enUS = {
       trustButton: "Trust",
       cancelButton: "Cancel",
     },
+  },
+  // How more than one area writes a value, as `errors` holds errors more than one area shows: a size, as an
+  // attachment's detail, Clean up and the raw log's detail give one.
+  format: {
+    bytesDetail: { one: "{count} byte", other: "{count} bytes" },
+    kilobytesDetail: "{size} KB",
+    megabytesDetail: "{size} MB",
+    gigabytesDetail: "{size} GB",
   },
   // Errors more than one area shows.
   errors: {

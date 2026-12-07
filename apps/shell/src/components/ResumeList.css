@@ -153,11 +153,6 @@
 
 /* Some folders could not be read: a status, not an error, led by a caution glyph. */
 .resume-list-incomplete {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--space-sm);
-  align-items: baseline;
-  margin: 0;
   padding-inline: calc(var(--space-sm) + var(--line-hairline));
   padding-block-end: var(--space-sm);
   color: var(--color-ink-muted);

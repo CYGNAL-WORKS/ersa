@@ -4,7 +4,7 @@
 
 import { t } from "../catalog";
 import type { CleanupInspectResult, CleanupItem, CleanupKind, Session } from "../protocol/core-api.gen";
-import { pathName } from "./attachments";
+import { pathName } from "./format";
 import { titleOf } from "./tile";
 
 /** How long without activity makes a session inactive: Claude Desktop's choices (`claude-desktop/cleanup-2026-11-20.txt`). */

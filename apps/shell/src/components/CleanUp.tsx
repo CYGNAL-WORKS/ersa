@@ -1,7 +1,7 @@
 import { Square, SquareCheck } from "lucide-react";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { t } from "../catalog";
-import { size } from "../session/attachments";
+import { size } from "../session/format";
 import type { CleanupInspectResult, Project, Session } from "../protocol/core-api.gen";
 import { CLEAN_UP_DAYS, GROUPS, type ItemView, itemName, losesWork, lostCounts, lostParts, unfinished } from "../session/cleanup";
 import type { CleanUpActions, CleanUpView } from "../session/cleanupList";
@@ -264,7 +264,7 @@ function Loss({ inspected }: { inspected: CleanupInspectResult }) {
 
 function Caution({ children }: { children: ReactNode }) {
   return (
-    <span className="clean-up-caution">
+    <span className="clean-up-caution glyph-line">
       <span className="glyph" data-tone="caution" aria-hidden="true" />
       <span>{children}</span>
     </span>
@@ -275,7 +275,7 @@ function Caution({ children }: { children: ReactNode }) {
 function ResultNote({ result, names }: { result: NonNullable<CleanUpView["result"]>; names: CleanUpNames }) {
   return (
     <div className="clean-up-result" role="status">
-      <p className="clean-up-result-line">
+      <p className="clean-up-result-line glyph-line">
         <span className="glyph" data-tone={result.failures.length === 0 && !result.stopped ? "positive" : undefined} aria-hidden="true" />
         <span>
           {t("settings.storage.cleanUp.resultDetail", { count: result.count, removed: result.removed })}

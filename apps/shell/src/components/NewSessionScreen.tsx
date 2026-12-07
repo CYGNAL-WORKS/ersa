@@ -10,7 +10,8 @@ import {
   valuesFor,
 } from "../session/controls";
 import type { ShellControl } from "../core/shell";
-import { type Attached, pathName } from "../session/attachments";
+import type { Attached } from "../session/attachments";
+import { pathName } from "../session/format";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";

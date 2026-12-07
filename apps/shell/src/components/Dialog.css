@@ -87,11 +87,6 @@
 
 /* What would be lost: led by a caution glyph, in ink. The glyph sits on the first line's middle. */
 .dialog-loss {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--space-sm);
-  align-items: baseline;
-  margin: 0;
   color: var(--color-ink);
 }
 
