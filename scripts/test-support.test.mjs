@@ -54,7 +54,10 @@ test("sealed git commits in a hostile home, even with configuration passed in th
   env.GIT_CONFIG_PARAMETERS = "'commit.gpgsign'='true'";
   const run = commitIn(dir, sealGit(env));
   assert.equal(run.status, 0, run.stderr);
-  for (const name of UNSEALING) assert.equal(env[name], undefined);
+  assert.equal(env.GIT_CONFIG_PARAMETERS, undefined);
+  // The only configuration left in the environment is the seal's own.
+  assert.equal(env.GIT_CONFIG_COUNT, "1");
+  assert.equal(env.GIT_CONFIG_KEY_0, "maintenance.auto");
   assert.equal(env.GIT_CONFIG_GLOBAL, "/dev/null");
   assert.equal(env.GIT_CONFIG_NOSYSTEM, "1");
 });

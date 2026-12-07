@@ -582,13 +582,33 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// A new git repository at `dir` with one commit on `main`.
+/// A git repository at `dir` with one commit on `main`, copied from the
+/// template ([`git_repo_on`]).
 pub fn git_repo(dir: &Path) {
     git_repo_on(dir, "main");
 }
 
-/// A git repository at `dir` with one commit on `branch`.
+/// A git repository at `dir` with one commit on `branch`: a copy of the
+/// template repository for `branch`, which is the same as one made with
+/// [`fresh_git_repo_on`] (the same branch, configuration and files, and one
+/// commit of the same tree and message) and shares nothing with any other
+/// copy.
+///
+/// Copying costs a few file writes; making a repository costs three git
+/// processes, about 300 ms on Windows. A test that checks how a repository
+/// is made uses [`fresh_git_repo_on`].
 pub fn git_repo_on(dir: &Path, branch: &str) {
+    copy_tree(&template_repo(branch), dir);
+}
+
+/// A new git repository at `dir` with one commit on `main`, made for real.
+pub fn fresh_git_repo(dir: &Path) {
+    fresh_git_repo_on(dir, "main");
+}
+
+/// A git repository at `dir` with one commit on `branch`, made for real
+/// with `git init`, `add` and `commit`.
+pub fn fresh_git_repo_on(dir: &Path, branch: &str) {
     std::fs::create_dir_all(dir).expect("create repo dir");
     git(
         dir,
@@ -597,6 +617,81 @@ pub fn git_repo_on(dir: &Path, branch: &str) {
     std::fs::write(dir.join("README.md"), "test repository\n").expect("write file");
     git(dir, &["add", "README.md"]);
     git(dir, &["commit", "--quiet", "-m", "initial"]);
+}
+
+/// The template repository for `branch`, made with [`fresh_git_repo_on`]
+/// the first time any test binary run with this git asks for it, and kept in Cargo's
+/// temporary folder for tests (`target/tmp`, which `cargo clean` removes)
+/// for every later test and run.
+///
+/// It is made in a folder of its own and renamed into place only when
+/// whole, so a test never copies a half-made template. Test binaries run
+/// side by side may each make one: renaming onto a folder that is already
+/// there fails, and the one that lost the race removes its own.
+fn template_repo(branch: &str) -> PathBuf {
+    // Raise the number when the recipe in `fresh_git_repo_on` changes, so
+    // templates made by the old one are not used.
+    const RECIPE: u32 = 1;
+    // One test at a time in this binary checks for and makes a template,
+    // so its parallel tests do not all make the same one at its start.
+    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _making = MAKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    let templates = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-repos");
+    let template = templates.join(format!("{RECIPE}-{}-{branch}", git_version()));
+    if !template.exists() {
+        std::fs::create_dir_all(&templates).expect("create the templates' folder");
+        let making = tempfile::tempdir_in(&templates).expect("a folder to make a template in");
+        fresh_git_repo_on(making.path(), branch);
+        // On success the folder is moved and `making`'s clean-up finds
+        // nothing; on failure it removes the template this binary made.
+        if std::fs::rename(making.path(), &template).is_err() {
+            assert!(
+                template.exists(),
+                "the template for {branch} could not be put in place"
+            );
+        }
+    }
+    template
+}
+
+/// The version of the git tests run, as a folder name: a template made by
+/// another git is not used, since `git init` writes what it writes by its
+/// version. Asked once per test binary.
+fn git_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION.get_or_init(|| {
+        let output = git(&std::env::temp_dir(), &["--version"]);
+        // "git version 2.56.1.windows.1" becomes "2.56.1.windows.1".
+        let version = output.trim().trim_start_matches("git version ");
+        version
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
+    })
+}
+
+/// Copies the folder `from` to `to` file by file: no links, so a copy
+/// shares no object store with its template.
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create the copy's folder");
+    for entry in std::fs::read_dir(from).expect("read the template") {
+        let entry = entry.expect("read the template");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("the entry's type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).expect("copy a template file");
+        }
+    }
 }
 
 /// The path as Core stores it: rebuilt from components, so separators are the

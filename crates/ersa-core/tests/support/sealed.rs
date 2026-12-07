@@ -19,7 +19,12 @@ use ersa_adapter::{Process, ProcessSpec, Transport};
 /// configuration (Git for Windows' `etc/gitconfig` and `ProgramData` file
 /// included) nor the system attributes are read. The identity a commit needs
 /// comes from git's own identity variables, not from any configuration.
-pub const SET: [(&str, &str); 7] = [
+///
+/// Git's automatic maintenance is off (`maintenance.auto=false`, given as
+/// configuration through the environment): otherwise every commit starts a
+/// detached `git maintenance run --auto`, a process that costs time on
+/// Windows and can still be reading a repository its test is removing.
+pub const SET: [(&str, &str); 10] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_ATTR_NOSYSTEM", "1"),
@@ -27,10 +32,17 @@ pub const SET: [(&str, &str); 7] = [
     ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
     ("GIT_COMMITTER_NAME", "Ersa Tests"),
     ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+    // One configuration entry from the environment. `GIT_CONFIG_COUNT` is
+    // also in `REMOVED`: removals run first, so an inherited count is
+    // replaced by this one rather than added to.
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "maintenance.auto"),
+    ("GIT_CONFIG_VALUE_0", "false"),
 ];
 
 /// Variables that would carry configuration in from the environment the
 /// tests run in (a git hook running `cargo test` exports them), removed.
+/// A removed name `SET` names is set again after the removal.
 pub const REMOVED: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
 
 /// A `git -C <dir>` command, sealed.
