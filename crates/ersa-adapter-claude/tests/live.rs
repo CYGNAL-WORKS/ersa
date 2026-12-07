@@ -431,10 +431,10 @@ fn ignored_allow_rules(stderr: &[String]) -> bool {
 /// (`crates/ersa-core/tests/support/sealed.rs`), which this crate cannot
 /// import. The global configuration is empty (Git for Windows reads
 /// `/dev/null` as its null device too), the system configuration and
-/// attributes are not read, and a commit's identity comes from git's own
-/// identity variables. The address is the recordings' placeholder, the only
+/// attributes are not read, a commit's identity comes from git's own
+/// identity variables, and git starts no automatic maintenance. The address is the recordings' placeholder, the only
 /// one the recordings guard lets an adapter's tests hold.
-const SEALED_GIT: [(&str, &str); 7] = [
+const SEALED_GIT: [(&str, &str); 10] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_ATTR_NOSYSTEM", "1"),
@@ -442,6 +442,11 @@ const SEALED_GIT: [(&str, &str); 7] = [
     ("GIT_AUTHOR_EMAIL", "user@example.com"),
     ("GIT_COMMITTER_NAME", "Ersa Tests"),
     ("GIT_COMMITTER_EMAIL", "user@example.com"),
+    // Git's automatic maintenance off, as configuration from the
+    // environment: removals run first, so this count replaces any inherited.
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "maintenance.auto"),
+    ("GIT_CONFIG_VALUE_0", "false"),
 ];
 
 /// Variables that would carry configuration in from the environment the

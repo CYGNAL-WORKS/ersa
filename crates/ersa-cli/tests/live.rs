@@ -81,9 +81,9 @@ impl Client {
 /// (`crates/ersa-core/tests/support/sealed.rs`), which this crate cannot
 /// import. The global configuration is empty (Git for Windows reads
 /// `/dev/null` as its null device too), the system configuration and
-/// attributes are not read, and a commit's identity comes from git's own
-/// identity variables.
-const SEALED_GIT: [(&str, &str); 7] = [
+/// attributes are not read, a commit's identity comes from git's own
+/// identity variables, and git starts no automatic maintenance.
+const SEALED_GIT: [(&str, &str); 10] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_ATTR_NOSYSTEM", "1"),
@@ -91,6 +91,11 @@ const SEALED_GIT: [(&str, &str); 7] = [
     ("GIT_AUTHOR_EMAIL", "tests@ersa.invalid"),
     ("GIT_COMMITTER_NAME", "Ersa Tests"),
     ("GIT_COMMITTER_EMAIL", "tests@ersa.invalid"),
+    // Git's automatic maintenance off, as configuration from the
+    // environment: removals run first, so this count replaces any inherited.
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "maintenance.auto"),
+    ("GIT_CONFIG_VALUE_0", "false"),
 ];
 
 /// Variables that would carry configuration in from the environment the

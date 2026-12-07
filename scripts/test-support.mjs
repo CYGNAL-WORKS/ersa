@@ -14,7 +14,9 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** The variables that seal git: an empty global configuration (Git for Windows reads `/dev/null` as its null
- * device too), no system configuration or attributes, and git's own identity variables for a commit. */
+ * device too), no system configuration or attributes, git's own identity variables for a commit, and no automatic
+ * maintenance (configuration from the environment, which replaces any inherited count since `sealGit` removes it
+ * first). */
 export const SEALED_GIT = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
@@ -23,6 +25,9 @@ export const SEALED_GIT = {
   GIT_AUTHOR_EMAIL: "tests@ersa.invalid",
   GIT_COMMITTER_NAME: "Ersa Tests",
   GIT_COMMITTER_EMAIL: "tests@ersa.invalid",
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "maintenance.auto",
+  GIT_CONFIG_VALUE_0: "false",
 };
 
 /** Variables that would carry configuration in from the environment the tests run in (a git hook running the tests
