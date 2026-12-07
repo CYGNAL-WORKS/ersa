@@ -8,7 +8,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
     Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
@@ -4877,6 +4877,47 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// How many threads explore at once in this whole test binary: as many as a
+/// CI runner has processors, and no more. Each world is a test of its own and
+/// libtest runs tests side by side, so the explorations share these few
+/// processors rather than each taking its own: the binary then needs no more
+/// of the machine than one exploration did, and leaves the rest of it to the
+/// test binaries running beside it and to the person whose machine it is.
+fn exploring_threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(4)
+}
+
+/// How many threads are exploring now, across every exploration.
+static EXPLORING: Mutex<usize> = Mutex::new(0);
+/// Signalled when a thread stops exploring for a while.
+static TURN_ENDED: Condvar = Condvar::new();
+
+/// One thread's turn to explore, of the [`exploring_threads`] there are;
+/// the turn ends when this is dropped, a panic's unwinding included.
+struct Turn;
+
+impl Turn {
+    /// Waits for a turn.
+    fn take() -> Turn {
+        let mut exploring = lock(&EXPLORING);
+        while *exploring >= exploring_threads() {
+            exploring = TURN_ENDED
+                .wait(exploring)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        *exploring += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *lock(&EXPLORING) -= 1;
+        TURN_ENDED.notify_one();
+    }
+}
 /// How each state an exploration reached was first reached: the place in
 /// the level before of the state it came from, and the input that led from
 /// there. Kept this way a state takes five bytes, and is made again when its
@@ -4972,6 +5013,9 @@ impl Explorers<'_> {
             // last one made again is kept for the next.
             let mut kept: Option<(usize, State)> = None;
             loop {
+                // A turn for each chunk, so the explorations under way take
+                // turns on the binary's few processors.
+                let _turn = Turn::take();
                 let chunk = taken.fetch_add(1, Ordering::Relaxed);
                 if chunk >= chunks || self.failed.load(Ordering::Relaxed) {
                     break;
@@ -5090,11 +5134,8 @@ fn explore_from(
     sends: bool,
     visit: &(dyn Fn(&State) + Sync),
 ) -> usize {
-    // As many threads as a CI runner has, and no more: a run on someone's
-    // own machine leaves them the rest of it.
-    let threads = std::thread::available_parallelism()
-        .map_or(1, NonZeroUsize::get)
-        .min(4);
+    let threads = exploring_threads();
+
     let mut explorers = Explorers {
         inputs,
         held,
