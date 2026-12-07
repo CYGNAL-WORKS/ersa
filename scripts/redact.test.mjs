@@ -299,6 +299,31 @@ const DRIVE_RE = /\b[A-Za-z]:(?:(?:\\\\|\/)[^\\/"'`\s]+)+/g;
 const MUNGED_RE = /\b[A-Za-z]--[A-Za-z0-9][A-Za-z0-9-]*/g;
 const allowed = (m) => /^C:(?:\\\\|\/)(?:Users(?:\\\\|\/)user|Windows)\b/i.test(m) || /^C--Users-user\b/.test(m);
 
+// A streamed reply can split a placeholder path across two lines, so one line's
+// string ends right after the users folder. That cut passes only when the next
+// line goes on with the placeholder: a string that starts with `user` and a
+// separator, or the joined path. A real user name there still fails.
+const cutBeforePlaceholder = (text, m) => {
+  if (!/^C:(?:\\\\|\/)Users$/i.test(m[0])) return false;
+  const after = text.slice(m.index + m[0].length);
+  if (!/^(?:\\\\|\/)"/.test(after)) return false;
+  const nextLine = after.split("\n")[1] ?? "";
+  return /"user(?:\\\\|\/)|C:(?:\\\\|\/)Users(?:\\\\|\/)user(?:\\\\|\/)/i.test(nextLine);
+};
+
+test("guard: a path cut after the users folder passes only when the next line goes on with the placeholder", () => {
+  const passes = (lines) => {
+    const text = lines.join("\n");
+    return [...text.matchAll(DRIVE_RE)].every((m) => allowed(m[0]) || cutBeforePlaceholder(text, m));
+  };
+  const cut = String.raw`{"text":"- C:\\Users\\"}`;
+  assert.equal(passes([cut, String.raw`{"text":"user\\AppData"}`]), true, "the next delta goes on with the placeholder");
+  assert.equal(passes([cut, String.raw`{"text":"- C:\\Users\\user\\AppData"}`]), true, "the next projection joins the path");
+  assert.equal(passes([cut, String.raw`{"text":"jodoe\\AppData"}`]), false, "a real name in the next delta");
+  assert.equal(passes([cut]), false, "nothing follows the cut");
+  assert.equal(passes([String.raw`{"text":"- C:\\Users"}`, String.raw`{"text":"user\\AppData"}`]), false, "the string does not end at a separator");
+});
+
 // A finding names the file, the line and the kind of detail, never the value:
 // the guard's output reaches CI's public log.
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
@@ -316,7 +341,7 @@ test("guard: no recording or golden carries a real email, home path, path on the
     // Test sources build their own lines, with invented values.
     if (file.endsWith(".rs")) continue;
     for (const re of [DRIVE_RE, MUNGED_RE]) {
-      for (const m of text.matchAll(re)) if (!allowed(m[0])) at(m, "a path on the recording machine");
+      for (const m of text.matchAll(re)) if (!allowed(m[0]) && !cutBeforePlaceholder(text, m)) at(m, "a path on the recording machine");
     }
     for (const { line, field } of accountDetails(text)) found.push(`${file}:${line}: ${field} as recorded`);
     for (const { line, kind } of secretsIn(text)) found.push(`${file}:${line}: ${kind}`);
