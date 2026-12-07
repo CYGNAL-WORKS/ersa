@@ -673,11 +673,11 @@ pub fn ensure_template(templates: &Path, template: &Path, branch: &str) {
             .expect("move the damaged template aside");
     }
     if !template.exists() {
-        let making = tempfile::tempdir_in(&templates).expect("a folder to make a template in");
+        let making = tempfile::tempdir_in(templates).expect("a folder to make a template in");
         fresh_git_repo_on(making.path(), branch);
         // On success the folder is moved and `making`'s clean-up finds
         // nothing; on failure it removes the template this binary made.
-        if std::fs::rename(making.path(), &template).is_err() {
+        if std::fs::rename(making.path(), template).is_err() {
             assert!(
                 template.exists(),
                 "the template for {branch} could not be put in place"
