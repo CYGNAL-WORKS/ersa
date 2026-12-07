@@ -376,6 +376,7 @@ async fn shutdown_gives_running_sessions_the_limit_together_then_goes_on() {
 /// After a stop interrupts a backend's start, Core gives the half-started
 /// process 10 seconds to report its exit: the default the tests below
 /// shorten.
+// verifies: PROTO-CORE-API-R193
 #[test]
 fn a_cancelled_start_is_given_10_seconds_to_exit() {
     let config = CoreConfig::new(std::env::temp_dir()).unwrap();
@@ -385,6 +386,7 @@ fn a_cancelled_start_is_given_10_seconds_to_exit() {
 /// A stop that interrupts a start ends the session once the half-started
 /// process reports its exit, and, for one that never reports it, once the
 /// grace has run out.
+// verifies: PROTO-CORE-API-R193
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
     for withholds in [false, true] {
@@ -419,6 +421,7 @@ async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
 
 /// A stop that lands before the backend's start has begun waits for no
 /// exit: no process was started to report one.
+// verifies: PROTO-CORE-API-R193
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_before_the_backends_start_began_waits_for_no_exit() {
     let fake = Arc::new(FakeAdapter::withholding_exit());
