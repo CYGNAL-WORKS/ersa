@@ -333,36 +333,3 @@ fn no_crate_names_an_adapter_outside_its_registration() {
         )
     );
 }
-
-// TEMPORARY (#744): what `cargo metadata` waits on in CI. Fails on purpose so
-// CI prints its times and cargo's own messages; reverted before review.
-#[test]
-fn diagnostic_what_cargo_metadata_waits_on() {
-    let started = std::time::Instant::now();
-    let mut report = String::new();
-    for attempt in 1..=2 {
-        let begun = started.elapsed();
-        let output = Command::new(env!("CARGO"))
-            .args([
-                "metadata",
-                "--format-version",
-                "1",
-                "--all-features",
-                "--locked",
-                "-v",
-            ])
-            .env("CARGO_LOG", "cargo::util::flock=debug,cargo::sources=debug")
-            .current_dir(workspace_root())
-            .output()
-            .expect("cargo metadata runs");
-        let took = started.elapsed() - begun;
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let tail: Vec<&str> = stderr.lines().take(60).collect();
-        report.push_str(&format!(
-            "attempt {attempt}: began {begun:?}, took {took:?}, status {}\n{}\n",
-            output.status,
-            tail.join("\n")
-        ));
-    }
-    panic!("DIAGNOSTIC\n{report}");
-}
