@@ -52,7 +52,7 @@ To allow a new licence, add it to `allow` in `deny.toml` and explain the choice 
 
 ## When the daily scan goes red
 
-A new advisory was published against a version already on `main`, or an exception expired. The same advisory fails every pull request's vulnerability check, often before the daily run: an implementing session reports it and stops, and the orchestrator takes it from here, putting any exception to the owner with the fix.
+A new advisory was published against a version already on `main`, or an exception expired. The same advisory fails every pull request's vulnerability check, often before the daily run. The orchestrator takes either from here, and puts each exception below to the owner (Adding an exception).
 
 1. Read the job log: it names the package, version, and advisory IDs, or the exception.
 2. If a fixed version exists, update to it in a pull request. If the fix is younger than seven days, add an age exception for it in the same pull request.
