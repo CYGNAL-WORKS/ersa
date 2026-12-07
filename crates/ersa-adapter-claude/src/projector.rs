@@ -1878,8 +1878,9 @@ mod tests {
     fn compares_versions_numerically() {
         assert!(!newer_than_tested("2.1.302"));
         assert!(!newer_than_tested("2.1.316"));
+        assert!(!newer_than_tested("2.1.330"));
         assert!(!newer_than_tested("2.1.99"));
-        assert!(newer_than_tested("2.1.317"));
+        assert!(newer_than_tested("2.1.331"));
         assert!(newer_than_tested("2.10.0"));
         assert!(newer_than_tested("3.0.0-beta"));
         assert!(!newer_than_tested("nightly"));

@@ -211,12 +211,17 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
             // stream shows the mode, so live its sign-in failure is the
             // minimal-mode error (PROTO-CLAUDE-CODE-STREAM-R53) and read back
             // it is a sign-in failure (PROTO-AGENT-EVENTS-R22).
-            if (stream.name.as_str(), uuid.as_str())
-                == (
+            const MINIMAL_MODE: [(&str, &str); 2] = [
+                (
                     "2.1.316/37-bare-mode",
                     "e1632d1e-dd8e-4819-bf67-b98092b915b9",
-                )
-            {
+                ),
+                (
+                    "2.1.330/51-bare-mode",
+                    "95ace4a7-60d4-480a-af79-03896d36ed25",
+                ),
+            ];
+            if MINIMAL_MODE.contains(&(stream.name.as_str(), uuid.as_str())) {
                 assert!(
                     matches!(
                         (events.as_slice(), recorded.as_slice()),
@@ -242,7 +247,7 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
             // output) is a passthrough on the stream, which carries no user
             // message of Ersa's (R43), and a `system` user message from the
             // record. Which one live should show is open (inbox, #311).
-            const LIVE_DIFFERS: [(&str, &str); 8] = [
+            const LIVE_DIFFERS: [(&str, &str); 14] = [
                 (
                     "2.1.316/24-interrupt-with-waiting",
                     "81ed5a84-2659-408a-8579-9fd3bd5e552a",
@@ -275,6 +280,34 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
                 (
                     "2.1.330/11-mcp-slow-call",
                     "2223baa4-6125-4c90-9f3c-dd4b8fc062be",
+                ),
+                // 2.1.330's interrupt markers: between two tool results,
+                // during text, and with a message waiting.
+                (
+                    "2.1.330/16-parallel-tools-interrupt-between-results",
+                    "9b19ac5d-2bdb-4c95-91f1-4f2fd2f97c16",
+                ),
+                (
+                    "2.1.330/22-interrupt-during-text",
+                    "a3a04afe-e623-44ab-b9a4-fba147536d0b",
+                ),
+                (
+                    "2.1.330/36-interrupt-with-waiting",
+                    "b09dfca3-4ebe-4ab0-8fef-1e3fcaf7c2ee",
+                ),
+                // 2.1.330's compaction summaries. Unlike 2.1.316, 2.1.330
+                // writes no local-command exchange for `set_model`.
+                (
+                    "2.1.330/39-compact-between-turns",
+                    "a8d72a2a-975b-4c99-8ba2-ea5cfbf7e01b",
+                ),
+                (
+                    "2.1.330/54-context-usage",
+                    "52b5e76c-1964-4cec-a5ea-726985bb8170",
+                ),
+                (
+                    "2.1.330/56-context-usage-during-compact",
+                    "19eea70a-6e91-4972-b3a7-eeb42bb7acb1",
                 ),
             ];
             if LIVE_DIFFERS.contains(&(stream.name.as_str(), uuid.as_str())) {

@@ -1,0 +1,36 @@
+{"type":"custom-title","customTitle":"Named before the first message","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"type":"agent-name","ersa_elided":true}
+{"type":"session-owner","ersa_elided":true}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-06T15:29:13.199Z","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-06T15:29:13.200Z","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"parentUuid":null,"isSidechain":false,"promptId":"6d5d081e-e28e-49e0-92e4-6a94bacc302a","type":"user","message":{"role":"user","content":[{"type":"text","text":"Reply with the single word: ok"}]},"uuid":"4aff1bfe-fbf1-4e99-b224-d04d2e2a3cd1","timestamp":"2026-12-06T15:29:13.251Z","permissionMode":"default","promptSource":"sdk","turnOrigin":"sdk","turnPromptId":"6d5d081e-e28e-49e0-92e4-6a94bacc302a","turnPosition":{"promptIndex":0,"turnIndex":1},"userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-7Zodjc","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"f2726d6a-46ec-49d6-a3b9-f7e2ba4edf0b","parentUuid":"4aff1bfe-fbf1-4e99-b224-d04d2e2a3cd1","isSidechain":false,"attachment":{"type":"environment"},"ersa_elided":true}
+{"type":"attachment","uuid":"5c771944-42d3-4293-92ef-c3d5c7308c35","parentUuid":"f2726d6a-46ec-49d6-a3b9-f7e2ba4edf0b","isSidechain":false,"attachment":{"type":"model"},"ersa_elided":true}
+{"type":"attachment","uuid":"fdc04f1a-4914-4754-b6cd-86896367fe30","parentUuid":"5c771944-42d3-4293-92ef-c3d5c7308c35","isSidechain":false,"attachment":{"type":"output_style_instructions"},"ersa_elided":true}
+{"type":"attachment","uuid":"aa76effe-e3aa-4fa1-9710-97a807e89f84","parentUuid":"fdc04f1a-4914-4754-b6cd-86896367fe30","isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"5fef20d2-5944-40dd-88d2-b0625888daa0","parentUuid":"aa76effe-e3aa-4fa1-9710-97a807e89f84","isSidechain":false,"attachment":{"type":"agent_listing_delta"},"ersa_elided":true}
+{"type":"attachment","uuid":"d13e59b5-81e0-4c6e-9584-5103695b9d23","parentUuid":"5fef20d2-5944-40dd-88d2-b0625888daa0","isSidechain":false,"attachment":{"type":"skill_listing"},"ersa_elided":true}
+{"type":"attachment","uuid":"54399ffd-7b33-451a-b43e-da7ad3e96c01","parentUuid":"d13e59b5-81e0-4c6e-9584-5103695b9d23","isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"ersa_elided":true}
+{"type":"attachment","uuid":"17df2369-58be-4650-979d-9be1dbc19928","parentUuid":"54399ffd-7b33-451a-b43e-da7ad3e96c01","isSidechain":false,"attachment":{"type":"output_style"},"ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"attachment","uuid":"dcfa5e9a-389f-48c4-925f-526a3154fa94","parentUuid":"17df2369-58be-4650-979d-9be1dbc19928","isSidechain":false,"attachment":{"type":"session_context"},"ersa_elided":true}
+{"type":"attachment","uuid":"639206a9-501e-4fa3-b206-c5bc4011847b","parentUuid":"dcfa5e9a-389f-48c4-925f-526a3154fa94","isSidechain":false,"attachment":{"type":"date"},"ersa_elided":true}
+{"type":"attachment","uuid":"7d6493dc-6f12-4c49-936b-9b6e28907c6a","parentUuid":"639206a9-501e-4fa3-b206-c5bc4011847b","isSidechain":false,"attachment":{"type":"credential_org"},"ersa_elided":true}
+{"type":"attachment","uuid":"8c267608-acaf-444d-bd94-a1f083e7f5e6","parentUuid":"7d6493dc-6f12-4c49-936b-9b6e28907c6a","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"api-request-shape","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request-blob","ersa_elided":true}
+{"type":"api-request","ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word: ok","leafUuid":"8c267608-acaf-444d-bd94-a1f083e7f5e6","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"type":"custom-title","customTitle":"Named before the first message","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"type":"agent-name","ersa_elided":true}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"parentUuid":"8c267608-acaf-444d-bd94-a1f083e7f5e6","isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011Chki8WK4dzpYZ87dQPMfg","type":"message","role":"assistant","content":[{"type":"text","text":"ok"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":14279,"cache_read_input_tokens":31519,"output_tokens":4,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":14279,"ephemeral_5m_input_tokens":0},"inference_geo":"global","iterations":[{"input_tokens":2,"output_tokens":4,"cache_read_input_tokens":31519,"cache_creation_input_tokens":14279,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":14279},"type":"message"}],"speed":"standard","fallback_credit":null},"input_transformations":[],"diagnostics":null,"context_management":null},"apiBlockIndex":0,"requestId":"req_011Chki8W79qmDT2bK4kajVa","requestRef":"4a9bbf58-8e00-493d-a1f0-c1b6ffbd8230","requestedModel":"claude-haiku-5-5","promptCacheRequested":"1h","type":"assistant","uuid":"1d26b9bb-0d38-4d8f-8587-e7c37af5b5ef","timestamp":"2026-12-06T15:29:14.388Z","advisorModel":"claude-opus-5-5","effort":"medium","perTurnEffort":"medium","madeBy":"model","userType":"external","entrypoint":"ersa","cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-7Zodjc","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c","version":"2.1.330","gitBranch":"master"}
+{"type":"attachment","uuid":"59a92815-eeb4-4046-9a2a-9d640743ebf3","parentUuid":"1d26b9bb-0d38-4d8f-8587-e7c37af5b5ef","isSidechain":false,"attachment":{"type":"prompt_snapshot"},"ersa_elided":true}
+{"type":"last-prompt","lastPrompt":"Reply with the single word: ok","leafUuid":"59a92815-eeb4-4046-9a2a-9d640743ebf3","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"type":"custom-title","customTitle":"Named before the first message","sessionId":"8634d6fb-16a9-4909-a0e6-e9c59a82a65c"}
+{"type":"agent-name","ersa_elided":true}
+{"type":"session-owner","ersa_elided":true}
+{"type":"atis-latch","ersa_elided":true}
+{"type":"cost-state","ersa_elided":true}

@@ -932,9 +932,32 @@ fn first_init(stream: &Path) -> Option<Value> {
         .find(|v| v["type"] == "system" && v["subtype"] == "init")
 }
 
+/// A case's name: a recording's file stem without its number, so
+/// `51-bare-mode` is `bare-mode`. Numbers change between versions; names
+/// are the key.
+fn case_name(stem: &str) -> &str {
+    stem.split_once('-').map_or(stem, |(_, name)| name)
+}
+
+/// The stream fixture of the case `name` at the newest tested version.
+fn newest_case(name: &str) -> PathBuf {
+    let newest = fixtures_root().join(ersa_adapter_claude::MAX_TESTED_VERSION);
+    fs::read_dir(&newest)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .find(|f| {
+            f.file_name()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.strip_suffix(".jsonl"))
+                .is_some_and(|stem| case_name(stem) == name)
+        })
+        .unwrap_or_else(|| panic!("no {name} at the newest version"))
+}
+
 /// The stream fixtures of the newest tested version recorded with the
-/// adapter's own invocation whose CLI started in its minimal mode, and the
-/// ones left out because they were recorded with some other command line.
+/// adapter's own invocation whose CLI started in its minimal mode, the case
+/// names left out because they were recorded with some other command line,
+/// and how many were counted.
 fn minimal_mode_at_newest_version() -> (Vec<String>, Vec<String>, usize) {
     // The newest version the adapter is tested against (PROTO-CLAUDE-CODE-STREAM-R10).
     let newest = fixtures_root().join(ersa_adapter_claude::MAX_TESTED_VERSION);
@@ -959,7 +982,7 @@ fn minimal_mode_at_newest_version() -> (Vec<String>, Vec<String>, usize) {
             })
             .unwrap_or_default();
         if invocation_flags(&args) != ours {
-            not_counted.push(stem);
+            not_counted.push(case_name(&stem).to_string());
             continue;
         }
         counted += 1;
@@ -981,34 +1004,37 @@ fn minimal_mode_at_newest_version() -> (Vec<String>, Vec<String>, usize) {
 fn the_newest_version_does_not_start_in_minimal_mode_as_the_adapter_runs_it() {
     let (minimal, not_counted, counted) = minimal_mode_at_newest_version();
     assert!(
-        counted > 0,
-        "no fixture at the newest version was recorded as the adapter runs the CLI"
-    );
-    assert!(
         minimal.is_empty(),
-        "Claude Code started in its minimal mode, which Ersa can't use, \
-         in fixtures recorded with the adapter's own invocation: {minimal:?}"
+        "Claude Code started in its minimal mode, which Ersa can't use,          in fixtures recorded with the adapter's own invocation: {minimal:?}"
     );
-    // The fixture recorded with `--bare` is the evidence of what minimal mode
-    // looks like. It is left out because it was not run as the adapter runs
-    // the CLI; the check would catch it otherwise.
-    assert!(
-        not_counted.contains(&"37-bare-mode".to_string()),
-        "{not_counted:?}"
+    // Every recording of the newest version counts except these, each
+    // recorded with a command line that is not the adapter's, so a
+    // recording that stops counting fails here rather than going unchecked.
+    assert_eq!(
+        not_counted,
+        [
+            // `--bare`: the evidence of what minimal mode looks like.
+            "bare-mode",
+            // `--brief`, which Ersa does not pass (Invocation).
+            "brief-user-message",
+            // A `--settings` turning auto-memory off beside the guard.
+            "signed-out-no-auto-memory",
+            // `--brief`, as brief-user-message.
+            "summarize-notes-brief",
+        ],
     );
-    let bare = first_init(&fixtures_root().join("2.1.316/37-bare-mode.jsonl")).unwrap();
+    // 2.1.330 recorded 63 session streams (00 to 59, three of them in
+    // pairs), four of them above; a newer version records at least as many.
+    assert!(counted >= 59, "only {counted} counted");
+    // The fixture recorded with `--bare` would be caught if it counted.
+    let bare = first_init(&newest_case("bare-mode")).unwrap();
     assert!(ersa_adapter_claude::started_in_minimal_mode(&bare));
     // A signed-out session (2.1.302/00-not-logged-in) is not minimal mode.
     let signed_out = first_init(&fixtures_root().join("2.1.302/00-not-logged-in.jsonl")).unwrap();
     assert!(!ersa_adapter_claude::started_in_minimal_mode(&signed_out));
     // Nor is a signed-out one with auto-memory off, which lacks two of the
-    // three fields; its `--settings` leaves it out of the count above.
-    assert!(
-        not_counted.contains(&"38-signed-out-no-auto-memory".to_string()),
-        "{not_counted:?}"
-    );
-    let no_memory =
-        first_init(&fixtures_root().join("2.1.316/38-signed-out-no-auto-memory.jsonl")).unwrap();
+    // three fields.
+    let no_memory = first_init(&newest_case("signed-out-no-auto-memory")).unwrap();
     assert!(no_memory.get("scratchpad_path").is_none() && no_memory.get("memory_paths").is_none());
     assert!(!ersa_adapter_claude::started_in_minimal_mode(&no_memory));
 }
