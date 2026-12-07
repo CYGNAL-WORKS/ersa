@@ -4,7 +4,7 @@
 # explores smaller worlds whole. A walk that fails prints its seed, and
 # `ERSA_WALK=<seed>` repeats it in the every-check walk. Beside the walks,
 # the check that inputs no world holds together read nothing the other
-# changes (ARCH-CORE-R25), too slow for every check. A run that fails, is
+# changes (ARCH-CORE-R29), too slow for every check. A run that fails, is
 # cancelled or runs out of time opens an issue naming what failed, or
 # comments on the one it opened before, so nobody has to look for it.
 name: Admission
@@ -89,7 +89,7 @@ jobs:
           body=$(printf '%s\n\n- %s\n- %s' \
             "The scheduled run on \`main\` ended \`$RESULT\`: $RUN" \
             "Walks through admission's whole world (ARCH-CORE-R24): \`${WALKS:-not run}\`" \
-            "Inputs no world holds together (ARCH-CORE-R25): \`${LEAVE_OUTS:-not run}\`")
+            "Inputs no world holds together (ARCH-CORE-R29): \`${LEAVE_OUTS:-not run}\`")
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"
           else

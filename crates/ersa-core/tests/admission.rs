@@ -3650,7 +3650,7 @@ fn expected_move(state: &State, session: &str, from: &str, to: &RecordOf) -> Out
     admitted(Operation::Move(session.to_string()))
 }
 
-// -- Every input in every state (ARCH-CORE-R22) -----------------------------
+// -- Every input in every state (ARCH-CORE-R28) -----------------------------
 
 /// Every command and report over a world of one project in one folder, its
 /// root and one isolated workspace, and `sessions`. Without `runs`, those
@@ -5844,7 +5844,7 @@ fn a_held_sign_in_waits_beside_a_held_command_of_another_kind() {
     }));
 }
 
-// -- What no world holds together (ARCH-CORE-R25) ---------------------------
+// -- What no world holds together (ARCH-CORE-R29) ---------------------------
 
 /// The parts of admission's state, as the inputs that change them fall into:
 /// an input left out of a world is put in each phase its part reaches,
@@ -6026,7 +6026,7 @@ type Led = (Input, Outcome, Vec<(Command, Outcome)>);
 
 /// The held commands `released` answered, by command: where a command
 /// waits in the queue is the one order every held command reads, which is
-/// left to the random sequences (R25).
+/// left to the random sequences (R29).
 fn answered(before: &State, released: &[(usize, Outcome)]) -> Vec<(Command, Outcome)> {
     let held = before.held();
     let answered = released
@@ -6258,8 +6258,8 @@ fn compare_with_what_it_leaves_out(world: &World, together: &HashSet<Pair>) -> C
 /// took about thirteen minutes.
 const TWO_SESSIONS: [&str; 2] = ["pairs", "brought in"];
 
-// Each world leaves inputs out on the ground that no row of an input it
-// keeps reads what they change (R22). This checks every such claim against
+// Each world leaves inputs out, and two kinds no world holds together must
+// read nothing the other changes (R29). This checks every such pair against
 // the table, as the sign-in check above does for sign-ins: in every state
 // of every world, what it leaves out is put in each phase it reaches, and
 // every input of the world that no world holds beside it, in the relation
