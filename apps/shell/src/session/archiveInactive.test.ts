@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARCHIVE_DAYS, archiveDaysOf, archivePatch } from "./archiveInactive";
-import { mergePatch } from "./arrangement";
+import { mergePatch } from "./settings";
 
 describe("Archive inactive sessions as Core's settings keep it", () => {
   // verifies: FLOW-CLEAN-UP-R15

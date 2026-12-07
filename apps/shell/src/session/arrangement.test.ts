@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ARRANGEMENT, arrangementOf, collapsePatch, collapseStartedPatch, mergePatch, RESET_PATCH, choicePatch } from "./arrangement";
+import { DEFAULT_ARRANGEMENT, arrangementOf, collapsePatch, collapseStartedPatch, RESET_PATCH, choicePatch } from "./arrangement";
+import { mergePatch } from "./settings";
 
 describe("the rail's arrangement in Core's settings", () => {
   it("reads the defaults from settings that hold none of the rail's keys", () => {

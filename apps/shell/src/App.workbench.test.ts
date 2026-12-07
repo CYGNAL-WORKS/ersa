@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
-import { mergePatch } from "./session/arrangement";
+import { mergePatch } from "./session/settings";
 import type { CoreHelloResult } from "./protocol/core-api.gen";
 
 const hello: CoreHelloResult = {
