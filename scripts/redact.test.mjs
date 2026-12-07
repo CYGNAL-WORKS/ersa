@@ -361,6 +361,9 @@ test("guard: a path cut after the users folder passes only when the next line go
   assert.equal(passes([cut, String.raw`{"text":"jodoe\\AppData","cwd":"C:\\Users\\user\\x"}`]), false, "the placeholder is in another field");
   assert.equal(passes([cut, String.raw`{"other":"user\\x","text":"jodoe\\AppData"}`]), false, "a placeholder delta in another field");
   assert.equal(passes([cut, String.raw`{"text":"- C:\\Users\\jodoe\\user\\x"}`]), false, "the joined text goes on with a real name");
+  const twoCuts = String.raw`{"a":"C:\\Users\\","b":"C:\\Users\\"}`;
+  assert.equal(passes([twoCuts, String.raw`{"a":"user\\x","b":"user\\y"}`]), true, "two cuts on one line, each goes on as the placeholder");
+  assert.equal(passes([twoCuts, String.raw`{"a":"user\\x","b":"jodoe\\x"}`]), false, "two cuts on one line, one goes on with a real name");
   assert.equal(passes([cut]), false, "nothing follows the cut");
   assert.equal(passes([String.raw`{"text":"- C:\\Users"}`, String.raw`{"text":"user\\AppData"}`]), false, "the string does not end at a separator");
 });
