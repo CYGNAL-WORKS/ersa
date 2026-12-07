@@ -436,21 +436,24 @@ async fn a_stop_before_the_backends_start_began_waits_for_no_exit() {
         config.holds.set(Point::StopAsked, Arc::clone(&stop_asked));
     })
     .await;
-    let _started = LetGo(Arc::clone(&backend_start));
+    // The start stays held: the stop drops it there, before it began.
     let _asked = LetGo(Arc::clone(&stop_asked));
     let id = new_session(&core, &mut client).await;
     reached(&backend_start).await;
     let stop = client.request("session.stop", json!({ "id": id })).await;
     reached(&stop_asked).await;
 
-    // The stop has asked before the run asks the adapter to start.
     let began = Instant::now();
-    backend_start.open();
     stop_asked.open();
     let stopped = client.response(stop).await;
     let took = began.elapsed();
     assert_eq!(stopped["result"]["state"], "ended", "{stopped:#}");
     assert!(took < LIMIT * 10, "stopped after {took:?}");
+    assert_eq!(
+        fake.stats.starts.load(Ordering::SeqCst),
+        0,
+        "the adapter ran"
+    );
 }
 
 /// The record events a fresh view of the stopped session `id` opens with,

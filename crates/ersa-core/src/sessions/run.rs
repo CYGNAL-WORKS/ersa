@@ -499,8 +499,6 @@ async fn run_session(task: SessionTask) {
 
     let mut cancel = live.cancel.subscribe();
     let as_sink: Arc<dyn AdapterSink> = sink.clone();
-    // In tests, a run about to start its backend.
-    holds.stop(Point::BackendStart).await;
     // The start runs in a task of its own, so an adapter that panics fails
     // the start instead of leaving the session live forever.
     let (starter, start_transport) = (Arc::clone(&adapter), Arc::clone(&transport));
@@ -508,7 +506,10 @@ async fn run_session(task: SessionTask) {
     // then no adapter code ran and no process exists to report an exit.
     let began = Arc::new(AtomicBool::new(false));
     let start_began = Arc::clone(&began);
+    let start_holds = holds.clone();
     let mut start = tokio::spawn(async move {
+        // In tests, a start that has not yet begun; a stop drops it here.
+        start_holds.stop(Point::BackendStart).await;
         start_began.store(true, Ordering::SeqCst);
         starter.start(start_transport, config, as_sink).await
     });

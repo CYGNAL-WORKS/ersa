@@ -286,8 +286,8 @@ pub enum Point {
     /// Once a delete's open-elsewhere check has joined one still running,
     /// before it waits on that one.
     OpenElsewhereJoined,
-    /// Once a session's run has begun, before Core asks the adapter to
-    /// start its backend.
+    /// In a session's start task, before Core asks the adapter to start its
+    /// backend: a stop meanwhile drops the start before it began.
     BackendStart,
     /// Once a stop has asked a live session to stop, before it waits for
     /// the session to end.
