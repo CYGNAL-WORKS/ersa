@@ -27,7 +27,7 @@ The recorders (`scripts/record-claude*.mjs`) keep the same word. A recorder star
 
 Put it in `apps/shell/live/<name>.live.ts`, and import `test` and `expect` from `./harness`. The `ersa` fixture gives you:
 
-- `page`: the window, a Playwright `Page`. Find elements by role and name, as the user sees them.
+- `page`: the window, a Playwright `Page`. Find elements by role and name, as the user sees them. To check a fold is collapsed, assert the frame's `inert` and its height: Playwright counts an element at opacity 0, or inside a frame folded to no height, as visible, so `toBeHidden` fails on it.
 - `label`: the endpoint label, which the rail's foot shows as "Attached to <label>".
 - `dir`: the test's temporary folder. Make the folders and files the test picks or drops here.
 - `answerDialog(answer)`: answers the next system dialog the Interface opens, with a path, a list of paths, or `null` for Cancel. Call it before the step that opens the dialog, and await it afterward: it resolves with the command and the options the Interface asked for. A dialog that opens with no answer waiting fails the test.
