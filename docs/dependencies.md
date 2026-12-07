@@ -14,7 +14,7 @@ Both script modes also fail when `deps-policy.toml` has an exception that has ex
 
 The script exits 1 for a policy failure and 2 when it could not run: a registry did not answer, OSV-Scanner or git failed, or a lockfile is in a format it does not read. Re-run a job that exits 2 after fixing what it names; it says nothing about the dependencies.
 
-CI builds with `--locked`, so it never resolves versions `Cargo.lock` does not already name. Dependabot proposes weekly updates with a 7-day cooldown on the packages it chooses to update; its security updates are not delayed. Patch and minor updates whose checks pass merge without the owner, unless the version's leftmost non-zero part changes, as 0.61 to 0.62 does (ADR 0050). An update can also move transitive packages to versions younger than seven days, and then the age check fails the Dependabot pull request like any other: wait and re-run. An exception is the owner's to grant (below).
+CI builds with `--locked`, so it never resolves versions `Cargo.lock` does not already name. Dependabot proposes weekly updates with a 7-day cooldown on the packages it chooses to update; its security updates are not delayed. Patch and minor updates whose checks pass merge without the owner, unless the version's leftmost non-zero part changes, as 0.61 to 0.62 does (ADR 0050). An update can also move transitive packages to versions younger than seven days, and then the age check fails the Dependabot pull request like any other: wait and re-run.
 
 To run the checks locally, install [OSV-Scanner](https://github.com/google/osv-scanner) and `cargo-deny`, fetch `origin`, and run the three commands above. `age` compares with `origin/main` unless given `--base <ref>`. `vulns` finds OSV-Scanner on `PATH`, or at the path in `OSV_SCANNER`.
 
@@ -52,7 +52,7 @@ To allow a new licence, add it to `allow` in `deny.toml` and explain the choice 
 
 ## When the daily scan goes red
 
-A new advisory was published against a version already on `main`, or an exception expired.
+A new advisory was published against a version already on `main`, or an exception expired. The same advisory fails every pull request's vulnerability check, often before the daily run: an implementing session reports it and stops, and the orchestrator takes it from here, putting any exception to the owner with the fix.
 
 1. Read the job log: it names the package, version, and advisory IDs, or the exception.
 2. If a fixed version exists, update to it in a pull request. If the fix is younger than seven days, add an age exception for it in the same pull request.
