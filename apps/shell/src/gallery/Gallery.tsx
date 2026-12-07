@@ -49,7 +49,7 @@ import type { Answer } from "../session/answers";
 import { type DeletePhase, whatGoes } from "../session/deletion";
 import type { SessionView } from "../session/follow";
 import type { Draft } from "../session/questionForm";
-import { type ShelfShown, type ShelfShows, shelfTone, shownAfter, shownRequest } from "../session/shelf";
+import { type ShelfShows, shownRequest, useShelfShown } from "../session/shelf";
 import { tileOf } from "../session/tile";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { holdPartWay } from "../theme/motion";
@@ -1187,9 +1187,7 @@ function ShelfOpen({ shows, more = {} }: { shows: ShelfShows; more?: ShelfMore }
   const tiles = [shelfTiles[0] as Session, open, shelfTiles[2] as Session];
   const tile = tileOf(open);
   // Its tone is kept as the window keeps it, from what the shelf has shown.
-  const [record, setRecord] = useState<ShelfShown>();
-  const nextRecord = shownAfter(record, open.id, now);
-  if (nextRecord !== record) setRecord(nextRecord);
+  const drawn = useShelfShown(open.id, { id: open.id, pending: open.tile.pending, showsOf: () => now })!;
   return (
     <div className="gallery-shelf" data-short={short || undefined}>
       <div className="gallery-shelf-rail">
@@ -1201,7 +1199,7 @@ function ShelfOpen({ shows, more = {} }: { shows: ShelfShows; more?: ShelfMore }
           onSelect={() => {}}
           shelf={{
             id: open.id,
-            tone: shelfTone(now, nextRecord, open.tile.pending),
+            tone: drawn.tone,
             render: (domId) => (
               <Shelf id={domId} tile={tile} shows={now} onRetry={() => {}} answers={answer && { [shownRequest(shows) ?? ""]: answer }} live={live} onDecide={() => {}} onAnswer={() => {}} force={focus ? "focus" : undefined} />
             ),

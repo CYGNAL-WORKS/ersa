@@ -2,6 +2,7 @@
 // following that session's events while it is open. Kept free of React, so every decision is made, and tested,
 // here; the components only lay it out.
 
+import { useState } from "react";
 import type { Envelope, PermissionRequested, QuestionAsked } from "../protocol/agent-events.gen";
 import type { Session } from "../protocol/core-api.gen";
 import { EARLIER, type Follower, type SessionView, follow } from "./follow";
@@ -161,6 +162,24 @@ export function shownAfter(shown: ShelfShown | undefined, id: string | undefined
   const tone = shownNow ? requestTone(shows) : last.tone;
   if ((request === undefined || last.requests.has(request)) && tone === last.tone) return last;
   return { id, requests: request === undefined ? last.requests : new Set([...last.requests, request]), tone };
+}
+
+/**
+ * The open shelf's record of what it has shown, kept as it renders, and the shelf drawn from it with its tone. `held`
+ * is the shelf the window holds open; `drawn` is the one it draws, if any, with `showsOf` picking what it shows from
+ * the requests already shown, which count toward its place (R09). The record is kept by the shelf held, not the one
+ * drawn: while Core is away nothing is drawn, and the same shelf counts on from where it was once Core lists its
+ * sessions again. It changes during render, so the count is right on the render that shows the next request.
+ */
+export function useShelfShown(
+  held: string | undefined,
+  drawn: { id: string; pending: Pending[]; showsOf: (shown: ReadonlySet<string> | undefined) => ShelfShows } | undefined,
+): { shows: ShelfShows; tone: ShelfTone } | undefined {
+  const [record, setRecord] = useState<ShelfShown>();
+  const shows = drawn?.showsOf(record?.id === drawn.id ? record.requests : undefined);
+  const next = shownAfter(record, held, shows);
+  if (next !== record) setRecord(next);
+  return drawn && shows && { shows, tone: shelfTone(shows, next, drawn.pending) };
 }
 
 /** The events held start after a gap: Core let go of the session's earliest events. */

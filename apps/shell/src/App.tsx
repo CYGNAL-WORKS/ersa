@@ -31,7 +31,7 @@ import type { BackendInfo, BackendSignInEndedNotification, OutsideSession, Proje
 import { type SessionValues, newestFirst, projectOrder, sessionShown } from "./session/controls";
 import { backendLabel, contextUsed, tileOf } from "./session/tile";
 import { type Answers, type Decision, type Reply, answering } from "./session/answers";
-import { type ShelfShown, shelfAfter, shelfFollowing, shelfOf, shelfTone, shownAfter } from "./session/shelf";
+import { shelfAfter, shelfFollowing, shelfOf, useShelfShown } from "./session/shelf";
 import { sharedSubscriptions } from "./session/subscriptions";
 import { type DeletePhase, Deletion } from "./session/deletion";
 import { type Attached, attached, sendable, unreadable, waitingName } from "./session/attachments";
@@ -185,8 +185,6 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   // The session whose shelf is open, and its events, followed while it is open (FLOW-APPROVE-PERMISSION).
   const [shelfId, setShelfId] = useState<string>();
   const [shelfView, setShelfView] = useState<SessionView>();
-  // The requests the open shelf has shown since it opened, which count toward its place (R09).
-  const [shelfShown, setShelfShown] = useState<ShelfShown>();
   // The transcript and the shelf share Core's one subscription per session (session/subscriptions.ts).
   const shared = useMemo(() => sharedSubscriptions(client), [client]);
   const shelf = useMemo(() => shelfFollowing(shared, setShelfView), [shared]);
@@ -1135,29 +1133,25 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
 
   // The open shelf as the rail draws it: the session's oldest request, with its readouts as its tile shows them.
   const shelfSession = openShelf !== undefined && sessions.state === "ready" ? sessions.sessions.find((s) => s.id === openShelf) : undefined;
-  const shelfShows =
-    shelfSession &&
-    shelfOf(
-      shelfView?.id === shelfSession.id ? shelfView : undefined,
-      shelfSession.tile.pending,
-      shelfShown?.id === shelfSession.id ? shelfShown.requests : undefined,
-    );
-  // Derived as the shelf renders, so the count is right on the render that shows the next request.
-  // Kept by the shelf the window holds open, not the one drawn: while Core is away nothing is drawn, and the same
-  // shelf counts on from where it was once Core lists its sessions again (R09).
-  const nextShown = shownAfter(shelfShown, shelfId, shelfShows);
-  if (nextShown !== shelfShown) setShelfShown(nextShown);
+  const drawnShelf = useShelfShown(
+    shelfId,
+    shelfSession && {
+      id: shelfSession.id,
+      pending: shelfSession.tile.pending,
+      showsOf: (shown) => shelfOf(shelfView?.id === shelfSession.id ? shelfView : undefined, shelfSession.tile.pending, shown),
+    },
+  );
   const shelfOpen = (() => {
-    if (!shelfSession || !shelfShows) return undefined;
+    if (!shelfSession || !drawnShelf) return undefined;
     const tile = tileOf(shelfSession, backends);
     return {
       id: shelfSession.id,
-      tone: shelfTone(shelfShows, nextShown, shelfSession.tile.pending),
+      tone: drawnShelf.tone,
       render: (domId: string) => (
         <Shelf
           id={domId}
           tile={tile}
-          shows={shelfShows}
+          shows={drawnShelf.shows}
           onRetry={shelf.attached}
           answers={answers[shelfSession.id]}
           live={connected}
