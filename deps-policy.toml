@@ -60,3 +60,12 @@ package = "chrono"
 version = "0.4.45"
 reason = "Unmaintained, not vulnerable: listed in Cargo.lock only as an optional dependency of serde_with 3.24 (through Tauri 2's tauri-utils) whose feature is off, so it is never built. Ends when Tauri or serde_with drops the entry, or the advisory is withdrawn."
 expires = 2027-01-30
+
+# serde_json 1.0.157 fixes two advisories against 1.0.154; remove this once it
+# is seven days old (2026-12-14).
+[[age_exception]]
+ecosystem = "crates.io"
+package = "serde_json"
+version = "1.0.157"
+reason = "Fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650 against serde_json 1.0.154; the owner chose not to wait out the week. Ends when 1.0.157 is seven days old (2026-12-14)."
+expires = 2026-12-21

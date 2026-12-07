@@ -95,16 +95,17 @@ The requirement IDs this ticket implements and verifies, one per line.
 
 ## Area
 
-The crates or directories it touches, and what it must not touch (another ticket's area).
+The crates or directories it touches, and what it must not touch (another ticket's area). A mechanism the brief names, such as how a change goes through admission, is named in the brief's words.
 
 ## Test seams
 
-The public interfaces the tests sit at, one line each: what each catches and what it misses. When a requirement names more than one path to its behavior (a listing and a bring-in), Area and Test seams name each.
+The public interfaces the tests sit at, one line each: what each catches and what it misses. When a requirement names more than one path to its behavior (a listing and a bring-in), Area and Test seams name each. A seam inside Core names Core's fake adapter, which can hold a start and script the backend's answers; the stand-in backend is what live checks start.
 
 ## Done when
 
 - [ ] Every listed requirement has a test citing `verifies: <ID>`
 - [ ] Any further criteria in terms of the brief
+- [ ] For a refactor that makes a rule shared: for each rule, the test that shows each caller reads it
 
 ## Planning on this branch
 
