@@ -1,0 +1,137 @@
+{
+  "recorded_at": "2026-12-06T15:28:47.963Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "4f978dbd-d065-408d-8983-2fddf6b27968",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 0
+  },
+  "session_record": "record/18-session-rename.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 0,
+  "signal": null,
+  "elapsed_ms": 3766,
+  "stderr": "",
+  "stdout_lines": 26,
+  "stdout_timing_ms": [
+    884,
+    1015,
+    1019,
+    1481,
+    2132,
+    2132,
+    2132,
+    2132,
+    2136,
+    2136,
+    2142,
+    2143,
+    2160,
+    2166,
+    2167,
+    2182,
+    2183,
+    3184,
+    3184,
+    3184,
+    3184,
+    3185,
+    3185,
+    3192,
+    3193,
+    3199
+  ],
+  "sent": [
+    {
+      "t": 397,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 885,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: ok\"}]}}"
+    },
+    {
+      "t": 2160,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-rename_session-1\",\"request\":{\"subtype\":\"rename_session\",\"title\":\"Renamed live by Ersa\",\"source\":\"host\",\"session_id\":\"4f978dbd-d065-408d-8983-2fddf6b27968\"}}"
+    },
+    {
+      "t": 2167,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with the single word: done\"}]}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "Reply with the single word: ok",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    },
+    {
+      "turn": 2,
+      "control": "rename_session",
+      "got_response": true,
+      "subtype": "success"
+    },
+    {
+      "turn": 3,
+      "text": "Reply with the single word: done",
+      "got_result": true,
+      "subtype": "success",
+      "is_error": false
+    }
+  ]
+}

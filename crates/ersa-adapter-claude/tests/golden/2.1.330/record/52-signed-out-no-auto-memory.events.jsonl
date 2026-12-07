@@ -1,0 +1,2 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Reply with the single word OK.","type":"user.message"},"message_id":"37c4c327-e343-4861-ac4f-0c7383a48e2c","ts":"2026-12-06T15:32:00.327Z"}
+{"backend_version":"2.1.330","event":{"action":"log_in","code":"authentication_failed","message":"Not logged in · Please run /login","recoverable":true,"type":"error"},"message_id":"85be3f18-dbf2-44ce-abab-4a7324d2d78b","ts":"2026-12-06T15:32:00.377Z"}

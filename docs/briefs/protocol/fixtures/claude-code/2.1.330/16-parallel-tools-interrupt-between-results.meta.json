@@ -1,0 +1,146 @@
+{
+  "recorded_at": "2026-12-06T15:28:21.456Z",
+  "claude_code_version": "2.1.330",
+  "executable": "claude",
+  "args": [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "default",
+    "--setting-sources",
+    "user,project,local",
+    "--permission-prompt-tool",
+    "stdio",
+    "--await-initialize",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"node\\\" \\\"C:/Users/user/repo/scripts/scratch-guard-hook.mjs\\\"\"}]}]}}"
+  ],
+  "env_set": {
+    "CLAUDE_CODE_ENTRYPOINT": "ersa"
+  },
+  "env_removed": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "NODE_OPTIONS",
+    "TRACEPARENT",
+    "TRACESTATE",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SSE_PORT",
+    "ENABLE_IDE_INTEGRATION",
+    "CLAUDE_AGENT_SDK_VERSION"
+  ],
+  "bidirectional": true,
+  "scratch_config_dir": false,
+  "cwd_was_scratch_git_repo": true,
+  "session_id": "b3660ae6-bce2-4dcf-99e2-704dc26f9b7c",
+  "guard": {
+    "hook": "PreToolUse, every tool (scripts/scratch-guard-hook.mjs)",
+    "send_targets_allowed": [],
+    "calls_checked": 2
+  },
+  "session_record": "record/16-parallel-tools-interrupt-between-results.jsonl",
+  "session_record_verbatim_entries": [
+    "user",
+    "assistant",
+    "custom-title",
+    "ai-title",
+    "last-prompt",
+    "system/local_command",
+    "queue-operation",
+    "attachment/queued_command",
+    "system/compact_boundary"
+  ],
+  "exit_code": 1,
+  "signal": null,
+  "elapsed_ms": 24483,
+  "stderr": "",
+  "stdout_lines": 39,
+  "stdout_timing_ms": [
+    824,
+    921,
+    925,
+    1394,
+    1971,
+    1971,
+    1971,
+    1971,
+    2012,
+    2097,
+    2097,
+    2118,
+    2138,
+    2158,
+    2180,
+    2267,
+    2273,
+    2279,
+    2279,
+    2279,
+    2342,
+    2342,
+    2353,
+    2382,
+    2382,
+    2383,
+    2406,
+    2461,
+    2462,
+    2462,
+    2475,
+    2475,
+    5589,
+    22689,
+    22699,
+    22721,
+    22811,
+    22813,
+    22826
+  ],
+  "sent": [
+    {
+      "t": 333,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-init-1\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{}}}"
+    },
+    {
+      "t": 824,
+      "line": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"In one message, make two tool calls in parallel: first a Bash call that runs exactly this command: node -e \\\"setTimeout(() => {}, 20000)\\\", and second a Read of README.md. Then reply with the single word: done\"}]}}"
+    },
+    {
+      "t": 2382,
+      "line": "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"53bfa4bd-df71-4e26-8b27-67c82bddf101\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{\"command\":\"node -e \\\"setTimeout(() => {}, 20000)\\\"\",\"description\":\"Run node timer for 20 seconds\"}}}}"
+    },
+    {
+      "t": 22699,
+      "line": "{\"type\":\"control_request\",\"request_id\":\"ersa-interrupt-1\",\"request\":{\"subtype\":\"interrupt\"}}"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "text": "In one message, make two tool calls in parallel: first a Bash call that runs exactly this command: node -e \"setTimeout(() => {}, 20000)\", and second a Read of README.md. Then reply with the single word: done",
+      "waited": false
+    },
+    {
+      "turn": 2,
+      "until": "\"type\":\"tool_result\"",
+      "seen": true
+    },
+    {
+      "turn": 3,
+      "control": "interrupt",
+      "got_response": true,
+      "subtype": "success"
+    }
+  ]
+}

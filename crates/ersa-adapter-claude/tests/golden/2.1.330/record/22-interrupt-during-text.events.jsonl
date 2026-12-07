@@ -1,0 +1,4 @@
+{"backend_version":"2.1.330","event":{"origin":"human","text":"Write a long, detailed essay of about 1500 words on the history of lighthouses. Do not use any tools.","type":"user.message"},"message_id":"659c81ef-ed64-477d-be60-fa62c89fbbfe","ts":"2026-12-06T15:29:02.062Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011Chki7gQkLfMQna9pTjAY3/0","final":true,"type":"assistant.thinking"},"message_id":"ff3a29d8-dacf-46b4-869a-3ddae5a96c27","ts":"2026-12-06T15:29:11.852Z"}
+{"backend_version":"2.1.330","event":{"block_id":"msg_011Chki7gQkLfMQna9pTjAY3/1","final":true,"text":"#","type":"assistant.text"},"message_id":"fe14ac37-aba4-4068-ab59-314bcd8caafc","ts":"2026-12-06T15:29:11.861Z"}
+{"backend_version":"2.1.330","event":{"origin":"system","text":"[Request interrupted by user]","type":"user.message"},"message_id":"a3a04afe-e623-44ab-b9a4-fba147536d0b","ts":"2026-12-06T15:29:11.863Z"}
