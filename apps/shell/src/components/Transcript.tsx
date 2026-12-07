@@ -4,7 +4,7 @@ import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
 import type { Answer, Decision, Reply } from "../session/answers";
 import type { SessionView, Sending } from "../session/follow";
-import { pathName } from "../session/attachments";
+import { pathName } from "../session/format";
 import { stateText } from "../session/states";
 import { type Item, type MessageAttachment, isOpen, isOpenQuestion } from "../session/transcript";
 import { Button } from "./Button";

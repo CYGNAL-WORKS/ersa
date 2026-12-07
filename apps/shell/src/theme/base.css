@@ -41,13 +41,19 @@ body {
   white-space: nowrap;
 }
 
-/* A problem stated inline: muted text after a danger glyph, never a filled row. */
-.problem {
+/* Text led by a glyph: the glyph sits on the text's first line, however many lines the text wraps to. A problem's
+   glyph is its own ::before; any other line puts its `.glyph` first. */
+.problem,
+.glyph-line {
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: var(--space-sm);
   align-items: baseline;
   margin: 0;
+}
+
+/* A problem stated inline: muted text after a danger glyph, never a filled row. */
+.problem {
   color: var(--color-ink-muted);
   overflow-wrap: anywhere;
 }

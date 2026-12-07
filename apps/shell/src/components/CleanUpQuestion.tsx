@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { t } from "../catalog";
-import { size } from "../session/attachments";
+import { size } from "../session/format";
 import { lostParts, questionOf, questionTitle } from "../session/cleanup";
 import type { RunView } from "../session/cleanupList";
 import { Button, ButtonLabels } from "./Button";

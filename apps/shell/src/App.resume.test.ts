@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
-import { mergePatch } from "./session/arrangement";
+import { mergePatch } from "./session/settings";
 import type { BackendInfo, CoreHelloResult, OutsideSession, Session, SessionListOutsideResult, Workspace } from "./protocol/core-api.gen";
 
 afterEach(cleanup);

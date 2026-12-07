@@ -3,7 +3,7 @@
 // and sends each change as a merge patch. Kept for the window, not for each session.
 
 import { useCallback, useRef, useState } from "react";
-import { objectOr } from "./arrangement";
+import { type Settings, objectOr } from "./settings";
 
 /** What the window keeps of the workbench: whether it is open, and the width the user chose; undefined is the design's. */
 interface WorkbenchState {
@@ -45,53 +45,42 @@ export function clampWidth(width: number, { least, most }: WidthLimits): number 
 }
 
 /**
- * The workbench as the window shows it. Every change shows at once and is then sent to Core; one Core refuses or never
- * hears is left as the user set it, and nothing is said (R02). Core's settings are applied once, from the first read
- * that succeeds, and only while the user has not yet opened, closed or resized the workbench in this window: a later
- * read, on reconnecting, would otherwise undo what a refused write left in place.
+ * The workbench as the window shows it, from Core's settings (`settings`) until the user first opens, closes or
+ * resizes it in this window, and as the user set it from then on. Every change shows at once and is then sent to Core;
+ * one Core refuses or never hears is left as the user set it, and nothing is said (R02): a later read, on
+ * reconnecting, would otherwise undo what a refused write left in place.
  */
-export function useWorkbench(save: (patch: WorkbenchPatch) => Promise<unknown>) {
-  const [state, setState] = useState<WorkbenchState>(CLOSED);
-  // Set once Core's settings are applied, or once the user has changed the workbench, whichever is first.
-  const settled = useRef(false);
+export function useWorkbench(settings: Settings) {
+  const { change } = settings;
+  // The workbench as Core keeps it, for the user's first change to start from.
+  const kept = useRef(CLOSED);
+  kept.current = workbenchOf(settings.settings);
+  // As the user set it here; undefined until the first change.
+  const [own, setOwn] = useState<WorkbenchState>();
   // Whether it opens and closes with motion: only once the user has opened or closed it here, so a window that starts
   // with it kept open shows it at once.
   const [eases, setEases] = useState(false);
 
-  /** Core's settings, read on a connection. */
-  const read = useCallback((settings: unknown) => {
-    if (settled.current) return;
-    settled.current = true;
-    setState(workbenchOf(settings));
-  }, []);
-
-  const send = useCallback(
-    (patch: WorkbenchPatch) => {
-      settled.current = true;
+  /** `to` shown at once, and `patch` sent to Core when there is one. */
+  const set = useCallback(
+    (to: Partial<WorkbenchState>, patch?: WorkbenchPatch) => {
+      setOwn((s) => ({ ...(s ?? kept.current), ...to }));
       // Best effort: a refused write leaves the workbench as the user set it, in this window alone.
-      save(patch).catch(() => {});
+      if (patch) change(patch).catch(() => {});
     },
-    [save],
+    [change],
   );
 
   const setOpen = useCallback(
     (open: boolean) => {
-      setState((s) => ({ ...s, open }));
       setEases(true);
-      send({ workbench: { open } });
+      set({ open }, { workbench: { open } });
     },
-    [send],
+    [set],
   );
 
   /** A width the user chose, shown at once; `keep` sends it to Core too, as a drag ends or a key moves the edge. */
-  const resize = useCallback(
-    (width: number, keep: boolean) => {
-      setState((s) => ({ ...s, width }));
-      if (keep) send({ workbench: { width } });
-      else settled.current = true;
-    },
-    [send],
-  );
+  const resize = useCallback((width: number, keep: boolean) => set({ width }, keep ? { workbench: { width } } : undefined), [set]);
 
-  return { ...state, eases, read, setOpen, resize };
+  return { ...(own ?? kept.current), eases, setOpen, resize };
 }

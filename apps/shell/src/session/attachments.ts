@@ -4,6 +4,7 @@
 
 import { t } from "../catalog";
 import type { Attachment, AttachmentInspectResult } from "../protocol/core-api.gen";
+import { pathName, size } from "./format";
 
 /** One attachment as the composer holds it: what `attachment.inspect` said of a path the user picked. */
 export interface Attached {
@@ -20,21 +21,6 @@ export interface Attached {
   inline?: { media_type: string; data: string };
   /** Why Ersa can't send it, said beside it; the message waits until it is removed (FLOW-SEND-MESSAGE-R10). */
   problem?: string;
-}
-
-/** A size as people read one: bytes, then KB, MB and GB in steps of 1024. */
-export function size(bytes: number): string {
-  const units = ["composer.attachment.kilobytesDetail", "composer.attachment.megabytesDetail", "composer.attachment.gigabytesDetail"] as const;
-  if (bytes < 1024) return t("composer.attachment.bytesDetail", { count: bytes });
-  let value = bytes / 1024;
-  let unit = 0;
-  // Promoted on the value as shown, so a size just under a unit reads as one of it, not 1024 of the one below.
-  const shown = (v: number) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
-  while (shown(value) >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return t(units[unit] ?? units[0], { size: value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value)) });
 }
 
 /**
@@ -74,11 +60,6 @@ export function attached(info: AttachmentInspectResult, workspace?: string): Att
 export function willCopy(a: Attached, workspace: string | undefined): boolean {
   if (a.copied === undefined || a.copied.workspace !== workspace) return a.kind !== "image";
   return a.copied.copied;
-}
-
-/** A path's last part, by either slash and past any trailing one: `notes/todo.md` is `todo.md`. */
-export function pathName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
 /** A path Ersa couldn't read, as it no longer exists: named by its last part and marked with why (R10). */

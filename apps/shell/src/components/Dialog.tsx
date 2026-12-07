@@ -112,7 +112,7 @@ export function Dialog({ title, children, detail, actions, busy = false, onCance
 /** What would be lost, led by a caution glyph, in ink; nothing when nothing is. */
 export function DialogLoss({ children }: { children: ReactNode }) {
   return (
-    <p className="dialog-loss">
+    <p className="dialog-loss glyph-line">
       <span className="glyph" data-tone="caution" aria-hidden="true" />
       <span>{children}</span>
     </p>

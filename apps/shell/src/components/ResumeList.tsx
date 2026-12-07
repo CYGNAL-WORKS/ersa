@@ -115,7 +115,7 @@ export function ResumeList({
           )}
           {view.state === "error" && <Problem lead={t("resumeList.readError")} reason={view.message} />}
           {view.state === "ready" && view.incomplete && (
-            <p className="resume-list-incomplete" role="status">
+            <p className="resume-list-incomplete glyph-line" role="status">
               <span className="glyph" data-tone="caution" aria-hidden="true" />
               <span>{t("resumeList.incompleteNote")}</span>
             </p>

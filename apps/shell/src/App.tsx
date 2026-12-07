@@ -31,7 +31,7 @@ import type { BackendInfo, BackendSignInEndedNotification, OutsideSession, Proje
 import { type SessionValues, newestFirst, projectOrder, sessionShown } from "./session/controls";
 import { backendLabel, contextUsed, tileOf } from "./session/tile";
 import { type Answers, type Decision, type Reply, answering } from "./session/answers";
-import { type ShelfShown, shelfAfter, shelfFollowing, shelfOf, shelfTone, shownAfter } from "./session/shelf";
+import { shelfAfter, shelfFollowing, shelfOf, useShelfShown } from "./session/shelf";
 import { sharedSubscriptions } from "./session/subscriptions";
 import { type DeletePhase, Deletion } from "./session/deletion";
 import { type Attached, attached, sendable, unreadable, waitingName } from "./session/attachments";
@@ -46,6 +46,7 @@ import { StartStop, lastUsedFrom, readBackends, rememberPatch, startSession } fr
 import { mergeWorkspaces } from "./session/workspaces";
 import { useWorkbench } from "./session/workbench";
 import { useArchiveSetting } from "./session/archiveInactive";
+import { useSettings } from "./session/settings";
 import { useCleanUp } from "./session/cleanupList";
 import { useResumeList } from "./session/resumeList";
 import { type RawLogReader, type RawLogView, readRawLog } from "./session/rawLog";
@@ -158,24 +159,17 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const [resuming, setResuming] = useState<Record<string, Sending>>({});
   // Forks on their way from a tile or row, and why the last was refused, by the original's id.
   const [forking, setForking] = useState<Record<string, Sending>>({});
-  // Core's settings, written as a merge patch: the rail's arrangement, the workbench and Storage's settings each send
-  // theirs here.
+  // Core's settings, read on each connection and changed by merge patches: the rail's arrangement, the workbench and
+  // Storage's settings each read theirs from here and send their changes through it.
   const saveSettings = useCallback((patch: object) => client.call("settings.set", { patch }), [client]);
+  const settings = useSettings(saveSettings, describeError);
+  const { read: readSettings, readFailed: settingsUnread, change: changeSettings } = settings;
   // How the rail is arranged (FLOW-ORGANIZE-SESSIONS): kept in Core's settings and read on each connection.
-  const {
-    arrangement,
-    reading: arranging,
-    problem: arrangeProblem,
-    change: arrange,
-    read: readArrangement,
-    readFailed: arrangementUnread,
-  } = useRailArrangement(saveSettings, describeError);
+  const { arrangement, reading: arranging, problem: arrangeProblem, change: arrange } = useRailArrangement(settings);
   // The workbench, open or closed and its width, kept in Core's settings for the window (FLOW-READ-RAW-LOG-R02).
-  const workbench = useWorkbench(saveSettings);
-  const readWorkbench = workbench.read;
+  const workbench = useWorkbench(settings);
   // Storage's Archive inactive sessions (FLOW-CLEAN-UP-R15), read with the rest of the settings and sent as a change.
-  const archiveSetting = useArchiveSetting(saveSettings, describeError);
-  const { read: readArchive, unread: archiveUnread } = archiveSetting;
+  const archiveSetting = useArchiveSetting(settings);
   // Storage's Clean up list (FLOW-CLEAN-UP, steps 5 to 7), read each time the settings page opens while Core is reached.
   const cleanUp = useCleanUp(client, describeError);
   // The Resume list (FLOW-RESUME-SESSION-R34, R35): read each time it is shown, and the row being brought in.
@@ -185,8 +179,6 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   // The session whose shelf is open, and its events, followed while it is open (FLOW-APPROVE-PERMISSION).
   const [shelfId, setShelfId] = useState<string>();
   const [shelfView, setShelfView] = useState<SessionView>();
-  // The requests the open shelf has shown since it opened, which count toward its place (R09).
-  const [shelfShown, setShelfShown] = useState<ShelfShown>();
   // The transcript and the shelf share Core's one subscription per session (session/subscriptions.ts).
   const shared = useMemo(() => sharedSubscriptions(client), [client]);
   const shelf = useMemo(() => shelfFollowing(shared, setShelfView), [shared]);
@@ -510,22 +502,19 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     client.call("settings.get").then(
       (read) => {
         if (!live) return;
-        readArrangement(read);
-        readWorkbench(read);
-        readArchive(read);
+        readSettings(read);
         setLastUsed(lastUsedFrom(read));
       },
       (error) => {
         if (!live) return;
-        arrangementUnread(describeError(error));
-        archiveUnread(error);
+        settingsUnread(error);
         setLastUsed({});
       },
     );
     return () => {
       live = false;
     };
-  }, [client, link, readArrangement, arrangementUnread, readWorkbench, readArchive, archiveUnread]);
+  }, [client, link, readSettings, settingsUnread]);
 
   // Each host's name, by id, read on each new connection: the rail names a project's host when it is not this
   // machine. Best effort: a host not listed, or a read that failed or has not answered, is named by its id.
@@ -651,7 +640,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     if (showing.current === "archived") arrange(choicePatch({ show: "active" }));
     setLastUsed((l) => ({ ...l, [values.project_id]: values }));
     // Best effort: a failure only means the screen starts at these values in this window alone.
-    client.call("settings.set", { patch: rememberPatch(values) }).catch(() => {});
+    changeSettings(rememberPatch(values)).catch(() => {});
     connection.current?.reload("sessions");
     // A first message that did not go through stays with its session, as any message sent from its composer does: why,
     // which its follower starts from, and, when it is to go again, the words and attachments, the refused one marked.
@@ -1135,29 +1124,25 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
 
   // The open shelf as the rail draws it: the session's oldest request, with its readouts as its tile shows them.
   const shelfSession = openShelf !== undefined && sessions.state === "ready" ? sessions.sessions.find((s) => s.id === openShelf) : undefined;
-  const shelfShows =
-    shelfSession &&
-    shelfOf(
-      shelfView?.id === shelfSession.id ? shelfView : undefined,
-      shelfSession.tile.pending,
-      shelfShown?.id === shelfSession.id ? shelfShown.requests : undefined,
-    );
-  // Derived as the shelf renders, so the count is right on the render that shows the next request.
-  // Kept by the shelf the window holds open, not the one drawn: while Core is away nothing is drawn, and the same
-  // shelf counts on from where it was once Core lists its sessions again (R09).
-  const nextShown = shownAfter(shelfShown, shelfId, shelfShows);
-  if (nextShown !== shelfShown) setShelfShown(nextShown);
+  const drawnShelf = useShelfShown(
+    shelfId,
+    shelfSession && {
+      id: shelfSession.id,
+      pending: shelfSession.tile.pending,
+      showsOf: (shown) => shelfOf(shelfView?.id === shelfSession.id ? shelfView : undefined, shelfSession.tile.pending, shown),
+    },
+  );
   const shelfOpen = (() => {
-    if (!shelfSession || !shelfShows) return undefined;
+    if (!shelfSession || !drawnShelf) return undefined;
     const tile = tileOf(shelfSession, backends);
     return {
       id: shelfSession.id,
-      tone: shelfTone(shelfShows, nextShown, shelfSession.tile.pending),
+      tone: drawnShelf.tone,
       render: (domId: string) => (
         <Shelf
           id={domId}
           tile={tile}
-          shows={shelfShows}
+          shows={drawnShelf.shows}
           onRetry={shelf.attached}
           answers={answers[shelfSession.id]}
           live={connected}

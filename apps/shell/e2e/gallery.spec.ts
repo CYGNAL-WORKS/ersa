@@ -17,6 +17,11 @@ for (const theme of ["light", "dark"]) {
     test(`${component} in ${theme}`, async ({ page }) => {
       // The shelf lies beside a rail-wide tile, wider than a theme's column at the default width.
       if (component === "Shelf") await page.setViewportSize({ width: 1600, height: 900 });
+      // The dev server's console stays clear: a specimen that throws on purpose is marked so, and logs nothing.
+      const errors: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
       const url = `/gallery.html?component=${component}&theme=${theme}`;
       await page.goto(url);
       await page.evaluate(async () => {
@@ -30,6 +35,7 @@ for (const theme of ["light", "dark"]) {
       }
       const section = page.locator(`[data-theme="${theme}"] [data-component="${component}"]`);
       await expect(section).toHaveScreenshot(`${component}-${theme}.png`);
+      expect(errors).toEqual([]);
     });
   }
 }

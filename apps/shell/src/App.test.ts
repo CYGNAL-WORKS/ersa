@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropAnimations, fakeAnimations, motionSetting } from "./theme/motion/testing";
 import { App } from "./App";
-import { mergePatch } from "./session/arrangement";
+import { mergePatch } from "./session/settings";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
 import type { DragDrop, ShellControl } from "./core/shell";
 import type { BackendInfo, CoreHelloResult, Project, Session, Tile, Workspace } from "./protocol/core-api.gen";

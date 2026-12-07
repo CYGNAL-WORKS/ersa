@@ -49,7 +49,7 @@ import type { Answer } from "../session/answers";
 import { type DeletePhase, whatGoes } from "../session/deletion";
 import type { SessionView } from "../session/follow";
 import type { Draft } from "../session/questionForm";
-import { type ShelfShown, type ShelfShows, shelfTone, shownAfter, shownRequest } from "../session/shelf";
+import { type ShelfShows, shownRequest, useShelfShown } from "../session/shelf";
 import { tileOf } from "../session/tile";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { holdPartWay } from "../theme/motion";
@@ -1125,6 +1125,8 @@ interface ShelfMore {
   settle?: boolean;
   /** Its tile waits on a question, whatever the shelf shows. */
   asks?: boolean;
+  /** Throws as it renders, on purpose: the shelf's own boundary shows instead. */
+  throws?: boolean;
 }
 
 /** Every part a menu has (docs/design/RAIL.md, Menus), as the arrange and tile menus will use them. */
@@ -1185,9 +1187,7 @@ function ShelfOpen({ shows, more = {} }: { shows: ShelfShows; more?: ShelfMore }
   const tiles = [shelfTiles[0] as Session, open, shelfTiles[2] as Session];
   const tile = tileOf(open);
   // Its tone is kept as the window keeps it, from what the shelf has shown.
-  const [record, setRecord] = useState<ShelfShown>();
-  const nextRecord = shownAfter(record, open.id, now);
-  if (nextRecord !== record) setRecord(nextRecord);
+  const drawn = useShelfShown(open.id, { id: open.id, pending: open.tile.pending, showsOf: () => now })!;
   return (
     <div className="gallery-shelf" data-short={short || undefined}>
       <div className="gallery-shelf-rail">
@@ -1199,7 +1199,7 @@ function ShelfOpen({ shows, more = {} }: { shows: ShelfShows; more?: ShelfMore }
           onSelect={() => {}}
           shelf={{
             id: open.id,
-            tone: shelfTone(now, nextRecord, open.tile.pending),
+            tone: drawn.tone,
             render: (domId) => (
               <Shelf id={domId} tile={tile} shows={now} onRetry={() => {}} answers={answer && { [shownRequest(shows) ?? ""]: answer }} live={live} onDecide={() => {}} onAnswer={() => {}} force={focus ? "focus" : undefined} />
             ),
@@ -1243,7 +1243,7 @@ const shelfStates: [string, ShelfShows, more?: ShelfMore][] = [
   ["Reading failed", { state: "failed", message: "the session's events could not be read" }],
   ["A request Ersa can't show", { state: "unknown" }],
   // A request whose flags didn't arrive: the boundary check stops these, and the shelf's own boundary is the last guard.
-  ["A request that can't be drawn", { state: "permission", request: { ...shelfRequest, flags: undefined as never } }],
+  ["A request that can't be drawn", { state: "permission", request: { ...shelfRequest, flags: undefined as never } }, { throws: true }],
   ["Keyboard focus on the shelf itself", { state: "permission", request: shelfRequest }, { focus: true }],
   ["An answer on its way", { state: "permission", request: shelfRequest }, { answer: { state: "sending", decision: "allow" } }],
   ["An answer refused", { state: "permission", request: shelfRequest }, { answer: { state: "failed", message: "the session has ended" } }],
@@ -1274,6 +1274,20 @@ const deleteStates: [string, Exclude<DeletePhase, { kind: "deleted" }>][] = [
   ["Deleting", { kind: "deleting", earlier: false, goes: counted({ uncommitted: 3 }) }],
   ["Deletion failed", { kind: "failed", earlier: false, reason: "The folder is in use by another program: C:\\Users\\me\\.ersa\\workspaces\\ersa-7" }],
 ];
+
+/**
+ * Marks a specimen that throws on purpose, for its error boundary to show. Draws only its children; the gallery's root
+ * finds its name in a caught error's component stack and logs nothing for it (`expectedThrow`), so the console keeps
+ * errors for what is really wrong.
+ */
+export function ExpectedThrow({ children }: { children: ReactNode }) {
+  return children;
+}
+
+/** Whether a caught error was thrown beneath an `ExpectedThrow`, from the component stack React gives with it. */
+export function expectedThrow(componentStack: string | undefined): boolean {
+  return componentStack?.includes(`at ${ExpectedThrow.name} `) ?? false;
+}
 
 /** Throws while rendering, as a component given data it cannot read would. */
 function Unreadable(): never {
@@ -1714,7 +1728,16 @@ const entries: Entry[] = [
   {
     name: "Shelf",
     wide: true,
-    states: shelfStates.map(([label, shows, more]) => [label, <ShelfOpen shows={shows} more={more} />]),
+    states: shelfStates.map(([label, shows, more]) => [
+      label,
+      more?.throws ? (
+        <ExpectedThrow>
+          <ShelfOpen shows={shows} more={more} />
+        </ExpectedThrow>
+      ) : (
+        <ShelfOpen shows={shows} more={more} />
+      ),
+    ]),
   },
   {
     // A file or folder in a message in the transcript (FLOW-SEND-MESSAGE-R11; DESIGN.md, Layout): its states, and its path as
@@ -1865,7 +1888,9 @@ const entries: Entry[] = [
       [
         "A session that cannot be shown",
         <ErrorBoundary what="This session">
-          <Unreadable />
+          <ExpectedThrow>
+            <Unreadable />
+          </ExpectedThrow>
         </ErrorBoundary>,
       ],
     ],

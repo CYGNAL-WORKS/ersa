@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { t } from "../catalog";
 import type { RawLogEntry } from "../protocol/core-api.gen";
-import { size } from "../session/attachments";
+import { size } from "../session/format";
 import { indentJson, lineBytes, lineText, rawLogTime } from "../session/rawLogText";
 import { useSizeEase } from "../theme/motion";
 import { CopyButton } from "./CopyButton";

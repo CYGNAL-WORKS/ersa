@@ -3,7 +3,8 @@
 // Settings), so it survives a restart of Ersa and of Core (R13); the window only reads it and sends changes as merge
 // patches. Pins and sections are the sessions' own and live in Core's records, not here.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { type Settings, type Unread, objectOr } from "./settings";
 
 /** How the rail groups the sessions after the Pinned group, named as `rail.group_by` names it. */
 export type GroupBy = "project" | "section" | "date" | "none";
@@ -81,23 +82,6 @@ export function arrangementOf(settings: unknown): RailArrangement {
   return { groupBy, sortBy, show, collapsed, collapsedStarted };
 }
 
-/** `target` with `patch` merged in, as RFC 7386 gives: objects merge key by key, null removes, anything else replaces. */
-export function mergePatch(target: unknown, patch: unknown): unknown {
-  const changes = objectOr(patch);
-  if (!changes) return patch;
-  const out: Record<string, unknown> = { ...objectOr(target) };
-  for (const [key, value] of Object.entries(changes)) {
-    if (value === null) delete out[key];
-    else out[key] = mergePatch(out[key], value);
-  }
-  return out;
-}
-
-/** `value` as a JSON object, or undefined when it is anything else. */
-export function objectOr(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-}
-
 /** A problem with the arrangement the rail says: it could not be read, or a change could not be saved. */
 export interface ArrangeProblem {
   kind: "read" | "save";
@@ -105,48 +89,28 @@ export interface ArrangeProblem {
 }
 
 /**
- * The rail's arrangement as the window shows it: Core's settings as last read, with each change Core has saved since
- * and each still on its way merged in, so the rail changes at once. A change Core refuses is dropped, so the rail
- * shows what Core has, and the rail says why until the next change (FLOW-ORGANIZE-SESSIONS, Saving fails).
+ * The rail's arrangement as the window shows it, from Core's settings (`settings`), so the rail changes at once and a
+ * change Core refuses is dropped. The rail says why a change was refused until its next change, and that the settings
+ * can't be read until a later read succeeds or the user changes the arrangement (FLOW-ORGANIZE-SESSIONS, Saving fails).
+ * Only the rail's own changes count: another setting's refusal is not the rail's to say.
  */
-export function useRailArrangement(save: (patch: Patch) => Promise<unknown>, describe: (error: unknown) => string) {
-  // Core's settings, as last read and with every saved change merged in; undefined until first read.
-  const [stored, setStored] = useState<{ settings: unknown }>();
-  const [pending, setPending] = useState<{ id: number; patch: Patch }[]>([]);
-  const [problem, setProblem] = useState<ArrangeProblem>();
-  const nextId = useRef(0);
-  const arrangement = arrangementOf(pending.reduce((settings, p) => mergePatch(settings, p.patch), stored?.settings));
+export function useRailArrangement(settings: Settings) {
+  const { change: send, unread } = settings;
+  // Why the rail's last change was refused, until its next change.
+  const [refused, setRefused] = useState<string>();
+  // The failed read the user has changed the arrangement since, which the rail no longer says.
+  const [dismissed, setDismissed] = useState<Unread>();
+  const problem: ArrangeProblem | undefined =
+    unread && unread !== dismissed ? { kind: "read", message: unread.message } : refused !== undefined ? { kind: "save", message: refused } : undefined;
   const change = useCallback(
     (patch: Patch) => {
-      const id = nextId.current++;
-      setPending((p) => [...p, { id, patch }]);
-      setProblem(undefined);
-      const settle = () => setPending((p) => p.filter((c) => c.id !== id));
-      save(patch).then(
-        () => {
-          setStored((s) => ({ settings: mergePatch(s?.settings, patch) }));
-          settle();
-        },
-        (error) => {
-          setProblem({ kind: "save", message: describe(error) });
-          settle();
-        },
-      );
+      setRefused(undefined);
+      setDismissed(unread);
+      send(patch).catch((message: string) => setRefused(message));
     },
-    [save, describe],
+    [send, unread],
   );
-  /** Core's settings, read on each connection. */
-  const read = useCallback((settings: unknown) => {
-    setStored({ settings });
-    // Read now, so an earlier failure to read no longer holds; a refused change still does.
-    setProblem((p) => (p?.kind === "read" ? undefined : p));
-  }, []);
-  /** They could not be read: the rail is arranged by the defaults and says why. */
-  const readFailed = useCallback((message: string) => {
-    setStored((s) => s ?? { settings: {} });
-    setProblem({ kind: "read", message });
-  }, []);
-  return { arrangement, reading: stored === undefined, problem, change, read, readFailed };
+  return { arrangement: arrangementOf(settings.settings), reading: settings.reading, problem, change };
 }
 
 /** Now, taken again just after each local midnight: what the date groups count from (FLOW-ORGANIZE-SESSIONS-R07). */

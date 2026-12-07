@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttachmentInspectResult } from "../protocol/core-api.gen";
-import { type Attached, INLINE_MAX, addAll, attached, detail, overInline, pastedImage, sendable, size, willCopy, waitingName } from "./attachments";
+import { type Attached, INLINE_MAX, addAll, attached, detail, overInline, pastedImage, sendable, willCopy, waitingName } from "./attachments";
 
 const info = (over: Partial<AttachmentInspectResult>): AttachmentInspectResult => ({
   path: "D:\\work\\repo\\notes.md",
@@ -19,15 +19,6 @@ describe("an attachment's detail", () => {
     expect(detail(info({ lines: 1 }))).toBe("1 line");
     expect(detail(info({ size_bytes: 3 * 1024 * 1024 }))).toBe("3 MB");
     expect(detail(info({ kind: "folder", size_bytes: undefined }))).toBe("Folder");
-  });
-
-  it("reads sizes in steps of 1024, with one decimal under ten", () => {
-    expect(size(512)).toBe("512 bytes");
-    expect(size(1)).toBe("1 byte");
-    expect(size(1536)).toBe("1.5 KB");
-    expect(size(1024)).toBe("1 KB");
-    expect(size(5 * 1024 * 1024 * 1024)).toBe("5 GB");
-    expect(size(1024 * 1024 - 1)).toBe("1 MB");
   });
 });
 

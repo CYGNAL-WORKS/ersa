@@ -1176,16 +1176,6 @@ Ersa couldn't open the dialog to add attachments. Try again.
 
 Attachments
 
-### `composer.attachment.bytesDetail`
-
-#### `one`
-
-{count} byte
-
-#### `other`
-
-{count} bytes
-
 ### `composer.attachment.linesDetail`
 
 #### `one`
@@ -1203,18 +1193,6 @@ Folder
 ### `composer.attachment.copiedNote`
 
 Will be copied into the workspace's .ersa folder
-
-### `composer.attachment.kilobytesDetail`
-
-{size} KB
-
-### `composer.attachment.megabytesDetail`
-
-{size} MB
-
-### `composer.attachment.gigabytesDetail`
-
-{size} GB
 
 ### `composer.attachment.removeLabel`
 
@@ -1831,6 +1809,30 @@ Trust
 ### `trust.question.cancelButton`
 
 Cancel
+
+## `format`
+
+### `format.bytesDetail`
+
+#### `one`
+
+{count} byte
+
+#### `other`
+
+{count} bytes
+
+### `format.kilobytesDetail`
+
+{size} KB
+
+### `format.megabytesDetail`
+
+{size} MB
+
+### `format.gigabytesDetail`
+
+{size} GB
 
 ## `errors`
 

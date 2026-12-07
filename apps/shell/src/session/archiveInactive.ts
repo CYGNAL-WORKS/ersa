@@ -3,7 +3,7 @@
 // reads it from the settings it reads on each connection and sends a change as a merge patch.
 
 import { useCallback, useState } from "react";
-import { objectOr } from "./arrangement";
+import { type Settings, objectOr } from "./settings";
 import type { Sending } from "./follow";
 
 /** The days the setting can take, after Never. */
@@ -30,34 +30,31 @@ export function archivePatch(days: ArchiveDays | undefined): ArchivePatch {
 export type ArchiveView = { state: "loading" } | { state: "ready"; value: ArchiveDays | undefined } | { state: "error"; message: string };
 
 /**
- * Archive inactive sessions in the window. Core's settings set it on each connection's read; a choice shows at once
- * while it is sent, and one Core refuses goes back to the value in force, with the reason in `changing`
- * (docs/design/SETTINGS.md, A setting's states).
+ * Archive inactive sessions in the window, from Core's settings (`settings`): still being read, not readable when the
+ * last read failed, else the value in force. A choice shows at once while it is sent, and one Core refuses goes back
+ * to the value in force, with the reason in `changing` (docs/design/SETTINGS.md, A setting's states).
  */
-export function useArchiveSetting(save: (patch: ArchivePatch) => Promise<unknown>, describe: (error: unknown) => string) {
-  const [view, setView] = useState<ArchiveView>({ state: "loading" });
+export function useArchiveSetting(settings: Settings) {
+  const { change, unread } = settings;
   const [changing, setChanging] = useState<Sending>();
-
-  /** Core's settings, read on a connection. */
-  const read = useCallback((settings: unknown) => setView({ state: "ready", value: archiveDaysOf(settings) }), []);
-  const unread = useCallback((error: unknown) => setView({ state: "error", message: describe(error) }), [describe]);
+  const view: ArchiveView = unread
+    ? { state: "error", message: unread.message }
+    : settings.reading
+      ? { state: "loading" }
+      : { state: "ready", value: archiveDaysOf(settings.settings) };
+  const ready = view.state === "ready";
 
   const choose = useCallback(
     (days: ArchiveDays | undefined) => {
-      if (view.state !== "ready") return;
-      const inForce = view.value;
-      setView({ state: "ready", value: days });
+      if (!ready) return;
       setChanging({ state: "sending" });
-      save(archivePatch(days)).then(
+      change(archivePatch(days)).then(
         () => setChanging(undefined),
-        (error) => {
-          setView((now) => (now.state === "ready" ? { state: "ready", value: inForce } : now));
-          setChanging({ state: "failed", message: describe(error) });
-        },
+        (message: string) => setChanging({ state: "failed", message }),
       );
     },
-    [view, save, describe],
+    [ready, change],
   );
 
-  return { view, changing, read, unread, choose };
+  return { view, changing, choose };
 }
