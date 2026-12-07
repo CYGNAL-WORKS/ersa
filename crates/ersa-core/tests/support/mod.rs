@@ -654,20 +654,25 @@ fn template_repo(branch: &str) -> PathBuf {
 /// folder that is there but holds no commit is moved aside and removed
 /// first.
 ///
-/// It is made in a folder of its own and renamed into place only when
-/// whole, so a test never copies a half-made template. Test binaries run
-/// side by side may each make one: renaming onto a folder that is already
-/// there fails, and the one that lost the race removes its own.
+/// Test binaries run side by side: one at a time checks and makes
+/// templates, holding a lock on a file in `templates`, so none moves aside
+/// a template another has just made good and is copying from. A template
+/// is made in a folder of its own and renamed into place only when whole,
+/// so a test never copies a half-made one.
 pub fn ensure_template(templates: &Path, template: &Path, branch: &str) {
+    std::fs::create_dir_all(templates).expect("create the templates' folder");
+    let lock = std::fs::File::create(templates.join(".lock")).expect("open the templates' lock");
+    // Let go when `lock` is dropped, or when the binary ends.
+    lock.lock().expect("lock the templates");
     if template.exists() && !holds_a_commit(template) {
-        // Moved before it is removed, so no other binary finds it half
-        // removed in its place; the temporary folder's clean-up removes it.
+        // Moved before it is removed, so no binary copying from it finds it
+        // half removed in its place; the temporary folder's clean-up
+        // removes it.
         let aside = tempfile::tempdir_in(templates).expect("a folder to remove a template in");
         std::fs::rename(template, aside.path().join("damaged"))
             .expect("move the damaged template aside");
     }
     if !template.exists() {
-        std::fs::create_dir_all(&templates).expect("create the templates' folder");
         let making = tempfile::tempdir_in(&templates).expect("a folder to make a template in");
         fresh_git_repo_on(making.path(), branch);
         // On success the folder is moved and `making`'s clean-up finds
