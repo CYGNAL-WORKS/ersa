@@ -10,13 +10,12 @@ How the orchestration session runs the engineering loop: cut tickets, start impl
 ## Start implementing sessions
 
 - One session per unblocked ticket, each in its own git worktree, never in the integration checkout.
-- The prompt is short: "Implement issue #n with the `implement-ticket` skill", plus anything the issue cannot carry (a merged PR to build on, a decision from the owner, quoted in his words). A claim it makes about what a brief or ADR says quotes the line. It never asks for a process priority. A prompt that lets a session run a backend's real CLI has the run's refusals and redaction built and tested before any real run; the owner's limits are in `CLAUDE.md` (Stack).
+- The prompt is short: "Implement issue #n with the `implement-ticket` skill", plus anything the issue cannot carry (a merged PR to build on, a decision from the owner, quoted in his words). A claim it makes about what a brief or ADR says quotes the line. It never asks for a process priority, and it leaves out the rules every session already reads in `CLAUDE.md` (Stack: the owner's machine and limits) and the skill. A prompt that lets a session run a backend's real CLI has the run's refusals and redaction built and tested before any real run.
 - To change what a published ticket asks (move an item to another ticket, drop one), edit the issue's body (`gh issue edit <n> --body-file`): Docket's reviewers read its title and body, never its comments. A session whose pull request is open then needs a new commit for a fresh round (`merge-review.md`, Pushing).
 - On a turn another session's message began, the app refuses to start a session: give work someone asked for to an idle session with room (`SendMessage`), else propose its card and tell the owner at once, with `PushNotification`, that it waits on his click.
 - Start the next unblocked `ready-for-agent` tickets as slots free, about four implementing sessions at once, without asking the owner. Start work the owner asked for; a proposal card is only for work nobody asked for, and it waits for his click.
 - A session idle with no pull request an hour after its turn ended has stalled: inspect its worktree's diff, then resume it or take over. A decision that must reach a session whose turn never ends goes in after you stop that turn.
-- Archive a session you started once its pull request has merged; never delete one.
-- Never ask a session to rewrite a pushed branch. A tidy-up of one is a new branch and a new pull request (`merge-review.md`, Pushing).
+- Archive a session you started once its pull request has merged, after `cargo clean` in its worktree if its `target/` is still there: the app keeps the worktree, build output included, for a later session.
 
 ## Review a pull request
 
@@ -48,6 +47,11 @@ A separate planning pull request costs a review, a queue merge and a merge of ma
 - A pull request Docket shows at `merging` for 20 minutes may never have entered the queue. Read its entry: `gh api graphql -f query='{repository(owner:"CYGNAL-WORKS",name:"ersa"){pullRequest(number:<n>){id mergeQueueEntry{position}}}}'`. With no entry, a `Merge review` status that passed on its head, and neither `hold` nor an owner's label, enqueue it (`gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:"<id>"}){clientMutationId}}'`): the queue still builds and checks the merge.
 - After a merge, `git pull` in the integration checkout and report to the owner in a few lines: the calls its **Calls** marks `(may overrule)`, then how many others it made, so he can overrule one.
 - When a batch's last ticket merges, run the live checks on `main` (`docs/agents/live-checks.md`) and file what fails: a ticket runs only the live checks it finds reading what it changes, so one it missed can be stale. Then cut one more ticket: a retirement ticket for the surface the batch replaced (a control moved elsewhere, a list a tree superseded), found by reading the batch's briefs' "Built so far" against the interface. Surface no ticket retires is what the owner finds by hand.
+
+## Each day
+
+- Read the scheduled runs (`gh run list --event schedule --limit 6`). A failed or cancelled run is a defect on `main`, never a chance failure: for Admission, read the issue it filed or commented on and start its ticket that day; a red Dependencies run is handled as `docs/dependencies.md` (When the daily scan goes red) says.
+- Delete every archived session whose pull request merged (`delete_session`). Keep an archived session with no merged pull request until its worktree and branch are checked for work nothing records.
 
 ## Train the harness
 
