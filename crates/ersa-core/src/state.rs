@@ -289,9 +289,6 @@ pub enum Point {
     /// In a session's start task, before Core asks the adapter to start its
     /// backend: a stop meanwhile drops the start before it began.
     BackendStart,
-    /// Once a stop has asked a live session to stop, before it waits for
-    /// the session to end.
-    StopAsked,
 }
 
 /// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]

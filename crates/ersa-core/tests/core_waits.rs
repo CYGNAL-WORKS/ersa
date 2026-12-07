@@ -385,13 +385,15 @@ fn a_cancelled_start_is_given_10_seconds_to_exit() {
 
 /// A stop that interrupts a start ends the session once the half-started
 /// process reports its exit, and, for one that never reports it, once the
-/// grace has run out.
+/// grace has run out, counted from when the interrupted start let go: here
+/// two seconds after the stop.
 // verifies: PROTO-CORE-API-R193
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
+    const LET_GO: Duration = Duration::from_secs(2);
     for withholds in [false, true] {
         let fake = Arc::new(if withholds {
-            FakeAdapter::withholding_exit()
+            FakeAdapter::withholding_exit(LET_GO)
         } else {
             FakeAdapter::new(1)
         });
@@ -409,8 +411,9 @@ async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
         let took = began.elapsed();
         assert_eq!(stopped["state"], "ended", "{stopped:#}");
         if withholds {
-            // The configured grace, well short of the default 10 seconds.
-            assert!(took >= LIMIT, "stopped after {took:?}");
+            // The configured grace after the let-go, and well short of the
+            // default 10 seconds.
+            assert!(took >= LET_GO + LIMIT, "stopped after {took:?}");
             assert!(took < LIMIT * 8, "stopped after {took:?}");
         } else {
             assert!(took < LIMIT * 10, "stopped after {took:?}");
@@ -424,28 +427,23 @@ async fn a_stop_during_a_start_waits_for_its_exit_up_to_the_grace() {
 // verifies: PROTO-CORE-API-R193
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_before_the_backends_start_began_waits_for_no_exit() {
-    let fake = Arc::new(FakeAdapter::withholding_exit());
+    let fake = Arc::new(FakeAdapter::withholding_exit(Duration::ZERO));
     let backend_start = Arc::new(Gate::default());
-    let stop_asked = Arc::new(Gate::default());
     let (core, mut client) = start(&fake, |config| {
         // Past the stop limit, so a stop that waited for it would fail.
         config.cancelled_start_grace = LIMIT * 60;
         config
             .holds
             .set(Point::BackendStart, Arc::clone(&backend_start));
-        config.holds.set(Point::StopAsked, Arc::clone(&stop_asked));
     })
     .await;
     // The start stays held: the stop drops it there, before it began.
-    let _asked = LetGo(Arc::clone(&stop_asked));
     let id = new_session(&core, &mut client).await;
     reached(&backend_start).await;
-    let stop = client.request("session.stop", json!({ "id": id })).await;
-    reached(&stop_asked).await;
 
     let began = Instant::now();
-    stop_asked.open();
-    let stopped = client.response(stop).await;
+    let stopped = client.request("session.stop", json!({ "id": id })).await;
+    let stopped = client.response(stopped).await;
     let took = began.elapsed();
     assert_eq!(stopped["result"]["state"], "ended", "{stopped:#}");
     assert!(took < LIMIT * 10, "stopped after {took:?}");

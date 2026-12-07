@@ -368,13 +368,11 @@ fn refused_session(refusal: Refusal, workspace_id: &str, session_id: &str) -> Se
 /// Stops `handle`'s backend and waits until it has ended and every line is
 /// projected, for a caller that holds the session's exclusive operation.
 /// One that is not running is left as it is.
-async fn stop_held(handle: &Handle, holds: &Holds) -> Result<(), SessionError> {
+async fn stop_held(handle: &Handle) -> Result<(), SessionError> {
     let Some(live) = handle.live() else {
         return Ok(());
     };
     begin_stop(&live);
-    // In tests, a stop that has asked the backend to stop.
-    holds.stop(Point::StopAsked).await;
     wait_finished(&live, handle.limits.stop).await
 }
 
@@ -880,7 +878,7 @@ impl SessionManager {
     pub async fn stop(&self, id: &str) -> Result<(), SessionError> {
         let handle = self.handle(id)?;
         let _exclusive = self.exclusive(id).await?;
-        stop_held(&handle, &self.holds).await
+        stop_held(&handle).await
     }
 
     /// The answer for a `session.send` admission refused, worded as before
@@ -1204,7 +1202,7 @@ impl SessionManager {
                     format!("session {id} is starting or working; stop it before archiving it"),
                 ));
             }
-            stop_held(&handle, &self.holds).await?;
+            stop_held(&handle).await?;
             archiving
         } else {
             self.exclusive(id).await?

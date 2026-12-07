@@ -181,18 +181,30 @@ impl Stats {
     }
 }
 
-/// Reports the process's exit to the sink when dropped, unless disarmed.
-struct ExitOnDrop(Option<Arc<dyn AdapterSink>>);
+/// A start part way through: dropped before it is disarmed, as a stop drops
+/// a start, it takes `let_go` to let go and then reports its process's exit
+/// to `sink`, when it has one.
+struct HalfMade {
+    armed: bool,
+    sink: Option<Arc<dyn AdapterSink>>,
+    let_go: std::time::Duration,
+}
 
-impl ExitOnDrop {
+impl HalfMade {
     fn disarm(mut self) {
-        self.0 = None;
+        self.armed = false;
     }
 }
 
-impl Drop for ExitOnDrop {
+impl Drop for HalfMade {
     fn drop(&mut self) {
-        if let Some(sink) = self.0.take() {
+        if !self.armed {
+            return;
+        }
+        // Blocks the thread that drops it, as a start that is slow to let
+        // go of what it made would: the drop has not ended until it wakes.
+        std::thread::sleep(self.let_go);
+        if let Some(sink) = self.sink.take() {
             sink.process_exited(Ok(ProcessExit { code: None }));
         }
     }
@@ -417,6 +429,8 @@ pub struct FakeAdapter {
     stop_hangs: bool,
     /// A backend whose start, dropped part way, never reports its exit.
     withholds_exit: bool,
+    /// How long a backend's start, dropped part way, takes to let go.
+    let_go: std::time::Duration,
     /// How long a backend takes to exit once stopped.
     stop_delay: std::time::Duration,
     /// What the backend reports when asked for its models.
@@ -627,6 +641,7 @@ impl FakeAdapter {
             quiet_restart: false,
             stop_hangs: false,
             withholds_exit: false,
+            let_go: std::time::Duration::ZERO,
             stop_delay: std::time::Duration::ZERO,
             name: BACKEND,
             title_rules: TitleRules {
@@ -666,11 +681,13 @@ impl FakeAdapter {
         }
     }
 
-    /// An adapter whose start, dropped part way as a stop drops it, never
-    /// reports its process's exit: for the wait Core gives that exit.
-    pub fn withholding_exit() -> Self {
+    /// An adapter whose start, dropped part way as a stop drops it, takes
+    /// `let_go` to let go and never reports its process's exit: for the wait
+    /// Core gives that exit.
+    pub fn withholding_exit(let_go: std::time::Duration) -> Self {
         FakeAdapter {
             withholds_exit: true,
+            let_go,
             ..FakeAdapter::new(1)
         }
     }
@@ -888,8 +905,12 @@ impl Adapter for FakeAdapter {
         // Dropped while it waits here, as a stop drops a start, its
         // process ends and the sink hears so, as a real adapter's half-made
         // session kills its process when dropped; a fake that withholds the
-        // exit arms nothing.
-        let half_made = ExitOnDrop((!self.withholds_exit).then(|| Arc::clone(&sink)));
+        // exit only lets go.
+        let half_made = HalfMade {
+            armed: true,
+            sink: (!self.withholds_exit).then(|| Arc::clone(&sink)),
+            let_go: self.let_go,
+        };
         tokio::time::sleep(self.start_delay).await;
         drop(self.start_gate.lock().await);
         half_made.disarm();
