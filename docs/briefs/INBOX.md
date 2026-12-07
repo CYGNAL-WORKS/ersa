@@ -14,4 +14,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-12-07 PROTO-CORE-API: no brief says how long a stop that interrupts a backend's start waits for the half-started process to report its exit. #742's tests now assert it: Core waits up to 10 seconds, and not at all when the stop lands before the adapter's start ran, since then no process exists. Built so; only tests change the 10 seconds.
