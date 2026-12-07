@@ -624,24 +624,48 @@ pub fn fresh_git_repo_on(dir: &Path, branch: &str) {
 /// temporary folder for tests (`target/tmp`, which `cargo clean` removes)
 /// for every later test and run.
 ///
-/// It is made in a folder of its own and renamed into place only when
-/// whole, so a test never copies a half-made template. Test binaries run
-/// side by side may each make one: renaming onto a folder that is already
-/// there fails, and the one that lost the race removes its own.
+/// Its first use in each test binary checks it with git and makes it again
+/// when it holds no commit ([`ensure_template`]): CI restores the build
+/// folder from a cache, and a template can come back from it damaged.
 fn template_repo(branch: &str) -> PathBuf {
     // Raise the number when the recipe in `fresh_git_repo_on`, or the seal
     // it makes the repository with (`sealed::SET`), changes, so templates
     // made by the old one are not used. Templates outlive a run.
     const RECIPE: u32 = 1;
     // One test at a time in this binary checks for and makes a template,
-    // so its parallel tests do not all make the same one at its start.
-    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _making = MAKING
+    // so its parallel tests do not all make the same one at its start. It
+    // guards the templates this binary has checked already.
+    static CHECKED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut checked = CHECKED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
     let templates = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-repos");
     let template = templates.join(format!("{RECIPE}-{}-{branch}", git_version()));
+    if !checked.contains(&template) {
+        ensure_template(&templates, &template, branch);
+        checked.push(template.clone());
+    }
+    template
+}
+
+/// Makes `template`, a repository with one commit on `branch`, in the
+/// folder `templates`, unless it is there and git finds a commit in it. A
+/// folder that is there but holds no commit is moved aside and removed
+/// first.
+///
+/// It is made in a folder of its own and renamed into place only when
+/// whole, so a test never copies a half-made template. Test binaries run
+/// side by side may each make one: renaming onto a folder that is already
+/// there fails, and the one that lost the race removes its own.
+pub fn ensure_template(templates: &Path, template: &Path, branch: &str) {
+    if template.exists() && !holds_a_commit(template) {
+        // Moved before it is removed, so no other binary finds it half
+        // removed in its place; the temporary folder's clean-up removes it.
+        let aside = tempfile::tempdir_in(templates).expect("a folder to remove a template in");
+        std::fs::rename(template, aside.path().join("damaged"))
+            .expect("move the damaged template aside");
+    }
     if !template.exists() {
         std::fs::create_dir_all(&templates).expect("create the templates' folder");
         let making = tempfile::tempdir_in(&templates).expect("a folder to make a template in");
@@ -655,7 +679,20 @@ fn template_repo(branch: &str) -> PathBuf {
             );
         }
     }
-    template
+}
+
+/// Whether git finds a commit at `HEAD` in the repository at `dir`. Its
+/// `.git` folder is named, so git never looks in the folders above it,
+/// where the checkout the tests run in is.
+fn holds_a_commit(dir: &Path) -> bool {
+    sealed::git_command(dir)
+        .arg("--git-dir")
+        .arg(dir.join(".git"))
+        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+        .output()
+        .expect("git runs")
+        .status
+        .success()
 }
 
 /// The version of the git tests run, as a folder name: a template made by

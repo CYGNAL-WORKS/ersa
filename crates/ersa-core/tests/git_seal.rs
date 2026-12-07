@@ -25,8 +25,8 @@ use ersa_core::transport::LocalTreeTransport;
 use ersa_core::{CommandTransport, Server};
 use serde_json::{Value, json};
 use support::{
-    Client, fresh_git_repo, fresh_git_repo_on, git, git_repo_on, kind, sealed, start, tempdir,
-    test_config, unique_endpoint,
+    Client, ensure_template, fresh_git_repo, fresh_git_repo_on, git, git_repo_on, kind, sealed,
+    start, tempdir, test_config, unique_endpoint,
 };
 
 /// Core's command transport with `env` added to every process it starts, as
@@ -188,6 +188,23 @@ fn files(dir: &Path) -> Vec<String> {
     walk(dir, dir, &mut found);
     found.sort();
     found
+}
+
+/// A template that holds no commit, as one restored damaged from a cache
+/// does, is made again on its first use in a binary, not copied as it is.
+#[test]
+fn a_damaged_template_is_made_again() {
+    let dir = tempdir();
+    let template = dir.path().join("template");
+    ensure_template(dir.path(), &template, "main");
+    std::fs::remove_file(template.join(".git/HEAD")).expect("damage the template");
+
+    ensure_template(dir.path(), &template, "main");
+    assert_eq!(
+        git(&template, &["symbolic-ref", "HEAD"]).trim(),
+        "refs/heads/main"
+    );
+    assert_eq!(git(&template, &["log", "--format=%s"]).trim(), "initial");
 }
 
 /// A repository copied from the test support's template is the same as one
