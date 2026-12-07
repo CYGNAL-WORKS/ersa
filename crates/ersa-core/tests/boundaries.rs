@@ -39,8 +39,8 @@ fn cargo_metadata() -> &'static Value {
 
 /// Runs `cargo metadata` for [`cargo_metadata`].
 fn ask_cargo_metadata() -> Value {
-    let unpacked_before = unpacked_crates();
-    let started = std::time::Instant::now(); // CARGO is the cargo that is building this test, so the check uses the
+    let started = std::time::Instant::now();
+    // CARGO is the cargo that is building this test, so the check uses the
     // same toolchain as the build it checks.
     let output = Command::new(env!("CARGO"))
         .args([
@@ -61,10 +61,8 @@ fn ask_cargo_metadata() -> Value {
         String::from_utf8_lossy(&output.stderr)
     );
     let _ = ASKED.set(format!(
-        "took {:?}, unpacked crate folders {} before and {} after\n{}",
+        "took {:?}\n{}",
         started.elapsed(),
-        unpacked_before,
-        unpacked_crates(),
         String::from_utf8_lossy(&output.stderr)
     ));
     serde_json::from_slice(&output.stdout).expect("cargo metadata prints JSON")
@@ -358,21 +356,4 @@ fn diagnostic_what_cargo_metadata_waits_on() {
         .take(150)
         .collect();
     panic!("DIAGNOSTIC\n{}", lines.join("\n"));
-}
-
-/// TEMPORARY (#744): how many crates' sources are unpacked in Cargo's home.
-fn unpacked_crates() -> usize {
-    let home = std::env::var_os("CARGO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".cargo")))
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")))
-        .expect("a Cargo home");
-    let Ok(registries) = fs::read_dir(home.join("registry").join("src")) else {
-        return 0;
-    };
-    registries
-        .flatten()
-        .filter_map(|r| fs::read_dir(r.path()).ok())
-        .map(|crates| crates.count())
-        .sum()
 }
