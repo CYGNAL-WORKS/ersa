@@ -4,7 +4,7 @@
 //! inputs.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -12,8 +12,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use ersa_core::admission::{
     Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
-    ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run, SectionPhase, SendIs,
-    SendStage, Sending, SessionEntry, Setting, SignInOf, SignInPhase, State, WorkspacePhase, step,
+    ProjectEntry, ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run, SectionPhase,
+    SendIs, SendStage, Sending, SessionEntry, Setting, SignInOf, SignInPhase, State,
+    WorkspaceEntry, WorkspacePhase, step,
 };
 use ersa_core::persistence::SessionRow;
 use ersa_protocol::core_api::Deleting;
@@ -4830,15 +4831,7 @@ fn same_but_rows(before: &State, after: &State, changed: impl Fn(&str) -> bool) 
 
 /// Whether `input` begins, cancels or reports on a backend's sign-in.
 fn about_a_sign_in(input: &Input) -> bool {
-    matches!(
-        input,
-        Input::Command(Command::SignIn(_) | Command::CancelSignIn(_))
-            | Input::Report(
-                Report::SignInStarted(_)
-                    | Report::SignInEnding(_)
-                    | Report::Ended(Operation::SignIn(_))
-            )
-    )
+    kind_of(input).1 == Part::SignIns
 }
 
 /// Whether `before` and `after` differ in nothing but their sign-ins and
@@ -5673,7 +5666,7 @@ const SCHEDULED_WALKING: std::time::Duration = std::time::Duration::from_secs(30
 // set of the states passed would grow for as long as it runs). Its seeds
 // count up from the time it starts, far past the walks above. Too long for
 // every check: `cargo test -p ersa-core --release --test admission --
-// --ignored`.
+// --ignored walks_from_new_seeds`.
 // verifies: ARCH-CORE-R24
 #[test]
 #[ignore = "half an hour"]
@@ -6119,9 +6112,10 @@ fn compare(state: &State, with: &State, led: &[Led], input: &Input) -> Option<St
     // A command it answered from the queue changes the state by its own
     // row, and what led to the phase is not taken again after that: the
     // owner's choice (#806), left to the random sequences, as holding them
-    // together would grow a world by half again.
+    // together would grow a world by half again. Its change is still
+    // compared, field by field.
     if !stepped_alone.released.is_empty() {
-        return None;
+        return changed_alike(state, &alone, with, &beside);
     }
     let mut after = alone;
     for (other, answer, released) in led {
@@ -6143,6 +6137,100 @@ fn compare(state: &State, with: &State, led: &[Led], input: &Input) -> Option<St
         }
     }
     (after != beside).then(|| "changed the state otherwise beside them".into())
+}
+
+/// Every field of `state` but the held commands, each by name, with its
+/// value. A new field of an entry fails to compile here until it is named.
+fn fields(state: &State) -> BTreeMap<String, String> {
+    let mut fields = BTreeMap::new();
+    let mut put = |name: String, value: &dyn std::fmt::Debug| {
+        fields.insert(name, format!("{value:?}"));
+    };
+    for (id, project) in state.projects() {
+        let ProjectEntry {
+            folder,
+            phase,
+            worktrees,
+        } = project;
+        put(format!("project {id} folder"), folder);
+        put(format!("project {id} phase"), phase);
+        put(format!("project {id} worktrees"), worktrees);
+    }
+    for (id, workspace) in state.workspaces() {
+        let WorkspaceEntry {
+            project,
+            root,
+            phase,
+            deleting,
+        } = workspace;
+        put(format!("workspace {id} project"), project);
+        put(format!("workspace {id} root"), root);
+        put(format!("workspace {id} phase"), phase);
+        put(format!("workspace {id} deleting"), deleting);
+    }
+    for (id, session) in state.sessions() {
+        let SessionEntry {
+            workspace,
+            arriving_for,
+            row,
+            removing,
+            exclusive,
+            send,
+            start_failure,
+            forking,
+            run,
+        } = session;
+        put(format!("session {id} workspace"), workspace);
+        put(format!("session {id} arriving for"), arriving_for);
+        put(format!("session {id} row"), row);
+        put(format!("session {id} removing"), removing);
+        put(format!("session {id} exclusive"), exclusive);
+        put(format!("session {id} send"), send);
+        put(format!("session {id} start failure"), start_failure);
+        put(format!("session {id} forking"), forking);
+        put(format!("session {id} run"), run);
+    }
+    for (id, phase) in state.sections() {
+        put(format!("section {id}"), phase);
+    }
+    for (of, phase) in state.sign_ins() {
+        put(format!("sign-in {of:?}"), phase);
+    }
+    for (record, session) in state.bringing_in() {
+        put(format!("bringing in {record:?}"), session);
+    }
+    for workspace in state.following() {
+        put(format!("following {workspace}"), &());
+    }
+    put("closing".into(), &state.closing());
+    fields
+}
+
+/// Whether an input changed `state` to `alone` and `with` to `beside`
+/// alike, field by field, leaving what changed `state` to `with` as it was.
+fn changed_alike(state: &State, alone: &State, with: &State, beside: &State) -> Option<String> {
+    let [state, alone, with, beside] = [state, alone, with, beside].map(fields);
+    let names: BTreeSet<&String> = [&state, &alone, &with, &beside]
+        .iter()
+        .flat_map(|fields| fields.keys())
+        .collect();
+    for name in names {
+        let [was, now, theirs, both] =
+            [&state, &alone, &with, &beside].map(|fields| fields.get(name));
+        let ours = was != now;
+        let other = was != theirs;
+        let alike = match (ours, other) {
+            (true, true) => false,
+            (_, false) => both == now,
+            (false, true) => both == theirs,
+        };
+        if !alike {
+            return Some(format!(
+                "{name} changed otherwise beside them: {both:?}, not {now:?}"
+            ));
+        }
+    }
+    None
 }
 
 /// What one world's exploration found: each kind of its inputs that read
