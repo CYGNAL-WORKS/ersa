@@ -5847,8 +5847,10 @@ enum Part {
     Places,
     /// Putting a workspace away and back.
     PuttingAway,
-    /// A session's coming and going, and its stored row.
+    /// A session's coming and going.
     Sessions,
+    /// What is written to a session's stored row.
+    Rows,
     /// A session's exclusive operation, a start among them, and its run.
     Runs,
     Sends,
@@ -5927,13 +5929,13 @@ fn kind_of(input: &Input) -> (&'static str, Part) {
             Operation::SignIn(_) => ("Ended(SignIn)", SignIns),
         },
         Input::Report(Report::RowWritten { change, .. }) => match change {
-            RowChange::Archived(_) => ("RowWritten(Archived)", Sessions),
-            RowChange::Arranged { .. } => ("RowWritten(Arranged)", Sessions),
-            RowChange::Deleting(_) => ("RowWritten(Deleting)", Sessions),
-            RowChange::Mode(_) => ("RowWritten(Mode)", Sessions),
-            RowChange::BackendId(_) => ("RowWritten(BackendId)", Sessions),
-            RowChange::Requested { .. } => ("RowWritten(Requested)", Sessions),
-            RowChange::ForkLinkCleared => ("RowWritten(ForkLinkCleared)", Sessions),
+            RowChange::Archived(_) => ("RowWritten(Archived)", Rows),
+            RowChange::Arranged { .. } => ("RowWritten(Arranged)", Rows),
+            RowChange::Deleting(_) => ("RowWritten(Deleting)", Rows),
+            RowChange::Mode(_) => ("RowWritten(Mode)", Rows),
+            RowChange::BackendId(_) => ("RowWritten(BackendId)", Rows),
+            RowChange::Requested { .. } => ("RowWritten(Requested)", Rows),
+            RowChange::ForkLinkCleared => ("RowWritten(ForkLinkCleared)", Rows),
         },
         Input::Report(report) => match report {
             Report::ProjectStored { .. } => ("ProjectStored", Places),
@@ -5966,48 +5968,107 @@ fn kind_of(input: &Input) -> (&'static str, Part) {
     }
 }
 
-/// Every two kinds of input some world holds together, each pair both ways.
-fn held_together() -> HashSet<(&'static str, &'static str)> {
+/// How two inputs stand to each other's sessions: on the same session, on
+/// two sessions, or with at least one of them on none. A world holds two
+/// kinds together only in the relations it puts them in: one that takes
+/// both on its one session leaves them out on two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Relation {
+    SameSession,
+    OtherSessions,
+    NoSession,
+}
+
+fn relation(one: &Input, other: &Input) -> Relation {
+    match (session_named(one), session_named(other)) {
+        (Some(one), Some(other)) if one == other => Relation::SameSession,
+        (Some(_), Some(_)) => Relation::OtherSessions,
+        _ => Relation::NoSession,
+    }
+}
+
+/// Two kinds of input, and how they stand to each other's sessions.
+type Pair = (&'static str, &'static str, Relation);
+
+/// Every two kinds of input some world holds together, in each relation it
+/// holds them in, each pair both ways.
+fn held_together() -> HashSet<Pair> {
     let mut together = HashSet::new();
     for world in worlds() {
-        let kinds: HashSet<&str> = world.inputs.iter().map(|input| kind_of(input).0).collect();
-        for &one in &kinds {
-            for &other in &kinds {
-                together.insert((one, other));
+        for one in &world.inputs {
+            for other in &world.inputs {
+                together.insert((kind_of(one).0, kind_of(other).0, relation(one, other)));
             }
         }
     }
     together
 }
 
-/// The states `from` reaches through `inputs` alone, each with the steps
-/// that led there, `from` itself left out: every phase those inputs reach
-/// beside what `from` holds. The kinds of input whose step changed the
-/// state are added to `changing`. A step that holds a command or answers
-/// one is not taken: the one order held commands wait in is read by every
-/// held command, and is left to the random sequences (R25).
+/// The session `input` names, if it names one.
+fn session_named(input: &Input) -> Option<&'static str> {
+    let named = format!("{input:?}");
+    ["s1", "s2", "s3"]
+        .into_iter()
+        .find(|session| named.contains(&format!("\"{session}\"")))
+}
+
+/// A step that led to a phase: the input, its answer, and the held
+/// commands it answered, each with its answer.
+type Led = (Input, Outcome, Vec<(Command, Outcome)>);
+
+/// The held commands `released` answered, by command: where a command
+/// waits in the queue is the one order every held command reads, which is
+/// left to the random sequences (R25).
+fn answered(before: &State, released: &[(usize, Outcome)]) -> Vec<(Command, Outcome)> {
+    let held = before.held();
+    let answered = released
+        .iter()
+        .map(|(place, outcome)| (held[*place].clone(), outcome.clone()));
+    answered.collect()
+}
+
+/// The states `from` reaches through `inputs` alone, after `first` (the
+/// steps that bring a session in for them, when they need one), each with
+/// the steps that led there: every phase those inputs reach beside what
+/// `from` holds. The kinds of input whose step changed the state are added
+/// to `changing`. A step that is held is not taken: it changes only the
+/// queue's order.
 fn phases_of(
     from: &State,
+    first: &[Input],
     inputs: &[Input],
     changing: &mut HashSet<&'static str>,
-) -> Vec<(State, Vec<(Input, Outcome)>)> {
-    let mut seen: HashSet<State> = HashSet::from([from.clone()]);
-    let mut phases: Vec<(State, Vec<(Input, Outcome)>)> = Vec::new();
+) -> Vec<(State, Vec<Led>)> {
+    let mut at = from.clone();
+    let mut path: Vec<Led> = Vec::new();
+    for input in first {
+        let before = at.clone();
+        let stepped = step(&mut at, input.clone());
+        if !matches!(stepped.outcome, Outcome::Admitted(_) | Outcome::Noted) {
+            return Vec::new();
+        }
+        let led = answered(&before, &stepped.released);
+        path.push((input.clone(), stepped.outcome, led));
+    }
+    let mut seen: HashSet<State> = HashSet::from([from.clone(), at.clone()]);
+    let mut phases: Vec<(State, Vec<Led>)> = Vec::new();
+    if !first.is_empty() {
+        phases.push((at.clone(), path.clone()));
+    }
     // Breadth first: `phases[next]` is the next phase to take steps from.
-    let mut next = 0;
-    let (mut at, mut path) = (from.clone(), Vec::new());
+    let mut next = phases.len();
     loop {
         for input in inputs {
             let mut after = at.clone();
             let stepped = step(&mut after, input.clone());
-            let held = stepped.outcome == Outcome::Held || !stepped.released.is_empty();
-            if after == at || held {
+            if after == at || stepped.outcome == Outcome::Held {
                 continue;
             }
             changing.insert(kind_of(input).0);
             if seen.insert(after.clone()) {
                 let mut led = path.clone();
-                led.push((input.clone(), stepped.outcome));
+                let released = answered(&at, &stepped.released);
+                led.push((input.clone(), stepped.outcome, released));
                 phases.push((after, led));
             }
         }
@@ -6020,26 +6081,29 @@ fn phases_of(
         // inputs grouped together are not one part.
         assert!(
             phases.len() < 2_000,
-            "{} phases from {from:#?}",
-            phases.len()
+            "{} phases through {:?}",
+            phases.len(),
+            inputs
+                .iter()
+                .map(|input| format!("{input:?}"))
+                .collect::<Vec<_>>()
         );
     }
     phases
 }
 
-/// The session `input` names, if it names one.
-fn session_named(input: &Input) -> Option<&'static str> {
-    let named = format!("{input:?}");
-    ["s1", "s2", "s3"]
-        .into_iter()
-        .find(|session| named.contains(&format!("\"{session}\"")))
+/// Whether a held command and its answer is about a command `state` holds.
+fn held_in(state: &State) -> impl Fn(&(Command, Outcome)) -> bool + '_ {
+    |(command, _)| state.held().contains(command)
 }
 
 /// How `input` in `with`, a phase `led` to from `state`, differs from it in
 /// `state` alone, if it does: its answer, the held commands it answers, or
-/// its change, seen by applying what led to the phase after it. The last
-/// also checks the other way: what led there reads nothing `input` changed.
-fn compare(state: &State, with: &State, led: &[(Input, Outcome)], input: &Input) -> Option<String> {
+/// its change, seen by taking the steps that led to the phase after it.
+/// Those steps must give the answers they gave, which checks the other way
+/// too: they read nothing `input` changed. A held command only one of the
+/// two answers, because the other answered it first, is the queue's order.
+fn compare(state: &State, with: &State, led: &[Led], input: &Input) -> Option<String> {
     let mut alone = state.clone();
     let stepped_alone = step(&mut alone, input.clone());
     let mut beside = with.clone();
@@ -6050,21 +6114,31 @@ fn compare(state: &State, with: &State, led: &[(Input, Outcome)], input: &Input)
             "answered {with:?} beside them, {without:?} without"
         ));
     }
-    if stepped.released != stepped_alone.released {
-        return Some("answered other held commands beside them".into());
-    }
-    // A held command it answered changes the state by its own row, and
-    // that row is checked as an input of the world in its own right.
-    if !stepped.released.is_empty() {
-        return None;
+    let mut alone_answered = answered(state, &stepped_alone.released);
+    alone_answered.retain(held_in(with));
+    let mut beside_answered = answered(with, &stepped.released);
+    beside_answered.retain(held_in(state));
+    if alone_answered != beside_answered {
+        return Some(format!(
+            "answered {beside_answered:?} beside them, {alone_answered:?} without"
+        ));
     }
     let mut after = alone;
-    for (other, answer) in led {
+    for (other, answer, released) in led {
+        let before = after.clone();
         let again = step(&mut after, other.clone());
-        if &again.outcome != answer || !again.released.is_empty() {
+        if &again.outcome != answer {
             let now = again.outcome;
             return Some(format!(
                 "{other:?} answered {now:?} after it, {answer:?} before"
+            ));
+        }
+        let mut then = released.clone();
+        then.retain(held_in(&before));
+        let now = answered(&before, &again.released);
+        if now != then {
+            return Some(format!(
+                "{other:?} answered {now:?} after it, {then:?} before"
             ));
         }
     }
@@ -6073,64 +6147,98 @@ fn compare(state: &State, with: &State, led: &[(Input, Outcome)], input: &Input)
 
 /// What one world's exploration found: each kind of its inputs that read
 /// what left-out inputs change, with the kinds of those inputs, how often
-/// and a first example; and every pair of kinds it compared.
+/// and a first example; and every pair it compared.
 #[derive(Default)]
 struct Compared {
     read: BTreeMap<(&'static str, Vec<&'static str>), (usize, String)>,
-    pairs: HashSet<(&'static str, &'static str)>,
+    pairs: HashSet<Pair>,
+}
+
+/// The inputs a world leaves out of one part, on one session or none, that
+/// no world holds beside `input`, with the steps that bring that session in
+/// first when the world has none: its creation in the project's own folder
+/// and its row stored, which must be left out beside `input` too.
+struct Overlay {
+    first: Vec<Input>,
+    phased: Vec<Input>,
+    checked: Vec<Input>,
 }
 
 /// Explores `world`, and in every state it reaches puts the inputs it
 /// leaves out in each phase they reach: one part of the state at a time,
 /// on one session at a time, which keeps the phases few. Each input of the
-/// world is compared with and without the phase where no world holds its
-/// kind beside the kinds that led there ([`compare`]).
-fn compare_with_what_it_leaves_out(
-    world: &World,
-    together: &HashSet<(&'static str, &'static str)>,
-) -> Compared {
-    let kept: HashSet<&str> = world.inputs.iter().map(|input| kind_of(input).0).collect();
-    // Each input the world leaves out, as the walk's world holds it: on a
-    // session the world holds, and on one it does not. Sign-ins have their
-    // own check, on every check, and giving up a place is the queue's.
-    let left_out: Vec<Input> = every_input_of_the_whole_world(&["s1", "s2"])
+/// world is compared with and without the phase where no world holds it
+/// beside those inputs in the relation they stand in ([`compare`]).
+fn compare_with_what_it_leaves_out(world: &World, together: &HashSet<Pair>) -> Compared {
+    // The inputs of the walk's world, which holds every input, on the
+    // world's own session and on another; sign-ins have their own check,
+    // on every check, and giving up a place in the queue is its order's.
+    let candidates: Vec<Input> = every_input_of_the_whole_world(&["s1", "s2"])
         .into_iter()
-        .filter(|input| {
-            let (kind, part) = kind_of(input);
-            !kept.contains(kind) && !matches!(part, Part::SignIns | Part::Queue)
-        })
+        .filter(|input| !matches!(kind_of(input).1, Part::SignIns | Part::Queue))
         .collect();
-    // For each part and session, the world's inputs grouped by which of
-    // those left-out inputs no world holds beside them: those are put in
-    // their phases together, and only those inputs compared against them.
-    let mut checks: Vec<(Vec<Input>, Vec<Input>)> = Vec::new();
-    let groups: HashSet<(Part, Option<&str>)> = left_out
+    let apart = |one: &Input, other: &Input| {
+        !together.contains(&(kind_of(one).0, kind_of(other).0, relation(one, other)))
+    };
+    let mut overlays: Vec<Overlay> = Vec::new();
+    let groups: HashSet<(Part, Option<&str>)> = candidates
         .iter()
         .map(|input| (kind_of(input).1, session_named(input)))
         .collect();
     for (part, session) in groups {
+        // A session's own coming and going brings it in; any other part on
+        // a session the world does not hold needs it brought in first.
+        let held = world
+            .inputs
+            .iter()
+            .any(|input| session_named(input) == session);
+        let first: Vec<Input> = match session {
+            Some(session) if part != Part::Sessions && !held => vec![
+                Input::Command(create_session(ROOT, session)),
+                Input::Report(stored_in(ROOT, session)),
+            ],
+            Some(_) | None => Vec::new(),
+        };
         for input in &world.inputs {
-            let kind = kind_of(input).0;
-            let apart: Vec<Input> = left_out
-                .iter()
-                .filter(|other| kind_of(other).1 == part && session_named(other) == session)
-                .filter(|other| !together.contains(&(kind, kind_of(other).0)))
-                .cloned()
-                .collect();
-            if apart.is_empty() {
+            if !first.iter().all(|other| apart(input, other)) {
                 continue;
             }
-            match checks.iter_mut().find(|(phased, _)| *phased == apart) {
-                Some((_, checked)) => checked.push(input.clone()),
-                None => checks.push((apart, vec![input.clone()])),
+            let phased: Vec<Input> = candidates
+                .iter()
+                .filter(|other| kind_of(other).1 == part && session_named(other) == session)
+                .filter(|other| apart(input, other))
+                .cloned()
+                .collect();
+            if phased.is_empty() {
+                continue;
+            }
+            let same = |overlay: &&mut Overlay| overlay.phased == phased && overlay.first == first;
+            match overlays.iter_mut().find(same) {
+                Some(overlay) => overlay.checked.push(input.clone()),
+                None => overlays.push(Overlay {
+                    first: first.clone(),
+                    phased,
+                    checked: vec![input.clone()],
+                }),
             }
         }
     }
     let found = Mutex::new(Compared::default());
     let reached = explore(&world.inputs, world.held, world.sends, &|state| {
-        for (phased, checked) in &checks {
+        for Overlay {
+            first,
+            phased,
+            checked,
+        } in &overlays
+        {
+            // A session the world already has in this state is not brought
+            // in again.
+            let first = match first.first().map(|input| session_named(input)) {
+                Some(Some(session)) if state.session(session).is_some() => &[][..],
+                _ => &first[..],
+            };
             let mut changing = HashSet::new();
-            let phases = phases_of(state, phased, &mut changing);
+            let phases = phases_of(state, first, phased, &mut changing);
             if phases.is_empty() {
                 continue;
             }
@@ -6144,15 +6252,21 @@ fn compare_with_what_it_leaves_out(
             }
             let mut found = lock(&found);
             for input in checked {
-                for &other in &changing {
-                    found.pairs.insert((kind_of(input).0, other));
+                for other in phased
+                    .iter()
+                    .filter(|other| changing.contains(kind_of(other).0))
+                {
+                    let pair = (kind_of(input).0, kind_of(other).0, relation(input, other));
+                    found.pairs.insert(pair);
                 }
             }
             for (input, led, why) in read {
-                let mut others: Vec<&str> = led.iter().map(|(other, _)| kind_of(other).0).collect();
+                let mut others: Vec<&str> =
+                    led.iter().map(|(other, ..)| kind_of(other).0).collect();
                 others.sort_unstable();
                 others.dedup();
-                let example = || format!("{why}: {input:?}\nafter {led:?}\nfrom {state:#?}");
+                let steps: Vec<&Input> = led.iter().map(|(other, ..)| other).collect();
+                let example = || format!("{why}: {input:?}\nafter {steps:?}\nfrom {state:#?}");
                 let entry = found.read.entry((kind_of(input).0, others));
                 entry.or_insert_with(|| (0, example())).0 += 1;
             }
@@ -6167,24 +6281,26 @@ fn compare_with_what_it_leaves_out(
 // keeps reads what they change (R22). This checks every such claim against
 // the table, as the sign-in check above does for sign-ins: in every state
 // of every world, what it leaves out is put in each phase it reaches, and
-// every input of the world whose kind no world holds beside it must answer
-// alike, answer the same held commands and change the state alike. Then it
-// checks that every two kinds of input no world holds together were
+// every input of the world that no world holds beside it, in the relation
+// they stand in to each other's sessions, must answer alike, answer the
+// same held commands and change the state alike. Then it checks that every
+// two kinds of input no world holds together, in each relation, were
 // compared so in some world: a world without a session can put no send in
 // a phase, so a send and a change to the worktrees are compared in the
-// send's world.
+// send's world. Left out of it: sign-ins, which have their own check on
+// every check, and giving up a place in the queue (`GaveUp`), which reads
+// only the queue's order, as the random sequences check.
 //
-// About three minutes in an optimized build, so it runs in the daily walks'
-// run, not on every check: `cargo test -p ersa-core --release --test
-// admission -- --ignored no_input`. `ERSA_WORLD=<name>` checks that world
-// alone.
+// A few minutes in an optimized build, so it runs in the daily run, not on
+// every check: `cargo test -p ersa-core --release --test admission --
+// --ignored no_input`. `ERSA_WORLD=<name>` checks that world alone.
 // verifies: ARCH-CORE-R25
 #[test]
 #[ignore = "minutes"]
 fn no_input_reads_what_an_input_no_world_holds_beside_it_changes() {
     let together = held_together();
     let one = std::env::var("ERSA_WORLD").ok();
-    let mut compared: HashSet<(&str, &str)> = HashSet::new();
+    let mut compared: HashSet<Pair> = HashSet::new();
     let mut read = Vec::new();
     for world in worlds() {
         if one.as_deref().is_some_and(|one| one != world.name) {
@@ -6205,25 +6321,29 @@ fn no_input_reads_what_an_input_no_world_holds_beside_it_changes() {
     if one.is_some() {
         return;
     }
-    // Every two kinds no world holds together, compared one way or the
-    // other in some world.
-    let kinds: HashSet<(&str, Part)> = every_input_of_the_whole_world(&["s1", "s2"])
-        .iter()
-        .map(kind_of)
+    // Every two kinds no world holds together, in each relation the walk's
+    // world puts them in, compared one way or the other in some world.
+    let whole: Vec<Input> = every_input_of_the_whole_world(&["s1", "s2"])
+        .into_iter()
+        .filter(|input| !matches!(kind_of(input).1, Part::SignIns | Part::Queue))
         .collect();
-    let mut never: Vec<(&str, &str)> = Vec::new();
-    for &(one, one_part) in &kinds {
-        for &(other, other_part) in &kinds {
-            let ours = |part| !matches!(part, Part::SignIns | Part::Queue);
-            let apart = !together.contains(&(one, other));
-            let seen = compared.contains(&(one, other)) || compared.contains(&(other, one));
-            if one < other && ours(one_part) && ours(other_part) && apart && !seen {
-                never.push((one, other));
+    let mut never: Vec<Pair> = Vec::new();
+    for one in &whole {
+        for other in &whole {
+            let pair = (kind_of(one).0, kind_of(other).0, relation(one, other));
+            let turned = (pair.1, pair.0, pair.2);
+            let seen = compared.contains(&pair) || compared.contains(&turned);
+            if pair.0 <= pair.1 && !together.contains(&pair) && !seen && !never.contains(&pair) {
+                never.push(pair);
             }
         }
     }
     never.sort_unstable();
-    assert!(never.is_empty(), "compared in no world: {never:#?}");
+    assert!(
+        never.is_empty(),
+        "{} compared in no world: {never:#?}",
+        never.len()
+    );
 }
 
 // -- One change to a repository's worktrees at a time ----------------------

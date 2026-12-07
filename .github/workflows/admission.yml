@@ -2,9 +2,11 @@
 # every input of the table at once, in random sequences from seeds new to
 # each run, for half an hour. Every check walks it from fixed seeds and
 # explores smaller worlds whole. A walk that fails prints its seed, and
-# `ERSA_WALK=<seed>` repeats it in the every-check walk. A run that fails,
-# is cancelled or runs out of time opens an issue, or comments on the one it
-# opened before, so nobody has to look for it.
+# `ERSA_WALK=<seed>` repeats it in the every-check walk. Beside the walks,
+# the check that inputs no world holds together read nothing the other
+# changes (ARCH-CORE-R25), too slow for every check. A run that fails, is
+# cancelled or runs out of time opens an issue naming what failed, or
+# comments on the one it opened before, so nobody has to look for it.
 name: Admission
 
 on:
@@ -27,9 +29,13 @@ jobs:
   walk:
     name: Walks through admission's whole world
     runs-on: ubuntu-24.04
-    # Half an hour of walking and a few minutes of building: the limit
-    # leaves room for a build with nothing cached.
+    # Half an hour of walking, the leave-out check beside it and a few
+    # minutes of building: the limit leaves room for a build with nothing
+    # cached.
     timeout-minutes: 60
+    outputs:
+      walks: ${{ steps.walks.outcome }}
+      leave_outs: ${{ steps.leave_outs.outcome }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -43,7 +49,14 @@ jobs:
 
       # Prints its first seed and how many walks it took.
       - name: Walk from new seeds for half an hour
-        run: cargo test -p ersa-core --release --locked --test admission -- --ignored --nocapture
+        id: walks
+        run: cargo test -p ersa-core --release --locked --test admission -- --ignored --nocapture walks_from_new_seeds
+
+      # Runs whether or not the walks passed, so the issue says which failed.
+      - name: Check what each world leaves out
+        id: leave_outs
+        if: success() || failure()
+        run: cargo test -p ersa-core --release --locked --test admission -- --ignored --nocapture no_input_reads_what
 
   report:
     name: Report a failure
@@ -64,13 +77,19 @@ jobs:
       TITLE: Scheduled walks through admission failed
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       RESULT: ${{ needs.walk.result }}
+      WALKS: ${{ needs.walk.outputs.walks }}
+      LEAVE_OUTS: ${{ needs.walk.outputs.leave_outs }}
     steps:
       - name: Open or update the issue
         run: |
           # Find the issue an earlier failure opened, by its exact title.
           number=$(gh issue list --state open --author "app/github-actions" --search "\"$TITLE\" in:title" \
             --json number,title --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
-          body="The scheduled walks through admission's whole world (ARCH-CORE-R24) ended \`$RESULT\` on \`main\`: $RUN"
+          # What each check came to: a step that did not run says so.
+          body=$(printf '%s\n\n- %s\n- %s' \
+            "The scheduled run on \`main\` ended \`$RESULT\`: $RUN" \
+            "Walks through admission's whole world (ARCH-CORE-R24): \`${WALKS:-not run}\`" \
+            "Inputs no world holds together (ARCH-CORE-R25): \`${LEAVE_OUTS:-not run}\`")
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"
           else
