@@ -422,15 +422,25 @@ test("a long session: time to open, time to switch, and frame time while it stre
   // One `play live` turn in the long session, with `chosen` the session shown while it streams. `measured` wraps the
   // stretch measured: from the send to the turn's end, or, with another session chosen, from the switch away.
   const streamOnce = async <T,>(chosen: "long" | "short", measured: (during: () => Promise<void>) => Promise<T>): Promise<T> => {
-    await openLong();
+    const shown = await openLong();
+    if (!shown.finished) throw new Error("the long session did not open within the limit");
     const working = rail(page).locator(`[data-session-id="${long.id}"] .session [role="img"][aria-label="Working"]`);
+    const you = page.getByRole("region", { name: "Transcript" }).getByRole("group", { name: "You" });
+    // The turn has started once its message shows as sent; the stand-in plays it as it takes it.
     const send = async () => {
+      await expect(working).toHaveCount(0, { timeout: STEP_LIMIT_MS });
       await words.fill("play live");
       await words.press("Enter");
       long.count += 1;
       long.last = "play live";
-      await expect(working).toHaveCount(1, { timeout: STEP_LIMIT_MS });
+      try {
+        await expect(you).toHaveCount(long.count, { timeout: STEP_LIMIT_MS });
+      } catch (e) {
+        await ersa.shot("stream-not-started");
+        throw e;
+      }
     };
+    // The turn has ended once its tile no longer says it works.
     const end = () => expect(working).toHaveCount(0, { timeout: STEP_LIMIT_MS });
     if (chosen === "long") {
       return measured(async () => {
