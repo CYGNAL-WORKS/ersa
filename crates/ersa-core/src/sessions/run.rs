@@ -8,10 +8,6 @@ use super::*;
 /// events on.
 const BATCH: usize = 256;
 
-/// After a stop interrupts a start, how long the session task waits for the
-/// adapter to report the half-started process's exit.
-const CANCELLED_START_GRACE: Duration = Duration::from_secs(10);
-
 /// What a running session shares between its tasks and the requests that
 /// drive it.
 pub(super) struct Live {
@@ -506,8 +502,17 @@ async fn run_session(task: SessionTask) {
     // The start runs in a task of its own, so an adapter that panics fails
     // the start instead of leaving the session live forever.
     let (starter, start_transport) = (Arc::clone(&adapter), Arc::clone(&transport));
-    let mut start =
-        tokio::spawn(async move { starter.start(start_transport, config, as_sink).await });
+    // Set once the task runs. A stop can abort it before it ever does, and
+    // then no adapter code ran and no process exists to report an exit.
+    let began = Arc::new(AtomicBool::new(false));
+    let start_began = Arc::clone(&began);
+    let start_holds = holds.clone();
+    let mut start = tokio::spawn(async move {
+        // In tests, a start that has not yet begun; a stop drops it here.
+        start_holds.stop(Point::BackendStart).await;
+        start_began.store(true, Ordering::SeqCst);
+        starter.start(start_transport, config, as_sink).await
+    });
     let outcome = tokio::select! {
         result = &mut start => Some(result.unwrap_or_else(|e| {
             Err(AdapterError::Protocol(format!("the adapter failed while starting: {e}")))
@@ -572,9 +577,18 @@ async fn run_session(task: SessionTask) {
             }));
         }
         None => {
-            let mut exit_seen = sink.exit_seen.subscribe();
-            let _ =
-                tokio::time::timeout(CANCELLED_START_GRACE, exit_seen.wait_for(|seen| *seen)).await;
+            // The aborted start ends at its next await, dropping its
+            // half-made session, which ends its process. A start that had
+            // already finished hands its session back here instead, and
+            // dropping it ends the process now rather than when this task
+            // ends.
+            drop((&mut start).await);
+            // Wait for the process's exit only if the adapter ever ran.
+            if began.load(Ordering::SeqCst) {
+                let mut exit_seen = sink.exit_seen.subscribe();
+                let grace = handle.limits.cancelled_start_grace;
+                let _ = tokio::time::timeout(grace, exit_seen.wait_for(|seen| *seen)).await;
+            }
             sink.start_finished(Err(StartFailure {
                 message: "stopped before the backend was ready".into(),
                 stopped_by_user: true,

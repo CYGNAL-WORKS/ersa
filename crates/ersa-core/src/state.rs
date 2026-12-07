@@ -117,6 +117,11 @@ pub struct CoreConfig {
     /// on. [`crate::sessions::STOP_LIMIT`], except in tests that let it run
     /// out.
     pub stop_limit: Duration,
+    /// After a stop interrupts a backend's start, how long Core waits for
+    /// the adapter to report that the half-started process exited.
+    /// [`crate::sessions::CANCELLED_START_GRACE`], except in tests that let
+    /// it run out.
+    pub cancelled_start_grace: Duration,
     /// How long reading a session's record may take before Core gives up on
     /// it. [`crate::sessions::RECORD_READ_LIMIT`], except in tests that let it
     /// run out.
@@ -281,6 +286,9 @@ pub enum Point {
     /// Once a delete's open-elsewhere check has joined one still running,
     /// before it waits on that one.
     OpenElsewhereJoined,
+    /// In a session's start task, before Core asks the adapter to start its
+    /// backend: a stop meanwhile drops the start before it began.
+    BackendStart,
 }
 
 /// Where Core's own work stops in tests ([`CoreConfig::holds`]): a [`Gate`]
@@ -419,6 +427,7 @@ impl CoreConfig {
             sign_in_start_limit: crate::sign_in::SIGN_IN_START_LIMIT,
             sign_in_limit: crate::sign_in::SIGN_IN_LIMIT,
             stop_limit: crate::sessions::STOP_LIMIT,
+            cancelled_start_grace: crate::sessions::CANCELLED_START_GRACE,
             record_read_limit: crate::sessions::RECORD_READ_LIMIT,
             follow_turn_limit: crate::sessions::FOLLOW_TURN_LIMIT,
             send_progress_every: crate::sessions::PROGRESS_EVERY,
@@ -528,6 +537,7 @@ impl Core {
                 .with_holds(config.holds.clone())
                 .with_limits(crate::sessions::Limits {
                     stop: config.stop_limit,
+                    cancelled_start_grace: config.cancelled_start_grace,
                     record_read: config.record_read_limit,
                     progress_every: config.send_progress_every,
                     follow_turn: config.follow_turn_limit,

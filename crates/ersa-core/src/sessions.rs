@@ -119,6 +119,11 @@ pub use tiles::TileFeed;
 /// backstop for an adapter that never returns.
 pub const STOP_LIMIT: Duration = Duration::from_secs(30);
 
+/// The default for [`crate::CoreConfig::cancelled_start_grace`]: after a
+/// stop interrupts a start, how long the session task waits for the
+/// adapter to report the half-started process's exit.
+pub const CANCELLED_START_GRACE: Duration = Duration::from_secs(10);
+
 /// How long a request waits for a session that is still starting to become
 /// ready. Starting is bounded by the adapter's own handshake timeout; this
 /// is the backstop.
@@ -159,6 +164,8 @@ pub const FOLLOW_TURN_LIMIT: Duration = Duration::from_secs(20);
 pub struct Limits {
     /// [`crate::CoreConfig::stop_limit`].
     pub stop: Duration,
+    /// [`crate::CoreConfig::cancelled_start_grace`].
+    pub cancelled_start_grace: Duration,
     /// [`crate::CoreConfig::record_read_limit`].
     pub record_read: Duration,
     /// [`crate::CoreConfig::send_progress_every`].
@@ -172,6 +179,7 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             stop: STOP_LIMIT,
+            cancelled_start_grace: CANCELLED_START_GRACE,
             record_read: RECORD_READ_LIMIT,
             progress_every: PROGRESS_EVERY,
             follow_turn: FOLLOW_TURN_LIMIT,
