@@ -39,6 +39,7 @@ fn cargo_metadata() -> &'static Value {
 
 /// Runs `cargo metadata` for [`cargo_metadata`].
 fn ask_cargo_metadata() -> Value {
+    let started = std::time::Instant::now();
     // CARGO is the cargo that is building this test, so the check uses the
     // same toolchain as the build it checks.
     let output = Command::new(env!("CARGO"))
@@ -48,7 +49,9 @@ fn ask_cargo_metadata() -> Value {
             "1",
             "--all-features",
             "--locked",
+            "-v",
         ])
+        .env("CARGO_LOG", "cargo::util::flock=debug,cargo::core::package=debug,cargo::sources::registry::http_remote=debug")
         .current_dir(workspace_root())
         .output()
         .expect("cargo metadata runs");
@@ -57,6 +60,11 @@ fn ask_cargo_metadata() -> Value {
         "cargo metadata failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let _ = ASKED.set(format!(
+        "took {:?}\n{}",
+        started.elapsed(),
+        String::from_utf8_lossy(&output.stderr)
+    ));
     serde_json::from_slice(&output.stdout).expect("cargo metadata prints JSON")
 }
 
@@ -334,35 +342,18 @@ fn no_crate_names_an_adapter_outside_its_registration() {
     );
 }
 
-// TEMPORARY (#744): what `cargo metadata` waits on in CI. Fails on purpose so
-// CI prints its times and cargo's own messages; reverted before review.
+// TEMPORARY (#744): what the one `cargo metadata` call does in CI. Fails on
+// purpose so CI prints it; reverted before review.
+static ASKED: OnceLock<String> = OnceLock::new();
+
 #[test]
 fn diagnostic_what_cargo_metadata_waits_on() {
-    let started = std::time::Instant::now();
-    let mut report = String::new();
-    for attempt in 1..=2 {
-        let begun = started.elapsed();
-        let output = Command::new(env!("CARGO"))
-            .args([
-                "metadata",
-                "--format-version",
-                "1",
-                "--all-features",
-                "--locked",
-                "-v",
-            ])
-            .env("CARGO_LOG", "cargo::util::flock=debug,cargo::sources=debug")
-            .current_dir(workspace_root())
-            .output()
-            .expect("cargo metadata runs");
-        let took = started.elapsed() - begun;
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let tail: Vec<&str> = stderr.lines().take(60).collect();
-        report.push_str(&format!(
-            "attempt {attempt}: began {begun:?}, took {took:?}, status {}\n{}\n",
-            output.status,
-            tail.join("\n")
-        ));
-    }
-    panic!("DIAGNOSTIC\n{report}");
+    cargo_metadata();
+    let asked = ASKED.get().expect("recorded");
+    let lines: Vec<&str> = asked
+        .lines()
+        .filter(|l| !l.contains("attempting query") && !l.contains("fast path"))
+        .take(150)
+        .collect();
+    panic!("DIAGNOSTIC\n{}", lines.join("\n"));
 }
