@@ -95,7 +95,7 @@ The requirement IDs this ticket implements and verifies, one per line.
 
 ## Area
 
-The crates or directories it touches, and what it must not touch (another ticket's area). A mechanism the brief names, such as how a change goes through admission, is named in the brief's words.
+The crates or directories it touches, and what it must not touch (another ticket's area). A mechanism the brief names, such as how a change goes through admission, is named in the brief's words. Name the generated files the change makes stale (goldens, replay captures, gallery baselines), and in Test seams how each is reviewed.
 
 ## Test seams
 
