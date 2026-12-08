@@ -177,28 +177,35 @@ impl Setup {
 impl Setup {
     /// Adds a submodule at `sub` to the project's repository, committed on
     /// its branch, so each workspace made from now on has it, not checked
-    /// out. Its repository is beside the project's, with one file.
+    /// out. Its repository is beside the project's, a copy of the template
+    /// with `sub.txt` committed on top.
     pub fn add_submodule(&self) -> PathBuf {
         let source = self.core.dir.path().join("sub-source");
-        std::fs::create_dir_all(&source).unwrap();
-        git(&source, &["init", "--quiet", "--initial-branch=main"]);
+        git_repo(&source);
         commit(&source, "sub.txt");
-        let url = source.display().to_string();
-        git(
-            &self.repo,
-            &[
-                "-c",
-                "protocol.file.allow=always",
-                "submodule",
-                "add",
-                "--quiet",
-                &url,
-                "sub",
-            ],
-        );
-        git(&self.repo, &["commit", "--quiet", "-m", "add a submodule"]);
+        commit_submodule(&self.repo, &source);
         source
     }
+}
+
+/// Adds the repository at `source` to the repository at `repo` as a
+/// submodule at `sub`, and commits it there.
+pub fn commit_submodule(repo: &Path, source: &Path) {
+    let url = source.display().to_string();
+    git(
+        repo,
+        &[
+            // Git refuses a submodule from a local path unless told.
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            &url,
+            "sub",
+        ],
+    );
+    git(repo, &["commit", "--quiet", "-m", "add a submodule"]);
 }
 
 /// Checks out every submodule in the worktree at `dir`, as a person or an
@@ -217,11 +224,10 @@ pub fn check_out_submodules(dir: &Path) {
     );
 }
 
-/// A repository of its own at `dir`, with one commit and nothing
-/// uncommitted.
+/// A repository of its own at `dir`, a copy of the template with
+/// `nested.txt` committed on top, and nothing uncommitted.
 pub fn nested_repository(dir: &Path) {
-    std::fs::create_dir_all(dir).unwrap();
-    git(dir, &["init", "--quiet", "--initial-branch=main"]);
+    git_repo(dir);
     commit(dir, "nested.txt");
 }
 

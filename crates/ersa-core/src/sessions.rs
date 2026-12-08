@@ -1819,10 +1819,20 @@ mod tests {
     /// A manager with one session, `s-gated`, of the [`GatedReads`]
     /// adapter, which it never started.
     fn gated_manager(dir: &std::path::Path, adapter: &Arc<GatedReads>) -> SessionManager {
+        gated_manager_as(dir, adapter, "s-gated")
+    }
+
+    /// [`gated_manager`], its one session named `id`: a test that reads the
+    /// binary's log finds its own lines by an id no other test uses.
+    fn gated_manager_as(
+        dir: &std::path::Path,
+        adapter: &Arc<GatedReads>,
+        id: &str,
+    ) -> SessionManager {
         let store = Store::open(&dir.join("ersa.db")).unwrap();
         let (app_log, _) = AppLog::open(dir).unwrap();
         let row = SessionRow {
-            id: "s-gated".into(),
+            id: id.into(),
             workspace_id: "w".into(),
             host_id: "local".into(),
             backend: "gated".into(),
@@ -1924,44 +1934,63 @@ mod tests {
         assert_eq!(adapter.hung_stats.load(Ordering::SeqCst), 1);
     }
 
-    /// What `run` logs at warning level and above. A paused-time test's
-    /// runtime has one thread, so every task it spawns logs through this
-    /// subscriber.
-    async fn logged(run: impl Future<Output = ()>) -> String {
-        #[derive(Clone, Default)]
-        struct Captured(Arc<Mutex<Vec<u8>>>);
-        impl io::Write for Captured {
-            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                lock(&self.0).extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
+    /// What this test binary logs at warning level and above, every
+    /// test's together: a test picks its own lines by something only it
+    /// logs, such as its session's id.
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl Log {
+        /// The log, its subscriber installed as the binary's global default
+        /// on first use. Global, not per thread: `tracing` caches whether an
+        /// event is wanted across threads, so a per-thread subscriber misses
+        /// the event when another test's thread, with no subscriber, reached
+        /// it first (#646).
+        fn installed() -> Log {
+            static LOG: std::sync::OnceLock<Log> = std::sync::OnceLock::new();
+            LOG.get_or_init(|| {
+                let log = Log::default();
+                let writer = {
+                    let log = log.clone();
+                    move || log.clone()
+                };
+                let subscriber = tracing_subscriber::fmt()
+                    .with_writer(writer)
+                    .with_ansi(false)
+                    .with_max_level(tracing::Level::WARN)
+                    .finish();
+                tracing::subscriber::set_global_default(subscriber).unwrap();
+                log
+            })
+            .clone()
         }
-        let captured = Captured::default();
-        let writer = {
-            let captured = captured.clone();
-            move || captured.clone()
-        };
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(writer)
-            .with_ansi(false)
-            .with_max_level(tracing::Level::WARN)
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
-        run.await;
-        String::from_utf8(lock(&captured.0).clone()).unwrap()
+
+        /// The lines written that hold every one of `texts`.
+        fn lines_with(&self, texts: &[&str]) -> Vec<String> {
+            String::from_utf8_lossy(&lock(&self.0))
+                .lines()
+                .filter(|line| texts.iter().all(|text| line.contains(text)))
+                .map(str::to_string)
+                .collect()
+        }
     }
 
-    /// Renames `s-gated`, which is not running, through its record; the
-    /// record's rewrite is not held up.
-    async fn rename_gated(manager: &SessionManager, adapter: &GatedReads, title: &str) {
+    impl io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            lock(&self.0).extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Renames the session `id`, which is not running, through its record;
+    /// the record's rewrite is not held up.
+    async fn rename_gated(manager: &SessionManager, adapter: &GatedReads, id: &str, title: &str) {
         adapter.rename.notify_one();
         let transport: Arc<dyn Transport> = Arc::new(ersa_adapter::LocalTransport);
-        let renamed = manager
-            .set_title("s-gated", title, |_| Some(transport))
-            .await;
+        let renamed = manager.set_title(id, title, |_| Some(transport)).await;
         assert!(renamed.is_ok(), "{renamed:?}");
     }
 
@@ -1971,27 +2000,24 @@ mod tests {
     async fn renames_while_the_registry_hangs_leave_one_open_elsewhere_check_not_one_each() {
         let dir = tempfile::tempdir().unwrap();
         let adapter = Arc::new(GatedReads::default());
-        let manager = gated_manager(dir.path(), &adapter);
+        // An id no other test in this binary logs under.
+        let id = "s-renamed-while-hung";
+        let manager = gated_manager_as(dir.path(), &adapter, id);
+        let log = Log::installed();
         adapter.open_checks_hang.store(true, Ordering::SeqCst);
-        let log = logged(async {
-            for title in ["One", "Two", "Three"] {
-                rename_gated(&manager, &adapter, title).await;
-            }
-        })
-        .await;
+        for title in ["One", "Two", "Three"] {
+            rename_gated(&manager, &adapter, id, title).await;
+        }
         // Every rename went on, and every later one joined the check the
         // first left running.
         assert_eq!(adapter.renames.load(Ordering::SeqCst), 3);
         assert_eq!(adapter.hung_open_checks.load(Ordering::SeqCst), 1);
         // Each could-not-tell answer says why, for the session it was.
-        let causes: Vec<&str> = log
-            .lines()
-            .filter(|line| line.contains("could not tell whether another process"))
-            .collect();
-        assert_eq!(causes.len(), 3, "{log}");
+        let session = format!("session={id}");
+        let causes = log.lines_with(&["could not tell whether another process", &session]);
+        assert_eq!(causes.len(), 3, "{causes:#?}");
         for line in causes {
             assert!(line.contains(" WARN "), "{line}");
-            assert!(line.contains("session=s-gated"), "{line}");
             assert!(line.contains("did not answer within 5s"), "{line}");
         }
     }
@@ -2016,7 +2042,7 @@ mod tests {
 
         // A rename leaves a check running, begun before the stop.
         adapter.open_checks_hang.store(true, Ordering::SeqCst);
-        rename_gated(&manager, &adapter, "One").await;
+        rename_gated(&manager, &adapter, "s-gated", "One").await;
         let stopped = tokio::time::Instant::now();
         let (answer, ()) = tokio::join!(
             manager.open_elsewhere_since("s-gated", transport(), stopped),
@@ -2030,7 +2056,7 @@ mod tests {
         // One begun after the stop is taken as it is.
         let stopped = tokio::time::Instant::now();
         adapter.open_checks_hang.store(true, Ordering::SeqCst);
-        rename_gated(&manager, &adapter, "Two").await;
+        rename_gated(&manager, &adapter, "s-gated", "Two").await;
         let (answer, ()) = tokio::join!(
             manager.open_elsewhere_since("s-gated", transport(), stopped),
             async {
