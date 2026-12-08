@@ -10,6 +10,7 @@ use ersa_core::transport::LocalTreeTransport;
 use ersa_core::{Adapter, CommandTransport};
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
+use support::put_away::{check_out_submodules, commit_submodule};
 use support::{
     Client, Stall, StallingTransport, TestCore, git, git_repo, git_repo_on, kind,
     start_with_adapters, tempdir,
@@ -502,17 +503,7 @@ async fn a_submodule_counts_when_it_holds_commits_its_remote_does_not() {
     let repo = core.dir.path().join("repo");
     git_repo(&repo);
     let source = pushed_clone(core.dir.path(), "source");
-    let allow_files = ["-c", "protocol.file.allow=always"];
-    let source_path = source.display().to_string();
-    git(
-        &repo,
-        &[
-            &allow_files[..],
-            &["submodule", "add", "--quiet", &source_path, "sub"],
-        ]
-        .concat(),
-    );
-    commit(&repo, "submodule");
+    commit_submodule(&repo, &source);
     let (workspace, folder) = workspace_of(&mut client, &repo).await;
 
     // Not checked out yet: an empty folder holds nothing.
@@ -520,14 +511,7 @@ async fn a_submodule_counts_when_it_holds_commits_its_remote_does_not() {
         counts(&changes(&mut client, &workspace).await),
         [0, 0, 0, 0, 0]
     );
-    git(
-        &folder,
-        &[
-            &allow_files[..],
-            &["submodule", "update", "--init", "--quiet"],
-        ]
-        .concat(),
-    );
+    check_out_submodules(&folder);
     let clean = changes(&mut client, &workspace).await;
     assert_eq!(counts(&clean), [0, 0, 0, 0, 0], "{clean}");
 
@@ -584,26 +568,9 @@ async fn a_submodule_whose_history_went_with_git_s_record_counts() {
     let repo = core.dir.path().join("repo");
     git_repo(&repo);
     let source = pushed_clone(core.dir.path(), "source");
-    let allow_files = ["-c", "protocol.file.allow=always"];
-    let source_path = source.display().to_string();
-    git(
-        &repo,
-        &[
-            &allow_files[..],
-            &["submodule", "add", "--quiet", &source_path, "sub"],
-        ]
-        .concat(),
-    );
-    commit(&repo, "submodule");
+    commit_submodule(&repo, &source);
     let (workspace, folder) = workspace_of(&mut client, &repo).await;
-    git(
-        &folder,
-        &[
-            &allow_files[..],
-            &["submodule", "update", "--init", "--quiet"],
-        ]
-        .concat(),
-    );
+    check_out_submodules(&folder);
     assert_eq!(
         counts(&changes(&mut client, &workspace).await),
         [0, 0, 0, 0, 0]
