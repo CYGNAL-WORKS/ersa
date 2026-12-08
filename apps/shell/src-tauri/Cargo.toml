@@ -71,6 +71,8 @@ windows-sys = { workspace = true, features = [
 libc = "0.2"
 
 [dev-dependencies]
+# Which way a recorded line crossed, for the stand-in backend's `play`.
+ersa-adapter = { path = "../../../crates/ersa-adapter" }
 tempfile = "3"
 # Tauri's mock runtime, which runs the Shell's window-event handler with no
 # window (`tauri::test`).

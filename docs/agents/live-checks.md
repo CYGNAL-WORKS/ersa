@@ -8,7 +8,7 @@ From `apps/shell`, on Windows, with the interface's packages installed (`node sc
 
 - `pnpm live live/smoke.live.ts` runs one file; `pnpm live` runs them all.
 
-Each run first builds what it drives from this checkout: the Interface (`pnpm build`), then Core, the stand-in backend, and a debug `ersa` with the Interface embedded, into `target/live-check`. The first build takes a few minutes; later runs take seconds.
+Each run first builds what it drives from this checkout: the Interface (`pnpm build --minify false`, so a CPU profile names functions), then Core, the stand-in backend, and a debug `ersa` with the Interface embedded, into `target/live-check`. The first build takes a few minutes; later runs take seconds.
 
 Each test gets its own Core (`ersa-core serve` on a random endpoint label, with a data folder in a new temporary folder) and its own window attached to that label. Your own Ersa and Core keep running and are never touched. The window is kept out of sight for its whole life: cloaked, beside every monitor, with no taskbar button, and never in the foreground, so a run draws nothing over what the owner is doing; `live/out-of-sight.live.ts` checks this. Its tray icon still appears in the notification area. When the test ends, passed or failed, the harness ends both process trees, removes the temporary folder, and fails the test if anything is left. `live/cleanup.live.ts` checks this. It waits for every process in the trees to end and let go of its files, the window's WebView2 processes and Core's backends included, and `restart()` does the same before it opens the window again: on a busy machine the first window's WebView2 can hold its folder for seconds after it ends, and a second window started then can't create its WebView.
 
@@ -44,6 +44,7 @@ Core starts the stand-in backend for sessions by default: it starts and takes me
 - `tool`: one call of the Read tool and its result, so a tool card shows it done.
 - `image`: one call of the Read tool on a picture, returning the picture, so a tool card shows the image.
 - `peer`: a message from another session, as the CLI delivers one.
+- `play …`: one recorded turn of the real CLI, by turns two tool calls with a short answer and a streamed essay of about 400 words, written at once; `play live` streams the essay on its recorded timing. `long-session.live.ts` builds a long session from them.
 
 Write the check on the stand-in whenever it can show what you need; a message it lacks is added to the stand-in. To see a motion part-way, `live/held.ts` holds an exit or a size ease: `motion-ease-out` covers most of its distance early, so hold it early in its time. A check on the real Claude Code adds `test.use({ backend: "claude" })` to the file and runs only as Checks on the real Claude Code says.
 
