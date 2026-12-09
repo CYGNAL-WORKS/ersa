@@ -13,7 +13,7 @@ const draw = (view: Parameters<typeof RailFoot>[0]["view"], retried = false) => 
 describe("what the rail's foot tells assistive technology", () => {
   it("keeps an empty status region while all is well, so a problem arriving in it is announced", () => {
     const html = draw({ phase: "connecting" });
-    expect(html).toMatch(/^<div class="heard-only"><div role="status"><\/div><\/div>$/);
+    expect(html).toMatch(/^<div class="rail-foot-quiet"><div class="heard-only" role="status"><\/div><\/div>$/);
   });
 
   // Issue #482: the reason can be a failed launch's last ten lines, so it is not read out each time it changes.
@@ -32,7 +32,7 @@ describe("what the rail's foot tells assistive technology", () => {
     const html = draw({ phase: "failed", message: "The connection closed." });
     expect(html).toMatch(/<div class="rail-foot"><p class="problem" role="alert">Ersa can&#x27;t reach your sessions\.<\/p><p [^>]*>The connection closed\.<\/p><button[^>]*>Retry<\/button><\/div>$/);
     // The status region stays, empty.
-    expect(html).toMatch(/^<div class="heard-only"><div role="status"><\/div><\/div>/);
+    expect(html).toMatch(/^<div class="rail-foot-quiet"><div class="heard-only" role="status"><\/div><\/div>/);
   });
 
   // A failed launch's log, up to ten lines, as the reason (issue #482).

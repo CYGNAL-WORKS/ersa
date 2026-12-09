@@ -57,8 +57,9 @@ export function RailFoot({ view, retried = false, onRetry }: RailFootProps) {
   return (
     <>
       {/* One status region for as long as the rail is: mounted empty, so a problem line arriving in it is announced. */}
-      <div className={foot.kind === "reconnecting" ? "rail-foot" : "heard-only"}>
-        <div role="status">
+      {/* The frame stays as the line comes and goes, so the region it holds is the one element throughout; quiet, it takes no place. */}
+      <div className={foot.kind === "reconnecting" ? "rail-foot" : "rail-foot-quiet"}>
+        <div className={foot.kind === "reconnecting" ? undefined : "heard-only"} role="status">
           {foot.kind === "reconnecting" ? <p className="problem rail-foot-trying">{t("rail.foot.reconnectingError")}</p> : reconnected && t("rail.foot.reconnectedStatus")}
         </div>
         {foot.kind === "reconnecting" && foot.reason && reason(foot.reason)}

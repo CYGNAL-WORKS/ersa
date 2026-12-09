@@ -10,6 +10,11 @@
   animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
+/* The frame around the status region while the foot says nothing: no box of its own, so the rail's gap isn't spent on it. */
+.rail-foot-quiet {
+  display: contents;
+}
+
 /* What sits beneath the note starts under its words, not under its glyph. */
 .rail-foot > :not(.problem, [role="status"]) {
   margin-inline-start: calc(var(--size-glyph) + var(--space-sm));
