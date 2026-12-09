@@ -280,7 +280,7 @@ const Block = memo(function Block({ item, answer, tools, live, onDecide, onAnswe
       return item.origin === "peer_session" ? <PeerBubble item={item} /> : <UserBubble item={item} />;
     case "assistant":
       // Formatted text, never HTML (FLOW-READ-TRANSCRIPT-R01).
-      return <AgentText text={item.text} onOpenLink={onOpenLink} />;
+      return <AgentText text={item.text} onOpenLink={onOpenLink} item={item} />;
     case "thinking":
       return <ThinkingRow item={item} />;
     case "tool":

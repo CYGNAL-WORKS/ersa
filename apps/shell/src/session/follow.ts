@@ -68,12 +68,15 @@ export interface WaitingHere {
 
 /**
  * What a session's follower leaves behind when another session is shown, so the next one to follow it starts from it:
- * what this window sent that waits in the backend (FLOW-SEND-MESSAGE-R19), and the composer's last message, on its way
- * or refused with why (R05).
+ * what this window sent that waits in the backend (FLOW-SEND-MESSAGE-R19), the composer's last message, on its way
+ * or refused with why (R05), and the transcript last shown with the view its events came from
+ * (FLOW-READ-TRANSCRIPT-R18).
  */
 export interface Kept {
   waitingHere?: readonly WaitingHere[];
   message?: Sending;
+  transcript?: Transcript;
+  view?: string;
 }
 
 /**
@@ -100,8 +103,10 @@ function waitsAfter(waiting: readonly WaitingHere[] | undefined, outcome: { answ
  */
 export function keptAfter(kept: Kept, outcome: SendOutcome): Kept {
   if ("error" in outcome) return { ...kept, message: sendFailure(outcome.error) };
+  // The transcript and its view stay kept: only the message and what waits change.
+  const { message: _message, waitingHere: _waiting, ...shown } = kept;
   const waitingHere = waitsAfter(kept.waitingHere, outcome);
-  return waitingHere?.length ? { waitingHere } : {};
+  return waitingHere?.length ? { ...shown, waitingHere } : shown;
 }
 
 /** How many messages wait in the backend, and, when one waits and this window sent it, its name (FLOW-SEND-MESSAGE-R19). */
@@ -110,6 +115,8 @@ export type Waiting = { count: number; name?: string };
 export interface SessionView {
   id: string;
   transcript: Transcript;
+  /** The view (Core's projection of the session) the transcript's events came from; unknown until Core names one. */
+  viewId?: string;
   /**
    * Whether the events are flowing: subscribing, live, offline (the window
    * has no connection to Core; answers wait until it attaches again), or why
@@ -178,9 +185,12 @@ export interface Follower {
  * that settles after this follower stopped, so it can be kept or shown by the next follower.
  */
 export function follow(client: CoreClient, id: string, update: (view: SessionView) => void, kept?: Kept, late?: (outcome: SendOutcome) => void): Follower {
+  // A session chosen again starts from the transcript the window last showed of it, and subscribes from after its last
+  // event (FLOW-READ-TRANSCRIPT-R18); the view it came from tells whether Core still serves those events.
   let view: SessionView = {
     id,
-    transcript: emptyTranscript,
+    transcript: kept?.transcript ?? emptyTranscript,
+    ...(kept?.transcript && kept.view !== undefined ? { viewId: kept.view } : {}),
     stream: { state: "subscribing" },
     ...(kept?.waitingHere?.length ? { waitingHere: kept.waitingHere } : {}),
     ...(kept?.message ? { message: kept.message } : {}),
@@ -207,8 +217,8 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
   update(view);
 
   // The view (one projection of the session, as Core names it) the events
-  // shown came from; unknown until the first subscribe answers.
-  let shownView: string | undefined;
+  // shown came from; unknown until the first subscribe answers, unless kept.
+  let shownView: string | undefined = view.viewId;
 
   /** Drops what is shown, to apply events again from `first` on. */
   const startOver = (first: number) => {
@@ -257,11 +267,15 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
         // up with this one's numbers. Start over from what this view holds.
         if (answered !== undefined && shownView !== undefined && answered !== shownView && from > 0) {
           shownView = answered;
+          set((v) => ({ ...v, viewId: answered }));
           startOver(first);
           attached();
           return;
         }
-        if (answered !== undefined) shownView = answered;
+        if (answered !== undefined && answered !== shownView) {
+          shownView = answered;
+          set((v) => ({ ...v, viewId: answered }));
+        }
         if (last < from - 1) {
           set((v) => ({ ...v, transcript: emptyTranscript }));
           resumedAt = undefined;

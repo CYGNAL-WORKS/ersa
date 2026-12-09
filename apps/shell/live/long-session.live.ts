@@ -240,7 +240,10 @@ async function open(page: Page, id: string, first: string, last: string, count: 
         const start = performance.now();
         let firstContent: number | undefined;
         tile.click();
-        const tick = (now: number) => {
+        // The time each frame's work runs, not the frame's own stamp: a frame begun while the click's render still ran
+        // is stamped before that render ended, which would count a switch rendered at once as taking no time.
+        const tick = () => {
+          const now = performance.now();
           const groups = you();
           // Its own first message, not the one shown before it.
           if (firstContent === undefined && groups[0]?.textContent?.includes(first)) firstContent = now - start;
@@ -509,6 +512,14 @@ test("a long session: time to open, time to switch, and frame time while it stre
   for (let n = 3; n <= MANY; n += 1) await newSession(page, `play s${n}`, n);
   await measure(`${TURNS} turns, ${MANY} sessions`);
   await streaming("short");
+
+  // What the window holds once it has shown every session (#927): its script heap after a full collection, so what it
+  // keeps of the sessions it has shown is read apart from garbage not yet collected.
+  await cdp.send("HeapProfiler.enable");
+  await cdp.send("HeapProfiler.collectGarbage");
+  const heap = await metrics(cdp);
+  const mib = (bytes: number | undefined) => `${((bytes ?? 0) / 1024 / 1024).toFixed(1)} MiB`;
+  say(`\nWindow's memory after showing all ${MANY} sessions: script heap ${mib(heap.JSHeapUsedSize)} used of ${mib(heap.JSHeapTotalSize)}; ${heap.Nodes ?? 0} DOM nodes`);
 
   await openLong();
   await ersa.shot("long-session");

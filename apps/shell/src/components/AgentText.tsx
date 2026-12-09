@@ -1,5 +1,5 @@
 import { Square, SquareCheck } from "lucide-react";
-import { type ReactNode, memo, useMemo } from "react";
+import { type ReactElement, type ReactNode, memo, useMemo } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { t } from "../catalog";
@@ -27,21 +27,42 @@ export function isOpenable(href: string): boolean {
 }
 
 /**
+ * The elements each transcript item's words were built into, with the link handler they were built for: a session
+ * chosen again mounts its whole transcript afresh, and parsing every message again is most of what that costs. Kept
+ * by the item, which keeps its identity until its own event changes it, so a message still streaming is let go with
+ * the item each delta replaces.
+ */
+const built = new WeakMap<object, { text: string; onOpenLink?: OpenLink; element: ReactElement }>();
+
+/**
  * The agent's words as formatted text (FLOW-READ-TRANSCRIPT-R01; docs/design/TRANSCRIPT.md, Formatted text): Markdown
  * with GitHub's extensions, built into React elements and never inserted as HTML (ADR 0034). Memoized on its text, so
  * while the agent streams only the growing message is parsed again; React keeps the elements of what came before, so
- * earlier text does not change as the rest arrives (R05).
+ * earlier text does not change as the rest arrives (R05). `item`, the transcript item the words are of, keeps what
+ * they were built into for the next time the transcript is shown.
  */
-export const AgentText = memo(function AgentText({ text, onOpenLink }: { text: string; onOpenLink?: OpenLink }) {
-  const components = useMemo(() => componentsFor(onOpenLink), [onOpenLink]);
-  return (
-    <div className="agent-text">
-      <Markdown remarkPlugins={PLUGINS} components={components}>
-        {text}
-      </Markdown>
-    </div>
-  );
+export const AgentText = memo(function AgentText({ text, onOpenLink, item }: { text: string; onOpenLink?: OpenLink; item?: object }) {
+  const element = useMemo(() => {
+    const kept = item && built.get(item);
+    if (kept && kept.text === text && kept.onOpenLink === onOpenLink) return kept.element;
+    // The sync Markdown component is a plain function of its props, with no hooks, so its element can be kept.
+    const fresh = Markdown({ remarkPlugins: PLUGINS, components: stableComponents(onOpenLink), children: text });
+    if (item) built.set(item, { text, onOpenLink, element: fresh });
+    return fresh;
+  }, [text, onOpenLink, item]);
+  return <div className="agent-text">{element}</div>;
 });
+
+// One set of components for each link handler, so React keeps a link's or a code block's elements as the text around
+// them streams rather than mounting them again on each delta.
+const withoutHandler = componentsFor();
+const componentsBy = new WeakMap<OpenLink, Components>();
+function stableComponents(onOpenLink?: OpenLink): Components {
+  if (!onOpenLink) return withoutHandler;
+  let components = componentsBy.get(onOpenLink);
+  if (!components) componentsBy.set(onOpenLink, (components = componentsFor(onOpenLink)));
+  return components;
+}
 
 /** The elements Ersa draws its own way: links, images, code blocks, tables and task boxes. */
 function componentsFor(onOpenLink?: OpenLink): Components {

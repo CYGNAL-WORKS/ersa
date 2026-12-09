@@ -133,7 +133,8 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const followed = useRef<string | undefined>(undefined);
   // What each session's follower leaves when another session is shown, so coming back finds it again: what this
   // window sent that waits in the backend, so the status line names it (FLOW-SEND-MESSAGE-R19), and the last message,
-  // on its way or refused with why (R05, R25). In memory only: a reload keeps none.
+  // on its way or refused with why (R05, R25), and the transcript last shown (FLOW-READ-TRANSCRIPT-R18). In memory
+  // only: a reload keeps none. Nothing is capped: the window held each transcript anyway while it showed it.
   const keptBy = useRef<Record<string, Kept>>({});
   // Each session's composer box, its words and attachments, which outlive the composer (FLOW-SEND-MESSAGE-R25).
   const [draftOf] = useState(sessionDrafts);
@@ -312,7 +313,9 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
       shared(),
       id,
       (view) => {
-        keptBy.current[id] = { ...keptBy.current[id], waitingHere: view.waitingHere, message: view.message };
+        // What a follower of this session starts from next: what waits, the composer's message, and the transcript with
+        // the view it came from, shown at once when the session is chosen again (FLOW-READ-TRANSCRIPT-R18).
+        keptBy.current[id] = { ...keptBy.current[id], waitingHere: view.waitingHere, message: view.message, transcript: view.transcript, view: view.viewId };
         setSession(view);
       },
       keptBy.current[id],
