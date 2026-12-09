@@ -886,7 +886,8 @@ describe("a session chosen again", () => {
 
   // verifies: FLOW-READ-TRANSCRIPT-R18
   it("takes the events afresh when Core answers with another view", async () => {
-    const { follower, subscribes, last } = chosenAgain([{ view: "v-2", last_seq: 5 }, { view: "v-2", last_seq: 5 }]);
+    // The new view holds more events than are kept, so only its name says they are not the same events.
+    const { follower, subscribes, last } = chosenAgain([{ view: "v-2", last_seq: 30 }, { view: "v-2", last_seq: 30 }]);
     follower.attached();
     await settle();
     await settle();
