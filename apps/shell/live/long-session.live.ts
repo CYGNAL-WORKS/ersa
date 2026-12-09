@@ -240,7 +240,10 @@ async function open(page: Page, id: string, first: string, last: string, count: 
         const start = performance.now();
         let firstContent: number | undefined;
         tile.click();
-        const tick = (now: number) => {
+        // The time each frame's work runs, not the frame's own stamp: a frame begun while the click's render still ran
+        // is stamped before that render ended, which would count a switch rendered at once as taking no time.
+        const tick = () => {
+          const now = performance.now();
           const groups = you();
           // Its own first message, not the one shown before it.
           if (firstContent === undefined && groups[0]?.textContent?.includes(first)) firstContent = now - start;
