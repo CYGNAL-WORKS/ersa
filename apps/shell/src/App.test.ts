@@ -2919,7 +2919,7 @@ describe("a send that settles while another session shows", () => {
 describe("withdrawing trust", () => {
   const note = "Claude Code may still trust this folder when you use it outside Ersa.";
   /** The note beneath a project's heading, empty when it says nothing. */
-  const noteOf = (name: string) => screen.getByRole("button", { name: `More for ${name}` }).closest("li")?.querySelector(".rail-project-note")?.textContent;
+  const noteOf = (name: string) => screen.getByRole("button", { name: `More for ${name}` }).closest("li")?.querySelector(".rail-project-note [role=status]")?.textContent;
 
   async function withdraw(name: string) {
     fireEvent.click(screen.getByRole("button", { name: `More for ${name}` }));

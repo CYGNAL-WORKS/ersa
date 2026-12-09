@@ -158,7 +158,7 @@ function slide(root: HTMLElement, before: ReadonlyMap<string, Place>, move: Move
 
 /**
  * Keeps the marked element holding keyboard focus in view when the change moved it, as a renamed tile sliding to its
- * place in a rail sorted by name (#480): the rail scrolls as little as it can to show it, smoothly while it slides, at
+ * place in a rail sorted by name: the rail scrolls as little as it can to show it, smoothly while it slides, at
  * once with reduced motion. Measured before any slide starts, so it is where the element comes to rest.
  */
 function keepInView(root: HTMLElement, before: ReadonlyMap<string, Place>, reduced: boolean): void {

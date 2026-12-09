@@ -28,7 +28,7 @@
 }
 
 /* Nor does a note beneath a leaving tile fade in again. */
-.rail-tree > [data-leaving] .rail-refusals > * {
+.rail-tree > [data-leaving] .rail-notes > * {
   animation: none;
 }
 
@@ -112,7 +112,9 @@
   margin-top: calc(-1 * var(--space-xs));
 }
 
+/* The words going and the words coming share one cell, and crossfade over motion-quick. */
 .rail-project-note-text {
+  display: grid;
   margin: 0;
   padding-top: var(--space-xs);
   padding-inline: calc(var(--space-sm) + var(--line-hairline) + var(--size-icon-sm) + var(--space-sm)) calc(var(--space-sm) + var(--line-hairline));
@@ -381,14 +383,41 @@
   height: calc(var(--size-control) - var(--line-hairline) - var(--line-hairline));
 }
 
-/* The notes beneath a tile or row: the room they take eases (SizeEase), clipped while it does, and a note fades
-   in as it opens (docs/design/RAIL.md, notes). */
-.rail-refusals {
+/* The notes at the top of the tree, beneath a tile or row, and beneath a project's heading (RailTree.tsx,
+   EasedNotes): the room they take eases (the module's size ease), clipped, and a note fades in as it opens
+   (docs/design/RAIL.md, notes). One leaving, out of reach, fades where it sat out of the room's flow, so the room
+   closes around it as it fades (DESIGN.md, Motion: Exit). */
+.rail-notes {
+  position: relative;
   overflow: clip;
 }
 
-.rail-refusals > * {
+.rail-notes > * {
   animation: motion-fade var(--motion-settle) var(--motion-ease-out);
+}
+
+.rail-notes > [inert] {
+  position: absolute;
+  inset-inline: 0;
+  animation: none;
+}
+
+/* At the top of the tree and beneath a project's heading, the room holds its gap to its neighbour inside itself
+   (`data-gap`), so empty it takes no room and the gap opens and closes with it. */
+.rail-tree > .rail-notes[data-gap="below"] {
+  margin-bottom: calc(-1 * var(--space-sm));
+}
+
+.rail-tree > .rail-notes[data-gap="below"] > * {
+  padding-bottom: var(--space-sm);
+}
+
+.rail-project > .rail-notes[data-gap="above"] {
+  margin-top: calc(-1 * var(--space-xs));
+}
+
+.rail-project > .rail-notes[data-gap="above"] > * {
+  padding-top: var(--space-xs);
 }
 
 
@@ -413,4 +442,12 @@
 /* A tile sliding beneath another, or out from beneath it, shows while it slides, as one sliding into a group does. */
 .rail-tree[data-sliding] .rail-started:not([data-folded]) {
   overflow: visible;
+}
+
+.rail-project-note-line {
+  grid-area: 1 / 1;
+}
+
+.rail-project-note-line[data-arriving] {
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }

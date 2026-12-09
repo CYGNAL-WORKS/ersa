@@ -622,3 +622,99 @@ describe("a region of the rail that opens and closes", () => {
     expect(runs.filter((r) => r.el === heading)).toEqual([]);
   });
 });
+
+// The rail's notes (#480; DESIGN.md, Motion: Enter, Exit, Resize; RAIL.md, notes): a note arrives by fading in while
+// the room it sits in eases open, and leaves the way it came, fading where it sat, out of reach and unheard, while its
+// room eases closed around it; with reduced motion it comes and goes at once.
+describe("a note in the rail", () => {
+  let runs: FakeRun[] = [];
+  let setting: ReturnType<typeof motionSetting>;
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    document.documentElement.style.setProperty("--motion-ease-in-out", "ease-in-out");
+    setting = motionSetting(false);
+    runs = fakeAnimations();
+    // jsdom lays nothing out: a notes' room is 20 high for each note in its flow; one leaving is out of it.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = this.classList.contains("rail-notes") ? [...this.children].filter((note) => !note.hasAttribute("inert")).length * 20 : 0;
+      return { height, width: 0, top: 0, left: 0, right: 0, bottom: height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  const fix = session("a", "Fix", "2026-11-06T09:00:00Z");
+  const settle = { duration: 260, easing: "ease-out" };
+  /** The runs on one element, with their keyframes and how they play. */
+  const on = (el: Element | null | undefined) => runs.filter((r) => r.el === el).map((r) => ({ keyframes: r.keyframes, direction: r.options.direction, duration: r.options.duration, easing: r.options.easing }));
+  const refusal = { a: { state: "failed" as const, message: "Core said no." } };
+
+  it("leaves a refusal beneath a tile the way it came: fading where it sat, out of reach and unheard, as its room closes, then goes", async () => {
+    const { container, rerender } = render(rail([fix], undefined, { archiving: refusal }));
+    const box = container.querySelector('[data-session-id="a"] .rail-notes');
+    const note = box?.querySelector(".rail-note");
+    expect(note?.textContent).toContain("Core said no.");
+    runs.length = 0;
+    rerender(rail([fix], undefined, { archiving: {} }));
+    // Still drawn, out of reach and hidden from assistive technology, playing its fade back over motion-settle.
+    expect(note?.isConnected).toBe(true);
+    expect([note?.hasAttribute("inert"), note?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+    expect(on(note)).toEqual([{ keyframes: [{ opacity: 0 }, { opacity: 1 }], direction: "reverse", ...settle }]);
+    // Its room eases closed around it as it fades.
+    expect(on(box)).toEqual([{ keyframes: [{ height: "20px" }, { height: "0px" }], direction: undefined, ...settle }]);
+    for (const r of runs) r.animation.finish();
+    await ended();
+    rerender(rail([fix], undefined, { archiving: {} }));
+    expect(note?.isConnected).toBe(false);
+  });
+
+  it("takes a refusal away at once with reduced motion on", () => {
+    setting.turn(true);
+    const { container, rerender } = render(rail([fix], undefined, { archiving: refusal }));
+    rerender(rail([fix], undefined, { archiving: {} }));
+    expect(container.querySelector(".rail-note")).toBeNull();
+    expect(runs).toEqual([]);
+  });
+
+  it("opens the arrangement note's room as the note fades in, so what is below moves down by the ease, and closes it as it leaves", async () => {
+    const problem = { kind: "save" as const, message: "disk full" };
+    const { container, rerender } = render(rail([fix]));
+    const box = container.querySelector(".rail-tree > .rail-notes");
+    expect(box?.children).toHaveLength(0);
+    rerender(rail([fix], undefined, { arrangeProblem: problem }));
+    const note = box?.querySelector(".rail-note");
+    expect(note?.textContent).toContain("disk full");
+    expect(on(box)).toEqual([{ keyframes: [{ height: "0px" }, { height: "20px" }], direction: undefined, ...settle }]);
+    for (const r of runs) r.animation.finish();
+    await ended();
+    runs.length = 0;
+    rerender(rail([fix]));
+    expect([note?.isConnected, note?.hasAttribute("inert")]).toEqual([true, true]);
+    expect(on(note)).toEqual([{ keyframes: [{ opacity: 0 }, { opacity: 1 }], direction: "reverse", ...settle }]);
+    expect(on(box)).toEqual([{ keyframes: [{ height: "20px" }, { height: "0px" }], direction: undefined, ...settle }]);
+  });
+
+  it("leaves a refusal to change a project's trust the way it came", () => {
+    const { container, rerender } = render(rail([fix], undefined, { onSetTrust: () => {}, trusting: { p: { state: "failed", message: "Core said no." } } }));
+    const note = container.querySelector(".rail-project > .rail-notes .rail-note");
+    expect(note?.textContent).toContain("Core said no.");
+    rerender(rail([fix], undefined, { onSetTrust: () => {}, trusting: {} }));
+    expect([note?.isConnected, note?.hasAttribute("inert")]).toEqual([true, true]);
+  });
+
+  it("keeps the trust note's words drawn while it folds away, and empties only what is heard", () => {
+    const sending = { p: { state: "sending" as const } };
+    const { container, rerender } = render(rail([fix], undefined, { onSetTrust: () => {}, trusting: sending }));
+    const words = () => container.querySelector(".rail-project-note-text")?.textContent;
+    const heard = () => container.querySelector(".rail-project-note [role=status]")?.textContent;
+    expect([words(), heard()]).toEqual(["Saving…", "Saving…"]);
+    rerender(rail([fix], undefined, { onSetTrust: () => {}, trusting: {} }));
+    expect(container.querySelector(".rail-project-note")?.hasAttribute("data-folded")).toBe(true);
+    expect([words(), heard()]).toEqual(["Saving…", ""]);
+  });
+});
