@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BridgeError, CoreClient, Method, Params } from "../core/client";
 import { type SendOutcome, type SessionView, follow, keptAfter, waitingOf } from "./follow";
 import { events } from "./replays";
-import { EVENT_VERSION } from "./transcript";
+import { EVENT_VERSION, apply, emptyTranscript } from "./transcript";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -847,5 +847,62 @@ describe("a send that settles after its follower stopped", () => {
   // verifies: FLOW-SEND-MESSAGE-R19
   it("keeps, with no follower, an accepted message that waits in the backend by its name", () => {
     expect(keptAfter({ message: { state: "sending" } }, { answer: {}, name: "Fix the build", after: 4 })).toEqual({ waitingHere: [{ name: "Fix the build", after: 4 }] });
+  });
+});
+
+// A session chosen again (#927): the follower starts from the transcript the window kept, and Core sends what came since.
+describe("a session chosen again", () => {
+  /** The transcript built from the replay's events up to `last`, as a follower that showed them kept it. */
+  const builtTo = (last: number) => replay.slice(0, last + 1).reduce(apply, emptyTranscript);
+
+  /** A follower started from what was kept, whose subscribes Core answers from `answers` in turn. */
+  function chosenAgain(answers: unknown[]) {
+    const { client, calls } = fakeClient({ "session.subscribe": () => Promise.resolve(answers.shift()) });
+    const seen: SessionView[] = [];
+    const follower = follow(client, "s-replay", (v) => seen.push(v), { transcript: builtTo(9), view: "v-1" });
+    const subscribes = () => calls.filter((c) => c.method === "session.subscribe").map((c) => c.params);
+    return { follower, seen, subscribes, last: () => seen.at(-1) as SessionView };
+  }
+
+  // verifies: FLOW-READ-TRANSCRIPT-R18
+  it("shows the kept transcript before Core answers, subscribes from after its last event, and adds what came since", async () => {
+    const kept = builtTo(9);
+    expect(kept.items.length).toBeGreaterThan(0);
+    const { follower, seen, subscribes, last } = chosenAgain([{ view: "v-1", last_seq: 11 }]);
+    // At once, before any subscribe: what the window last showed.
+    expect(seen[0]?.transcript).toEqual(kept);
+    expect(seen[0]?.stream).toEqual({ state: "subscribing" });
+    follower.attached();
+    expect(last().transcript).toEqual(kept);
+    expect(subscribes()).toEqual([{ id: "s-replay", from_seq: 10 }]);
+    await settle();
+    expect(last().stream).toEqual({ state: "live" });
+    expect(last().viewId).toBe("v-1");
+    for (const event of replay.slice(10, 12)) follower.receive(event);
+    // The same as had every event come afresh.
+    expect(last().transcript).toEqual(builtTo(11));
+    expect(subscribes()).toHaveLength(1);
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R18
+  it("takes the events afresh when Core answers with another view", async () => {
+    const { follower, subscribes, last } = chosenAgain([{ view: "v-2", last_seq: 5 }, { view: "v-2", last_seq: 5 }]);
+    follower.attached();
+    await settle();
+    await settle();
+    expect(subscribes()).toEqual([
+      { id: "s-replay", from_seq: 10 },
+      { id: "s-replay", from_seq: 0 },
+    ]);
+    expect(last().transcript).toEqual(emptyTranscript);
+    expect(last().viewId).toBe("v-2");
+    expect(last().stream).toEqual({ state: "live" });
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R18
+  it("keeps the transcript when a send settles with no follower", () => {
+    const kept = { transcript: builtTo(9), view: "v-1" };
+    expect(keptAfter({ ...kept, message: { state: "sending" } }, { answer: { turn: 2 }, after: 9 })).toEqual(kept);
+    expect(keptAfter(kept, { error: replayRefusal("session.send") })).toMatchObject(kept);
   });
 });

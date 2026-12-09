@@ -510,6 +510,14 @@ test("a long session: time to open, time to switch, and frame time while it stre
   await measure(`${TURNS} turns, ${MANY} sessions`);
   await streaming("short");
 
+  // What the window holds once it has shown every session (#927): its script heap after a full collection, so what it
+  // keeps of the sessions it has shown is read apart from garbage not yet collected.
+  await cdp.send("HeapProfiler.enable");
+  await cdp.send("HeapProfiler.collectGarbage");
+  const heap = await metrics(cdp);
+  const mib = (bytes: number | undefined) => `${((bytes ?? 0) / 1024 / 1024).toFixed(1)} MiB`;
+  say(`\nWindow's memory after showing all ${MANY} sessions: script heap ${mib(heap.JSHeapUsedSize)} used of ${mib(heap.JSHeapTotalSize)}; ${heap.Nodes ?? 0} DOM nodes`);
+
   await openLong();
   await ersa.shot("long-session");
   const file = testInfo.outputPath("numbers.md");

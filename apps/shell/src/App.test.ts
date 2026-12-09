@@ -3065,3 +3065,45 @@ describe("the default model on the new-session screen", () => {
     expect(paramsOf(core, "session.create")).toMatchObject({ model: "sonnet" });
   });
 });
+
+// A session chosen again (FLOW-READ-TRANSCRIPT-R18): App keeps what it showed of each session, and its follower starts
+// from it.
+describe("a session chosen again", () => {
+  const on = (seq: number, text: string): CoreEvent =>
+    ({
+      kind: "notification",
+      method: "session.event",
+      params: {
+        event: { v: EVENT_VERSION, session_id: "s2", seq, ts: "2026-11-14T09:00:00Z", source: { backend: "claude-code", backend_version: "2.1.302", input: "live" }, event: { type: "user.message", origin: "human", text } },
+      },
+    }) as CoreEvent;
+  const choose = async (id: string) => {
+    fireEvent.click(document.querySelector(`[data-session-id="${id}"] .session`) as HTMLElement);
+    await settle();
+  };
+
+  // verifies: FLOW-READ-TRANSCRIPT-R18
+  it("shows what the window last showed before Core answers, and subscribes from after its last event", async () => {
+    // Core answers every subscribe but s2's third, which stays unanswered: what shows then is what the window kept.
+    let s2Subscribes = 0;
+    const subscribe = (params: { id: string }) => (params.id === "s2" && ++s2Subscribes === 2 ? new Promise(() => {}) : { view: "v1", last_seq: params.id === "s2" ? 1 : -1 });
+    const core = fakeCore({ "session.subscribe": subscribe, "session.unsubscribe": () => ({}) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    await core.emit(on(0, "Fix the build"));
+    await core.emit(on(1, "And the tests"));
+    const transcript = () => screen.getByRole("region", { name: "Transcript" });
+    const said = () => within(transcript()).getAllByRole("group", { name: "You" }).map((g) => g.textContent);
+    expect(said()).toEqual(["Fix the build", "And the tests"]);
+    await choose("s1");
+    expect(within(transcript()).queryAllByRole("group", { name: "You" })).toEqual([]);
+    await choose("s2");
+    expect(said()).toEqual(["Fix the build", "And the tests"]);
+    expect(core.calls.filter((c) => c.method === "session.subscribe").map((c) => c.params)).toEqual([
+      { id: "s2", from_seq: 0 },
+      { id: "s1", from_seq: 0 },
+      { id: "s2", from_seq: 2 },
+    ]);
+  });
+});
