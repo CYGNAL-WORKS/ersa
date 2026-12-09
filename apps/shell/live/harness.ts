@@ -546,21 +546,24 @@ async function drop(page: Page, paths: string[], onto?: Locator): Promise<void> 
     ["tauri://drag-over", { position }],
     ["tauri://drag-drop", { paths, position }],
   ];
-  for (const [event, payload] of events) {
-    await page.evaluate(
-      ({ event, payload, LISTENERS, DELIVER }) => {
-        const w = window as unknown as Record<string, unknown>;
-        const deliver = w[DELIVER];
-        if (typeof deliver !== "function") {
-          throw new Error(`drop: Tauri's event delivery (${DELIVER}) is not on the window; the live-check harness needs updating`);
-        }
-        // Tauri defines each listener as a non-enumerable property named by its id.
-        const listeners = (w[LISTENERS] as Record<string, object> | undefined)?.[event] ?? {};
-        deliver({ event, payload }, Object.getOwnPropertyNames(listeners).map(Number));
-      },
-      { event, payload, LISTENERS, DELIVER },
-    );
-  }
+  for (const [event, payload] of events) await deliver(page, event, payload);
+}
+
+/** Gives the window's listeners a Shell event, as the Shell's own emit would: a drop, or `quit-requested`. */
+export async function deliver(page: Page, event: string, payload: unknown): Promise<void> {
+  await page.evaluate(
+    ({ event, payload, LISTENERS, DELIVER }) => {
+      const w = window as unknown as Record<string, unknown>;
+      const send = w[DELIVER];
+      if (typeof send !== "function") {
+        throw new Error(`deliver: Tauri's event delivery (${DELIVER}) is not on the window; the live-check harness needs updating`);
+      }
+      // Tauri defines each listener as a non-enumerable property named by its id.
+      const listeners = (w[LISTENERS] as Record<string, object> | undefined)?.[event] ?? {};
+      send({ event, payload }, Object.getOwnPropertyNames(listeners).map(Number));
+    },
+    { event, payload, LISTENERS, DELIVER },
+  );
 }
 
 /** Starts `program`, its output appended to `log`. */

@@ -5,11 +5,13 @@ import { expect, type Page } from "@playwright/test";
 // Resize), held where its caller asks in the first frame after size ease starts it.
 
 /**
- * Holds the next exit of an element matching `selector` half-way, the moment presence starts it: a Web Animation on
- * an element that has just become inert. The held element is kept on the page as `window.held`.
+ * Holds the next exit of an element matching `selector` at `share` of its duration, half-way unless said, the moment
+ * presence starts it: a Web Animation on an element that has just become inert. An exit is its enter played back, so
+ * it fades late in its time; a size ease going with it moves early. The held element is kept on the page as
+ * `window.held`.
  */
-export async function holdNextExit(page: Page, selector: string) {
-  await page.evaluate((selector) => {
+export async function holdNextExit(page: Page, selector: string, share = 1 / 2) {
+  await page.evaluate(([selector, share]) => {
     const w = window as unknown as { held?: Element };
     w.held = undefined;
     const watch = new MutationObserver(() => {
@@ -19,7 +21,7 @@ export async function holdNextExit(page: Page, selector: string) {
         if (going.length === 0) continue;
         for (const a of going) {
           a.pause();
-          a.currentTime = Number(a.effect?.getComputedTiming().duration) / 2;
+          a.currentTime = Number(a.effect?.getComputedTiming().duration) * share;
         }
         w.held = el;
         watch.disconnect();
@@ -27,7 +29,7 @@ export async function holdNextExit(page: Page, selector: string) {
       }
     });
     watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["inert"] });
-  }, selector);
+  }, [selector, share] as const);
 }
 
 /** Waits until an exit is held, then checks its element is out of reach, unheard and part-faded where it was. */
