@@ -65,6 +65,8 @@ describe("the foot's reason in the stylesheet", () => {
     expect(rule).toContain("overflow-y: auto;");
     // Room inside its edge for the focus ring drawn inside it.
     expect(rule).toContain("padding: var(--space-xs);");
+    // So its text still starts under the note's words.
+    expect(css).toContain(".rail-foot > .rail-foot-reason {\n  margin-inline-start: calc(var(--size-glyph) + var(--space-sm) - var(--space-xs));");
   });
 
   // The gallery shows the focus ring by forcing it, so the stylesheet draws it for the forced state as for a real one.

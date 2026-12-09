@@ -35,6 +35,11 @@
   padding: var(--space-xs);
 }
 
+/* Its padding sits inside the ring, so the text, not its box, starts under the note's words. */
+.rail-foot > .rail-foot-reason {
+  margin-inline-start: calc(var(--size-glyph) + var(--space-sm) - var(--space-xs));
+}
+
 /* With keyboard focus, the scrolling text shows it as the raw log's does: an ink hairline drawn inside it. */
 .rail-foot-reason:focus-visible,
 .rail-foot-reason[data-force="focus"] {
