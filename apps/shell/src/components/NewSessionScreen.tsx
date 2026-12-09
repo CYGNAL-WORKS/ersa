@@ -197,10 +197,6 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
       const card = zone?.querySelector<HTMLElement>(".trust-question");
       const body = card?.querySelector<HTMLElement>(".trust-question-body");
       if (!zone || !section || !card || !body) return;
-      // This may run while the card's own room is still growing (TrustRoom): measured with that room at its whole
-      // height, which only an important declaration gives over a running animation.
-      const grows = card.parentElement;
-      grows?.style.setProperty("height", "auto", "important");
       // Measured over the room as it is with the question out of the column; a tight screen's scroll is kept.
       const scrolled = section.scrollTop;
       delete section.dataset.tight;
@@ -249,7 +245,6 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         cap(Math.max(tight.least, section.clientHeight - below - noteTaken - (parseFloat(style.paddingBottom) || 0)), tight);
         section.scrollTop = scrolled;
       }
-      grows?.style.removeProperty("height");
     };
     fit();
     // The room changes with the window and with the box and the session controls: text that grows the box, chips
