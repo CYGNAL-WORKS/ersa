@@ -15,6 +15,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
-- [ ] 2026-12-08 none (DESIGN.md, Motion: Move): #480 keeps a slid tile in view. When the rail rearranges and the tile holding keyboard focus moved, as a tile renamed in a rail sorted by name does, the rail scrolls as little as it can to show it (`scrollIntoView`, nearest), smoothly, or at once with reduced motion. A smooth scroll is the browser's, not a transition, animation or Web Animation, so the gallery can't hold it. Built so; DESIGN.md says neither.
-- [ ] 2026-12-08 none (DESIGN.md, Motion: Move; RAIL.md): #480 has archiving and unarchiving rearrange the rail. Where Show takes the tile away, it fades out where it sat as the tiles below slide up; where Show brings it back, it fades in where it lands, as the others make room (motion-settle, motion-ease-in-out). It does not slide in as a new session does. Built so; "Status never moves a tile" lists neither.
-- [ ] 2026-12-08 none (DESIGN.md, Motion: Enter and Resize): #480 has a sessions-page row's project name, read after the row is drawn, fade in over motion-settle while its width eases open from nothing, with its gap to the mark held inside it, so the mark moves aside by the ease. A row drawn with its workspace already read shows it at once. Built so; no page says how a row's facts arrive.
