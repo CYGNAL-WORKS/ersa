@@ -45,10 +45,11 @@ pub const API_VERSIONS: &[u32] = &[9];
 /// The longest line we read from Core: the same cap Core puts on the lines it reads.
 const MAX_LINE_BYTES: usize = ersa_core::state::MAX_LINE_BYTES;
 
-/// How much the reader takes from the pipe at once. The notifications whose
-/// lines it holds whole go to the window together, so this also bounds a
-/// batch: tokio's default of 8 KiB made batches of a few events each.
-const READ_BUFFER_BYTES: usize = 64 * 1024;
+/// The most bytes of notifications the reader holds before handing them to
+/// the window even though more are ready: a resend of a long session is tens
+/// of megabytes, and one message of all of it would keep the window from
+/// showing anything until every byte had crossed.
+const BATCH_BYTES: usize = 256 * 1024;
 
 /// How long `method` may wait for its answer.
 pub fn timeout_for(method: &str) -> Duration {
@@ -224,16 +225,20 @@ impl CoreLink {
 
         let reader_shared = Arc::clone(&shared);
         let reader = tokio::spawn(async move {
-            let mut read = BufReader::with_capacity(READ_BUFFER_BYTES, read);
+            let mut read = BufReader::new(read);
+            // Bytes of notifications read since the last hand-over.
+            let mut held = 0;
             let reason = loop {
                 match next_line(&mut read, MAX_LINE_BYTES).await {
                     Ok(Some(line)) => {
+                        held += line.len();
                         dispatch(&reader_shared, &line);
-                        // No whole line left in hand: the next one needs a
-                        // read from the pipe, so hand over what came together
-                        // now rather than hold it while that read waits.
-                        if !read.buffer().contains(&b'\n') {
+                        // Hand over what came together once nothing more is
+                        // ready to read, so an event that arrives alone goes
+                        // at once and a resend goes in large batches.
+                        if held >= BATCH_BYTES || !more_ready(&mut read) {
                             flush(&reader_shared);
+                            held = 0;
                         }
                     }
                     Ok(None) => break "The connection closed.".to_string(),
@@ -491,6 +496,20 @@ fn dispatch(shared: &Shared, line: &str) {
     }
 }
 
+/// Whether more of Core's output is ready to read without waiting: what is
+/// left in hand, or the pipe having data now. A line only partly in hand
+/// counts, since Core writes each line whole and the rest is on its way.
+/// The pipe is polled once, not waited on; the next read registers to be
+/// woken as usual.
+fn more_ready<R: AsyncBufRead + Unpin>(read: &mut R) -> bool {
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match std::pin::Pin::new(read).poll_fill_buf(&mut cx) {
+        std::task::Poll::Ready(Ok(ready)) => !ready.is_empty(),
+        // Pending, or an error the next read reports.
+        _ => false,
+    }
+}
+
 /// The next line from Core without its terminator, or `None` at end of
 /// input. A line longer than `max` bytes, or one that is not UTF-8, is an
 /// error, so a misbehaving peer cannot make the Shell buffer without limit.
@@ -617,7 +636,19 @@ mod link_tests {
         BufReader<DuplexStream>,
         mpsc::UnboundedReceiver<Vec<LinkEvent>>,
     ) {
-        let (shell_end, core_end) = tokio::io::duplex(1024);
+        open_fake_piped(options, 1024).await
+    }
+
+    /// As [`open_fake`], with a pipe that holds `pipe_bytes` unread.
+    async fn open_fake_piped(
+        options: LinkOptions,
+        pipe_bytes: usize,
+    ) -> (
+        CoreLink,
+        BufReader<DuplexStream>,
+        mpsc::UnboundedReceiver<Vec<LinkEvent>>,
+    ) {
+        let (shell_end, core_end) = tokio::io::duplex(pipe_bytes);
         let (events, received) = mpsc::unbounded_channel();
         let open = CoreLink::open(Box::new(shell_end), options, move |e| {
             let _ = events.send(e);
@@ -856,9 +887,65 @@ mod link_tests {
     async fn a_notification_alone_goes_at_once() {
         let (_link, mut core, mut events) = open_fake(short()).await;
         let (line, event) = notice(1);
-        core.get_mut().write_all(line.as_bytes()).await.expect("notice");
+        core.get_mut()
+            .write_all(line.as_bytes())
+            .await
+            .expect("notice");
         let got = tokio::time::timeout(SHORT, events.recv()).await;
         assert_eq!(got, Ok(Some(vec![event])));
+    }
+
+    /// More than a batch's worth ready at once still goes in batches of at
+    /// most [`BATCH_BYTES`], in order (#933): the window shows the first
+    /// events of a long resend before the last have crossed.
+    #[tokio::test]
+    async fn a_long_run_of_notifications_goes_in_bounded_batches() {
+        let (_link, mut core, mut events) = open_fake_piped(short(), 2 * 1024 * 1024).await;
+        let line_bytes = notice(0).0.len();
+        let count = (2 * BATCH_BYTES / line_bytes) as u32 + 10;
+        let (lines, expected): (Vec<_>, Vec<_>) = (0..count).map(notice).unzip();
+        // The whole run is in the pipe before the link reads any of it: the
+        // test's runtime runs the reader only when the test waits.
+        core.get_mut()
+            .write_all(lines.concat().as_bytes())
+            .await
+            .expect("notices");
+        let mut got = Vec::new();
+        let mut batches = Vec::new();
+        while got.len() < expected.len() {
+            let batch = events.recv().await.expect("a batch");
+            batches.push(batch.len());
+            got.extend(batch);
+        }
+        assert_eq!(got, expected);
+        // No line is shorter than the first, so a batch holds at most the
+        // cap's worth of them and the one that crossed it.
+        let most = BATCH_BYTES / (line_bytes - 1) + 1;
+        assert!(batches.len() >= 3, "{batches:?}");
+        assert!(batches.iter().all(|&n| n <= most), "{batches:?}");
+    }
+
+    /// An answer Core sent after notifications reaches its caller only once
+    /// those notifications are handed over, as when each went on its own.
+    #[tokio::test]
+    async fn an_answer_does_not_overtake_the_notifications_before_it() {
+        let (link, mut core, mut events) = open_fake(short()).await;
+        let (line, event) = notice(1);
+        let answer = async {
+            let mut request = String::new();
+            core.read_line(&mut request).await.expect("the request");
+            let id = serde_json::from_str::<Value>(&request).expect("json")["id"].clone();
+            let reply = json!({ "jsonrpc": "2.0", "id": id, "result": [] });
+            // Both in one write, so the reader has the answer in hand while
+            // the notification still waits to be handed over.
+            core.get_mut()
+                .write_all(format!("{line}{reply}\n").as_bytes())
+                .await
+                .expect("notice and answer");
+        };
+        let (got, ()) = tokio::join!(link.request("project.list", None), answer);
+        assert_eq!(got, Ok(json!([])));
+        assert_eq!(events.try_recv(), Ok(vec![event]));
     }
 
     /// When Core closes the connection, the window hears it is lost after
@@ -868,7 +955,9 @@ mod link_tests {
         let (_link, core, mut events) = open_fake(short()).await;
         let (lines, mut expected): (Vec<_>, Vec<_>) = (1..=3).map(notice).unzip();
         let mut core = core.into_inner();
-        core.write_all(lines.concat().as_bytes()).await.expect("notices");
+        core.write_all(lines.concat().as_bytes())
+            .await
+            .expect("notices");
         drop(core);
         let mut got = Vec::new();
         while let Some(batch) = events.recv().await {
