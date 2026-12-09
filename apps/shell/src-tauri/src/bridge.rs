@@ -936,10 +936,11 @@ mod link_tests {
             core.read_line(&mut request).await.expect("the request");
             let id = serde_json::from_str::<Value>(&request).expect("json")["id"].clone();
             let reply = json!({ "jsonrpc": "2.0", "id": id, "result": [] });
-            // Both in one write, so the reader has the answer in hand while
-            // the notification still waits to be handed over.
+            // One write, ending in the start of a line whose rest has not
+            // come: the reader waits for more after the answer, so only a
+            // hand-over before the answer gets the notification out.
             core.get_mut()
-                .write_all(format!("{line}{reply}\n").as_bytes())
+                .write_all(format!("{line}{reply}\n{{\"jsonrpc\"").as_bytes())
                 .await
                 .expect("notice and answer");
         };
