@@ -1023,7 +1023,7 @@ describe("a session's events taken afresh", () => {
     follower.attached();
     await answer({ view: "v-1", last_seq: 24 });
     receive(follower, 0, 4);
-    follower.receive({ ...(replay[5] as (typeof replay)[number]), v: EVENT_VERSION + 1 });
+    follower.receive({ ...(replay[5] as (typeof replay)[number]), v: EVENT_VERSION + 1 } as unknown as (typeof replay)[number]);
     expect(last().catchingUp).toBeUndefined();
     expect(last().transcript.refused).toContain("needs updating");
   });
