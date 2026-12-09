@@ -16,7 +16,7 @@ export const tauriClient: CoreClient = {
     // The channel exists, with its handler, before the Shell sees it, so
     // nothing Core sends during the attach is missed.
     // The Shell sends the events it read together as one message, since each message costs a script evaluation of
-    // its own (#933); each still reaches the handler alone, in order.
+    // its own; each still reaches the handler alone, in order.
     const events = new Channel<CoreEvent[]>();
     events.onmessage = (batch) => {
       for (const event of batch) onEvent(event);

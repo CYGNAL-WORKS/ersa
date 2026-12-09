@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 const { tauriClient } = await import("./tauri");
 
 describe("the Tauri client", () => {
-  // #933: the Shell sends the events it read together as one channel message.
+  // The Shell sends the events it read together as one channel message.
   it("hands each event of a message to the handler alone, in order", async () => {
     const got: CoreEvent[] = [];
     await tauriClient.attach((event) => got.push(event));
