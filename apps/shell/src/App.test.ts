@@ -3108,6 +3108,7 @@ describe("a session chosen again", () => {
   });
 
   // verifies: FLOW-READ-TRANSCRIPT-R18
+  // verifies: FLOW-READ-TRANSCRIPT-R19
   it("takes the events afresh when Core answers the session chosen again with another view", async () => {
     // Core rebuilt s2's view while s1 was shown: the new view holds more events than the window kept, so only its
     // name says they are not the same events.
@@ -3131,6 +3132,12 @@ describe("a session chosen again", () => {
       { id: "s2", from_seq: 2 },
       { id: "s2", from_seq: 0 },
     ]);
-    expect(within(screen.getByRole("region", { name: "Transcript" })).queryAllByRole("group", { name: "You" })).toEqual([]);
+    // What the window kept shows until the new view's events are all in, then they show in one change (R19).
+    const said = () => within(screen.getByRole("region", { name: "Transcript" })).queryAllByRole("group", { name: "You" }).map((g) => g.textContent);
+    expect(said()).toEqual(["Fix the build", "And the tests"]);
+    for (let seq = 0; seq < 5; seq += 1) await core.emit(on(seq, `Rebuilt ${seq}`));
+    expect(said()).toEqual(["Fix the build", "And the tests"]);
+    await core.emit(on(5, "Rebuilt 5"));
+    expect(said()).toEqual(["Rebuilt 0", "Rebuilt 1", "Rebuilt 2", "Rebuilt 3", "Rebuilt 4", "Rebuilt 5"]);
   });
 });

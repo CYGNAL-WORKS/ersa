@@ -128,7 +128,8 @@ export function Transcript({
           )}
           {stream.state === "offline" && <p className="transcript-note">{t("transcript.reconnectingProgress")}</p>}
           {transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && (
-            <p className="transcript-note">{stream.state === "subscribing" ? t("transcript.loadingProgress") : t("transcript.nothingYetEmpty")}</p>
+            // Loading while the events are read, or taken afresh and not yet all in (FLOW-READ-TRANSCRIPT-R19).
+            <p className="transcript-note">{stream.state === "subscribing" || view.catchingUp ? t("transcript.loadingProgress") : t("transcript.nothingYetEmpty")}</p>
           )}
           {transcript.items.map((item) =>
             // A subagent's call is shown inside the card of the call that started it (FLOW-READ-TRANSCRIPT-R10).

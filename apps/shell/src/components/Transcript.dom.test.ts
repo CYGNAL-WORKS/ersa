@@ -43,3 +43,15 @@ describe("the transcript's permission card", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Permission: Write" }));
   });
 });
+
+describe("a session's events taken afresh", () => {
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("says the transcript is loading until the window has caught up, not that there is nothing yet", () => {
+    const view = { id: "s1", transcript: emptyTranscript, stream: { state: "live" as const } };
+    const { rerender } = render(createElement(Transcript, { title: "Write the notes", view: { ...view, catchingUp: true }, onDecide: () => {}, onAnswer: () => {} }));
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByText("Nothing yet. Write to the agent below.")).toBeNull();
+    rerender(createElement(Transcript, { title: "Write the notes", view, onDecide: () => {}, onAnswer: () => {} }));
+    expect(screen.getByText("Nothing yet. Write to the agent below.")).toBeTruthy();
+  });
+});

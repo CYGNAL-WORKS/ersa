@@ -151,6 +151,8 @@ describe("what the shelf shows", () => {
     // Opened while Ersa can't reach Core, before anything was read.
     expect(shelfOf(viewOf([], { stream: { state: "offline" } }), pending(["permission", "r1"]))).toEqual({ state: "loading" });
     expect(shelfOf(viewOf([], { stream: { state: "subscribing" } }), pending(["permission", "r1"]))).toEqual({ state: "loading" });
+    // Taking the events afresh: what shows is not yet what Core holds (FLOW-READ-TRANSCRIPT-R19).
+    expect(shelfOf(viewOf([], { catchingUp: true }), pending(["permission", "r1"]))).toEqual({ state: "loading" });
     expect(shelfOf(viewOf([], { stream: { state: "failed", message: "the session is gone" } }), pending(["permission", "r1"]))).toEqual({
       state: "failed",
       message: "the session is gone",
@@ -203,6 +205,9 @@ describe("what the shelf shows", () => {
     expect(shelfOf(viewOf([permission("r2")]), pending(["permission", "r1"]))).toEqual({ state: "unknown", place: undefined });
   });
 });
+
+/** Lets the fake's answers settle. */
+const settle = () => new Promise((r) => setTimeout(r, 0));
 
 /** A client that records each call; subscribing answers at once with no events. */
 function fakeClient() {
@@ -349,7 +354,7 @@ describe("following the shelf's session", () => {
     expect(seen.at(-1)).toBeUndefined();
   });
 
-  it("subscribes once the window is connected, and applies only its own session's events", () => {
+  it("subscribes once the window is connected, and applies only its own session's events", async () => {
     const { client, calls } = fakeClient();
     let last: SessionView | undefined;
     const shelf = shelfFollowing(sharedSubscriptions(client), (v) => (last = v));
@@ -357,12 +362,14 @@ describe("following the shelf's session", () => {
     expect(calls).toEqual([]);
     shelf.attached();
     expect(subscriptions(calls)).toEqual(new Set(["s1"]));
+    // Core answers with no events: nothing to catch up, and each event shows as it comes.
+    await settle();
     shelf.receive(envelope(permission("r1"), 0));
     shelf.receive(envelope(permission("x1"), 1, "other"));
     expect(last?.transcript.items.map((i) => i.key)).toEqual(["permission:r1"]);
   });
 
-  it("keeps a session the transcript and the shelf both follow subscribed until both let go", () => {
+  it("keeps a session the transcript and the shelf both follow subscribed until both let go", async () => {
     const { client, calls } = fakeClient();
     const shared = sharedSubscriptions(client);
     let shelfView: SessionView | undefined;
@@ -371,6 +378,7 @@ describe("following the shelf's session", () => {
     transcript.attached();
     const shelf = shelfFollowing(shared, (v) => (shelfView = v));
     shelf.follow("a", true);
+    await settle();
     // The user picks another session: the transcript stops, and the shelf, still open, keeps the subscription.
     transcript.stop();
     expect(calls.filter((c) => c.method === "session.unsubscribe")).toEqual([]);
