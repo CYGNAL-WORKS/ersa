@@ -204,6 +204,8 @@ export const enUS = {
       deleteFailedStatus: "Couldn't delete",
       // Heard, not shown: the archive mark's name, on an archived session's tile.
       archivedStatus: "Archived",
+      // Heard, not shown: said after the title of a session the user hasn't seen since it finished, as Mark as unread says it.
+      unseenStatus: "Unread",
       // What a session that needs the user wants, in the tone of its chevron.
       permissionWant: "Needs permission",
       questionWant: "Has a question",

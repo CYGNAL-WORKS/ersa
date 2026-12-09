@@ -486,6 +486,10 @@ Couldn't delete
 
 Archived
 
+### `rail.tile.unseenStatus`
+
+Unread
+
 ### `rail.tile.permissionWant`
 
 Needs permission

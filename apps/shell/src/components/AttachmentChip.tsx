@@ -69,6 +69,18 @@ function PathChip({ className, path, force, children }: { className: string; pat
   const chip = useRef<HTMLButtonElement>(null);
   // Shown after a press on touch, where there is no resting pointer, until the next press anywhere.
   const [pressed, setPressed] = useState(false);
+  // Escape hides the tooltip while focus or the pointer stays, until either leaves and comes back (WCAG 1.4.13).
+  const [dismissed, setDismissed] = useState(false);
+  // A pointer resting on the chip, whose keys go to wherever focus is: Escape is heard on the document meanwhile.
+  const [hovered, setHovered] = useState(false);
+  useEffect(() => {
+    if (!hovered) return;
+    const hide = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDismissed(true);
+    };
+    document.addEventListener("keydown", hide);
+    return () => document.removeEventListener("keydown", hide);
+  }, [hovered]);
   useEffect(() => {
     if (!pressed) return;
     const close = (event: PointerEvent) => {
@@ -86,9 +98,22 @@ function PathChip({ className, path, force, children }: { className: string; pat
         aria-label={path}
         data-force={force}
         data-tip={pressed || undefined}
+        data-dismissed={dismissed || undefined}
         style={{ anchorName: anchor } as CSSProperties}
         onPointerDown={(event) => {
           if (event.pointerType === "touch") setPressed((was) => !was);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          setDismissed(true);
+          setPressed(false);
+        }}
+        onBlur={() => setDismissed(false)}
+        onPointerEnter={(event) => setHovered(event.pointerType !== "touch")}
+        // Focus on the chip still shows the tooltip, so leaving with the pointer alone brings it back only without focus.
+        onPointerLeave={() => {
+          setHovered(false);
+          if (document.activeElement !== chip.current) setDismissed(false);
         }}
       >
         {children}

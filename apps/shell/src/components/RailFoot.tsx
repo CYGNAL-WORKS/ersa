@@ -11,10 +11,12 @@ interface RailFootProps {
   retried?: boolean;
   /** Attach again, after Ersa has stopped trying. A lost connection reattaches by itself. */
   onRetry: () => void;
+  /** For the gallery: the reason shown with keyboard focus on it. */
+  forceReasonFocus?: boolean;
 }
 
 /** The rail's foot: nothing while all is well, else what is wrong in the user's terms (LAY-SHELL, The foot). */
-export function RailFoot({ view, retried = false, onRetry }: RailFootProps) {
+export function RailFoot({ view, retried = false, onRetry, forceReasonFocus = false }: RailFootProps) {
   const foot = footOf(view, retried);
   const problem = foot.kind === "reconnecting" || foot.kind === "unreachable";
 
@@ -47,23 +49,29 @@ export function RailFoot({ view, retried = false, onRetry }: RailFootProps) {
     onRetry();
   };
 
+  // The reason can be a failed launch's last ten lines: it sits beside the live regions, never in one, so it is not
+  // read out again each time Ersa tries again, and it scrolls within its cap, by keyboard too, so Retry stays in view.
+  const reason = (text: string) => (
+    <p className="rail-foot-reason" tabIndex={0} data-force={forceReasonFocus ? "focus" : undefined}>
+      {text}
+    </p>
+  );
   return (
     <>
       {/* One status region for as long as the rail is: mounted empty, so a problem line arriving in it is announced. */}
-      <div className={foot.kind === "reconnecting" ? "rail-foot" : "heard-only"} role="status">
-        {foot.kind === "reconnecting" ? (
-          <>
-            <p className="problem rail-foot-trying">{t("rail.foot.reconnectingError")}</p>
-            {foot.reason && <p className="rail-foot-reason">{foot.reason}</p>}
-          </>
-        ) : (
-          reconnected && t("rail.foot.reconnectedStatus")
-        )}
+      {/* The frame stays as the line comes and goes, so the region it holds is the one element throughout; quiet, it takes no place. */}
+      <div className={foot.kind === "reconnecting" ? "rail-foot" : "rail-foot-quiet"}>
+        <div className={foot.kind === "reconnecting" ? undefined : "heard-only"} role="status">
+          {foot.kind === "reconnecting" ? <p className="problem rail-foot-trying">{t("rail.foot.reconnectingError")}</p> : reconnected && t("rail.foot.reconnectedStatus")}
+        </div>
+        {foot.kind === "reconnecting" && foot.reason && reason(foot.reason)}
       </div>
       {foot.kind === "unreachable" && (
-        <div className="rail-foot" role="alert">
-          <p className="problem">{t("rail.foot.unreachableError")}</p>
-          {foot.reason && <p className="rail-foot-reason">{foot.reason}</p>}
+        <div className="rail-foot">
+          <p className="problem" role="alert">
+            {t("rail.foot.unreachableError")}
+          </p>
+          {foot.reason && reason(foot.reason)}
           <Button ref={retryMounted} onClick={retry}>
             {t("rail.foot.retryButton")}
           </Button>

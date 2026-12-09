@@ -83,6 +83,9 @@ const connected: CoreView = {
   sessions: { state: "loading" },
 };
 
+/** A failed launch's own output, ten lines of it, as the foot's reason. */
+const tenLineReason: CoreView = { phase: "failed", message: Array.from({ length: 10 }, (_, i) => `ersa-core: line ${i + 1} of the failed launch's own output, long enough to wrap`).join("\n") };
+
 const coreViews: [string, CoreView][] = [
   // The first two draw nothing: the foot is silent while all is well.
   ["Connecting", { phase: "connecting" }],
@@ -109,6 +112,8 @@ const coreViews: [string, CoreView][] = [
         "Ersa's background process stopped before it was ready. It ended (exit code: 1).\nersa-core: cannot open the database at C:\\Users\\me\\AppData\\Local\\Ersa\\ersa.db",
     },
   ],
+  // A failed launch's log, up to ten lines (issue 482): it scrolls within its cap, and Retry stays in view.
+  ["Unreachable, a ten-line reason", tenLineReason],
 ];
 
 /**
@@ -1391,6 +1396,8 @@ const entries: Entry[] = [
         label,
         view.phase === "failed" ? <RetryingFoot view={view} /> : <RailFoot view={view} onRetry={() => {}} />,
       ]),
+      // The reason with keyboard focus on it, to scroll it (issue 482).
+      ["Unreachable, the reason with keyboard focus", <RailFoot view={tenLineReason} forceReasonFocus onRetry={() => {}} />],
       // Retry pressed, and the try under way (issue 483).
       ["Trying again after Retry", <RailFoot view={{ phase: "connecting" }} retried onRetry={() => {}} />],
     ],

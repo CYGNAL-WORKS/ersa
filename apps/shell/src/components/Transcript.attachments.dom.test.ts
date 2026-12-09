@@ -64,6 +64,42 @@ describe("a message's attachments in the transcript", () => {
     expect(tip.textContent).toBe("notes/todo.md");
   });
 
+  // Issue #482: a tooltip is dismissed from the keyboard with Escape, focus staying put, and returns on the next visit.
+  it("hides the path's tooltip on Escape, keeping focus, until focus leaves the chip and returns", async () => {
+    draw(replayed());
+    await act(async () => {});
+    const chip = screen.getByRole("button", { name: "notes/todo.md" });
+    chip.focus();
+    expect(chip.hasAttribute("data-dismissed")).toBe(false);
+    fireEvent.keyDown(chip, { key: "Escape" });
+    expect(chip.hasAttribute("data-dismissed")).toBe(true);
+    expect(document.activeElement).toBe(chip);
+    // Leaving focus ends the dismissal; a press on touch shows the tooltip again, and Escape hides that too.
+    act(() => chip.blur());
+    expect(chip.hasAttribute("data-dismissed")).toBe(false);
+    fireEvent.pointerDown(chip, { pointerType: "touch" });
+    expect(chip.hasAttribute("data-tip")).toBe(true);
+    fireEvent.keyDown(chip, { key: "Escape" });
+    expect(chip.hasAttribute("data-dismissed")).toBe(true);
+    expect(chip.hasAttribute("data-tip")).toBe(false);
+  });
+
+  it("hides the tooltip on Escape for a resting pointer too, until the pointer leaves, and not once it has left", async () => {
+    draw(replayed());
+    await act(async () => {});
+    const chip = screen.getByRole("button", { name: "notes/todo.md" });
+    fireEvent.pointerEnter(chip, { pointerType: "mouse" });
+    // The key goes to wherever focus is, as a browser sends it, never to a chip that has none.
+    expect(document.activeElement).not.toBe(chip);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(chip.hasAttribute("data-dismissed")).toBe(true);
+    fireEvent.pointerLeave(chip, { pointerType: "mouse" });
+    expect(chip.hasAttribute("data-dismissed")).toBe(false);
+    // Away from the chip, Escape is no business of its tooltip.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(chip.hasAttribute("data-dismissed")).toBe(false);
+  });
+
   // verifies: FLOW-SEND-MESSAGE-R11
   it("shows the path after a press on touch, until the next press anywhere", async () => {
     draw(replayed());

@@ -26,10 +26,10 @@ export function Fold({
 /**
  * The mark that leads a collapsed count when any of what it folds away needs the user: a glyph in the tone of what they
  * want (docs/design/RAIL.md, A project heading; The count). A collapsed heading's count and a tile's count of the tiles
- * beneath it both carry it. `hidden` keeps it in the page, faded out by the motion module's motion-hides, so it fades in
+ * beneath it both carry it, named for the wait it stands for (`label`). `hidden` keeps it in the page, faded out by the motion module's motion-hides, so it fades in
  * and out as the count collapses and expands.
  */
-export function WantGlyph({ tone, hidden, id }: { tone?: "accent" | "caution"; hidden?: boolean; id?: string }) {
+export function WantGlyph({ tone, hidden, id, label }: { tone?: "accent" | "caution"; hidden?: boolean; id?: string; label?: string }) {
   return (
     <span
       id={id}
@@ -37,7 +37,7 @@ export function WantGlyph({ tone, hidden, id }: { tone?: "accent" | "caution"; h
       data-tone={tone}
       data-hidden={hidden || tone === undefined || undefined}
       role="img"
-      aria-label={t("rail.tile.needsYouWant")}
+      aria-label={label ?? t("rail.tile.needsYouWant")}
     />
   );
 }
