@@ -960,7 +960,10 @@ describe("a session's events taken afresh", () => {
     // Events can reach the window before the subscribe's answer.
     receive(follower, 0, 4);
     await answer({ view: "v-1", last_seq: 24 });
+    // Events taken in out of sight give the window nothing to render.
+    const answered = seen.length;
     receive(follower, 5, 23);
+    expect(seen.length).toBe(answered);
     // Until then, nothing new shows: the window says the transcript is loading.
     expect(seen.every((v) => v.transcript === emptyTranscript)).toBe(true);
     expect(last().catchingUp).toBe(true);
