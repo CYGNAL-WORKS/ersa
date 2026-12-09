@@ -1,4 +1,4 @@
-import { Component, type CSSProperties, type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Children, Component, type CSSProperties, type ReactNode, type Ref, type RefObject, useEffect, useId, isValidElement, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Ellipsis, Pin, Plus, ShieldAlert } from "lucide-react";
 import { t } from "../catalog";
 import type { ProjectsView, SessionsView } from "../core/connection";
@@ -8,7 +8,7 @@ import { type ArrangeProblem, DEFAULT_ARRANGEMENT, type GroupBy, type Show, type
 import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { type Place, arrive, placesOf, rearrange, useSizeEase } from "../theme/motion";
+import { type Exit, type Place, Presence, arrive, placesOf, rearrange, useSizeEase } from "../theme/motion";
 import { Fold, WantGlyph } from "./RailFold";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
@@ -238,10 +238,11 @@ export function RailTree(props: RailTreeProps) {
   const sectionsLost = groupBy === "section" && props.sections?.state === "error";
   const tree = treeOf(listed, workspaces, all, { groupBy: sectionsLost ? "none" : groupBy, sortBy, show, now, sections: sectionList });
   // The tile each session sits beneath, when it sits beneath one: a session that comes to sit beneath a tile, or leaves
-  // one, slides there as a pinned one does.
+  // one, slides there as a pinned one does. One archived or unarchived rearranges too: where Show takes its tile away,
+  // the tile fades out where it sat as the tiles below slide up (DESIGN.md: nothing pops in).
   const under = new Map([...tree.beneath].flatMap(([top, list]) => list.map((s) => [s.id, top] as const)));
   const placings =
-    sessions.state === "ready" ? new Map(sessions.sessions.map((s) => [s.id, `${s.pinned}/${s.section_id}/${under.get(s.id) ?? ""}/${sortValueOf(s, sortBy)}`])) : undefined;
+    sessions.state === "ready" ? new Map(sessions.sessions.map((s) => [s.id, `${s.pinned}/${s.archived}/${s.section_id}/${under.get(s.id) ?? ""}/${sortValueOf(s, sortBy)}`])) : undefined;
   const lastPlacings = useRef(placings);
   const werePlaced = lastPlacings.current;
   lastPlacings.current = placings;
@@ -407,9 +408,17 @@ export function RailTree(props: RailTreeProps) {
             <span className="rail-note-detail">{t("rail.tree.noProjectsHint")}</span>
           </p>
         )}
-        {arrangeProblem && (
-          <Problem lead={arrangeProblem.kind === "read" ? t("rail.tree.arrangeReadError") : t("rail.tree.arrangeSaveError")} reason={arrangeProblem.message} />
-        )}
+        {/* Always drawn, empty and taking no room while there is nothing to say, so the note's room eases open and
+            closed: the headings and tiles below move by the ease rather than jump (DESIGN.md: nothing pops in). */}
+        <EasedNotes gap="below">
+          {arrangeProblem && (
+            <Problem
+              key={`arrange:${arrangeProblem.kind}:${arrangeProblem.message}`}
+              lead={arrangeProblem.kind === "read" ? t("rail.tree.arrangeReadError") : t("rail.tree.arrangeSaveError")}
+              reason={arrangeProblem.message}
+            />
+          )}
+        </EasedNotes>
         {/* Drawn once the sessions are read even with nothing in it, so the Pinned group's frame is there to open. */}
         {(sessions.state === "ready" || tree.groups.length > 0) && (
           <ul className="rail-projects">
@@ -577,9 +586,9 @@ function PlainGroup({ name, slide, folded, summary, toggle, children }: { name: 
 }
 
 /** A note that something could not be read or done: what, after the danger glyph, and why beneath it. */
-export function Problem({ lead, reason }: { lead: string; reason: string }) {
+export function Problem({ lead, reason, ref }: { lead: string; reason: string; ref?: Ref<HTMLDivElement> }) {
   return (
-    <div className="rail-note" role="alert">
+    <div ref={ref} className="rail-note" role="alert">
       <p className="problem">{lead}</p>
       <p className="rail-note-detail rail-note-reason">{reason}</p>
     </div>
@@ -608,11 +617,14 @@ export function Refusals({
   const archive = archiving?.[session.id];
   const fork = forking?.[session.id];
   return (
-    <EasedNotes shown={`${fork?.state}/${archive?.state}/${pin?.state}/${mark?.state}`}>
-      {fork?.state === "failed" && <Problem lead={t("rail.tile.forkError")} reason={fork.message} />}
-      {archive?.state === "failed" && <Problem lead={session.archived ? t("rail.tile.unarchiveError") : t("rail.tile.archiveError")} reason={archive.message} />}
+    <EasedNotes>
+      {fork?.state === "failed" && <Problem key={`fork:${fork.message}`} lead={t("rail.tile.forkError")} reason={fork.message} />}
+      {archive?.state === "failed" && (
+        <Problem key={`archive:${session.archived}:${archive.message}`} lead={session.archived ? t("rail.tile.unarchiveError") : t("rail.tile.archiveError")} reason={archive.message} />
+      )}
       {pin?.state === "failed" && (
         <Problem
+          key={`pin:${pin.change}:${session.pinned}:${pin.message}`}
           lead={
             pin.change === "section"
               ? t("rail.tile.moveError")
@@ -626,22 +638,35 @@ export function Refusals({
         />
       )}
       {/* Core refused the change, so the session is as it was: unseen if Mark as read was refused. */}
-      {mark?.state === "failed" && <Problem lead={session.unseen ? t("rail.tile.markReadError") : t("rail.tile.markUnreadError")} reason={mark.message} />}
+      {mark?.state === "failed" && (
+        <Problem key={`mark:${session.unseen}:${mark.message}`} lead={session.unseen ? t("rail.tile.markReadError") : t("rail.tile.markUnreadError")} reason={mark.message} />
+      )}
     </EasedNotes>
   );
 }
 
+/** A note leaves the way it came: its fade played back over motion-settle (DESIGN.md, Motion: Exit). */
+const NOTE_LEAVES: Exit = { motion: "fade", duration: "--motion-settle" };
+
 /**
- * The box notes sit in beneath a tile, a row or a heading. A note opens growing and fading in (docs/design/RAIL.md,
- * notes), pushing what is beneath it down over motion-settle: the box's height eases whenever `shown`, which names
- * the notes showing, changes, and is measured afresh on every other render, so a reason rewrapped meanwhile is where
- * the next ease starts from.
+ * The box notes sit in: at the top of the tree, beneath a tile or a row, and beneath a project's heading. A note opens
+ * fading in while the box's height eases to hold it (docs/design/RAIL.md, notes), pushing what is beneath it down
+ * over motion-settle, and leaves the way it came: the module's presence keeps it, out of reach and unheard, fading
+ * where it sat and out of the box's flow, while the box eases closed around it. Each note is keyed by what it says,
+ * so new words for the same note crossfade; a refusal a field names by its id keeps one key, so its words change in
+ * place and the id stays on one element. The box eases whenever the notes in it change, and is measured afresh on
+ * every other render, so a reason rewrapped meanwhile is where the next ease starts from. Where it stands in a column
+ * with a gap, `gap` holds the gap on that side inside it, so empty it takes no room and the gap eases with it.
  */
-function EasedNotes({ shown, children }: { shown: string; children: ReactNode }) {
-  const box = useSizeEase<HTMLDivElement>(shown);
+function EasedNotes({ children, gap }: { children: ReactNode; gap?: "above" | "below" }) {
+  const said = Children.toArray(children)
+    .filter(isValidElement)
+    .map((note) => note.key)
+    .join("|");
+  const box = useSizeEase<HTMLDivElement>(said);
   return (
-    <div ref={box} className="rail-refusals">
-      {children}
+    <div ref={box} className="rail-notes" data-gap={gap}>
+      <Presence exit={NOTE_LEAVES}>{children}</Presence>
     </div>
   );
 }
@@ -742,8 +767,12 @@ function ProjectGroup({
       )}
       {/* Always there, so a screen reader announces the text when it appears; it opens to hold the text. */}
       <ProjectNote>{saving ? t("rail.heading.savingProgress") : backendTrusts.includes(project.id) ? t("rail.heading.backendTrustNote") : ""}</ProjectNote>
-      {trust?.state === "failed" && <Problem lead={t("rail.heading.trustError")} reason={trust.message} />}
-      {workspaceErrors[project.id] !== undefined && <Problem lead={t("rail.heading.workspacesError")} reason={workspaceErrors[project.id] ?? ""} />}
+      <EasedNotes gap="above">
+        {trust?.state === "failed" && <Problem key={`trust:${trust.message}`} lead={t("rail.heading.trustError")} reason={trust.message} />}
+        {workspaceErrors[project.id] !== undefined && (
+          <Problem key={`workspaces:${workspaceErrors[project.id]}`} lead={t("rail.heading.workspacesError")} reason={workspaceErrors[project.id] ?? ""} />
+        )}
+      </EasedNotes>
       {/* The tiles slide closed and open in this frame; folded away, they take no focus and are not read. */}
       {children && (
         <GroupTiles id={tilesId} folded={folded}>
@@ -839,16 +868,35 @@ function GroupToggle({
  * fading in, while it has something to say, and takes no room while it has nothing.
  */
 function ProjectNote({ children }: { children: string }) {
-  // Its height eases to hold the words, or to nothing (DESIGN.md, Motion: Resize). Not inert while folded: its status
-  // must be there for a screen reader before the words arrive.
+  // The words last said stay drawn while the note folds away, so they fade with it rather than vanish in one frame;
+  // new words crossfade over the old in one cell (DESIGN.md, Motion: Crossfade).
+  const [said, setSaid] = useState(children);
+  // Only words that replace others fade in; the first come with the note as it opens.
+  const [replaced, setReplaced] = useState(false);
+  if (children && children !== said) {
+    setSaid(children);
+    setReplaced(said !== "");
+  }
+  // Its height eases to hold the words, or to nothing (DESIGN.md, Motion: Resize). What is heard is apart from what
+  // is drawn, and always there, so a screen reader announces words as they arrive and hears none once they go.
   return (
     <Fold className="rail-project-note" folded={!children} shown={children}>
-      <p className="rail-project-note-text" role="status">
-        {children}
+      <p className="rail-project-note-text" aria-hidden="true">
+        <Presence exit={WORDS_CROSSFADE}>
+          <span key={said} className="rail-project-note-line" data-arriving={replaced || undefined}>
+            {said}
+          </span>
+        </Presence>
       </p>
+      <span className="heard-only" role="status">
+        {children}
+      </span>
     </Fold>
   );
 }
+
+/** Words going fade out over motion-quick as the ones coming fade in (DESIGN.md, Motion: Crossfade). */
+const WORDS_CROSSFADE: Exit = { motion: "fade", duration: "--motion-quick" };
 
 /**
  * A group's tiles, which slide closed and open in this frame as its height eases (DESIGN.md, Motion: Resize); folded
@@ -937,13 +985,13 @@ function SectionGroup({
           </span>
         )}
       </div>
-      <EasedNotes shown={`${editing && refused !== undefined}/${deleting?.state}`}>
+      <EasedNotes>
         {editing && refused !== undefined && (
-          <p id={errorId} className="problem rail-heading-problem" role="alert">
+          <p key="name" id={errorId} className="problem rail-heading-problem" role="alert">
             {refused}
           </p>
         )}
-        {deleting?.state === "failed" && <Problem lead={t("rail.section.deleteError")} reason={deleting.message} />}
+        {deleting?.state === "failed" && <Problem key={`delete:${deleting.message}`} lead={t("rail.section.deleteError")} reason={deleting.message} />}
       </EasedNotes>
       {children && (
         <GroupTiles id={tilesId} folded={folded}>
@@ -1035,9 +1083,9 @@ function NewSectionHeading({ draft, saving }: { draft: NewSectionDraft; saving: 
           }}
         />
       </div>
-      <EasedNotes shown={`${refused !== undefined}`}>
+      <EasedNotes>
         {refused !== undefined && (
-          <p id={errorId} className="problem rail-heading-problem" role="alert">
+          <p key="name" id={errorId} className="problem rail-heading-problem" role="alert">
             {refused}
           </p>
         )}

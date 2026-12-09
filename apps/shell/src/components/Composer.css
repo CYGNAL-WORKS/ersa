@@ -79,6 +79,22 @@
   animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
 }
 
+/* In the composer the line arrives as a whole, and its messages share one cell, crossfading over motion-quick as one
+   replaces another (Composer.tsx, StatusSlot); the line's leaving is the module's presence. */
+.composer-status-frame {
+  display: grid;
+  animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
+}
+
+.composer-status-frame > .composer-status-line {
+  grid-area: 1 / 1;
+  animation: none;
+}
+
+.composer-status-frame > .composer-status-line[data-arriving] {
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
+}
+
 /* A line that stays one line, as the waiting row: its text is cut with an ellipsis where the line ends. */
 .composer-status-cut {
   min-width: 0;

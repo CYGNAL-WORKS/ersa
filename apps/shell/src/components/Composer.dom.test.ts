@@ -4,8 +4,9 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sending, Waiting } from "../session/follow";
+import { type FakeRun, dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { Composer, type Unavailable } from "./Composer";
 
 afterEach(cleanup);
@@ -333,5 +334,83 @@ describe("the sign-in note in the composer's column", () => {
     rerender(drawNoted(false));
     expect(document.activeElement).toBe(outside);
     outside.remove();
+  });
+});
+
+// The status line closes the way it opens, and a new message replaces the old by a crossfade (#480;
+// docs/design/COMPOSER.md, The status line; DESIGN.md, Motion: Exit and Crossfade).
+describe("the status line as it leaves and changes", () => {
+  let runs: FakeRun[] = [];
+  let setting: ReturnType<typeof motionSetting>;
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-quick", "140ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    document.documentElement.style.setProperty("--space-xs", "4px");
+    setting = motionSetting(false);
+    runs = fakeAnimations();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  const lines = () => [...document.querySelectorAll<HTMLElement>(".composer-status-line")];
+  const frame = () => document.querySelector<HTMLElement>(".composer-status-frame");
+  const on = (el: Element | null | undefined) => runs.filter((r) => r.el === el).map((r) => [r.keyframes, r.options]);
+  const refused = (message: string): Sending => ({ state: "failed", message });
+
+  it("plays its arrive back as it leaves, out of reach and unheard, then goes", async () => {
+    const { rerender } = render(draw({ sending: refused("The backend said no.") }));
+    const leaving = frame();
+    rerender(draw({}));
+    expect(lines().map((l) => l.textContent)).toEqual(["The backend said no."]);
+    expect([leaving?.hasAttribute("inert"), leaving?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+    expect(on(leaving)).toEqual([
+      [
+        [
+          { opacity: 0, translate: "0 4px" },
+          { opacity: 1, translate: "0 0" },
+        ],
+        { duration: 260, easing: "ease-out", direction: "reverse", fill: "forwards" },
+      ],
+    ]);
+    for (const r of runs) r.animation.finish();
+    await act(ended);
+    expect(lines()).toEqual([]);
+    expect(frame()).toBeNull();
+  });
+
+  it("crossfades a new message over the old in its place", () => {
+    const { rerender } = render(draw({ sending: refused("The backend said no.") }));
+    const [old] = lines();
+    expect(old?.hasAttribute("data-arriving")).toBe(false);
+    rerender(draw({ refusedChange: "The model could not be changed." }));
+    const [going, coming] = lines();
+    expect(going).toBe(old);
+    expect([going?.hasAttribute("inert"), coming?.textContent, coming?.hasAttribute("data-arriving")]).toEqual([true, "The model could not be changed.", true]);
+    expect(on(going)).toEqual([[[{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out", direction: "reverse", fill: "forwards" }]]);
+    // The line itself stays: only its message changed.
+    expect(on(frame())).toEqual([]);
+  });
+
+  it("changes a progress in place, without a crossfade", () => {
+    const copying = (share: number): Sending => ({ state: "sending", progress: { phase: "copying", share } });
+    const { rerender } = render(draw({ sending: copying(0.2) }));
+    const [line] = lines();
+    rerender(draw({ sending: copying(0.6) }));
+    expect(lines()).toEqual([line]);
+    expect(runs).toEqual([]);
+  });
+
+  it("goes and changes at once with reduced motion on", () => {
+    setting.turn(true);
+    const { rerender } = render(draw({ sending: refused("The backend said no.") }));
+    rerender(draw({ refusedChange: "The model could not be changed." }));
+    expect(lines().map((l) => l.textContent)).toEqual(["The model could not be changed."]);
+    rerender(draw({}));
+    expect(lines()).toEqual([]);
+    expect(runs).toEqual([]);
   });
 });

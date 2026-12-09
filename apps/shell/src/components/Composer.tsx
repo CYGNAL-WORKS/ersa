@@ -1,5 +1,5 @@
 import { ArrowUp, Square, X } from "lucide-react";
-import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ClipboardEvent, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, cloneElement, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../catalog";
 import type { ShellControl } from "../core/shell";
 import { type Attached, addAll, overInline, pastedImage, willCopy } from "../session/attachments";
@@ -7,7 +7,7 @@ import { type Draft, type DraftHandle, answered, localDraft } from "../session/d
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
 import { AttachmentChip } from "./AttachmentChip";
-import { type Exit, Presence } from "../theme/motion";
+import { type Exit, Presence, usePresence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon, IconButton } from "./Icon";
 import { useNoteRoom } from "./noteRoom";
@@ -285,7 +285,9 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
           {/* Takes no height and grows upward, unless the note stands above it: the box and the session controls stay
               where they are. */}
           <div className="composer-status">
-            {!statusTaken && <StatusLine unavailable={unavailable} sending={sending} refusedChange={refusedChange} dialogFailed={dialogFailed || !!forceDialogFailed} marked={refusedHere} waiting={waiting} />}
+            <StatusSlot
+              message={statusTaken ? undefined : statusMessage({ unavailable, sending, refusedChange, dialogFailed: dialogFailed || !!forceDialogFailed, marked: refusedHere, waiting })}
+            />
           </div>
         </div>
       </div>
@@ -393,9 +395,9 @@ function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Atta
  * A problem in the status line, as a refused message says it: led by a glyph in danger, announced as an alert. The
  * new-session screen says why a folder could not be added with it too (docs/design/COMPOSER.md).
  */
-export function StatusProblem({ children }: { children: ReactNode }) {
+export function StatusProblem({ children, ...rest }: HTMLAttributes<HTMLParagraphElement> & { ref?: Ref<HTMLParagraphElement> }) {
   return (
-    <p className="composer-status-line" role="alert">
+    <p {...rest} className="composer-status-line" role="alert">
       <span className="glyph" data-tone="danger" aria-hidden="true" />
       {children}
     </p>
@@ -410,75 +412,136 @@ export function StatusProblem({ children }: { children: ReactNode }) {
  * (docs/design/COMPOSER.md, The status line); nothing, and no height, while there is nothing to say. A message refused
  * for one of its attachments says why beside that attachment instead.
  */
-export function StatusLine({ unavailable, sending, refusedChange, dialogFailed, marked, waiting }: { unavailable?: Unavailable; sending?: Sending; refusedChange?: string; dialogFailed: boolean; marked: boolean; waiting?: Waiting }) {
+export function statusMessage({ unavailable, sending, refusedChange, dialogFailed, marked, waiting }: StatusProps): StatusMessage | undefined {
   if (unavailable === "reconnecting" || unavailable === "unreachable") {
     // The rail's foot says the same and is the one that announces it.
-    return <p className="composer-status-line">{t(unavailable === "reconnecting" ? "rail.foot.reconnectingError" : "rail.foot.unreachableError")}</p>;
+    return { key: `away:${unavailable}`, line: <p className="composer-status-line">{t(unavailable === "reconnecting" ? "rail.foot.reconnectingError" : "rail.foot.unreachableError")}</p> };
   }
   // A dialog the user just tried to open answers what they did, so it shows in place of a line already there, which
   // shows again once it goes (R23); only while the box is available. A newer refusal ends it in the composer (R24).
   if (dialogFailed && unavailable === undefined) {
-    return <StatusProblem>{t("composer.attach.dialogFailedError")}</StatusProblem>;
+    return { key: "dialogFailed", line: <StatusProblem>{t("composer.attach.dialogFailedError")}</StatusProblem> };
   }
   if (sending?.state === "unknown") {
     // Never that it failed: it may have arrived (FLOW-SEND-MESSAGE-R15).
-    return (
-      <p className="composer-status-line" role="status">
-        <span className="glyph" data-tone="caution" aria-hidden="true" />
-        {t("composer.unknownNote")}
-      </p>
-    );
+    return {
+      key: "unknown",
+      line: (
+        <p className="composer-status-line" role="status">
+          <span className="glyph" data-tone="caution" aria-hidden="true" />
+          {t("composer.unknownNote")}
+        </p>
+      ),
+    };
   }
   // A refusal naming an attachment is said beside it; when that one is gone, as removed while the send was on its way, it is said here.
   if (sending?.state === "failed" && (sending.index === undefined || !marked)) {
-    return <StatusProblem>{sending.message}</StatusProblem>;
+    return { key: `failed:${sending.message}`, line: <StatusProblem>{sending.message}</StatusProblem> };
   }
   if (refusedChange !== undefined) {
-    return <StatusProblem>{refusedChange}</StatusProblem>;
+    return { key: `refusedChange:${refusedChange}`, line: <StatusProblem>{refusedChange}</StatusProblem> };
   }
-  if (unavailable === "detecting") return <p className="composer-status-line">{t("composer.detectingProgress")}</p>;
+  if (unavailable === "detecting") return { key: "detecting", line: <p className="composer-status-line">{t("composer.detectingProgress")}</p> };
   if (typeof unavailable === "object" && "cantFind" in unavailable) {
     const words = unavailable.cantFind === undefined ? t("composer.cantFindAnyError") : t("composer.cantFindOneError", { label: unavailable.cantFind });
-    return <p className="composer-status-line">{words}</p>;
+    return { key: `cantFind:${words}`, line: <p className="composer-status-line">{words}</p> };
   }
   // A signed-out backend is said by the backend chip and the sign-in note, not here (docs/design/COMPOSER.md).
-  if (unavailable === "signed-out") return null;
+  if (unavailable === "signed-out") return undefined;
   if (typeof unavailable === "object" && "detectionFailed" in unavailable) {
-    return <p className="composer-status-line">{t("composer.detectionFailedError")} {unavailable.detectionFailed}</p>;
+    return {
+      key: `detectionFailed:${unavailable.detectionFailed}`,
+      line: (
+        <p className="composer-status-line">
+          {t("composer.detectionFailedError")} {unavailable.detectionFailed}
+        </p>
+      ),
+    };
   }
   if (typeof unavailable === "object") {
-    return <p className="composer-status-line">{t("composer.backendFailedError", { label: unavailable.failedBackend })}</p>;
+    return { key: `backendFailed:${unavailable.failedBackend}`, line: <p className="composer-status-line">{t("composer.backendFailedError", { label: unavailable.failedBackend })}</p> };
   }
   const progress = sending?.state === "sending" ? sending.progress : undefined;
   if (progress?.phase === "copying") {
-    return (
-      <p className="composer-status-line">
-        <ContextRing used={progress.share} mark />
-        {t("composer.copyingProgress", { percent: Math.round(progress.share * 100) })}
-      </p>
-    );
+    return {
+      key: "copying",
+      line: (
+        <p className="composer-status-line">
+          <ContextRing used={progress.share} mark />
+          {t("composer.copyingProgress", { percent: Math.round(progress.share * 100) })}
+        </p>
+      ),
+    };
   }
   // Neither putting the folder back nor starting the backend has a share to show, so the ring turns.
   if (progress?.phase === "puttingBack" || progress?.phase === "starting") {
-    return (
-      <p className="composer-status-line">
-        <ContextRing turning />
-        {progress.phase === "puttingBack" ? t("composer.puttingBackProgress") : t("composer.startingProgress")}
-      </p>
-    );
+    return {
+      key: progress.phase,
+      line: (
+        <p className="composer-status-line">
+          <ContextRing turning />
+          {progress.phase === "puttingBack" ? t("composer.puttingBackProgress") : t("composer.startingProgress")}
+        </p>
+      ),
+    };
   }
   // Last, a message waiting in the backend: by its name in the window that sent it, else how many wait (R19).
   if (waiting !== undefined && waiting.count > 0) {
-    return (
-      <p className="composer-status-line" data-one-line>
-        {/* One line, cut with an ellipsis where the line ends: a long first line is not the whole message. */}
-        <span className="composer-status-cut">
-          {waiting.count === 1 && waiting.name !== undefined
-            ? t("composer.waiting.namedNote", { name: waiting.name })
-            : t("composer.waiting.countNote", { count: waiting.count })}
-        </span>
-      </p>
-    );
+    return {
+      key: "waiting",
+      line: (
+        <p className="composer-status-line" data-one-line>
+          {/* One line, cut with an ellipsis where the line ends: a long first line is not the whole message. */}
+          <span className="composer-status-cut">
+            {waiting.count === 1 && waiting.name !== undefined
+              ? t("composer.waiting.namedNote", { name: waiting.name })
+              : t("composer.waiting.countNote", { count: waiting.count })}
+          </span>
+        </p>
+      ),
+    };
   }
-  return null;
+  return undefined;
+}
+
+
+/** What the status line says, as `statusMessage` gives it. */
+export type StatusProps = { unavailable?: Unavailable; sending?: Sending; refusedChange?: string; dialogFailed: boolean; marked: boolean; waiting?: Waiting };
+
+/**
+ * One message of the status line: its line, and its key, which names the message, not its words, so a progress
+ * changes in place while another message crossfades over it.
+ */
+export interface StatusMessage {
+  key: string;
+  line: ReactElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }>;
+}
+
+/** The status line leaves the way it came, arriving from below played back over motion-settle (COMPOSER.md). */
+const STATUS_LEAVES: Exit = { motion: "arrive", from: "below", duration: "--motion-settle" };
+/** A new message crossfades over the old over motion-quick (DESIGN.md, Motion: Crossfade). */
+const STATUS_CROSSFADE: Exit = { motion: "fade", duration: "--motion-quick" };
+
+/**
+ * The status line, in the composer and in the new-session screen's room above it (docs/design/COMPOSER.md, The status line): it opens growing upward and fading in,
+ * and closes the same way through the motion module's presence, staying where it was, out of reach and unheard, as it
+ * plays its arrive back. While it shows, a new message replaces the old by a crossfade in the same place.
+ */
+export function StatusSlot({ message }: { message: StatusMessage | undefined }) {
+  const presence = usePresence(message, STATUS_LEAVES);
+  if (presence.shown === undefined) return null;
+  return (
+    <div ref={presence.ref} className="composer-status-frame">
+      <StatusLines message={presence.shown} />
+    </div>
+  );
+}
+
+/** The messages in one line's place: the one shown, and the one going while it crossfades. */
+function StatusLines({ message }: { message: StatusMessage }) {
+  // The first message comes with the line, so only messages that replace another fade in.
+  const [first] = useState(message.key);
+  const [changed, setChanged] = useState(false);
+  if (!changed && message.key !== first) setChanged(true);
+  return <Presence exit={STATUS_CROSSFADE}>{cloneElement(message.line, { key: message.key, "data-arriving": changed || undefined } as HTMLAttributes<HTMLElement>)}</Presence>;
 }

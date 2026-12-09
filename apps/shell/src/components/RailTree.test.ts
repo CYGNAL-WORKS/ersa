@@ -59,8 +59,8 @@ describe("the rail's tree", () => {
       workspaces: { "w-ersa": { project_id: "ersa" } },
     };
     const html = render(props);
-    expect(html.indexOf("Placed")).toBeLessThan(html.indexOf("notes"));
-    expect(html.indexOf("notes")).toBeLessThan(html.indexOf("Unplaced"));
+    expect(html.indexOf("Placed")).toBeLessThan(html.indexOf(">notes<"));
+    expect(html.indexOf(">notes<")).toBeLessThan(html.indexOf("Unplaced"));
     expect(render({ ...props, placing: true })).not.toContain("Unplaced");
   });
 
@@ -78,7 +78,7 @@ describe("the rail's tree", () => {
   });
 
   it("says what changing trust does: saving, failing, and the backend keeping its own trust", () => {
-    expect(render({ trusting: { ersa: { state: "sending" } } })).toContain('role="status">Saving…</p>');
+    expect(render({ trusting: { ersa: { state: "sending" } } })).toContain('role="status">Saving…</span>');
     const refused = render({ trusting: { ersa: { state: "failed", message: "no project ersa" } } });
     expect(refused).toContain("Ersa can&#x27;t change this project&#x27;s trust.");
     expect(refused).toContain("no project ersa");
@@ -87,11 +87,14 @@ describe("the rail's tree", () => {
   // verifies: FLOW-NEW-SESSION-R40
   it("says beneath a heading whose trust was withdrawn that Claude Code may still trust the folder, collapsed too", () => {
     const note = "Claude Code may still trust this folder when you use it outside Ersa.";
-    const open = '<div class="rail-fold rail-project-note"><p class="rail-project-note-text" role="status">';
-    expect(render({ backendTrusts: ["ersa"] })).toContain(open + note + "</p>");
-    expect(render({ backendTrusts: ["ersa"], collapsed: new Set(["ersa"]) })).toContain(open + note + "</p>");
+    // Drawn once, and heard from a status region of its own (#480: the drawn words stay as the note folds away).
+    const open = '<div class="rail-fold rail-project-note"><p class="rail-project-note-text" aria-hidden="true"><span class="rail-project-note-line">';
+    const heard = `<span class="heard-only" role="status">${note}</span>`;
+    for (const html of [render({ backendTrusts: ["ersa"] }), render({ backendTrusts: ["ersa"], collapsed: new Set(["ersa"]) })]) {
+      expect(html).toContain(open + note + "</span></p>" + heard);
+    }
     // Saying nothing, it is there for a screen reader but closed.
-    expect(render({})).toContain('<div class="rail-fold rail-project-note" data-folded="true"><p class="rail-project-note-text" role="status"></p>');
+    expect(render({})).toContain('<div class="rail-fold rail-project-note" data-folded="true"><p class="rail-project-note-text" aria-hidden="true"><span class="rail-project-note-line"></span></p><span class="heard-only" role="status"></span></div>');
   });
 
   it("counts a collapsed heading's sessions, and collapsed and not trusted, gives its words to the shield and a tooltip", () => {
