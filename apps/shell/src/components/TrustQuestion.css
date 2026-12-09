@@ -57,8 +57,8 @@
 }
 
 /* Above the composer's box on the new-session screen (docs/design/COMPOSER.md, The trust question): a card on the
-   tile material that holds the screen's one focal glow while it is open, and opens upward from the box over
-   motion-settle, as the status line does. */
+   tile material that holds the screen's one focal glow while it is open. The room it stands in fades it in and
+   grows upward from the box (NewSessionScreen.css), so the card has no entrance of its own. */
 .trust-question[data-place="composer"] {
   /* The cap the new-session screen sets is the room above the box, so it bounds the whole card, padding and edge
      included, as the least it must show is measured. */
@@ -69,9 +69,7 @@
   border-color: var(--color-line);
   border-radius: var(--radius-lg);
   box-shadow: var(--glow-focal);
-  /* From below: the side the plain question takes from above is set back. */
-  --motion-arrive-y: var(--space-xs);
-  animation: motion-arrive var(--motion-settle) var(--motion-ease-out);
+  animation: none;
 }
 
 /* In a window too short for a long folder, the folder gives up all but the lines the new-session screen leaves it

@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeRun, dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
@@ -716,5 +716,71 @@ describe("a note in the rail", () => {
     rerender(rail([fix], undefined, { onSetTrust: () => {}, trusting: {} }));
     expect(container.querySelector(".rail-project-note")?.hasAttribute("data-folded")).toBe(true);
     expect([words(), heard()]).toEqual(["Saving…", ""]);
+  });
+});
+
+// The rail's trust question leaves the way it came (#101; DESIGN.md, Motion: Exit): back up toward its heading over
+// motion-quick, with focus already on the heading's More.
+describe("the rail's trust question as it closes", () => {
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    document.documentElement.style.setProperty("--space-xs", "4px");
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+  const card = () => document.querySelector<HTMLElement>(".trust-question");
+  const more = () => screen.getByRole("button", { name: /^More/ });
+  const ask = () => {
+    fireEvent.click(more());
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Trust/ }));
+  };
+  const open = (reduce = false) => {
+    motionSetting(reduce);
+    const runs = fakeAnimations();
+    render(rail([], undefined, { projects: { state: "ready", projects: [{ ...project, trusted: false }] }, onSetTrust: () => {} }));
+    ask();
+    return () => runs.filter((r) => r.el.classList.contains("trust-question"));
+  };
+  const cancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  it("stays, out of reach, sliding back up as it fades, then goes; focus is on More at once", async () => {
+    const exits = open();
+    cancel();
+    expect(document.activeElement).toBe(more());
+    expect([card()?.hasAttribute("inert"), card()?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+    expect(exits().map((r) => [r.keyframes, r.options])).toEqual([
+      [
+        [{ opacity: 0, translate: "0 -4px" }, { opacity: 1, translate: "0 0" }],
+        { duration: 120, easing: "ease-out", direction: "reverse", fill: "forwards" },
+      ],
+    ]);
+    await act(async () => {
+      exits()[0]!.animation.finish();
+      await ended();
+    });
+    expect(card()).toBeNull();
+  });
+
+  it("asked again part-way, turns around with focus on Cancel", () => {
+    const exits = open();
+    cancel();
+    const leaving = card();
+    ask();
+    expect(document.querySelectorAll(".trust-question")).toHaveLength(1);
+    expect(card()).toBe(leaving);
+    expect(exits()[0]!.playbackRate).toBe(-1);
+    expect(card()?.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("goes at once with reduced motion", () => {
+    open(true);
+    cancel();
+    expect(card()).toBeNull();
   });
 });

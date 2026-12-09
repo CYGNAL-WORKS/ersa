@@ -8,7 +8,7 @@ import { type ArrangeProblem, DEFAULT_ARRANGEMENT, type GroupBy, type Show, type
 import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { type Exit, type Place, Presence, arrive, placesOf, rearrange, useSizeEase } from "../theme/motion";
+import { type Exit, type Place, Presence, arrive, placesOf, rearrange, usePresence, useSizeEase } from "../theme/motion";
 import { Fold, WantGlyph } from "./RailFold";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
@@ -671,6 +671,9 @@ function EasedNotes({ children, gap }: { children: ReactNode; gap?: "above" | "b
   );
 }
 
+/** The rail's trust question leaves the way it came: back up toward the heading it unfolded from (TrustQuestion.css). */
+const QUESTION_LEAVES: Exit = { motion: "arrive", from: "above", duration: "--motion-quick" };
+
 /** A project: its heading, what changing its trust says, and its tiles. */
 function ProjectGroup({
   project,
@@ -700,6 +703,8 @@ function ProjectGroup({
   // The tiles' element, which the heading's toggle says it controls.
   const tilesId = useId();
   const [asking, setAsking] = useState(initialAsking === project.id);
+  // Drawn while asked, and while it leaves.
+  const question = usePresence((asking && onSetTrust !== undefined) || undefined, QUESTION_LEAVES);
   const more = useRef<HTMLButtonElement>(null);
   const trust = trusting[project.id];
   const saving = trust?.state === "sending";
@@ -752,15 +757,17 @@ function ProjectGroup({
           )}
         </span>
       </div>
-      {asking && onSetTrust && (
+      {question.shown && (
         <TrustQuestion
+          ref={question.ref}
+          leaving={question.leaving}
           name={project.name}
           path={project.path}
           purpose="change"
           takeFocus={initialAsking !== project.id}
           onTrust={() => {
             closeQuestion();
-            onSetTrust(project, true);
+            onSetTrust?.(project, true);
           }}
           onDismiss={closeQuestion}
         />
