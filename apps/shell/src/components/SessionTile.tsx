@@ -48,6 +48,8 @@ export type ForcedTile = { id: string; state: "hover" | "focus" | "pressed"; par
 export interface StartedCount {
   count: number;
   tone?: "accent" | "caution";
+  /** The mark's accessible name, as a collapsed heading's mark has it. */
+  want?: string;
   folded: boolean;
   controls: string;
   onToggle: () => void;
