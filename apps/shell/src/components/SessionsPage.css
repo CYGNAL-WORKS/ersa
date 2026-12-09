@@ -130,6 +130,18 @@
   text-overflow: ellipsis;
 }
 
+/* The project name holds its gap to the mark inside itself, so its width can ease open from nothing with the gap in
+   it; arriving after the row, it fades in as it does (SessionsPage.tsx, ProjectName). */
+.sessions-page-project {
+  box-sizing: border-box;
+  margin-inline-start: calc(-1 * var(--space-sm));
+  padding-inline-start: var(--space-sm);
+}
+
+.sessions-page-project[data-arriving] {
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
+}
+
 .sessions-page-time {
   flex: none;
   font-variant-numeric: tabular-nums;

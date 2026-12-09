@@ -8,6 +8,7 @@ import { tileOf } from "../session/tile";
 import { Button } from "./Button";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon, IconButton } from "./Icon";
+import { SizeEase } from "../theme/motion";
 import { Problem, Refusals } from "./RailTree";
 import { type Backends, type ForcedTile, Mark } from "./SessionTile";
 import { SessionRoot, type TileActions, type TileHandlers, tileActions, useTileMenu } from "./TileMenu";
@@ -238,6 +239,8 @@ function SessionRow({
   forking?: boolean;
 }) {
   const view = tileOf(session, backends, { forking });
+  // Whether the row was drawn before its workspace was read: its project name then comes in, not simply there.
+  const [nameless] = useState(project === undefined);
   const { root, editing, rootHandlers, titleField, moreAndMenu } = useTileMenu({ session, title: view.title, actions, initialMenu, initialDraft });
   return (
     <>
@@ -250,12 +253,31 @@ function SessionRow({
               <Mark view={view} />
             </span>
           )}
-          {project !== undefined && <span className="sessions-page-fact">{project}</span>}
+          {project !== undefined && <ProjectName name={project} arrives={nameless} />}
           {host !== undefined && <span className="sessions-page-fact">{host}</span>}
           <span className="sessions-page-time">{time}</span>
         </span>
       </SessionRoot>
       {moreAndMenu}
     </>
+  );
+}
+
+/**
+ * A row's project name. Read after the row was drawn, it `arrives` as a note does (DESIGN.md, Motion: Enter and
+ * Resize): it fades in while its width eases open from nothing, its gap to the mark held inside it, so the mark moves
+ * aside by the ease rather than jumping. With reduced motion it is there at once.
+ */
+function ProjectName({ name, arrives }: { name: string; arrives: boolean }) {
+  const el = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (arrives && el.current) new SizeEase("width").change(el.current, true, { from: 0 });
+    // Only its arrival eases; a later change of name is taken as drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <span ref={el} className="sessions-page-fact sessions-page-project" data-arriving={arrives || undefined}>
+      {name}
+    </span>
   );
 }

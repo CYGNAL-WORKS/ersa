@@ -3,8 +3,9 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
-import type { Session } from "../protocol/core-api.gen";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Project, Session } from "../protocol/core-api.gen";
+import { type FakeRun, dropAnimations, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { SessionsPage } from "./SessionsPage";
 
 afterEach(cleanup);
@@ -54,5 +55,57 @@ describe("focus when every row leaves", () => {
     await act(() => Promise.resolve());
     rerender(page({ sessions: { state: "ready", sessions: [] } }));
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+// A row's project name, read after the row is drawn, comes in as a note does (#480; DESIGN.md, Motion: Enter and
+// Resize): it fades in while its width eases open from nothing, its gap held inside it, so the mark beside it moves
+// aside by the ease rather than jumping. Read before the row is drawn, it is simply there.
+describe("a row's project name", () => {
+  let runs: FakeRun[] = [];
+  let setting: ReturnType<typeof motionSetting>;
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    setting = motionSetting(false);
+    runs = fakeAnimations();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.classList.contains("sessions-page-project") ? 60 : 0;
+      return { width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  const projects: Project[] = [{ id: "p", host_id: "local", path: "D:/ersa", name: "ersa", vcs: "git", trusted: true }];
+  const read = { workspaces: { w1: { project_id: "p" } }, projects };
+  const name = () => document.querySelector<HTMLElement>(".sessions-page-project");
+
+  it("fades in and eases its width open from nothing once its workspace is read", () => {
+    const { rerender } = render(page({ projects }));
+    expect(name()).toBeNull();
+    rerender(page(read));
+    expect(name()?.textContent).toBe("ersa");
+    expect(name()?.hasAttribute("data-arriving")).toBe(true);
+    expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([[name(), [{ width: "0px" }, { width: "60px" }], { duration: 260, easing: "ease-out" }]]);
+  });
+
+  it("is simply there when read before the row is drawn", () => {
+    render(page(read));
+    expect(name()?.textContent).toBe("ersa");
+    expect(name()?.hasAttribute("data-arriving")).toBe(false);
+    expect(runs).toEqual([]);
+  });
+
+  it("comes at once with reduced motion on", () => {
+    setting.turn(true);
+    const { rerender } = render(page({ projects }));
+    rerender(page(read));
+    expect(name()?.textContent).toBe("ersa");
+    expect(runs).toEqual([]);
   });
 });
