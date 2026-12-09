@@ -65,6 +65,35 @@ async function holdNextSlideByPlace(page: Page) {
   });
 }
 
+/** Holds, a tenth of the way, the next size ease on an element matching `selector` that closes it to nothing. */
+async function holdNextClose(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const w = window as unknown as { held?: Element };
+    w.held = undefined;
+    const until = performance.now() + 30_000;
+    const look = () => {
+      for (const el of document.querySelectorAll(selector)) {
+        getComputedStyle(el).opacity;
+        const all = el.getAnimations();
+        const closing = all.some((a) => {
+          if ("animationName" in a || "transitionProperty" in a) return false;
+          const frames = (a.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+          return frames.at(-1)?.height === "0px";
+        });
+        if (!closing) continue;
+        for (const a of all) {
+          a.pause();
+          a.currentTime = Number(a.effect?.getComputedTiming().duration) / 10;
+        }
+        w.held = el;
+        return;
+      }
+      if (performance.now() < until) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, selector);
+}
+
 /** Lets what is held play on to its end. */
 async function letHeldGo(page: Page) {
   await page.evaluate(() => {
@@ -72,10 +101,24 @@ async function letHeldGo(page: Page) {
   });
 }
 
+test.use({ actionTimeout: 30_000 });
+
+// The database the check holds, let go after the check whether it passed or not.
+let ersaDb: DatabaseSync | undefined;
+test.afterEach(() => {
+  try {
+    ersaDb?.exec("ROLLBACK");
+  } catch {
+    // Nothing was held.
+  }
+  ersaDb?.close();
+  ersaDb = undefined;
+});
+
 test("notes, the status line and leaving tiles move as the design says, and at once with reduced motion", async ({ ersa }) => {
   test.setTimeout(420_000);
-  const { page } = ersa;
-  const rail = page.getByRole("navigation", { name: "Rail" });
+  let { page } = ersa;
+  let rail = page.getByRole("navigation", { name: "Rail" });
 
   // A repository, so a session runs in a worktree of its own, and a second worktree can be made from another window.
   const repo = path.join(ersa.dir, "notes");
@@ -95,35 +138,74 @@ test("notes, the status line and leaving tiles move as the design says, and at o
   const words = page.getByRole("textbox", { name: "Message" });
   await expect(words).toBeEnabled({ timeout: 60_000 });
 
-  // 5. The status line: "Starting the backend…" leaves the way it came once the backend has started.
-  await holdNextExit(page, ".composer-status-frame");
   await words.fill("hello");
   await words.press("Enter");
+
+  // Sixteen sessions in all, named in order, so the rail sorted by name scrolls.
+  let tiles = rail.locator("[data-session-id]");
+  const tile = (title: string) => tiles.filter({ hasText: title });
+  // More shows beside a tile under the pointer.
+  const menuOf = async (title: string) => {
+    await tile(title).locator(".session").hover();
+    await rail.getByRole("button", { name: `More for ${title}` }).click();
+  };
+  await expect(tiles).toHaveCount(1, { timeout: 60_000 });
+  const listed = (await otherWindow(ersa.label, "session.list", {})) as { id: string; workspace_id: string; backend: string }[];
+  const first = listed[0]!;
+  const ids = [first.id];
+  for (let n = 2; n <= 16; n++) {
+    const made = (await otherWindow(ersa.label, "session.create", { workspace_id: first.workspace_id, backend: first.backend })) as { id: string };
+    ids.push(made.id);
+    // Named, so this window hears of it.
+    await otherWindow(ersa.label, "session.set_title", { id: made.id, title: `Note ${String(n).padStart(2, "0")}` });
+  }
+  // Each but the last sent a message, so the stand-in writes it a record, which a rename once stopped needs. The last
+  // is sent its first from this window, below.
+  for (const id of ids.slice(1, 15)) await otherWindow(ersa.label, "session.send", { id, text: "hi" });
+  await expect(tiles).toHaveCount(16, { timeout: 60_000 });
+
+  // 5. The composer's status line: a message with a large file from outside the session's folder says it is copying
+  // it, then leaves the way it came once the message has gone.
+  await rail.locator(`[data-session-id="${ids[15]}"] .session`).click();
+  const inSession = page.getByRole("textbox", { name: "Message" });
+  await expect(inSession).toBeEnabled({ timeout: 30_000 });
+  // A folder of many small files, within the copy's limits, which takes Windows long enough to copy to be seen.
+  const big = path.join(ersa.dir, "many");
+  mkdirSync(big);
+  const chunk = Buffer.alloc(30 * 1024, 7);
+  for (let i = 0; i < 3000; i++) writeFileSync(path.join(big, `${i}.bin`), chunk);
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  const picked = ersa.answerDialog(big);
+  await page.getByRole("menuitem", { name: "Add a folder…" }).click();
+  await picked;
+  await holdNextExit(page, ".composer-status-frame");
+  await inSession.fill("hello");
+  await inSession.press("Enter");
+  await expect(page.locator(".composer .composer-status-line")).toContainText("Copying", { timeout: 60_000 });
+  await bothThemes(ersa, "status-line-shown");
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { held?: Element }).held)), { timeout: 120_000 }).toBe(true);
   await heldPartWay(page);
   await bothThemes(ersa, "status-line-leaving");
   await letGo(page);
-  await expect(page.locator(".composer-status-line")).toHaveCount(0);
+  await expect(page.locator(".composer .composer-status-line")).toHaveCount(0, { timeout: 120_000 });
 
-  // Sixteen sessions in all, named in order, so the rail sorted by name scrolls.
-  const tiles = rail.locator("[data-session-id]");
-  await expect(tiles).toHaveCount(1, { timeout: 60_000 });
-  const listed = (await otherWindow(ersa.label, "session.list", null)) as { id: string; workspace_id: string; backend: string }[];
-  const first = listed[0]!;
-  await otherWindow(ersa.label, "session.set_title", { id: first.id, title: "Note 01" });
-  for (let n = 2; n <= 16; n++) {
-    const made = (await otherWindow(ersa.label, "session.create", { workspace_id: first.workspace_id, backend: first.backend })) as { id: string };
-    await otherWindow(ersa.label, "session.set_title", { id: made.id, title: `Note ${String(n).padStart(2, "0")}` });
-  }
+  // The stand-in ends no turn, and a session starting or working can't be archived: quitting Ersa stops them all.
+  await ersa.restart();
+  page = ersa.page;
+  rail = page.getByRole("navigation", { name: "Rail" });
+  tiles = rail.locator("[data-session-id]");
   await expect(tiles).toHaveCount(16, { timeout: 60_000 });
+  // Named in order once stopped: the stand-in's records hold no title, so a name given before would not outlast the quit.
+  for (const [n, id] of ids.entries()) await otherWindow(ersa.label, "session.set_title", { id, title: `Note ${String(n + 1).padStart(2, "0")}` });
+  await expect(tile("Note 16")).toHaveCount(1, { timeout: 30_000 });
   const arrange = rail.getByRole("button", { name: "Arrange sessions" });
   await arrange.click();
   await page.getByRole("menuitem", { name: /^Sort by/ }).click();
   await page.getByRole("menuitemradio", { name: "Name" }).click();
   await settled(page);
-  const tile = (title: string) => tiles.filter({ hasText: title });
 
   // 3. A tile archived under Show active fades out where it sat as the tiles below slide up.
-  await tile("Note 02").getByRole("button", { name: "More for Note 02" }).click();
+  await menuOf("Note 02");
   await holdNextGhost(page);
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { held?: Element }).held)), { timeout: 30_000 }).toBe(true);
@@ -134,7 +216,7 @@ test("notes, the status line and leaving tiles move as the design says, and at o
   await expect(tiles).toHaveCount(15);
 
   // 6. A tile renamed with focus on it, in a rail sorted by name, stays in view as it slides to its new place.
-  await tile("Note 03").getByRole("button", { name: "More for Note 03" }).click();
+  await menuOf("Note 03");
   await page.getByRole("menuitem", { name: "Rename" }).click();
   await page.keyboard.press("Control+A");
   await page.keyboard.type("Zebra");
@@ -155,18 +237,22 @@ test("notes, the status line and leaving tiles move as the design says, and at o
 
   // 6. A tile with its menu open slides by its place when another window renames it; its menu closing part-way leaves
   // it sliding from where it was, rather than jumping.
-  await tile("Note 04").getByRole("button", { name: "More for Note 04" }).click();
+  await menuOf("Note 04");
   await expect(page.getByRole("menu")).toBeVisible();
   await holdNextSlideByPlace(page);
-  const four = (await otherWindow(ersa.label, "session.list", null)) as { id: string; title?: string }[];
+  const four = (await otherWindow(ersa.label, "session.list", {})) as { id: string; title?: string }[];
   await otherWindow(ersa.label, "session.set_title", { id: four.find((s) => s.title === "Note 04")!.id, title: "Yak" });
   await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { held?: Element }).held)), { timeout: 30_000 }).toBe(true);
-  const before = await page.evaluate(() => (window as unknown as { held: Element }).held.getBoundingClientRect().top);
+  // Where it is drawn within the tree, so a scroll as focus returns to More counts for nothing.
+  const before = await page.evaluate(() => {
+    const el = (window as unknown as { held: Element }).held;
+    return el.getBoundingClientRect().top - document.querySelector(".rail-tree")!.getBoundingClientRect().top;
+  });
   await page.keyboard.press("Escape");
   await expect(page.locator(".menu")).toHaveCount(0);
   const after = await page.evaluate(() => {
     const el = (window as unknown as { held: HTMLElement }).held;
-    return { top: el.getBoundingClientRect().top, position: getComputedStyle(el).position };
+    return { top: el.getBoundingClientRect().top - document.querySelector(".rail-tree")!.getBoundingClientRect().top, position: getComputedStyle(el).position };
   });
   expect(after).toEqual({ top: before, position: "relative" });
   await bothThemes(ersa, "menu-closed-mid-slide");
@@ -175,6 +261,8 @@ test("notes, the status line and leaving tiles move as the design says, and at o
 
   // Core is made to refuse: its database held, a write waits until Core gives up on it.
   const db = new DatabaseSync(path.join(ersa.dir, "data", "ersa.db"));
+  // Let go of it however the check ends, so Core and the harness can.
+  ersaDb = db;
   const hold = () => db.exec("BEGIN EXCLUSIVE");
   const release = () => db.exec("COMMIT");
 
@@ -205,10 +293,9 @@ test("notes, the status line and leaving tiles move as the design says, and at o
   await more.click();
   hold();
   await page.getByRole("menuitem", { name: "Don't trust" }).click();
+  await holdNextClose(page, ".rail-project-note");
   await expect(page.locator(".rail-project-note-text")).toHaveText("Saving…");
-  // Once it has opened, the next ease is its folding away.
-  await settled(page);
-  await holdNextEase(page, ".rail-project-note", EARLY);
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { held?: Element }).held)), { timeout: 30_000 }).toBe(true);
   const folding = await heldSize(page, "height");
   release();
   expect(folding).toBeGreaterThan(0);
@@ -226,15 +313,18 @@ test("notes, the status line and leaving tiles move as the design says, and at o
   await letGo(page);
   await expect(refusal).toHaveCount(0);
   db.close();
+  ersaDb = undefined;
 
   // 4. A sessions-page row whose workspace is read after it is drawn: its project name fades in as its width eases
   // open, so the mark beside it moves aside by the ease.
   await arrange.click();
   await page.getByRole("menuitem", { name: "View all" }).click();
-  const projectId = ((await otherWindow(ersa.label, "project.list", null)) as { id: string }[])[0]!.id;
+  const projectId = ((await otherWindow(ersa.label, "project.list", {})) as { id: string }[])[0]!.id;
   const workspace = (await otherWindow(ersa.label, "workspace.create", { project_id: projectId })) as { id: string };
   await holdNextEase(page, ".sessions-page-project", EARLY);
   const late = (await otherWindow(ersa.label, "session.create", { workspace_id: workspace.id, backend: first.backend })) as { id: string };
+  // Named, so this window hears of it.
+  await otherWindow(ersa.label, "session.set_title", { id: late.id, title: "Late" });
   const arriving = await heldSize(page, "width");
   const row = page.locator(`.sessions-page-row[data-session-id="${late.id}"]`);
   await expect(row.locator(".sessions-page-project")).toHaveText("notes");
@@ -244,7 +334,7 @@ test("notes, the status line and leaving tiles move as the design says, and at o
 
   // With reduced motion on, a tile archived away goes at once: nothing is left fading.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await tile("Note 05").getByRole("button", { name: "More for Note 05" }).click();
+  await menuOf("Note 05");
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect(tile("Note 05")).toHaveCount(0);
   await expect(page.locator(".rail-tree > [data-leaving]")).toHaveCount(0);
