@@ -427,11 +427,18 @@ test("a long session: time to open, time to switch, and frame time while it stre
   const openFresh = async () => {
     await reloadWindow(ersa, true);
     expect((await openShort()).finished).toBe(true);
-    return openLong();
+    // How long the page was busy over the open, so the rest is time it sat idle while Core's events came (#928).
+    const before = await metrics(cdp);
+    const opened = await openLong();
+    const after = await metrics(cdp);
+    const busy = ((after.TaskDuration ?? 0) - (before.TaskDuration ?? 0)) * 1000;
+    return { opened, busy };
   };
   // Timed, then its cause from one more fresh open with every attribution on.
   const openFreshWithCause = async () => {
-    openedLine("Open after the window loads", await openFresh());
+    const { opened, busy } = await openFresh();
+    openedLine("Open after the window loads", opened);
+    say(`  - of which the page was busy ${fmt(busy)} and idle ${fmt(Math.max(0, opened.settled - busy))} while the events came`);
     await reloadWindow(ersa, true);
     expect((await openShort()).finished).toBe(true);
     spentLine("Cause of the open after the window loads", await attribute(page, cdp, openLong));
