@@ -1028,6 +1028,57 @@ describe("a session's events taken afresh", () => {
     expect(last().transcript.refused).toContain("needs updating");
   });
 
+  /** A follower that has caught up with events 0..9 of view v-1, and whose connection then comes back. */
+  async function caughtUpTo9() {
+    const following = gatedFollower();
+    following.follower.attached();
+    await following.answer({ view: "v-1", last_seq: 9 });
+    receive(following.follower, 0, 9);
+    expect(following.last().catchingUp).toBeUndefined();
+    following.follower.attached();
+    return following;
+  }
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("keeps what showed, with its own view, when a caught-up session's Core answers with another view", async () => {
+    const { follower, answer, last } = await caughtUpTo9();
+    await answer({ view: "v-2", last_seq: 24 });
+    // What shows is v-1's transcript, named as v-1's, so a window left meanwhile keeps the two together.
+    expect(last().transcript).toEqual(builtTo(9));
+    expect(last().viewId).toBe("v-1");
+    expect(last().catchingUp).toBe(true);
+    await answer({ view: "v-2", last_seq: 24 });
+    receive(follower, 0, 24);
+    expect(last().transcript).toEqual(builtTo(24));
+    expect(last().viewId).toBe("v-2");
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("keeps what showed when Core holds less than it, until the shorter history is all in", async () => {
+    const { follower, answer, subscribes, last } = await caughtUpTo9();
+    // A replay restarted on the same endpoint: Core now holds events up to 3.
+    await answer({ view: "v-1", last_seq: 3 });
+    expect(subscribes().at(-1)).toEqual({ id: "s-replay", from_seq: 0 });
+    expect(last().transcript).toEqual(builtTo(9));
+    expect(last().catchingUp).toBe(true);
+    await answer({ view: "v-1", last_seq: 3 });
+    receive(follower, 0, 3);
+    expect(last().transcript).toEqual(builtTo(3));
+    expect(last().catchingUp).toBeUndefined();
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("shows a version refused before Core's answer once the answer comes", async () => {
+    const { follower, answer, last } = gatedFollower();
+    follower.attached();
+    receive(follower, 0, 4);
+    follower.receive({ ...(replay[5] as (typeof replay)[number]), v: EVENT_VERSION + 1 } as unknown as (typeof replay)[number]);
+    expect(last().catchingUp).toBe(true);
+    await answer({ view: "v-1", last_seq: 24 });
+    expect(last().catchingUp).toBeUndefined();
+    expect(last().transcript.refused).toContain("needs updating");
+  });
+
   // verifies: FLOW-READ-TRANSCRIPT-R19
   it("keeps a kept transcript apart from events that arrive before Core says they are another view's", async () => {
     const { follower, answer, last } = gatedFollower({ transcript: builtTo(9), view: "v-1" });
