@@ -529,7 +529,7 @@ test("a collapsed heading counts its sessions, and an untrusted one keeps its wo
 
   const folded = page.getByRole("figure", { name: "Collapsed, not trusted", exact: true });
   const heading = folded.getByRole("button", { name: /^ersa/ });
-  await expect(heading).toHaveAccessibleName(/^ersa Not trusted Needs you 3 sessions$/);
+  await expect(heading).toHaveAccessibleName(/^ersa Not trusted Needs permission 3 sessions$/);
   await expect(folded.locator(".rail-heading-trust")).toBeHidden();
   await expect(folded.locator('.rail-heading[data-slide="heading:p1"] .rail-heading-count')).toBeVisible();
   const tip = folded.locator(".rail-heading-tip");
