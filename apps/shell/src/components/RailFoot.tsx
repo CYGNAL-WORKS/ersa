@@ -11,10 +11,12 @@ interface RailFootProps {
   retried?: boolean;
   /** Attach again, after Ersa has stopped trying. A lost connection reattaches by itself. */
   onRetry: () => void;
+  /** For the gallery: the reason shown with keyboard focus on it. */
+  forceReasonFocus?: boolean;
 }
 
 /** The rail's foot: nothing while all is well, else what is wrong in the user's terms (LAY-SHELL, The foot). */
-export function RailFoot({ view, retried = false, onRetry }: RailFootProps) {
+export function RailFoot({ view, retried = false, onRetry, forceReasonFocus = false }: RailFootProps) {
   const foot = footOf(view, retried);
   const problem = foot.kind === "reconnecting" || foot.kind === "unreachable";
 
@@ -50,7 +52,7 @@ export function RailFoot({ view, retried = false, onRetry }: RailFootProps) {
   // The reason can be a failed launch's last ten lines: it sits beside the live regions, never in one, so it is not
   // read out again each time Ersa tries again, and it scrolls within its cap, by keyboard too, so Retry stays in view.
   const reason = (text: string) => (
-    <p className="rail-foot-reason" tabIndex={0}>
+    <p className="rail-foot-reason" tabIndex={0} data-force={forceReasonFocus ? "focus" : undefined}>
       {text}
     </p>
   );
