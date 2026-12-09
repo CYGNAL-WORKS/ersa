@@ -429,7 +429,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
       const after = view.transcript.lastSeq;
       // A stop chosen for a turn still winding down holds until that turn ends, else a second one could stop the
       // turn this message runs (R20). With no turn running, nothing is being stopped, and this send can be (R03).
-      const running = view.transcript.working === true || view.turnPending === true;
+      const running = view.transcript.working !== undefined || view.turnPending === true;
       set((v) => ({ ...v, message: { state: "sending" }, stopChosen: running ? v.stopChosen : undefined, canceling: undefined }));
       let outcome: SendOutcome;
       try {

@@ -333,14 +333,53 @@ describe("a turn the agent is working on", () => {
   // verifies: FLOW-SEND-MESSAGE-R03
   it("is working from turn.started until the turn completes, however it ends, or the session ends", () => {
     let t = apply(emptyTranscript, envelope(0, { type: "turn.started", turn: 1, trigger: "user" }));
-    expect(t.working).toBe(true);
+    expect(t.working).toBeDefined();
     // A turn that finishes ends the work, as one interrupted does.
     const done = apply(t, envelope(1, { type: "turn.completed", turn: 1, outcome: "success", duration_ms: 1, is_error: false }));
-    expect(done.working).toBe(false);
+    expect(done.working).toBeUndefined();
     t = apply(t, envelope(1, { type: "turn.completed", turn: 1, outcome: "interrupted", duration_ms: 1, is_error: true }));
-    expect(t.working).toBe(false);
+    expect(t.working).toBeUndefined();
     t = apply(t, envelope(2, { type: "turn.started", turn: 2, trigger: "user" }));
     t = apply(t, envelope(3, { type: "session.ended", reason: "user_stopped" }));
-    expect(t.working).toBe(false);
+    expect(t.working).toBeUndefined();
+  });
+});
+
+// The running turn's foot reads when the turn started and the output tokens it has written so far, from the
+// events alone (PROTO-AGENT-EVENTS: turn.started's ts, usage.updated.turn_output_tokens).
+describe("the running turn's foot", () => {
+  const at = (seq: number, ts: string, event: Event, input: "live" | "record" = "live"): Envelope => ({ ...envelope(seq, event), ts, source: { ...envelope(seq, event).source, input } });
+  const started = (seq: number, turn = 1) => at(seq, "2026-11-01T09:00:00Z", { type: "turn.started", turn, trigger: "user" });
+  const tokens = (seq: number, n?: number) => envelope(seq, { type: "usage.updated", ...(n === undefined ? {} : { turn_output_tokens: n }) });
+
+  it("starts at turn.started's ts, takes the turn's output tokens as they come, and goes when the turn completes", () => {
+    let t = play([started(0)]);
+    expect(t.working).toEqual({ since: "2026-11-01T09:00:00Z" });
+    t = play([tokens(1, 1234)], t);
+    expect(t.working).toEqual({ since: "2026-11-01T09:00:00Z", outputTokens: 1234 });
+    // A report without the count keeps the last one; a later count replaces it.
+    t = play([tokens(2), tokens(3, 2000)], t);
+    expect(t.working?.outputTokens).toBe(2000);
+    t = play([envelope(4, { type: "turn.completed", turn: 1, outcome: "success", duration_ms: 1, is_error: false })], t);
+    expect(t.working).toBeUndefined();
+    // The usage a turn's end reports after it never brings the foot back.
+    t = play([tokens(5, 2100)], t);
+    expect(t.working).toBeUndefined();
+  });
+
+  it("drops the last turn's tokens when the next turn starts, and goes when the session ends", () => {
+    let t = play([started(0), tokens(1, 900), envelope(2, { type: "turn.completed", turn: 1, outcome: "success", duration_ms: 1, is_error: false }), started(3, 2)]);
+    expect(t.working).toEqual({ since: "2026-11-01T09:00:00Z" });
+    t = play([envelope(4, { type: "session.ended", reason: "user_stopped" })], t);
+    expect(t.working).toBeUndefined();
+  });
+
+  it("is never there for a turn read from history", () => {
+    // The record holds messages, not turns: a session read from it has no turn being worked on.
+    const t = play([
+      at(0, "2026-11-01T09:00:00Z", { type: "user.message", origin: "human", text: "Fix it." }, "record"),
+      at(1, "2026-11-01T09:00:05Z", { type: "assistant.text", block_id: "m1/0", text: "Fixed.", final: true }, "record"),
+    ]);
+    expect(t.working).toBeUndefined();
   });
 });

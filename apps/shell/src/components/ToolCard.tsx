@@ -29,8 +29,8 @@ export interface ToolContext {
   now?: number;
 }
 
-/** The time, moved on each second while `ticking`, so a running call's clock keeps true. */
-function useNow(ticking: boolean, fixed?: number): number {
+/** The time, moved on each second while `ticking`, so a running call's clock keeps true; `fixed` holds it, for the gallery. */
+export function useNow(ticking: boolean, fixed?: number): number {
   const [now, setNow] = useState(() => fixed ?? Date.now());
   useEffect(() => {
     if (!ticking || fixed !== undefined) return;

@@ -18,6 +18,7 @@ import { QuestionForm } from "./QuestionForm";
 import { Revealed } from "./Revealed";
 import { InputFields, ThinkingRow, ToolCard, type ToolContext } from "./ToolCard";
 import { SessionTitle } from "./SessionTitle";
+import { TurnFoot } from "./TurnFoot";
 import "./Transcript.css";
 
 type Decide = (requestId: string, decision: Decision) => void;
@@ -147,6 +148,8 @@ export function Transcript({
             />
             ),
           )}
+          {/* The foot of the running turn, which is always the last (GLOSSARY, Working mark). */}
+          <TurnFoot running={transcript.working} now={now} />
           {transcript.refused && (
             <p className="problem" role="alert">
               {transcript.refused}

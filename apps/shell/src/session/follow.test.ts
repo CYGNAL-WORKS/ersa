@@ -379,7 +379,7 @@ describe("a turn Core has not shown yet", () => {
     expect(last().turnPending).toBe(true);
     follower.receive(turnStarted(0));
     expect(last().turnPending).toBeUndefined();
-    expect(last().transcript.working).toBe(true);
+    expect(last().transcript.working).toBeDefined();
   });
 
   // verifies: FLOW-SEND-MESSAGE-R03
