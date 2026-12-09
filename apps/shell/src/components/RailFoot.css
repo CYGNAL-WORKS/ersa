@@ -31,6 +31,8 @@
   white-space: pre-wrap;
   max-height: var(--size-card-max);
   overflow-y: auto;
+  /* Room inside its edge, so the focus ring below doesn't sit on the letters. */
+  padding: var(--space-xs);
 }
 
 /* With keyboard focus, the scrolling text shows it as the raw log's does: an ink hairline drawn inside it. */

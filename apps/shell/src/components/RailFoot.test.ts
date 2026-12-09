@@ -42,7 +42,7 @@ describe("what the rail's foot tells assistive technology", () => {
       const html = draw(view);
       expect(html).toContain(log);
       // Nothing between a live region's tags but its headline.
-      const live = [...html.matchAll(/<(div|p)[^>]*role="(?:status|alert)"[^>]*>(.*?)<\/\1>/g)].map((m) => m[2]);
+      const live = [...html.matchAll(/<(div|p)[^>]*role="(?:status|alert)"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2]);
       // The headline is a region (the status's p is inside its div; the alert is the p itself), so there are regions to read.
       expect(live.length).toBeGreaterThan(0);
       for (const text of live) expect(text).not.toContain("line 1 of");
@@ -63,6 +63,8 @@ describe("the foot's reason in the stylesheet", () => {
   it("stops at card-max high and scrolls past it, so Retry stays in view", () => {
     expect(rule).toContain("max-height: var(--size-card-max);");
     expect(rule).toContain("overflow-y: auto;");
+    // Room inside its edge for the focus ring drawn inside it.
+    expect(rule).toContain("padding: var(--space-xs);");
   });
 
   // The gallery shows the focus ring by forcing it, so the stylesheet draws it for the forced state as for a real one.
