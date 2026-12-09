@@ -124,8 +124,11 @@ async fn received(name: &str, program: &Path) -> Value {
     .await
     .expect("the replay server serves its endpoint");
     let (events, mut incoming) = mpsc::unbounded_channel();
-    let link = CoreLink::open(stream, LinkOptions::default(), move |event| {
-        let _ = events.send(event);
+    let link = CoreLink::open(stream, LinkOptions::default(), move |batch| {
+        // One event at a time, as this test reads them; the batching has its own tests.
+        for event in batch {
+            let _ = events.send(event);
+        }
     })
     .await
     .expect("handshake with the replay server");
