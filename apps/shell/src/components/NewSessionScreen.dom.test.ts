@@ -431,3 +431,48 @@ describe("the sign-in note as it goes", () => {
     expect(section.querySelector(".composer-note")).toBeNull();
   });
 });
+
+// The status line in the new-session screen's room leaves the way it came, as the composer's does (#480;
+// docs/design/COMPOSER.md, The status line): a picked folder's wait, once the project is added, plays its arrive back,
+// out of reach and unheard, then goes.
+describe("the folder's wait as it leaves", () => {
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    document.documentElement.style.setProperty("--space-xs", "4px");
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("plays its arrive back once the project is added, then goes; at once with reduced motion", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { adding: { state: "adding" } })));
+    const frame = document.querySelector(".new-session-above .composer-status-frame");
+    rerender(createElement(NewSessionScreen, props([alpha])));
+    expect(frame?.isConnected).toBe(true);
+    expect([frame?.hasAttribute("inert"), frame?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+    const exit = runs.find((r) => r.el === frame);
+    expect([exit?.keyframes, exit?.options]).toEqual([
+      [
+        { opacity: 0, translate: "0 4px" },
+        { opacity: 1, translate: "0 0" },
+      ],
+      { duration: 260, easing: "ease-out", direction: "reverse", fill: "forwards" },
+    ]);
+    exit?.animation.finish();
+    await act(ended);
+    expect(frame?.isConnected).toBe(false);
+  });
+
+  it("goes at once with reduced motion on", () => {
+    motionSetting(true);
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { adding: { state: "adding" } })));
+    rerender(createElement(NewSessionScreen, props([alpha])));
+    expect(document.querySelector(".new-session-above .composer-status-line")).toBeNull();
+  });
+});

@@ -131,11 +131,17 @@
 }
 
 /* The project name holds its gap to the mark inside itself, so its width can ease open from nothing with the gap in
-   it; arriving after the row, it fades in as it does (SessionsPage.tsx, ProjectName). */
+   it; arriving after the row, it fades in as it does (SessionsPage.tsx, ProjectName). The box that eases takes back
+   the gap before it and has no padding, so at no width it takes no room; the name inside holds the gap. */
 .sessions-page-project {
-  box-sizing: border-box;
   margin-inline-start: calc(-1 * var(--space-sm));
+}
+
+.sessions-page-project-name {
+  display: block;
   padding-inline-start: var(--space-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sessions-page-project[data-arriving] {

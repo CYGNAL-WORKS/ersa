@@ -2,6 +2,8 @@
 // Where keyboard focus goes when every row leaves at once.
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, Session } from "../protocol/core-api.gen";
@@ -92,6 +94,21 @@ describe("a row's project name", () => {
     expect(name()?.textContent).toBe("ersa");
     expect(name()?.hasAttribute("data-arriving")).toBe(true);
     expect(runs.map((r) => [r.el, r.keyframes, r.options])).toEqual([[name(), [{ width: "0px" }, { width: "60px" }], { duration: 260, easing: "ease-out" }]]);
+  });
+
+  it("holds its gap in what it holds, so the box that eases can close to nothing", () => {
+    // The eased box takes no padding: one would hold it open by its width, and the gap after it would come at once.
+    const css = readFileSync(join(__dirname, "SessionsPage.css"), "utf8");
+    const rule = (selector: string) => {
+      const at = css.indexOf(`
+${selector} {`);
+      return at < 0 ? "" : css.slice(at, css.indexOf("}", at));
+    };
+    expect(rule(".sessions-page-project")).not.toMatch(/padding/);
+    expect(rule(".sessions-page-project")).toMatch(/margin-inline-start: calc\(-1 \* var\(--space-sm\)\)/);
+    expect(rule(".sessions-page-project-name")).toMatch(/padding-inline-start: var\(--space-sm\)/);
+    render(page(read));
+    expect(name()?.querySelector(".sessions-page-project-name")?.textContent).toBe("ersa");
   });
 
   it("is simply there when read before the row is drawn", () => {

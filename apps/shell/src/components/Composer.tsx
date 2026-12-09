@@ -506,7 +506,7 @@ export function statusMessage({ unavailable, sending, refusedChange, dialogFaile
 
 
 /** What the status line says, as `statusMessage` gives it. */
-type StatusProps = { unavailable?: Unavailable; sending?: Sending; refusedChange?: string; dialogFailed: boolean; marked: boolean; waiting?: Waiting };
+export type StatusProps = { unavailable?: Unavailable; sending?: Sending; refusedChange?: string; dialogFailed: boolean; marked: boolean; waiting?: Waiting };
 
 /**
  * One message of the status line: its line, and its key, which names the message, not its words, so a progress
@@ -517,22 +517,17 @@ export interface StatusMessage {
   line: ReactElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }>;
 }
 
-/** The status line's message drawn on its own, with no motion, where another place says it, as the new-session screen does. */
-export function StatusLine(props: StatusProps) {
-  return statusMessage(props)?.line ?? null;
-}
-
 /** The status line leaves the way it came, arriving from below played back over motion-settle (COMPOSER.md). */
 const STATUS_LEAVES: Exit = { motion: "arrive", from: "below", duration: "--motion-settle" };
 /** A new message crossfades over the old over motion-quick (DESIGN.md, Motion: Crossfade). */
 const STATUS_CROSSFADE: Exit = { motion: "fade", duration: "--motion-quick" };
 
 /**
- * The status line in the composer (docs/design/COMPOSER.md, The status line): it opens growing upward and fading in,
+ * The status line, in the composer and in the new-session screen's room above it (docs/design/COMPOSER.md, The status line): it opens growing upward and fading in,
  * and closes the same way through the motion module's presence, staying where it was, out of reach and unheard, as it
  * plays its arrive back. While it shows, a new message replaces the old by a crossfade in the same place.
  */
-function StatusSlot({ message }: { message: StatusMessage | undefined }) {
+export function StatusSlot({ message }: { message: StatusMessage | undefined }) {
   const presence = usePresence(message, STATUS_LEAVES);
   if (presence.shown === undefined) return null;
   return (

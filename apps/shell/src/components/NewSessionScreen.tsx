@@ -15,7 +15,7 @@ import { pathName } from "../session/format";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
-import { Composer, StatusLine, StatusProblem, type Unavailable } from "./Composer";
+import { Composer, type StatusMessage, StatusProblem, StatusSlot, type Unavailable, statusMessage } from "./Composer";
 import { ContextRing } from "./ContextRing";
 import { type ControlKey, DEFAULT_EFFORT, type Host, SessionControls } from "./SessionControls";
 import { SignInNote } from "./SignInNote";
@@ -433,6 +433,23 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   // While the note shows, the status line stands beneath it in the room above the box, so the note covers nothing it
   // says (docs/design/COMPOSER.md, The sign-in note).
   const aboveTaken = asking !== undefined || folderFailure !== undefined || folderWait !== undefined;
+  // What the status line in the room says, one message at a time: the picked folder's wait, why it couldn't be added
+  // while no question is asked, else, beneath the sign-in note, what the composer's own line would say.
+  const aboveMessage: StatusMessage | undefined = folderWait
+    ? {
+        key: `folder:${folderWait}`,
+        line: (
+          <p className="composer-status-line" role="status">
+            <ContextRing turning />
+            {folderWait === "finding" ? t("composer.findingFolderProgress") : t("composer.addingProjectProgress")}
+          </p>
+        ),
+      }
+    : asking === undefined && folderFailure
+      ? { key: `folderFailure:${folderFailure.message}`, line: <StatusProblem>{folderFailure.message}</StatusProblem> }
+      : noteHere && !aboveTaken
+        ? statusMessage({ unavailable, sending: starting, dialogFailed: false, marked: false })
+        : undefined;
 
   return (
     <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined}>
@@ -457,16 +474,9 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
                 forceCancelFocus={props.forceCancelFocus}
               />
             )}
-            {folderWait && (
-              <p className="composer-status-line" role="status">
-                <ContextRing turning />
-                {folderWait === "finding" ? t("composer.findingFolderProgress") : t("composer.addingProjectProgress")}
-              </p>
-            )}
-            {asking === undefined && folderFailure && (
-              <StatusProblem>{folderFailure.message}</StatusProblem>
-            )}
-            {noteHere && !aboveTaken && <StatusLine unavailable={unavailable} sending={starting} dialogFailed={false} marked={false} />}
+            {/* The status line in the room, which leaves the way it came and crossfades a new message over the old, as
+                the composer's does (COMPOSER.md, The status line). */}
+            <StatusSlot message={aboveMessage} />
           </div>
         </div>
       </div>

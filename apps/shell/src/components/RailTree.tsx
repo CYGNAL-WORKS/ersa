@@ -653,7 +653,8 @@ const NOTE_LEAVES: Exit = { motion: "fade", duration: "--motion-settle" };
  * fading in while the box's height eases to hold it (docs/design/RAIL.md, notes), pushing what is beneath it down
  * over motion-settle, and leaves the way it came: the module's presence keeps it, out of reach and unheard, fading
  * where it sat and out of the box's flow, while the box eases closed around it. Each note is keyed by what it says,
- * so new words for the same note crossfade. The box eases whenever the notes in it change, and is measured afresh on
+ * so new words for the same note crossfade; a refusal a field names by its id keeps one key, so its words change in
+ * place and the id stays on one element. The box eases whenever the notes in it change, and is measured afresh on
  * every other render, so a reason rewrapped meanwhile is where the next ease starts from. Where it stands in a column
  * with a gap, `gap` holds the gap on that side inside it, so empty it takes no room and the gap eases with it.
  */
@@ -986,7 +987,7 @@ function SectionGroup({
       </div>
       <EasedNotes>
         {editing && refused !== undefined && (
-          <p key={`name:${refused}`} id={errorId} className="problem rail-heading-problem" role="alert">
+          <p key="name" id={errorId} className="problem rail-heading-problem" role="alert">
             {refused}
           </p>
         )}
@@ -1084,7 +1085,7 @@ function NewSectionHeading({ draft, saving }: { draft: NewSectionDraft; saving: 
       </div>
       <EasedNotes>
         {refused !== undefined && (
-          <p key={`name:${refused}`} id={errorId} className="problem rail-heading-problem" role="alert">
+          <p key="name" id={errorId} className="problem rail-heading-problem" role="alert">
             {refused}
           </p>
         )}

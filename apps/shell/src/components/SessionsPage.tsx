@@ -277,7 +277,7 @@ function ProjectName({ name, arrives }: { name: string; arrives: boolean }) {
   }, []);
   return (
     <span ref={el} className="sessions-page-fact sessions-page-project" data-arriving={arrives || undefined}>
-      {name}
+      <span className="sessions-page-project-name">{name}</span>
     </span>
   );
 }
