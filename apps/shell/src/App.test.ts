@@ -3106,4 +3106,31 @@ describe("a session chosen again", () => {
       { id: "s2", from_seq: 2 },
     ]);
   });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R18
+  it("takes the events afresh when Core answers the session chosen again with another view", async () => {
+    // Core rebuilt s2's view while s1 was shown: the new view holds more events than the window kept, so only its
+    // name says they are not the same events.
+    let s2Subscribes = 0;
+    const subscribe = (params: { id: string }) => {
+      if (params.id !== "s2") return { view: "v1", last_seq: -1 };
+      return ++s2Subscribes === 1 ? { view: "v1", last_seq: 1 } : { view: "v2", last_seq: 5 };
+    };
+    const core = fakeCore({ "session.subscribe": subscribe, "session.unsubscribe": () => ({}) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    await core.emit(on(0, "Fix the build"));
+    await core.emit(on(1, "And the tests"));
+    await choose("s1");
+    await choose("s2");
+    await settle();
+    expect(core.calls.filter((c) => c.method === "session.subscribe").map((c) => c.params)).toEqual([
+      { id: "s2", from_seq: 0 },
+      { id: "s1", from_seq: 0 },
+      { id: "s2", from_seq: 2 },
+      { id: "s2", from_seq: 0 },
+    ]);
+    expect(within(screen.getByRole("region", { name: "Transcript" })).queryAllByRole("group", { name: "You" })).toEqual([]);
+  });
 });
