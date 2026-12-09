@@ -100,8 +100,11 @@ async fn open_link(
         probe_endpoint: Some(location.endpoint.clone()),
         timeout: None,
     };
-    let link = CoreLink::open(stream, options, move |event| {
-        let _ = events.send(event);
+    let link = CoreLink::open(stream, options, move |batch| {
+        // One event at a time, as this test reads them; the batching has its own tests.
+        for event in batch {
+            let _ = events.send(event);
+        }
     })
     .await
     .map_err(|e| e.to_string())?;

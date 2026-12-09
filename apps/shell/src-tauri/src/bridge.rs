@@ -45,6 +45,12 @@ pub const API_VERSIONS: &[u32] = &[9];
 /// The longest line we read from Core: the same cap Core puts on the lines it reads.
 const MAX_LINE_BYTES: usize = ersa_core::state::MAX_LINE_BYTES;
 
+/// The most bytes of notifications the reader holds before handing them to
+/// the window even though more are ready: a resend of a long session is tens
+/// of megabytes, and one message of all of it would keep the window from
+/// showing anything until every byte had crossed.
+const BATCH_BYTES: usize = 256 * 1024;
+
 /// How long `method` may wait for its answer.
 pub fn timeout_for(method: &str) -> Duration {
     match method {
@@ -135,7 +141,7 @@ const SEND_PROGRESS: &str = ersa_protocol::core_api::notification::SESSION_SEND_
 
 type Pending = Mutex<HashMap<i64, oneshot::Sender<Result<Value, ErrorObject>>>>;
 
-type OnEvent = Box<dyn Fn(LinkEvent) + Send + Sync>;
+type OnEvent = Box<dyn Fn(Vec<LinkEvent>) + Send + Sync>;
 
 struct Shared {
     outbound: mpsc::Sender<String>,
@@ -143,6 +149,12 @@ struct Shared {
     next_id: AtomicI64,
     closed: AtomicBool,
     on_event: OnEvent,
+    /// Notifications read but not yet handed to `on_event`. The reader hands
+    /// them over together once nothing more is ready to read, so a resend of
+    /// thousands of events crosses to the window in a few messages, not one
+    /// each, and an event that arrives alone goes at once. Delivering under
+    /// this lock keeps a close's `Closed` after every batch handed over.
+    batch: Mutex<Vec<LinkEvent>>,
     options: LinkOptions,
     /// When the latest `session.send_progress` arrived, by session id. A
     /// send waiting for its answer reads it when its silence runs out.
@@ -173,12 +185,14 @@ pub struct CoreLink {
 
 impl CoreLink {
     /// Starts reading and writing on `stream` and sends `core.hello`.
-    /// `on_event` runs for every notification, and once when the connection
-    /// closes for any reason but the link being dropped; it must not block.
+    /// `on_event` runs with the notifications read together, in order, as
+    /// soon as nothing more is ready to read; the batch that ends the
+    /// connection, for any reason but the link being dropped, ends with
+    /// `Closed`. It must not block.
     pub async fn open(
         stream: BoxStream,
         options: LinkOptions,
-        on_event: impl Fn(LinkEvent) + Send + Sync + 'static,
+        on_event: impl Fn(Vec<LinkEvent>) + Send + Sync + 'static,
     ) -> Result<CoreLink, BridgeError> {
         let (read, mut write) = tokio::io::split(stream);
         // The queue only smooths bursts; requests wait when it is full.
@@ -189,6 +203,7 @@ impl CoreLink {
             next_id: AtomicI64::new(1),
             closed: AtomicBool::new(false),
             on_event: Box::new(on_event),
+            batch: Mutex::new(Vec::new()),
             options,
             progress: Mutex::new(HashMap::new()),
             tasks: Mutex::new(Vec::new()),
@@ -211,9 +226,21 @@ impl CoreLink {
         let reader_shared = Arc::clone(&shared);
         let reader = tokio::spawn(async move {
             let mut read = BufReader::new(read);
+            // Bytes of notifications read since the last hand-over.
+            let mut held = 0;
             let reason = loop {
                 match next_line(&mut read, MAX_LINE_BYTES).await {
-                    Ok(Some(line)) => dispatch(&reader_shared, &line),
+                    Ok(Some(line)) => {
+                        held += line.len();
+                        dispatch(&reader_shared, &line);
+                        // Hand over what came together once nothing more is
+                        // ready to read, so an event that arrives alone goes
+                        // at once and a resend goes in large batches.
+                        if held >= BATCH_BYTES || !more_ready(&mut read) {
+                            flush(&reader_shared);
+                            held = 0;
+                        }
+                    }
                     Ok(None) => break "The connection closed.".to_string(),
                     Err(e) => break format!("Ersa can't read from the connection. {e}"),
                 }
@@ -376,18 +403,35 @@ pub async fn alive(endpoint: &str) -> bool {
 }
 
 /// Marks the link closed, stops its reader and writer, and fails every
-/// request still waiting. The first close with a reason tells `on_event`; a
-/// drop (no reason) tells nobody, since the Shell itself let go.
+/// request still waiting. The first close with a reason tells `on_event`,
+/// after the notifications read before it; a drop (no reason) tells nobody
+/// and hands nothing more over, since the Shell itself let go.
 fn close(shared: &Shared, reason: Option<String>) {
+    // Marked closed under the batch's lock, so a flush running now finishes
+    // first and a later flush or push finds the link closed: nothing read
+    // before is lost, and `Closed` is the last thing delivered.
+    let mut batch = lock(&shared.batch);
     let was_closed = shared.closed.swap(true, Ordering::SeqCst);
     for task in lock(&shared.tasks).drain(..) {
         task.abort();
     }
     // Dropping the senders wakes each waiter with "connection closed".
     lock(&shared.pending).clear();
+    let mut events = std::mem::take(&mut *batch);
     if let (false, Some(reason)) = (was_closed, reason) {
-        (shared.on_event)(LinkEvent::Closed { reason });
+        events.push(LinkEvent::Closed { reason });
+        (shared.on_event)(events);
     }
+}
+
+/// Hands the notifications read so far to `on_event`, unless the link has
+/// closed, whose close delivered or dropped them.
+fn flush(shared: &Shared) {
+    let mut batch = lock(&shared.batch);
+    if batch.is_empty() || shared.closed.load(Ordering::SeqCst) {
+        return;
+    }
+    (shared.on_event)(std::mem::take(&mut *batch));
 }
 
 async fn write_line(
@@ -399,7 +443,7 @@ async fn write_line(
 }
 
 /// Routes one line from Core: a response to its waiting request, a
-/// notification to `on_event`. Anything else is not something Core sends and
+/// notification to the batch the reader hands to `on_event`. Anything else is not something Core sends and
 /// is dropped, as is everything once the link has closed.
 fn dispatch(shared: &Shared, line: &str) {
     if shared.closed.load(Ordering::SeqCst) {
@@ -410,6 +454,9 @@ fn dispatch(shared: &Shared, line: &str) {
     };
     match (message.remove("id"), message.remove("method")) {
         (Some(id), None) => {
+            // What Core sent before this answer reaches the window first, as
+            // it did when each notification went on its own.
+            flush(shared);
             let Some(id) = id.as_i64() else { return };
             let Some(waiter) = lock(&shared.pending).remove(&id) else {
                 return;
@@ -438,9 +485,28 @@ fn dispatch(shared: &Shared, line: &str) {
             {
                 lock(&shared.progress).insert(session.to_owned(), tokio::time::Instant::now());
             }
-            (shared.on_event)(LinkEvent::Notification { method, params });
+            let mut batch = lock(&shared.batch);
+            // Checked under the lock: a close that took the batch has marked
+            // the link closed first.
+            if !shared.closed.load(Ordering::SeqCst) {
+                batch.push(LinkEvent::Notification { method, params });
+            }
         }
         _ => {}
+    }
+}
+
+/// Whether more of Core's output is ready to read without waiting: what is
+/// left in hand, or the pipe having data now. A line only partly in hand
+/// counts, since Core writes each line whole and the rest is on its way.
+/// The pipe is polled once, not waited on; the next read registers to be
+/// woken as usual.
+fn more_ready<R: AsyncBufRead + Unpin>(read: &mut R) -> bool {
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match std::pin::Pin::new(read).poll_fill_buf(&mut cx) {
+        std::task::Poll::Ready(Ok(ready)) => !ready.is_empty(),
+        // Pending, or an error the next read reports.
+        _ => false,
     }
 }
 
@@ -562,15 +628,27 @@ mod link_tests {
     }
 
     /// Opens a link to a fake Core that answers `core.hello` and nothing
-    /// else, and returns the Core's end with the events the link reported.
+    /// else, and returns the Core's end with the batches the link reported.
     async fn open_fake(
         options: LinkOptions,
     ) -> (
         CoreLink,
         BufReader<DuplexStream>,
-        mpsc::UnboundedReceiver<LinkEvent>,
+        mpsc::UnboundedReceiver<Vec<LinkEvent>>,
     ) {
-        let (shell_end, core_end) = tokio::io::duplex(1024);
+        open_fake_piped(options, 1024).await
+    }
+
+    /// As [`open_fake`], with a pipe that holds `pipe_bytes` unread.
+    async fn open_fake_piped(
+        options: LinkOptions,
+        pipe_bytes: usize,
+    ) -> (
+        CoreLink,
+        BufReader<DuplexStream>,
+        mpsc::UnboundedReceiver<Vec<LinkEvent>>,
+    ) {
+        let (shell_end, core_end) = tokio::io::duplex(pipe_bytes);
         let (events, received) = mpsc::unbounded_channel();
         let open = CoreLink::open(Box::new(shell_end), options, move |e| {
             let _ = events.send(e);
@@ -665,10 +743,10 @@ mod link_tests {
         assert!(link.is_closed(), "the next attach must connect anew");
         assert_eq!(
             events.recv().await,
-            Some(LinkEvent::Closed {
+            Some(vec![LinkEvent::Closed {
                 reason: "Ersa got no answer in time, and a new connection got no answer either."
                     .to_owned()
-            })
+            }])
         );
     }
 
@@ -681,8 +759,8 @@ mod link_tests {
         let (link, mut core, mut events) = open_fake(options).await;
         let _ = link.request("core.status", None).await;
         assert!(matches!(
-            events.recv().await,
-            Some(LinkEvent::Closed { .. })
+            events.recv().await.as_deref(),
+            Some([LinkEvent::Closed { .. }])
         ));
         // The old connection's Core end may still write; nothing reaches the sink.
         let notice = json!({ "jsonrpc": "2.0", "method": "core.notice", "params": {} });
@@ -751,10 +829,10 @@ mod link_tests {
             .expect("progress");
         assert_eq!(
             events.recv().await,
-            Some(LinkEvent::Notification {
+            Some(vec![LinkEvent::Notification {
                 method: SEND_PROGRESS.into(),
                 params: json!({ "session_id": "s1" }),
-            })
+            }])
         );
 
         // Closing takes the tasks and pending locks.
@@ -771,10 +849,152 @@ mod link_tests {
             .expect("notice");
         assert_eq!(
             events.recv().await,
-            Some(LinkEvent::Notification {
+            Some(vec![LinkEvent::Notification {
                 method: "core.notice".into(),
                 params: json!({ "level": "info", "message": "hi" }),
-            })
+            }])
+        );
+    }
+
+    /// A notification line, and the event the link reports for it.
+    fn notice(n: u32) -> (String, LinkEvent) {
+        let params = json!({ "n": n });
+        let line = json!({ "jsonrpc": "2.0", "method": "core.notice", "params": params });
+        let event = LinkEvent::Notification {
+            method: "core.notice".into(),
+            params,
+        };
+        (format!("{line}\n"), event)
+    }
+
+    /// Notifications Core wrote together reach the window as one batch, in
+    /// the order Core sent them (#933).
+    #[tokio::test]
+    async fn notifications_that_arrive_together_go_as_one_batch_in_order() {
+        let (_link, mut core, mut events) = open_fake(short()).await;
+        let (lines, expected): (Vec<_>, Vec<_>) = (1..=3).map(notice).unzip();
+        core.get_mut()
+            .write_all(lines.concat().as_bytes())
+            .await
+            .expect("notices");
+        assert_eq!(events.recv().await, Some(expected));
+    }
+
+    /// One notification with nothing after it is handed over as soon as it
+    /// is read, without waiting for more (#933): nothing more is written
+    /// here, so a batch that waited would never arrive.
+    #[tokio::test]
+    async fn a_notification_alone_goes_at_once() {
+        let (_link, mut core, mut events) = open_fake(short()).await;
+        let (line, event) = notice(1);
+        core.get_mut()
+            .write_all(line.as_bytes())
+            .await
+            .expect("notice");
+        let got = tokio::time::timeout(SHORT, events.recv()).await;
+        assert_eq!(got, Ok(Some(vec![event])));
+    }
+
+    /// More than a batch's worth ready at once still goes in batches of at
+    /// most [`BATCH_BYTES`], in order (#933): the window shows the first
+    /// events of a long resend before the last have crossed.
+    #[tokio::test]
+    async fn a_long_run_of_notifications_goes_in_bounded_batches() {
+        let (_link, mut core, mut events) = open_fake_piped(short(), 2 * 1024 * 1024).await;
+        let line_bytes = notice(0).0.len();
+        let count = (2 * BATCH_BYTES / line_bytes) as u32 + 10;
+        let (lines, expected): (Vec<_>, Vec<_>) = (0..count).map(notice).unzip();
+        // The whole run is in the pipe before the link reads any of it: the
+        // test's runtime runs the reader only when the test waits.
+        core.get_mut()
+            .write_all(lines.concat().as_bytes())
+            .await
+            .expect("notices");
+        let mut got = Vec::new();
+        let mut batches = Vec::new();
+        while got.len() < expected.len() {
+            let batch = events.recv().await.expect("a batch");
+            batches.push(batch.len());
+            got.extend(batch);
+        }
+        assert_eq!(got, expected);
+        // No line is shorter than the first, so a batch holds at most the
+        // cap's worth of them and the one that crossed it.
+        let most = BATCH_BYTES / (line_bytes - 1) + 1;
+        assert!(batches.len() >= 3, "{batches:?}");
+        assert!(batches.iter().all(|&n| n <= most), "{batches:?}");
+    }
+
+    /// An answer Core sent after notifications reaches its caller only once
+    /// those notifications are handed over, as when each went on its own.
+    #[tokio::test]
+    async fn an_answer_does_not_overtake_the_notifications_before_it() {
+        let (link, mut core, mut events) = open_fake(short()).await;
+        let (line, event) = notice(1);
+        let answer = async {
+            let mut request = String::new();
+            core.read_line(&mut request).await.expect("the request");
+            let id = serde_json::from_str::<Value>(&request).expect("json")["id"].clone();
+            let reply = json!({ "jsonrpc": "2.0", "id": id, "result": [] });
+            // One write, ending in the start of a line whose rest has not
+            // come: the reader waits for more after the answer, so only a
+            // hand-over before the answer gets the notification out.
+            core.get_mut()
+                .write_all(format!("{line}{reply}\n{{\"jsonrpc\"").as_bytes())
+                .await
+                .expect("notice and answer");
+        };
+        let (got, ()) = tokio::join!(link.request("project.list", None), answer);
+        assert_eq!(got, Ok(json!([])));
+        assert_eq!(events.try_recv(), Ok(vec![event]));
+    }
+
+    /// When Core closes the connection, the window hears it is lost after
+    /// every notification Core sent before (#933).
+    #[tokio::test]
+    async fn lost_comes_after_what_core_sent_before_it() {
+        let (_link, core, mut events) = open_fake(short()).await;
+        let (lines, mut expected): (Vec<_>, Vec<_>) = (1..=3).map(notice).unzip();
+        let mut core = core.into_inner();
+        core.write_all(lines.concat().as_bytes())
+            .await
+            .expect("notices");
+        drop(core);
+        let mut got = Vec::new();
+        while let Some(batch) = events.recv().await {
+            got.extend(batch);
+            if matches!(got.last(), Some(LinkEvent::Closed { .. })) {
+                break;
+            }
+        }
+        expected.push(LinkEvent::Closed {
+            reason: "The connection closed.".into(),
+        });
+        assert_eq!(got, expected);
+    }
+
+    /// A link a request closes, when Core fails the probe, still hands over
+    /// the notifications read before it, then says it is lost (#933).
+    #[tokio::test]
+    async fn lost_from_a_request_comes_after_notifications_not_yet_handed_over() {
+        let options = LinkOptions {
+            probe_endpoint: Some(nobody()),
+            ..short()
+        };
+        let (link, _core, mut events) = open_fake(options).await;
+        // Read, not yet handed over: as the reader holds it while the rest of
+        // a resend is on its way.
+        let (_, event) = notice(1);
+        lock(&link.shared.batch).push(event.clone());
+        let _ = link.request("core.status", None).await;
+        assert_eq!(
+            events.recv().await,
+            Some(vec![
+                event,
+                LinkEvent::Closed {
+                    reason: NO_ANSWER_ANYWHERE.to_owned()
+                }
+            ])
         );
     }
 }

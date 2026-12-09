@@ -12,7 +12,8 @@
 //!     while connected returns the same handshake. `events` is a channel the
 //!     Interface creates before calling; from then on it receives, in order,
 //!     `{ kind: "notification", method, params }` for each notification Core
-//!     sends and `{ kind: "lost", reason }` when the connection drops. A
+//!     sends and `{ kind: "lost", reason }` when the connection drops, in
+//!     arrays of those read together, one array per channel message. A
 //!     later attach's channel replaces it.
 //!   - `core_request { method, params }` sends one Core API request and
 //!     returns its result, or a [`bridge::BridgeError`].
@@ -157,16 +158,23 @@ async fn core_attach(
         probe_endpoint: Some(location.endpoint.clone()),
         timeout: None,
     };
-    let opened = CoreLink::open(stream, options, move |event| {
-        let message = match event {
-            LinkEvent::Notification { method, params } => {
-                json!({ "kind": "notification", "method": method, "params": params })
-            }
-            LinkEvent::Closed { reason } => json!({ "kind": "lost", "reason": reason }),
-        };
+    let opened = CoreLink::open(stream, options, move |events| {
+        // The events read together go as one channel message, in order: each
+        // message costs the webview a script evaluation of its own, so a
+        // resend of thousands of events sent one by one kept it busy for
+        // seconds (#933). The Interface hands them on one at a time.
+        let messages: Vec<Value> = events
+            .into_iter()
+            .map(|event| match event {
+                LinkEvent::Notification { method, params } => {
+                    json!({ "kind": "notification", "method": method, "params": params })
+                }
+                LinkEvent::Closed { reason } => json!({ "kind": "lost", "reason": reason }),
+            })
+            .collect();
         if let Some(channel) = sink.lock().expect("sink lock").as_ref() {
             // Fails only when the webview is gone; nobody is left to tell.
-            let _ = channel.send(message);
+            let _ = channel.send(Value::Array(messages));
         }
     })
     .await?;

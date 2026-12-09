@@ -159,8 +159,11 @@ pub async fn open(location: &CoreLocation) -> (CoreLink, How, mpsc::UnboundedRec
             .await
             .unwrap_or_else(|e| panic!("attach or launch: {e}"));
         let (events, received) = mpsc::unbounded_channel();
-        let link = CoreLink::open(stream, LinkOptions::default(), move |event| {
-            let _ = events.send(event);
+        let link = CoreLink::open(stream, LinkOptions::default(), move |batch| {
+            // One event at a time, as this test reads them; the batching has its own tests.
+            for event in batch {
+                let _ = events.send(event);
+            }
         })
         .await
         .unwrap_or_else(|e| panic!("handshake: {e}"));

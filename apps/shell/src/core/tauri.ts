@@ -15,8 +15,12 @@ export const tauriClient: CoreClient = {
   attach: (onEvent) => {
     // The channel exists, with its handler, before the Shell sees it, so
     // nothing Core sends during the attach is missed.
-    const events = new Channel<CoreEvent>();
-    events.onmessage = onEvent;
+    // The Shell sends the events it read together as one message, since each message costs a script evaluation of
+    // its own; each still reaches the handler alone, in order.
+    const events = new Channel<CoreEvent[]>();
+    events.onmessage = (batch) => {
+      for (const event of batch) onEvent(event);
+    };
     return invoke<Attachment>("core_attach", { events });
   },
   call: (method, params) => invoke("core_request", { method, params: params ?? null }),
