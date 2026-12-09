@@ -572,6 +572,46 @@ describe("the trust question as it comes and goes", () => {
     expect(sizes()[2]!.keyframes).toEqual([{ height: "80px" }, { height: "200px" }]);
   });
 
+  // The sign-in note puts the room above the box in the column (jsdom's zero room does for "too tight").
+  const signedOut = { local: [{ ...claude, status: "signed_out" as const }] };
+
+  it("keeps the screen tight until it has gone, so the column closes with it", async () => {
+    motionSetting(false);
+    runs = fakeAnimations();
+    render(createElement(NewSessionScreen, props([alpha], { backends: signedOut, onChooseFolder: async () => ({ kind: "new", path: "D:/clones/stranger" }) })));
+    await ask();
+    const section = screen.getByRole("region", { name: "New session" });
+    expect(section.hasAttribute("data-tight")).toBe(true);
+    cancel();
+    expect(section.hasAttribute("data-tight")).toBe(true);
+    await act(async () => {
+      for (const run of runs.filter((r) => r.el === room())) run.animation.finish();
+      await ended();
+    });
+    expect(room()).toBeNull();
+    expect(section.hasAttribute("data-tight")).toBe(false);
+  });
+
+  it("is followed by the sign-in note's room as it grows, which starts no ease of its own", async () => {
+    // The room holds 300px with the question in it and 100px without.
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("new-session-above-content") ? (this.querySelector(".new-session-trust") ? 300 : 100) : 0;
+      },
+    });
+    try {
+      motionSetting(false);
+      runs = fakeAnimations();
+      render(createElement(NewSessionScreen, props([alpha], { backends: signedOut, onChooseFolder: async () => ({ kind: "new", path: "D:/clones/stranger" }) })));
+      await ask();
+      expect(runs.filter((r) => r.el === room() && "height" in r.keyframes[0]!)).toHaveLength(1);
+      expect(runs.filter((r) => r.el.classList.contains("new-session-above"))).toEqual([]);
+    } finally {
+      delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    }
+  });
+
   it("goes at once with reduced motion", async () => {
     const { sizes } = await open(true);
     cancel();
