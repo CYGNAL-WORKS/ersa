@@ -84,12 +84,8 @@
   animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
-/* While it eases, the card is clipped where the room ends, and only there, so its glow shows the whole way. The
-   overflow is clipped too, or the part not yet shown would give the screen a scroll bar, which narrows the card and
-   then stays. */
+/* While it eases, the card is clipped where the room ends and only there, so its glow shows the whole way. */
 .new-session-trust[data-easing] {
-  overflow: clip;
-  overflow-clip-margin: var(--space-xxl);
   clip-path: inset(calc(-1 * var(--space-xxl)) calc(-1 * var(--space-xxl)) 0);
 }
 
