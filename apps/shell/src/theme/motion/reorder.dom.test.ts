@@ -2,7 +2,7 @@
 // What moves when the rail rearranges (DESIGN.md: nothing pops in; FLOW-ORGANIZE-SESSIONS, step 4).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dropAnimations, fakeAnimations, motionSetting } from "./testing";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "./testing";
 import { placesOf, rearrange } from ".";
 
 /** Records each animation on `el`; its `finish` ends the animation as the browser would. */
@@ -161,5 +161,85 @@ describe("a line that slides to its place when another comes or goes", () => {
       [line, [{ transform: "translateY(-25px)" }, { transform: "none" }], { duration: 150, easing: "ease-out" }],
     ]);
     expect(gone.isConnected).toBe(false);
+  });
+});
+
+// A tile the rail slides by its place, as one holding an open menu does, keeps that place while it slides even when its
+// menu closes part-way; and the slid element holding keyboard focus, such as a renamed tile, stays in view (#480).
+describe("a tile that slides while it holds focus or an open menu", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    dropAnimations();
+    vi.unstubAllGlobals();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  /** A rail with one tile, moved `by` down since `before` was taken, and where each scroll into view asked to go. */
+  function moved(reduce: boolean, holdsMenu: boolean) {
+    motionSetting(reduce);
+    const runs = fakeAnimations();
+    const root = document.createElement("section");
+    root.style.setProperty("--motion-settle", "300ms");
+    root.style.setProperty("--motion-ease-in-out", "ease-in-out");
+    document.body.append(root);
+    const tile = document.createElement("li");
+    tile.dataset.slide = "session:s1";
+    const button = document.createElement("button");
+    tile.append(button);
+    if (holdsMenu) {
+      const menu = document.createElement("div");
+      menu.className = "menu";
+      tile.append(menu);
+    }
+    root.append(tile);
+    let top = 0;
+    Object.defineProperty(tile, "offsetTop", { get: () => top });
+    const scrolled: { el: Element; options: unknown }[] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push({ el: this, options });
+    };
+    const before = placesOf(root);
+    top = 400;
+    return { root, tile, button, runs, scrolled, before };
+  }
+
+  it("keeps the offset it slides by while it slides, so a menu closing part-way moves nothing, and lets it go at the end", async () => {
+    const { root, tile, runs, before } = moved(false, true);
+    rearrange(root, before);
+    expect(runs.map((r) => r.keyframes)).toEqual([[{ top: "-400px" }, { top: "0" }]]);
+    expect(tile.hasAttribute("data-sliding-top")).toBe(true);
+    tile.querySelector(".menu")?.remove();
+    expect(tile.hasAttribute("data-sliding-top")).toBe(true);
+    runs[0]?.animation.finish();
+    await ended();
+    expect(tile.hasAttribute("data-sliding-top")).toBe(false);
+  });
+
+  it("slides one without a menu by a transform, marking nothing", () => {
+    const { root, tile, runs, before } = moved(false, false);
+    rearrange(root, before);
+    expect(runs.map((r) => r.keyframes)).toEqual([[{ transform: "translateY(-400px)" }, { transform: "none" }]]);
+    expect(tile.hasAttribute("data-sliding-top")).toBe(false);
+  });
+
+  it("scrolls the slid element holding focus into view as it slides", () => {
+    const { root, tile, button, scrolled, before } = moved(false, false);
+    button.focus();
+    rearrange(root, before);
+    expect(scrolled).toEqual([{ el: tile, options: { block: "nearest", behavior: "smooth" } }]);
+  });
+
+  it("scrolls none when focus is elsewhere", () => {
+    const { root, scrolled, before } = moved(false, false);
+    rearrange(root, before);
+    expect(scrolled).toEqual([]);
+  });
+
+  it("with reduced motion, slides nothing but still puts the focused element in view, at once", () => {
+    const { root, tile, button, runs, scrolled, before } = moved(true, false);
+    button.focus();
+    rearrange(root, before);
+    expect(runs).toEqual([]);
+    expect(scrolled).toEqual([{ el: tile, options: { block: "nearest", behavior: "instant" } }]);
   });
 });

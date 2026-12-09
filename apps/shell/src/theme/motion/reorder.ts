@@ -108,8 +108,10 @@ export function arrive(root: HTMLElement, arriving: readonly HTMLElement[]): voi
  * `root` carries `data-sliding`, so its stylesheet can let a tile show outside the frame it moved into.
  */
 function slide(root: HTMLElement, before: ReadonlyMap<string, Place>, move: Move): void {
+  const reduced = reducedMotion();
+  keepInView(root, before, reduced);
   // With reduced motion nothing moves, and what has gone is simply gone: no ghost is made.
-  if (reducedMotion()) return;
+  if (reduced) return;
   const timing = timingOf(root, move.duration, move.easing);
   if (!timing) return;
   // A later slide takes over the mark; this one clears it once its own slides have all ended, only if still its own.
@@ -119,14 +121,15 @@ function slide(root: HTMLElement, before: ReadonlyMap<string, Place>, move: Move
     sliding -= 1;
     if (sliding === 0 && root.dataset.sliding === mark) delete root.dataset.sliding;
   };
-  const slides: [HTMLElement, Keyframe[]][] = [];
+  // Each slide: the element, its keyframes, and whether it moves by its place rather than a transform.
+  const slides: [HTMLElement, Keyframe[], boolean][] = [];
   const marks = new Set<string>();
   for (const el of root.querySelectorAll<HTMLElement>("[data-slide]")) {
     const key = el.dataset.slide ?? "";
     marks.add(key);
     const from = before.get(key);
     if (from === undefined) {
-      if (move.enters === "slide") slides.push([el, [{ opacity: 0, transform: `translateY(${-el.offsetHeight}px)` }, { opacity: 1, transform: "none" }]]);
+      if (move.enters === "slide") slides.push([el, [{ opacity: 0, transform: `translateY(${-el.offsetHeight}px)` }, { opacity: 1, transform: "none" }], false]);
       else play(el, [{ opacity: 0 }, { opacity: 1 }], timing);
       continue;
     }
@@ -134,11 +137,36 @@ function slide(root: HTMLElement, before: ReadonlyMap<string, Place>, move: Move
     if (by === 0) continue;
     // An element marked `data-slide-top`, or holding an open menu, has something placed by anchor, which a transform
     // would take off its anchor. Its stylesheet positions it, so `top` moves it.
-    slides.push([el, el.hasAttribute("data-slide-top") || el.querySelector(".menu") ? [{ top: `${by}px` }, { top: "0" }] : [{ transform: `translateY(${by}px)` }, { transform: "none" }]]);
+    const byTop = el.hasAttribute("data-slide-top") || el.querySelector(".menu") !== null;
+    slides.push([el, byTop ? [{ top: `${by}px` }, { top: "0" }] : [{ transform: `translateY(${by}px)` }, { transform: "none" }], byTop]);
   }
   if (move.leaves) for (const [key, { el, top }] of before) if (el && !marks.has(key)) fadeOut(root, el, top, timing);
   if (slides.length === 0) return;
   root.dataset.sliding = mark;
   sliding = slides.length;
-  for (const [el, keyframes] of slides) play(el, keyframes, timing, slid);
+  for (const [el, keyframes, byTop] of slides) {
+    // `top` moves only a positioned element, and the stylesheet positions a tile only while it holds its menu or shelf.
+    // Marked for the slide's length, the module's stylesheet keeps it positioned, so a menu closing part-way leaves
+    // it sliding instead of jumping to its end.
+    if (byTop) el.dataset.slidingTop = mark;
+    play(el, keyframes, timing, () => {
+      if (el.dataset.slidingTop === mark) delete el.dataset.slidingTop;
+      slid();
+    });
+  }
+}
+
+/**
+ * Keeps the marked element holding keyboard focus in view when the change moved it, as a renamed tile sliding to its
+ * place in a rail sorted by name (#480): the rail scrolls as little as it can to show it, smoothly while it slides, at
+ * once with reduced motion. Measured before any slide starts, so it is where the element comes to rest.
+ */
+function keepInView(root: HTMLElement, before: ReadonlyMap<string, Place>, reduced: boolean): void {
+  const focused = document.activeElement;
+  if (!focused || !root.contains(focused)) return;
+  const el = focused.closest<HTMLElement>("[data-slide]");
+  if (!el || !root.contains(el) || typeof el.scrollIntoView !== "function") return;
+  const from = before.get(el.dataset.slide ?? "");
+  if (from !== undefined && from.top === topOf(el)) return;
+  el.scrollIntoView({ block: "nearest", behavior: reduced ? "instant" : "smooth" });
 }

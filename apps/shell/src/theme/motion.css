@@ -148,3 +148,11 @@
     transition-delay: initial !important;
   }
 }
+
+/* ---- Move: an element reorder slides by its place keeps its place-giving position while it slides. ---- */
+
+/* Reorder marks it for the slide's length (reorder.ts), so `top` still moves it when what positioned it, such as an
+   open menu, goes part-way. */
+[data-sliding-top] {
+  position: relative;
+}

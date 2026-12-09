@@ -238,10 +238,11 @@ export function RailTree(props: RailTreeProps) {
   const sectionsLost = groupBy === "section" && props.sections?.state === "error";
   const tree = treeOf(listed, workspaces, all, { groupBy: sectionsLost ? "none" : groupBy, sortBy, show, now, sections: sectionList });
   // The tile each session sits beneath, when it sits beneath one: a session that comes to sit beneath a tile, or leaves
-  // one, slides there as a pinned one does.
+  // one, slides there as a pinned one does. One archived or unarchived rearranges too: where Show takes its tile away,
+  // the tile fades out where it sat as the tiles below slide up (DESIGN.md: nothing pops in).
   const under = new Map([...tree.beneath].flatMap(([top, list]) => list.map((s) => [s.id, top] as const)));
   const placings =
-    sessions.state === "ready" ? new Map(sessions.sessions.map((s) => [s.id, `${s.pinned}/${s.section_id}/${under.get(s.id) ?? ""}/${sortValueOf(s, sortBy)}`])) : undefined;
+    sessions.state === "ready" ? new Map(sessions.sessions.map((s) => [s.id, `${s.pinned}/${s.archived}/${s.section_id}/${under.get(s.id) ?? ""}/${sortValueOf(s, sortBy)}`])) : undefined;
   const lastPlacings = useRef(placings);
   const werePlaced = lastPlacings.current;
   lastPlacings.current = placings;

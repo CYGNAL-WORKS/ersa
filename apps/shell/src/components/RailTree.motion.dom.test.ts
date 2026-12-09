@@ -233,11 +233,12 @@ describe("a new session's tile", () => {
     expect(slid).toEqual([]);
   });
 
-  it("brings nothing new when a session first listed archived is unarchived", () => {
+  it("brings nothing new when a session first listed archived is unarchived: its tile fades in where it lands (#480)", () => {
     const { rerender } = render(rail([older]));
     rerender(rail([older, { ...newer, archived: true }]));
     rerender(rail([older, newer]));
-    expect(slid).toEqual([]);
+    // Not a new session's slide in from above, over motion-slow: the rail rearranges, fading it in in place.
+    expect(slid.find((s) => s.slide === "session:b")).toEqual({ slide: "session:b", keyframes: [{ opacity: 0 }, { opacity: 1 }], options: { duration: 260, easing: "ease-in-out" } });
   });
 
   describe("when a tile changes place in the sort", () => {
@@ -461,10 +462,35 @@ describe("what leaves the rail as it rearranges", () => {
     // Archived while the pin saves: showing active sessions, its tile goes.
     rerender(byDate([fix, { ...gone, archived: true }, old], { moving: { a: { state: "sending", change: "pin" } } }));
     expect(container.querySelector('[data-session-id="c"]')).toBeNull();
+    // Its own commit faded it out, once.
+    expect(fadedOut()).toEqual(["Gone"]);
+    runs.length = 0;
     rerender(byDate([{ ...fix, pinned: true }, { ...gone, archived: true }, old], { moving: {} }));
-    // Only what the pin's own commit took away fades: Today's heading, never the archived tile.
+    // Only what the pin's own commit took away fades: Today's heading, never the archived tile again.
     expect(fadedOut()).toEqual(["Today"]);
-    expect(ghosts(container).some((text) => text?.includes("Gone"))).toBe(false);
+    expect(ghosts(container).filter((text) => text?.includes("Gone"))).toHaveLength(1);
+  });
+
+  it("fades out a tile archived while showing active sessions, where it sat, as the tiles below slide up (#480)", () => {
+    const fix = session("a", "Fix", today);
+    const gone = session("c", "Gone", today);
+    const old = session("b", "Old", today);
+    const { container, rerender } = render(byDate([fix, gone, old]));
+    rerender(byDate([fix, { ...gone, archived: true }, old]));
+    expect(container.querySelector('[data-session-id="c"]')).toBeNull();
+    expect(fadedOut()).toEqual(["Gone"]);
+    expect(ghosts(container)).toEqual(["Gone"]);
+    // Old sat below Gone: it slides up from where it sat.
+    expect(runs.find((r) => r.slide === "session:b")?.keyframes).toEqual([{ transform: "translateY(10px)" }, { transform: "none" }]);
+  });
+
+  it("fades out a tile unarchived while showing archived sessions, as Show archived takes it away", () => {
+    const shut = { ...session("c", "Shut", today), archived: true };
+    const other = { ...session("d", "Other", today), archived: true };
+    const { container, rerender } = render(byDate([shut, other], { show: "archived" }));
+    rerender(byDate([{ ...shut, archived: false }, other], { show: "archived" }));
+    expect(fadedOut()).toEqual(["Shut"]);
+    expect(ghosts(container)).toEqual(["Shut"]);
   });
 
   it("fades out a tile the new Show takes away, and never a folded one", () => {
