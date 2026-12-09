@@ -15,3 +15,6 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
+- [ ] 2026-12-09 LAY-SHELL (The foot; open question on how much of a failed start's output the foot shows and assistive technology reads): #482 built it so the foot's status and alert regions hold the headline alone; the reason sits beside them, is not announced, scrolls within `card-max` and takes keyboard focus (an ink hairline inside). RAIL.md (The foot's problem) should say so. Tests assert it.
+- [ ] 2026-12-09 DESIGN.md (Layout, tooltips) and COMPOSER.md (Attachments): #482 built Escape hiding an attachment path's tooltip while focus or the pointer stays, until either leaves and returns; both pages say the tooltip shows "while it has keyboard focus" and should add the dismissal (WCAG 1.4.13). A test asserts it.
+- [ ] 2026-12-09 LAY-SHELL (Unseen; Collapsing; the tile's states) and RAIL.md (A tile; A project heading; The count): #482 built an unseen tile saying "Unread" in its name, a fork on its way announced from a status region beside the tile, and a collapsed heading's or count's mark named for its wait ("Needs permission", "Has a question", else "Needs you"; a permission request wins in a mix). The pages say the tile "says so" and a mark carries "the want" without saying how it is heard. Tests assert them.

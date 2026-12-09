@@ -319,21 +319,24 @@ describe("what a collapsed heading says", () => {
   });
 
   it("counts every session it holds, with no mark when none needs the user", () => {
-    expect(collapsedOf([session("a", "w", "x"), session("b", "w", "y"), session("c", "w", "z")])).toEqual({ count: 3, tone: undefined });
-    expect(collapsedOf([])).toEqual({ count: 0, tone: undefined });
+    expect(collapsedOf([session("a", "w", "x"), session("b", "w", "y"), session("c", "w", "z")])).toEqual({ count: 3, tone: undefined, want: undefined });
+    expect(collapsedOf([])).toEqual({ count: 0, tone: undefined, want: undefined });
   });
 
   it("marks the count in the accent when the only wants are questions", () => {
-    expect(collapsedOf([session("a", "w", "x"), waiting("q", ["question"]), waiting("q2", ["question", "question"])])).toEqual({ count: 3, tone: "accent" });
+    expect(collapsedOf([session("a", "w", "x"), waiting("q", ["question"]), waiting("q2", ["question", "question"])])).toEqual({ count: 3, tone: "accent", want: "Has a question" });
   });
 
   it("marks it caution when any session wants a permission, over a question", () => {
-    expect(collapsedOf([waiting("q", ["question"]), waiting("p", ["permission"])])).toEqual({ count: 2, tone: "caution" });
-    expect(collapsedOf([waiting("both", ["question", "permission"])])).toEqual({ count: 1, tone: "caution" });
+    expect(collapsedOf([waiting("q", ["question"]), waiting("p", ["permission"])])).toEqual({ count: 2, tone: "caution", want: "Needs permission" });
+    expect(collapsedOf([waiting("both", ["question", "permission"])])).toEqual({ count: 1, tone: "caution", want: "Needs permission" });
   });
 
-  it("marks a kind of request this window doesn't know as caution", () => {
-    expect(collapsedOf([waiting("u", ["elicitation"])])).toEqual({ count: 1, tone: "caution" });
+  // The mark's accessible name says which wait it stands for, since the tone alone is a colour.
+  it("marks a kind of request this window doesn't know as caution, named for no kind in particular", () => {
+    expect(collapsedOf([waiting("u", ["elicitation"])])).toEqual({ count: 1, tone: "caution", want: "Needs you" });
+    expect(collapsedOf([waiting("u", ["elicitation"]), waiting("q", ["question"])])).toMatchObject({ tone: "caution", want: "Needs you" });
+    expect(collapsedOf([waiting("u", ["elicitation"]), waiting("p", ["permission"])])).toMatchObject({ want: "Needs permission" });
   });
 });
 

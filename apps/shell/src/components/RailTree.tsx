@@ -848,7 +848,7 @@ function GroupToggle({
             )}
             <span className="rail-heading-count motion-hides" data-hidden={(!folded && notTrusted) || undefined}>
               {/* Led by a mark in the tone of what they want, when any of them needs the user. */}
-              {summary.tone && <WantGlyph tone={summary.tone} />}
+              {summary.tone && <WantGlyph tone={summary.tone} label={summary.want} />}
               {t("rail.heading.sessionCountStatus", { count: summary.count })}
             </span>
           </span>

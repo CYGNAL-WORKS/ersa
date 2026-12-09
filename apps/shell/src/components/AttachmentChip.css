@@ -83,3 +83,9 @@
     visibility: visible;
   }
 }
+
+/* Escape hides it while focus or the pointer stays on the chip: after the rules that show it, at their weight. */
+.attachment-path[data-dismissed] + .attachment-tip {
+  opacity: 0;
+  visibility: hidden;
+}

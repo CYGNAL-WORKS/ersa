@@ -11,7 +11,7 @@
 }
 
 /* What sits beneath the note starts under its words, not under its glyph. */
-.rail-foot > :not(.problem) {
+.rail-foot > :not(.problem, [role="status"]) {
   margin-inline-start: calc(var(--size-glyph) + var(--space-sm));
 }
 
@@ -21,8 +21,17 @@
   font-size: var(--type-ui-small-size);
   line-height: var(--type-ui-small-leading);
   overflow-wrap: anywhere;
-  /* The reason can carry a failed launch's own output, line by line. */
+  /* The reason can carry a failed launch's own output, line by line: it scrolls past card-max rather than push Retry
+     out of the rail's view, and takes keyboard focus to scroll by. */
   white-space: pre-wrap;
+  max-height: var(--size-card-max);
+  overflow-y: auto;
+}
+
+/* With keyboard focus, the scrolling text shows it as the raw log's does: an ink hairline drawn inside it. */
+.rail-foot-reason:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--line-hairline) var(--color-ink);
 }
 
 .rail-foot-attached {

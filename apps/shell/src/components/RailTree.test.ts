@@ -97,6 +97,18 @@ describe("the rail's tree", () => {
     expect(render({})).toContain('<div class="rail-fold rail-project-note" data-folded="true"><p class="rail-project-note-text" aria-hidden="true"><span class="rail-project-note-line"></span></p><span class="heard-only" role="status"></span></div>');
   });
 
+  // Issue #482: the mark's colour says which wait a collapsed heading holds; a listener is told by its name.
+  it("names a collapsed heading's mark for the wait it stands for: a permission request or a question", () => {
+    const waiting = (id: string, kind: "permission" | "question"): Session => ({
+      ...session(id, "w-ersa", id),
+      tile: { state: "waiting_user", pending: [{ kind, request_id: `${id}-r` } as Session["tile"]["pending"][number]] },
+    });
+    const workspaces = { "w-ersa": { project_id: "ersa" } };
+    const named = (sessions: Session[]) => render({ sessions: { state: "ready", sessions }, workspaces, collapsed: new Set(["ersa"]) });
+    expect(named([waiting("a", "question")])).toMatch(/class="glyph want-glyph[^"]*" data-tone="accent" role="img" aria-label="Has a question"/);
+    expect(named([waiting("a", "permission")])).toMatch(/class="glyph want-glyph[^"]*" data-tone="caution" role="img" aria-label="Needs permission"/);
+  });
+
   it("counts a collapsed heading's sessions, and collapsed and not trusted, gives its words to the shield and a tooltip", () => {
     const sessions = { state: "ready" as const, sessions: [session("a", "w-ersa", "One"), session("b", "w-ersa", "Two")] };
     const workspaces = { "w-ersa": { project_id: "ersa" } };

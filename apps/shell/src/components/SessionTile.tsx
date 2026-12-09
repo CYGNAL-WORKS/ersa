@@ -156,6 +156,8 @@ export function SessionTile({
             {view.title}
           </span>
         )}
+        {/* Heard, not shown: an unseen session is told, as its heavier title tells the eye. */}
+        {!editing && view.titleUnseen && <span className="heard-only">{t("rail.tile.unseenStatus")}</span>}
         <span ref={markSlot} className="session-mark">
           {!handle && <Mark view={view} />}
         </span>
@@ -175,6 +177,11 @@ export function SessionTile({
         </span>
       </SessionRoot>
       {moreAndMenu}
+      {/* A fork on its way is announced from here: a control's children are not a live region, so this sits beside the
+          tile's button, mounted empty so its words arriving are heard. The words stay on line two for the eye. */}
+      <span className="heard-only" role="status">
+        {forking && view.phrase === t("rail.tile.forkingProgress") ? view.phrase : ""}
+      </span>
       {counted !== undefined && <Count started={counted} presence={count} arrives={countArrives.current} force={forceCount} />}
       {handle && (
         <button
@@ -347,7 +354,7 @@ function Count({ started, presence, arrives, force }: { started: StartedCount; p
       aria-labelledby={shown ? `${mark} ${label}` : label}
       onClick={started.onToggle}
     >
-      <WantGlyph id={mark} tone={started.tone} hidden={!started.folded} />
+      <WantGlyph id={mark} tone={started.tone} hidden={!started.folded} label={started.want} />
       <span className="session-count-fork">
         <Icon icon={GitFork} size="icon-xs" />
       </span>

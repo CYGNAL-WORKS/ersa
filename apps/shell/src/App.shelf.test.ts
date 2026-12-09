@@ -293,7 +293,8 @@ describe("answering from the shelf", () => {
     expect(within(shelf).getByRole("button", { name: "Deny" })).toHaveProperty("disabled", true);
 
     // Making s1 active closes its shelf; its transcript reads the same request, still on its way.
-    fireEvent.click(screen.getByRole("button", { name: /Needs permission/ }));
+    // The tile, not the heading above it, whose hidden mark is named for the same wait (jsdom has no stylesheet to hide it).
+    fireEvent.click(screen.getAllByRole("button", { name: /Needs permission/ }).find((b) => b.classList.contains("session")) as HTMLElement);
     await settle();
     await core.send();
     const card = screen.getByRole("region", { name: "Permission: Write" });
@@ -387,7 +388,7 @@ describe("answering a question", () => {
     await settle();
     await settle();
 
-    fireEvent.click(screen.getByRole("button", { name: /Has a question/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Has a question/ }).find((b) => b.classList.contains("session")) as HTMLElement);
     await settle();
     await core.send(asked);
     const card = screen.getByRole("region", { name: "Question" });

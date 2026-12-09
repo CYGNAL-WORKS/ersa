@@ -109,6 +109,11 @@ const coreViews: [string, CoreView][] = [
         "Ersa's background process stopped before it was ready. It ended (exit code: 1).\nersa-core: cannot open the database at C:\\Users\\me\\AppData\\Local\\Ersa\\ersa.db",
     },
   ],
+  // A failed launch's log, up to ten lines (issue 482): it scrolls within its cap, and Retry stays in view.
+  [
+    "Unreachable, a ten-line reason",
+    { phase: "failed", message: Array.from({ length: 10 }, (_, i) => `ersa-core: line ${i + 1} of the failed launch's own output, long enough to wrap`).join("\n") },
+  ],
 ];
 
 /**

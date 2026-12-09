@@ -5,6 +5,7 @@
 import type { Project, Section, Session, Workspace } from "../protocol/core-api.gen";
 import { newestFirst, timeOf } from "./controls";
 import { DEFAULT_ARRANGEMENT, type GroupBy, type Show, type SortBy } from "./arrangement";
+import { t } from "../catalog";
 import { wantTone } from "./tile";
 
 /** A date group's key, also its key among the collapsed groups (PROTO-CORE-API, Settings). */
@@ -252,11 +253,24 @@ export interface Collapsed {
   count: number;
   /** When any of them needs the user, the tone of what they want: a permission request's over a question's. */
   tone?: "accent" | "caution";
+  /** The mark's accessible name: which wait the tone stands for, since a colour alone says nothing to a listener. */
+  want?: string;
 }
 
-/** What a collapsed heading says: how many sessions it holds, and the tone of the mark that leads the count. */
+/** What a collapsed heading says: how many sessions it holds, and the tone and name of the mark that leads the count. */
 export function collapsedOf(sessions: readonly Session[]): Collapsed {
+  const pending = sessions.flatMap((s) => s.tile.pending);
   const tones = sessions.filter((s) => s.tile.pending.length > 0).map((s) => wantTone(s.tile.pending));
   const tone = tones.includes("caution") ? "caution" : tones.length > 0 ? "accent" : undefined;
-  return { count: sessions.length, tone };
+  // A permission request is named first, as it wins the tone; questions alone are named so; any other mix is a kind
+  // this window doesn't know, named for none.
+  const want =
+    pending.length === 0
+      ? undefined
+      : pending.some((p) => p.kind === "permission")
+        ? t("rail.tile.permissionWant")
+        : pending.every((p) => p.kind === "question")
+          ? t("rail.tile.questionWant")
+          : t("rail.tile.needsYouWant");
+  return { count: sessions.length, tone, want };
 }

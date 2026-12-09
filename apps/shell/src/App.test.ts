@@ -1079,7 +1079,7 @@ describe("arranging the rail", () => {
       expect(count().getAttribute("aria-labelledby")?.split(" ")).toHaveLength(1);
       expect(glyph()?.hasAttribute("data-hidden")).toBe(true);
       fireEvent.click(count());
-      const collapsed = within(rail()).getByRole("button", { name: "Needs you 2 started sessions" });
+      const collapsed = within(rail()).getByRole("button", { name: "Needs permission 2 started sessions" });
       expect(collapsed.getAttribute("aria-expanded")).toBe("false");
       expect(beneath()?.hasAttribute("inert")).toBe(true);
       expect(beneath()?.hasAttribute("data-folded")).toBe(true);
