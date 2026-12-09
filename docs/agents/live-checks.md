@@ -44,9 +44,11 @@ Core starts the stand-in backend for sessions by default: it starts and takes me
 - `tool`: one call of the Read tool and its result, so a tool card shows it done.
 - `image`: one call of the Read tool on a picture, returning the picture, so a tool card shows the image.
 - `peer`: a message from another session, as the CLI delivers one.
-- `play …`: one recorded turn of the real CLI, by turns two tool calls with a short answer and a streamed essay of about 400 words, written at once; `play live` streams the essay on its recorded timing. `long-session.live.ts` builds a long session from them.
+- `play …`: one recorded turn of the real CLI, by turns two tool calls with a short answer and a streamed essay of about 400 words, written at once; `play live` streams the essay on its recorded timing. `long-session.live.ts` builds a long session from them; a check on many sessions or on a switch between them builds them this way, since Core's replay server serves one session.
 
 Write the check on the stand-in whenever it can show what you need; a message it lacks is added to the stand-in. To see a motion part-way, `live/held.ts` holds an exit or a size ease: `motion-ease-out` covers most of its distance early, so hold it early in its time. A check on the real Claude Code adds `test.use({ backend: "claude" })` to the file and runs only as Checks on the real Claude Code says.
+
+To time a step, read `performance.now()` inside the next frame's `requestAnimationFrame` callback, not the timestamp WebView2 gives the callback: that is when the frame began, which can be before the step's synchronous work ended, so it counts that work as no time.
 
 `smoke.live.ts` is the smallest example, and `native.live.ts` shows a dialog and a drop.
 
