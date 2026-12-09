@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BridgeError, CoreClient, Method, Params } from "../core/client";
-import { type SendOutcome, type SessionView, follow, keptAfter, waitingOf } from "./follow";
+import { type Kept, type SendOutcome, type SessionView, follow, keptAfter, waitingOf } from "./follow";
 import { events } from "./replays";
 import { EVENT_VERSION, apply, emptyTranscript } from "./transcript";
 
@@ -120,8 +120,8 @@ describe("follow", () => {
   // window opened the session afresh while this one was away. Either way the
   // numbers no longer line up with what is shown.
   for (const [why, answers] of [
-    ["Core restarted with a longer history", [{ last_seq: 21, view: "v-1" }, { last_seq: 40, view: "v-2" }, { last_seq: 40, view: "v-2" }]],
-    ["another window reopened the session", [{ last_seq: 21, view: "v-1" }, { last_seq: 21, view: "v-3" }, { last_seq: 21, view: "v-3" }]],
+    ["Core restarted with a longer history", [{ last_seq: 9, view: "v-1" }, { last_seq: 24, view: "v-2" }, { last_seq: 24, view: "v-2" }]],
+    ["another window reopened the session", [{ last_seq: 9, view: "v-1" }, { last_seq: 21, view: "v-3" }, { last_seq: 21, view: "v-3" }]],
   ] as const) {
     it(`starts over when Core answers with another view: ${why}`, async () => {
       const queue: unknown[] = [...answers];
@@ -136,17 +136,18 @@ describe("follow", () => {
         { id: "s-replay", from_seq: 10 },
         { id: "s-replay", from_seq: 0 },
       ]);
-      expect(last().transcript.lastSeq).toBe(-1);
-      expect(last().transcript.items).toEqual([]);
+      // What was shown stays until the new view's events are all in (FLOW-READ-TRANSCRIPT-R19), then they show from the start.
+      expect(last().transcript.lastSeq).toBe(9);
+      expect(last().catchingUp).toBe(true);
       expect(last().stream).toEqual({ state: "live" });
-      // The new view's events apply from the start.
-      follower.receive(replay[0] as (typeof replay)[number]);
-      expect(last().transcript.lastSeq).toBe(0);
+      const newLast = answers[1].last_seq;
+      for (const event of replay.slice(0, newLast + 1)) follower.receive(event);
+      expect(last().transcript).toEqual(replay.slice(0, newLast + 1).reduce(apply, emptyTranscript));
     });
   }
 
   it("keeps what it shows when Core answers with the same view", async () => {
-    const queue: unknown[] = [{ last_seq: 21, view: "v-1" }, { last_seq: 21, view: "v-1" }];
+    const queue: unknown[] = [{ last_seq: 9, view: "v-1" }, { last_seq: 21, view: "v-1" }];
     const { follower, calls, last } = following({ "session.subscribe": () => Promise.resolve(queue.shift()) });
     follower.attached();
     await settle();
@@ -158,7 +159,7 @@ describe("follow", () => {
   });
 
   it("starts where the view does when it no longer holds what came between", async () => {
-    const queue: unknown[] = [{ last_seq: 21, view: "v-1" }, { last_seq: 21, view: "v-1", first_seq: 15 }];
+    const queue: unknown[] = [{ last_seq: 9, view: "v-1" }, { last_seq: 21, view: "v-1", first_seq: 15 }];
     const { follower, calls, last } = following({ "session.subscribe": () => Promise.resolve(queue.shift()) });
     follower.attached();
     await settle();
@@ -166,11 +167,12 @@ describe("follow", () => {
     follower.attached();
     await settle();
     expect(calls.filter((c) => c.method === "session.subscribe")).toHaveLength(2);
-    expect(last().transcript.lastSeq).toBe(14);
-    expect(last().transcript.items).toEqual([
-      { kind: "notice", key: "earlier:15", message: "Earlier events of this session are no longer held." },
-    ]);
+    // What was shown stays until the view's events are all in; its notice shows with them (FLOW-READ-TRANSCRIPT-R19).
+    expect(last().transcript.lastSeq).toBe(9);
     expect(last().stream).toEqual({ state: "live" });
+    for (const event of replay.slice(15, 22)) follower.receive(event);
+    expect(last().transcript.lastSeq).toBe(21);
+    expect(last().transcript.items[0]).toEqual({ kind: "notice", key: "earlier:15", message: "Earlier events of this session are no longer held." });
   });
 
   it("goes offline when the connection is lost, and live again once subscribed", async () => {
@@ -184,8 +186,10 @@ describe("follow", () => {
     expect(last().stream).toEqual({ state: "live" });
   });
 
-  it("survives an envelope without an event: a notice in its place, and the next event applies", () => {
-    const { follower, last } = following();
+  it("survives an envelope without an event: a notice in its place, and the next event applies", async () => {
+    const { follower, last } = following({ "session.subscribe": () => Promise.resolve({ last_seq: 1 }) });
+    follower.attached();
+    await settle();
     const broken = { v: EVENT_VERSION, session_id: "s-replay", seq: 0 } as unknown as (typeof replay)[number];
     follower.receive(broken);
     follower.receive(null as unknown as (typeof replay)[number]);
@@ -221,7 +225,8 @@ describe("follow", () => {
   });
 
   it("says the stream failed when subscribing again does not fill a gap", async () => {
-    const { follower, calls, last } = following();
+    // Core held events up to 4 when it answered: the window has caught up once they are in.
+    const { follower, calls, last } = following({ "session.subscribe": () => Promise.resolve({ last_seq: 4 }) });
     follower.attached();
     await settle();
     for (const event of replay.slice(0, 5)) follower.receive(event);
@@ -367,7 +372,9 @@ describe("a turn Core has not shown yet", () => {
 
   // verifies: FLOW-SEND-MESSAGE-R03
   it("keeps stop offered after Core accepts the message until the turn shows", async () => {
-    const { follower, last } = following({ "session.send": () => Promise.resolve({ turn: 1 }) });
+    const { follower, last } = following({ "session.subscribe": () => Promise.resolve({}), "session.send": () => Promise.resolve({ turn: 1 }) });
+    follower.attached();
+    await settle();
     expect(await follower.send("hello")).toBe(true);
     expect(last().turnPending).toBe(true);
     follower.receive(turnStarted(0));
@@ -885,9 +892,10 @@ describe("a session chosen again", () => {
   });
 
   // verifies: FLOW-READ-TRANSCRIPT-R18
-  it("takes the events afresh when Core answers with another view", async () => {
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("takes the events afresh when Core answers with another view, showing the kept transcript until caught up", async () => {
     // The new view holds more events than are kept, so only its name says they are not the same events.
-    const { follower, subscribes, last } = chosenAgain([{ view: "v-2", last_seq: 30 }, { view: "v-2", last_seq: 30 }]);
+    const { follower, subscribes, last } = chosenAgain([{ view: "v-2", last_seq: 24 }, { view: "v-2", last_seq: 24 }]);
     follower.attached();
     await settle();
     await settle();
@@ -895,9 +903,17 @@ describe("a session chosen again", () => {
       { id: "s-replay", from_seq: 10 },
       { id: "s-replay", from_seq: 0 },
     ]);
-    expect(last().transcript).toEqual(emptyTranscript);
-    expect(last().viewId).toBe("v-2");
+    // What shows is still what the window kept, with the view it came from, until the new view's events are all in.
+    expect(last().transcript).toEqual(builtTo(9));
+    expect(last().viewId).toBe("v-1");
+    expect(last().catchingUp).toBe(true);
     expect(last().stream).toEqual({ state: "live" });
+    for (const event of replay.slice(0, 24)) follower.receive(event);
+    expect(last().transcript).toEqual(builtTo(9));
+    follower.receive(replay[24] as (typeof replay)[number]);
+    expect(last().transcript).toEqual(builtTo(24));
+    expect(last().viewId).toBe("v-2");
+    expect(last().catchingUp).toBeUndefined();
   });
 
   // verifies: FLOW-READ-TRANSCRIPT-R18
@@ -905,5 +921,189 @@ describe("a session chosen again", () => {
     const kept = { transcript: builtTo(9), view: "v-1" };
     expect(keptAfter({ ...kept, message: { state: "sending" } }, { answer: { turn: 2 }, after: 9 })).toEqual(kept);
     expect(keptAfter(kept, { error: replayRefusal("session.send") })).toMatchObject(kept);
+  });
+});
+
+// A session's events taken afresh (#928): applied out of sight, and shown in one change once the window holds every
+// event up to the last_seq Core answered with.
+describe("a session's events taken afresh", () => {
+  /** A follower whose subscribes wait until the test answers or refuses them. */
+  function gatedFollower(kept?: Kept) {
+    const pending: { resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
+    const { client, calls } = fakeClient({
+      "session.subscribe": () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+      "session.interrupt": () => Promise.resolve({}),
+    });
+    const seen: SessionView[] = [];
+    const follower = follow(client, "s-replay", (v) => seen.push(v), kept);
+    // Answers every subscribe still waiting; the follower heeds only its latest.
+    const answer = async (value: unknown) => {
+      for (const p of pending.splice(0)) p.resolve(value);
+      await settle();
+    };
+    const refuse = async (error: unknown) => {
+      pending.shift()?.reject(error);
+      await settle();
+    };
+    const subscribes = () => calls.filter((c) => c.method === "session.subscribe").map((c) => c.params);
+    return { follower, seen, answer, refuse, subscribes, last: () => seen.at(-1) as SessionView };
+  }
+  const builtTo = (last: number) => replay.slice(0, last + 1).reduce(apply, emptyTranscript);
+  const receive = (follower: { receive: (e: (typeof replay)[number]) => void }, from: number, to: number) => {
+    for (const event of replay.slice(from, to + 1)) follower.receive(event);
+  };
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("shows the transcript in one change at last_seq, with events arriving before and after Core's answer", async () => {
+    const { follower, seen, answer, last } = gatedFollower();
+    follower.attached();
+    // Events can reach the window before the subscribe's answer.
+    receive(follower, 0, 4);
+    await answer({ view: "v-1", last_seq: 24 });
+    // Events taken in out of sight give the window nothing to render.
+    const answered = seen.length;
+    receive(follower, 5, 23);
+    expect(seen.length).toBe(answered);
+    // Until then, nothing new shows: the window says the transcript is loading.
+    expect(seen.every((v) => v.transcript === emptyTranscript)).toBe(true);
+    expect(last().catchingUp).toBe(true);
+    expect(last().stream).toEqual({ state: "live" });
+    follower.receive(replay[24] as (typeof replay)[number]);
+    expect(last().transcript).toEqual(builtTo(24));
+    expect(last().catchingUp).toBeUndefined();
+    // One change to the transcript shown, not one per event.
+    expect(new Set(seen.map((v) => v.transcript)).size).toBe(2);
+    // After catching up, each event is its own change again.
+    const before = seen.length;
+    follower.receive({ ...(replay[24] as (typeof replay)[number]), seq: 25 });
+    expect(seen.length).toBe(before + 1);
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("is caught up on Core's answer when every event came before it, and at once when the session has none", async () => {
+    const first = gatedFollower();
+    first.follower.attached();
+    receive(first.follower, 0, 24);
+    expect(first.last().transcript).toBe(emptyTranscript);
+    await first.answer({ view: "v-1", last_seq: 24 });
+    expect(first.last().transcript).toEqual(builtTo(24));
+    expect(first.last().catchingUp).toBeUndefined();
+
+    // No last_seq: nothing to catch up.
+    const none = gatedFollower();
+    none.follower.attached();
+    await none.answer({ view: "v-1" });
+    expect(none.last().catchingUp).toBeUndefined();
+    expect(none.last().stream).toEqual({ state: "live" });
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("shows a failed subscribe and going offline mid catch-up, and goes on from where it got", async () => {
+    const { follower, answer, refuse, subscribes, last } = gatedFollower();
+    follower.attached();
+    receive(follower, 0, 4);
+    await refuse(replayRefusal("session.subscribe"));
+    expect(last().stream).toMatchObject({ state: "failed" });
+    expect(last().transcript).toBe(emptyTranscript);
+    // Retry subscribes from after the last event taken in, though none shows yet.
+    follower.attached();
+    expect(subscribes().at(-1)).toEqual({ id: "s-replay", from_seq: 5 });
+    follower.detached();
+    expect(last().stream).toEqual({ state: "offline" });
+    expect(last().transcript).toBe(emptyTranscript);
+    follower.attached();
+    await answer({ view: "v-1", last_seq: 24 });
+    receive(follower, 5, 24);
+    expect(last().transcript).toEqual(builtTo(24));
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("shows a refused event's version at once, since the window takes no more events", async () => {
+    const { follower, answer, last } = gatedFollower();
+    follower.attached();
+    await answer({ view: "v-1", last_seq: 24 });
+    receive(follower, 0, 4);
+    follower.receive({ ...(replay[5] as (typeof replay)[number]), v: EVENT_VERSION + 1 } as unknown as (typeof replay)[number]);
+    expect(last().catchingUp).toBeUndefined();
+    expect(last().transcript.refused).toContain("needs updating");
+  });
+
+  /** A follower that has caught up with events 0..9 of view v-1, and whose connection then comes back. */
+  async function caughtUpTo9() {
+    const following = gatedFollower();
+    following.follower.attached();
+    await following.answer({ view: "v-1", last_seq: 9 });
+    receive(following.follower, 0, 9);
+    expect(following.last().catchingUp).toBeUndefined();
+    following.follower.attached();
+    return following;
+  }
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("keeps what showed, with its own view, when a caught-up session's Core answers with another view", async () => {
+    const { follower, answer, last } = await caughtUpTo9();
+    await answer({ view: "v-2", last_seq: 24 });
+    // What shows is v-1's transcript, named as v-1's, so a window left meanwhile keeps the two together.
+    expect(last().transcript).toEqual(builtTo(9));
+    expect(last().viewId).toBe("v-1");
+    expect(last().catchingUp).toBe(true);
+    await answer({ view: "v-2", last_seq: 24 });
+    receive(follower, 0, 24);
+    expect(last().transcript).toEqual(builtTo(24));
+    expect(last().viewId).toBe("v-2");
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("keeps what showed when Core holds less than it, until the shorter history is all in", async () => {
+    const { follower, answer, subscribes, last } = await caughtUpTo9();
+    // A replay restarted on the same endpoint: Core now holds events up to 3.
+    await answer({ view: "v-1", last_seq: 3 });
+    expect(subscribes().at(-1)).toEqual({ id: "s-replay", from_seq: 0 });
+    expect(last().transcript).toEqual(builtTo(9));
+    expect(last().catchingUp).toBe(true);
+    await answer({ view: "v-1", last_seq: 3 });
+    receive(follower, 0, 3);
+    expect(last().transcript).toEqual(builtTo(3));
+    expect(last().catchingUp).toBeUndefined();
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("shows a version refused before Core's answer once the answer comes", async () => {
+    const { follower, answer, last } = gatedFollower();
+    follower.attached();
+    receive(follower, 0, 4);
+    follower.receive({ ...(replay[5] as (typeof replay)[number]), v: EVENT_VERSION + 1 } as unknown as (typeof replay)[number]);
+    expect(last().catchingUp).toBe(true);
+    await answer({ view: "v-1", last_seq: 24 });
+    expect(last().catchingUp).toBeUndefined();
+    expect(last().transcript.refused).toContain("needs updating");
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("keeps a kept transcript apart from events that arrive before Core says they are another view's", async () => {
+    const { follower, answer, last } = gatedFollower({ transcript: builtTo(9), view: "v-1" });
+    follower.attached();
+    // A rebuilt view's events 10 and 11 reach the window before the answer that names it.
+    receive(follower, 10, 11);
+    expect(last().transcript).toEqual(builtTo(9));
+    await answer({ view: "v-2", last_seq: 24 });
+    expect(last().transcript).toEqual(builtTo(9));
+    expect(last().viewId).toBe("v-1");
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R19
+  it("ends with what waits and the stop held for a turn as it would have event by event", async () => {
+    // A message this window sent waits behind the turn the replay's user.message (5) takes in.
+    const { follower, answer, last } = gatedFollower({ waitingHere: [{ name: "Fix the build", after: 4 }] });
+    follower.attached();
+    receive(follower, 0, 4);
+    await follower.interrupt();
+    expect(last().stopChosen).toBe(1);
+    await answer({ view: "v-1", last_seq: 24 });
+    receive(follower, 5, 24);
+    expect(last().transcript).toEqual(builtTo(24));
+    // The user.message took in what waited, and turn.completed (21) ended the turn the stop was held for.
+    expect(last().waitingHere).toBeUndefined();
+    expect(last().stopChosen).toBeUndefined();
   });
 });

@@ -100,8 +100,9 @@ export function shelfOf(view: SessionView | undefined, pending: readonly Pending
   if (!view) return { state: "loading" };
   // Reading failed, including a gap that subscribing again did not fill: what is held may be out of date.
   if (view.stream.state === "failed") return { state: "failed", message: view.stream.message };
-  // Subscribing, or waiting for a connection before anything was read.
-  if (view.stream.state === "subscribing" || (view.stream.state === "offline" && view.transcript.lastSeq < 0)) return { state: "loading" };
+  // Subscribing, or waiting for a connection before anything was read, or taking the events afresh: what shows is not
+  // yet what Core holds (FLOW-READ-TRANSCRIPT-R19).
+  if (view.stream.state === "subscribing" || view.catchingUp || (view.stream.state === "offline" && view.transcript.lastSeq < 0)) return { state: "loading" };
 
   const { items } = view.transcript;
   // Answered, by its event: no longer waiting, whatever the tile still lists.

@@ -118,6 +118,12 @@ export interface SessionView {
   /** The view (Core's projection of the session) the transcript's events came from; unknown until Core names one. */
   viewId?: string;
   /**
+   * The window is taking the session's events afresh and does not yet hold every one Core had when it answered: the
+   * transcript is what it showed before, or empty, and the rest shows in one change once all are in
+   * (FLOW-READ-TRANSCRIPT-R19).
+   */
+  catchingUp?: true;
+  /**
    * Whether the events are flowing: subscribing, live, offline (the window
    * has no connection to Core; answers wait until it attaches again), or why
    * subscribing failed.
@@ -206,15 +212,55 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
   // Each stop gets a number, kept as what it chose: a stop whose call fails undoes what still holds its number.
   let stops = 0;
 
+  // While the window takes the session's events afresh (FLOW-READ-TRANSCRIPT-R19): the transcript it shows meanwhile,
+  // which it showed before, with the view that came from; and, once Core has answered, the last event Core held then.
+  // Events still apply to `view` one by one, so what waits, a pending turn and a held stop end as they would have.
+  let catchUp: { shown: Transcript; viewId?: string; target?: number } | undefined;
+  // The last view the window was given, so a change it would not show is not sent while catching up.
+  let sent: SessionView | undefined;
+
+  /** Gives the window what it shows: while catching up, everything but the transcript and its view. */
+  const emit = () => {
+    if (!catchUp) {
+      sent = view;
+      update(view);
+      return;
+    }
+    const { viewId: _hidden, ...rest } = view;
+    const shown: SessionView = { ...rest, transcript: catchUp.shown, ...(catchUp.viewId !== undefined ? { viewId: catchUp.viewId } : {}), catchingUp: true };
+    if (sent && sameFields(sent, shown)) return;
+    sent = shown;
+    update(shown);
+  };
+
   const set = (change: (view: SessionView) => SessionView) => {
     if (stopped) return;
     const next = change(view);
     const taken = (next.message?.state === "sending" ? next.canceling : next.stopChosen) !== undefined || undefined;
     view = taken === next.stopTaken ? next : { ...next, stopTaken: taken };
-    update(view);
+    emit();
   };
 
-  update(view);
+  /** Takes the events afresh from here on, showing what shows now until caught up. */
+  const afresh = () => {
+    catchUp ??= { shown: view.transcript, ...(view.viewId !== undefined ? { viewId: view.viewId } : {}) };
+  };
+
+  /**
+   * Once the window holds every event Core had when it answered, shows them all in one change; so does a transcript
+   * that refused an event's version, which takes no more.
+   */
+  const caughtUp = () => {
+    if (catchUp?.target === undefined || (view.transcript.lastSeq < catchUp.target && !view.transcript.refused)) return;
+    catchUp = undefined;
+    emit();
+  };
+
+  // Until Core's first answer says which view its events come from, they show with nothing: a session not kept is
+  // taken afresh, and one kept shows what was kept, with what came since added in one change once Core has answered
+  // with the same view (R18), or the new view's events in one change (R19).
+  afresh();
+  emit();
 
   // The view (one projection of the session, as Core names it) the events
   // shown came from; unknown until the first subscribe answers, unless kept.
@@ -222,6 +268,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
 
   /** Drops what is shown, to apply events again from `first` on. */
   const startOver = (first: number) => {
+    afresh();
     const transcript = { ...emptyTranscript, lastSeq: first - 1 };
     const items =
       first > 0
@@ -267,8 +314,9 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
         // up with this one's numbers. Start over from what this view holds.
         if (answered !== undefined && shownView !== undefined && answered !== shownView && from > 0) {
           shownView = answered;
-          set((v) => ({ ...v, viewId: answered }));
+          // What shows until caught up keeps the view it came from, so a window left meanwhile keeps the two together.
           startOver(first);
+          set((v) => ({ ...v, viewId: answered }));
           attached();
           return;
         }
@@ -277,6 +325,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
           set((v) => ({ ...v, viewId: answered }));
         }
         if (last < from - 1) {
+          afresh();
           set((v) => ({ ...v, transcript: emptyTranscript }));
           resumedAt = undefined;
           attached();
@@ -285,6 +334,10 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
         // The view no longer holds what came between: what is shown is
         // complete only up to a gap, so it starts again where the view does.
         if (first > from) startOver(first);
+        // Taking the events afresh: caught up once the window holds every event up to the last Core had, which may
+        // all have arrived before this answer.
+        if (catchUp) catchUp.target = last;
+        if (catchUp && (view.transcript.lastSeq >= last || view.transcript.refused)) catchUp = undefined;
         set((v) => ({ ...v, stream: { state: "live" } }));
       },
       (error) => {
@@ -361,6 +414,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
           waitingHere: waiting?.length ? waiting : undefined,
         };
       });
+      caughtUp();
     },
 
     attached,
@@ -425,6 +479,13 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
       client.call("session.unsubscribe", { id }).catch(() => {});
     },
   };
+}
+
+/** Whether two views give the window the same thing to show: each field the same value. */
+function sameFields(a: SessionView, b: SessionView): boolean {
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((key) => x[key] === y[key]);
 }
 
 /**
