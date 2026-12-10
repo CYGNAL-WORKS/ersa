@@ -59,3 +59,38 @@ export function sessionDrafts(): (id: string) => DraftHandle {
     return handle;
   };
 }
+
+/** The new-session screen's draft, which moves to the session its first message starts. */
+export interface MovingDraft extends DraftHandle {
+  /**
+   * From now on reads and writes `next`, seeded with `seed` of what this held, and tells who listens of each change
+   * there: so what reaches the box after the session has taken the screen's place, such as an attachment picked
+   * while it started, lands in the session's composer (FLOW-NEW-SESSION-R56).
+   */
+  moveTo(next: DraftHandle, seed: (held: Draft) => Draft): void;
+}
+
+/** A draft of its own until it moves to a session's (`moveTo`): the new-session screen's. */
+export function movingDraft(): MovingDraft {
+  let at: DraftHandle = localDraft();
+  const listeners = new Set<() => void>();
+  const tell = () => {
+    for (const listener of listeners) listener();
+  };
+  let relay = at.subscribe(tell);
+  return {
+    get: () => at.get(),
+    set: (update) => at.set(update),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    moveTo(next, seed) {
+      const held = at.get();
+      relay();
+      at = next;
+      relay = next.subscribe(tell);
+      next.set(() => seed(held));
+    },
+  };
+}

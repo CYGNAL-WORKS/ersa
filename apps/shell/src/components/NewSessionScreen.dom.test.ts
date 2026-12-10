@@ -619,3 +619,100 @@ describe("the trust question as it comes and goes", () => {
     expect(sizes()).toEqual([]);
   });
 });
+
+describe("the first send carrying the composer to the foot (COMPOSER.md, The first send)", () => {
+  let runs: ReturnType<typeof fakeAnimations>;
+  beforeEach(() => {
+    motionSetting(false);
+    runs = fakeAnimations();
+    document.documentElement.style.setProperty("--motion-slow", "400ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+  });
+  afterEach(() => {
+    dropAnimations();
+    vi.unstubAllGlobals();
+    document.documentElement.removeAttribute("style");
+  });
+
+  /** jsdom lays nothing out: the column shows 200 px down beneath the wordmark, and at 560 at the foot. */
+  function placed() {
+    const section = document.querySelector<HTMLElement>(".new-session")!;
+    const column = document.querySelector<HTMLElement>(".new-session-start")!;
+    column.getBoundingClientRect = () => ({ top: section.hasAttribute("data-sent") ? 560 : 200 }) as DOMRect;
+    const top = document.querySelector<HTMLElement>(".new-session-top")!;
+    top.getBoundingClientRect = () => ({ height: 180 }) as DOMRect;
+    return { section, column, top };
+  }
+  const carries = () => runs.filter((r) => r.el.classList.contains("new-session-start")).map((r) => r.keyframes[0]);
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("holds the session controls in the composer's column, as a session does, so the column is one anatomy in both", () => {
+    render(createElement(NewSessionScreen, props([alpha])));
+    expect(document.querySelector(".new-session-start .composer .session-controls")).not.toBeNull();
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("moves the column to the foot at the press, over motion-slow with motion-ease-out, the wordmark's row keeping its height", () => {
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
+    const { section, top } = placed();
+    expect(section.hasAttribute("data-sent")).toBe(false);
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: { state: "sending" } })));
+    expect(section.hasAttribute("data-sent")).toBe(true);
+    expect(carries()).toEqual([{ transform: "translateY(-360px)" }]);
+    expect(runs[0]!.options).toEqual({ duration: 400, easing: "ease-out" });
+    expect(top.style.flex).toBe("0 1 180px");
+    // Its progress changing as it starts moves nothing more.
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: { state: "sending", progress: { phase: "starting" } } })));
+    expect(carries()).toHaveLength(1);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56, FLOW-NEW-SESSION-R08
+  it("moves it back beneath the wordmark when the start fails or is stopped, the message in the box and the reason above it", () => {
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build" })));
+    const { section, top } = placed();
+    rerender(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build", starting: { state: "sending" } })));
+    rerender(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build", starting: { state: "failed", message: "Claude Code could not start." } })));
+    expect(section.hasAttribute("data-sent")).toBe(false);
+    expect(top.style.flex).toBe("");
+    expect(carries()).toEqual([{ transform: "translateY(-360px)" }, { transform: "translateY(360px)" }]);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" }).value).toBe("Fix the build");
+    expect(screen.getByRole("alert").textContent).toContain("Claude Code could not start.");
+    // Stopped: back again too.
+    rerender(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build", starting: { state: "sending" } })));
+    rerender(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build" })));
+    expect(carries()).toHaveLength(4);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("moves nothing for any other change: a project chosen, backends listed again", () => {
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha, beta])));
+    placed();
+    fireEvent.click(screen.getByRole("button", { name: /^Project:/ }));
+    fireEvent.click(screen.getByRole("option", { name: /beta/ }));
+    rerender(createElement(NewSessionScreen, props([alpha, beta], { backends: { local: [{ ...claude, version: "2.1.303" }] } })));
+    expect(carries()).toEqual([]);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("keeps keyboard focus in the box and takes typing while the column moves and waits", () => {
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
+    placed();
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    box.focus();
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: { state: "sending" } })));
+    expect(document.activeElement).toBe(box);
+    expect(box.disabled).toBe(false);
+    fireEvent.change(box, { target: { value: "and the tests" } });
+    expect(box.value).toBe("and the tests");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("with reduced motion, puts the column at the foot at once", () => {
+    motionSetting(true);
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
+    const { section } = placed();
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: { state: "sending" } })));
+    expect(section.hasAttribute("data-sent")).toBe(true);
+    expect(runs).toEqual([]);
+  });
+});

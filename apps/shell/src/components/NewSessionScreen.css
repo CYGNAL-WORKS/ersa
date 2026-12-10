@@ -29,12 +29,15 @@
   font-weight: var(--type-wordmark-weight);
   color: var(--color-ink);
   text-align: center;
+  /* It fades out as the first send carries the composer to the foot, and in again if the start fails
+     (docs/design/COMPOSER.md, The first send). */
+  transition: opacity var(--motion-settle) var(--motion-ease-out);
 }
 
+/* The composer's column: the room above the box, the box and the session controls, space-xs apart as in a session. */
 .new-session-start {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
   /* Its own height, and no share of the free space, so the rows around it place it. The room above it ends space-sm
      above the composer, where it did inside this row. */
   flex: none;
@@ -108,4 +111,25 @@
 .new-session[data-tight] .new-session-above,
 .new-session[data-noted] .new-session-above {
   height: auto;
+}
+
+/* Once the first message is sent, the column stands at the foot, where it sits in a session, until the session's
+   transcript takes the screen's place or the start fails (docs/design/COMPOSER.md, The first send): the top row keeps
+   the height it had (the screen sets it), so the wordmark fades out where it stands, the column takes the free space
+   above it, the spacer none, and the screen's foot is space-lg, the composer's own foot in a session. The motion
+   module carries it there from where it stood. */
+.new-session[data-sent] {
+  padding-bottom: var(--space-lg);
+}
+
+.new-session[data-sent] .new-session-start {
+  margin-top: auto;
+}
+
+.new-session[data-sent] .new-session-foot {
+  display: none;
+}
+
+.new-session[data-sent] .new-session-wordmark {
+  opacity: 0;
 }

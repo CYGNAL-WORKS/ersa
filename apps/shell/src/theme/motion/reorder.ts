@@ -2,7 +2,7 @@
 // are; what the change brings fades in, and what it takes away fades out where it sat. An element holding an anchored
 // layer, such as an open menu, moves by its place rather than a transform, so the layer stays on its anchor.
 
-import { type MotionToken, play, reducedMotion, timingOf } from "./play";
+import { type MotionToken, type Run, play, reducedMotion, timingOf } from "./play";
 
 /** Where an element's layout puts it on the page: a running slide by transform is left out, one by `top` is counted. */
 function topOf(el: HTMLElement): number {
@@ -46,6 +46,40 @@ const LINE: Move = { duration: "--motion-quick", easing: "--motion-ease-out", en
 
 /** How a new session's tile slides in, and the others make room (DESIGN.md, Motion: "A new session's tile"). */
 const ARRIVE: Move = { duration: "--motion-slow", easing: "--motion-ease-out", enters: "slide", leaves: false };
+
+/**
+ * How the composer's column is carried to the foot by a new session's first send, and back when the start fails
+ * (DESIGN.md, Motion: Move; COMPOSER.md, The first send).
+ */
+const CARRY = { duration: "--motion-slow", easing: "--motion-ease-out" } as const;
+
+// The carry each element is in, so a later one takes over from where it has got to.
+const carrying = new WeakMap<HTMLElement, Run>();
+
+/** Where `el` shows now, a carry under way included: what `carry` slides it from. */
+export function shownTop(el: HTMLElement): number {
+  return el.getBoundingClientRect().top;
+}
+
+/**
+ * Slides `el` from where it showed, `from` (as `shownTop` read it just before the commit that moved it), to where its
+ * layout now puts it, over `motion-slow` with `motion-ease-out`, by a transform, so nothing else moves with it. A carry
+ * already under way gives way to this one, which starts where that one had got to: a move cut short goes on from
+ * where the element is. With reduced motion it is there at once.
+ */
+export function carry(el: HTMLElement, from: number): void {
+  carrying.get(el)?.supersede();
+  carrying.delete(el);
+  // Measured once the carry before has let go of it, so this is where its layout puts it.
+  const by = from - shownTop(el);
+  if (by === 0) return;
+  // Its end may run at once, as with reduced motion, before `play` has answered: so it reads the run from here.
+  const mine: { run?: Run } = {};
+  mine.run = play(el, [{ transform: `translateY(${by}px)` }, { transform: "none" }], timingOf(el, CARRY.duration, CARRY.easing), () => {
+    if (mine.run && carrying.get(el) === mine.run) carrying.delete(el);
+  });
+  if (mine.run) carrying.set(el, mine.run);
+}
 
 /**
  * Fades out an element React has just removed, where it sat: put back under `root`, out of the layout (the rail's

@@ -1,4 +1,4 @@
-import { Children, Component, type CSSProperties, type ReactNode, type Ref, type RefObject, useEffect, useId, isValidElement, useLayoutEffect, useRef, useState } from "react";
+import { Children, type CSSProperties, type ReactNode, type Ref, useEffect, useId, isValidElement, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Ellipsis, Pin, Plus, ShieldAlert } from "lucide-react";
 import { t } from "../catalog";
 import type { ProjectsView, SessionsView } from "../core/connection";
@@ -8,7 +8,7 @@ import { type ArrangeProblem, DEFAULT_ARRANGEMENT, type GroupBy, type Show, type
 import type { Moving, SectionsView } from "../session/sections";
 import { type Collapsed, type DateKey, collapsedOf, sortValueOf, treeOf } from "../session/tree";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { type Exit, type Place, Presence, arrive, placesOf, rearrange, usePresence, useSizeEase } from "../theme/motion";
+import { BeforeCommit, type Exit, type Place, Presence, arrive, placesOf, rearrange, usePresence, useSizeEase } from "../theme/motion";
 import { Fold, WantGlyph } from "./RailFold";
 import { Icon, IconButton } from "./Icon";
 import { MenuButton } from "./MenuButton";
@@ -388,6 +388,10 @@ export function RailTree(props: RailTreeProps) {
   // After the Pinned group's ease, which React runs first, so its height is still the one it had when the rail is
   // measured, and what lies below it slides only as far as the ease moves it.
   const before = useRef<Map<string, Place>>(undefined);
+  const measure = rearranging.current;
+  const takePlaces = () => {
+    if (measure && root.current) before.current = placesOf(root.current);
+  };
   useLayoutEffect(() => {
     const from = before.current;
     before.current = undefined;
@@ -396,7 +400,9 @@ export function RailTree(props: RailTreeProps) {
     if (from && root.current) rearrange(root.current, from);
   });
   return (
-    <BeforeCommit root={root} measure={rearranging.current} places={before}>
+    // Where every marked element sits just before React changes the page, when this commit rearranges the rail, for
+    // the layout effect above.
+    <BeforeCommit take={takePlaces}>
       <section ref={root} className="rail-tree" aria-label={t("rail.tree.label")} {...focus.handlers}>
         {projects.state === "loading" && <p className="rail-note">{t("rail.tree.loadingProgress")}</p>}
         {projects.state === "error" && <Problem lead={t("rail.tree.projectsError")} reason={projects.message} />}
@@ -499,27 +505,6 @@ export function RailTree(props: RailTreeProps) {
       </section>
     </BeforeCommit>
   );
-}
-
-/**
- * Takes where every marked element under `root` sits just before React changes the page, when `measure` says the
- * commit rearranges the rail, and leaves it in `places` for the commit's layout effects. Only a class component can
- * read the page at that moment (React's `getSnapshotBeforeUpdate`): by a layout effect, the page has changed and what
- * the commit took away is gone.
- */
-class BeforeCommit extends Component<{ root: RefObject<HTMLElement | null>; measure: boolean; places: { current: Map<string, Place> | undefined }; children: ReactNode }> {
-  getSnapshotBeforeUpdate(): null {
-    const el = this.props.root.current;
-    if (this.props.measure && el) this.props.places.current = placesOf(el);
-    return null;
-  }
-
-  // React asks for this alongside getSnapshotBeforeUpdate; the snapshot is already in `places`.
-  componentDidUpdate(): void {}
-
-  render(): ReactNode {
-    return this.props.children;
-  }
 }
 
 /**

@@ -414,3 +414,23 @@ describe("the status line as it leaves and changes", () => {
     expect(runs).toEqual([]);
   });
 });
+
+describe("a composer drawn with words already in its box", () => {
+  // verifies: FLOW-NEW-SESSION-R56
+  it("puts the caret after them as it takes focus, so typing goes on where it left off", () => {
+    render(createElement(Composer, { autoFocus: true, onSend: async () => true, initialText: "play live, and the tests" }));
+    expect(document.activeElement).toBe(words());
+    expect([words().selectionStart, words().selectionEnd]).toEqual([24, 24]);
+  });
+});
+
+describe("a composer taking the place of a focused one", () => {
+  // verifies: FLOW-NEW-SESSION-R56
+  it("holds its edge and glow still as it is first drawn, then lets them change as any box does", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    expect(renderToStaticMarkup(createElement(Composer, { onSend: async () => true, takesOver: true }))).toContain("data-taking-over");
+    expect(renderToStaticMarkup(createElement(Composer, { onSend: async () => true }))).not.toContain("data-taking-over");
+    render(createElement(Composer, { autoFocus: true, onSend: async () => true, takesOver: true }));
+    expect(document.querySelector(".composer-box")?.hasAttribute("data-taking-over")).toBe(false);
+  });
+});

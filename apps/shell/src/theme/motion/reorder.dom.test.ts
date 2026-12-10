@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropAnimations, ended, fakeAnimations, motionSetting } from "./testing";
-import { placesOf, rearrange } from ".";
+import { carry, placesOf, rearrange, shownTop } from ".";
 
 /** Records each animation on `el`; its `finish` ends the animation as the browser would. */
 function animated(el: HTMLElement) {
@@ -241,5 +241,72 @@ describe("a tile that slides while it holds focus or an open menu", () => {
     rearrange(root, before);
     expect(runs).toEqual([]);
     expect(scrolled).toEqual([{ el: tile, options: { block: "nearest", behavior: "instant" } }]);
+  });
+});
+
+describe("the composer's column carried to the foot by a new session's first send (COMPOSER.md, The first send)", () => {
+  afterEach(() => {
+    dropAnimations();
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+
+  /** A column whose layout puts it at `top`, a carry under way moving where it shows by its transform. */
+  function column(top: { layout: number }, runs: ReturnType<typeof fakeAnimations>) {
+    const el = document.createElement("div");
+    el.style.setProperty("--motion-slow", "400ms");
+    el.style.setProperty("--motion-ease-out", "ease-out");
+    document.body.append(el);
+    el.getBoundingClientRect = () => {
+      // A carry still running shows it its first keyframe's offset away, less the share of its time gone (linear here).
+      const going = runs.find((r) => r.el === el && r.state === "running");
+      const offset = going ? parseFloat(String(going.keyframes[0]?.transform).replace("translateY(", "")) : 0;
+      const by = going ? offset * (1 - going.currentTime / Number(going.options.duration)) : 0;
+      return { top: top.layout + by } as DOMRect;
+    };
+    return el;
+  }
+
+  it("slides from where it showed to its place over motion-slow with motion-ease-out, by a transform", () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const top = { layout: 200 };
+    const el = column(top, runs);
+    const from = shownTop(el);
+    top.layout = 560;
+    carry(el, from);
+    expect(runs.map((r) => [r.keyframes, r.options])).toEqual([
+      [[{ transform: "translateY(-360px)" }, { transform: "none" }], { duration: 400, easing: "ease-out" }],
+    ]);
+  });
+
+  it("cut short, goes back from where it has got to, the first carry given way", () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    const top = { layout: 200 };
+    const el = column(top, runs);
+    let from = shownTop(el);
+    top.layout = 560;
+    carry(el, from);
+    // Half its time gone, the start fails: taken just before the commit that moves it back, where it shows, the
+    // carry under way included.
+    runs[0]!.animation.currentTime = 200;
+    from = shownTop(el);
+    expect(from).toBe(380);
+    top.layout = 200;
+    carry(el, from);
+    expect(runs[0]!.state).toBe("canceled");
+    expect(runs[1]!.keyframes).toEqual([{ transform: "translateY(180px)" }, { transform: "none" }]);
+  });
+
+  it("with reduced motion, is in its place at once", () => {
+    motionSetting(true);
+    const runs = fakeAnimations();
+    const top = { layout: 200 };
+    const el = column(top, runs);
+    const from = shownTop(el);
+    top.layout = 560;
+    carry(el, from);
+    expect(runs).toEqual([]);
   });
 });

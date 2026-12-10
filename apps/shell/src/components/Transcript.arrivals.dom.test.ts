@@ -308,3 +308,48 @@ describe("arrivals in the transcript", () => {
     expect(pieces()).toEqual([" now ", "twice", " ok"]);
   });
 });
+
+describe("a session this window has just started from the new-session screen (COMPOSER.md, The first send)", () => {
+  const drawFresh = (transcript: Model, stream: SessionView["stream"] = live, view: Partial<SessionView> = {}) =>
+    createElement(Transcript, {
+      title: "Fix the reconnect",
+      view: { id: "s1", transcript, stream, ...view },
+      onDecide: () => {},
+      onAnswer: () => {},
+      fresh: true,
+    });
+  const firstTurn = [said(0, "Fix the reconnect."), wrote(1, "m1/0", "Looking at it.")].reduce(apply, emptyTranscript);
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("fades in its header, and what its first catch-up brings as watched: the message as sent, the words as streaming prose", () => {
+    // Its first showing in this window is a catch-up, as any session's is: nothing shows, then all of it in one change.
+    const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
+    expect(document.querySelector(".transcript")?.hasAttribute("data-fresh")).toBe(true);
+    // Until its first catch-up holds, it says the transcript is loading, as any session's does (FLOW-READ-TRANSCRIPT-R19).
+    expect(document.querySelector(".transcript-note")).not.toBeNull();
+    rerender(drawFresh(firstTurn, live, { liveFrom: 1 }));
+    expect(arrived()).toEqual(["Fix the reconnect."]);
+    expect(pieces()).toEqual(["Looking at it."]);
+    // And it goes on fading what streams after, as a piece of its own (here, with no stylesheet, none stops fading).
+    rerender(drawFresh(more(firstTurn, wrote(2, "m1/0", "Looking at it. Found it.")), live, { liveFrom: 1 }));
+    expect(pieces()).toEqual(["Looking at it.", " Found it."]);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("shows at once what a later subscribe brings, as after a reconnect", () => {
+    const { rerender } = render(drawFresh(firstTurn, live, { liveFrom: 1 }));
+    rerender(drawFresh(firstTurn, { state: "offline" }, { liveFrom: 1 }));
+    rerender(drawFresh(firstTurn, { state: "subscribing" }, { liveFrom: 1 }));
+    rerender(drawFresh(more(firstTurn, said(2, "And the retry?")), live, { liveFrom: 2 }));
+    expect(arrived()).toEqual(["Fix the reconnect."]);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("is the only kind that does: a session drawn without it shows its first catch-up at once, with no header fade", () => {
+    const { rerender } = render(draw(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
+    expect(document.querySelector(".transcript")?.hasAttribute("data-fresh")).toBe(false);
+    rerender(draw(firstTurn, live, { liveFrom: 1 }));
+    expect(arrived()).toEqual([]);
+    expect(pieces()).toEqual([]);
+  });
+});

@@ -1054,6 +1054,38 @@ const newSession = {
 } as const;
 const oneBackend = { local: [claudeCode] };
 
+/**
+ * The new-session screen in a stage's frame as its first message is sent (docs/design/COMPOSER.md, The first send):
+ * the column carried to the foot and the wordmark fading out, held `held` of the way, or at rest at the foot, the
+ * status line saying the backend is starting.
+ */
+function FirstSend({ held }: { held?: number }) {
+  const [sent, setSent] = useState(held === undefined);
+  const stage = useRef<HTMLDivElement>(null);
+  // Drawn as it was, then sent, so the carry and the wordmark's fade start from where they stood.
+  useLayoutEffect(() => {
+    if (held !== undefined) setSent(true);
+  }, [held]);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!sent || held === undefined || !el) return;
+    // Reading a style starts the wordmark's fade, which the stylesheet gives it; the carry is already running.
+    getComputedStyle(el.querySelector(".new-session-wordmark") ?? el).opacity;
+    holdPartWay(el, held);
+  }, [sent, held]);
+  return (
+    <div ref={stage} className="stage gallery-stage">
+      <NewSessionScreen
+        {...newSession}
+        backends={oneBackend}
+        initialText="Fix the build"
+        forceFocus
+        starting={sent ? { state: "sending", progress: { phase: "starting" } } : undefined}
+      />
+    </div>
+  );
+}
+
 /** Room beneath a specimen for a chip's open choices, which lie over what follows. */
 const room = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** Room beneath for the arrange menu, open. */
@@ -1985,6 +2017,9 @@ const entries: Entry[] = [
         <NewSessionScreen {...newSession} backends={oneBackend} adding={{ state: "failed", message: "D:\\Projects\\nowhere does not exist" }} />,
       ],
       ["Ready, at the defaults", <NewSessionScreen {...newSession} backends={oneBackend} forceFocus />],
+      // FLOW-NEW-SESSION-R56: the first send carries the column to the foot, where it waits while the session starts.
+      ["The first send, the column a quarter of the way to the foot", <FirstSend held={1 / 4} />],
+      ["The first send, waiting at the foot while the backend starts", <FirstSend />],
       ["Project without version control", <NewSessionScreen {...newSession} backends={oneBackend} projectId="p3" />],
       ["Backend missing, beside one available", room(<NewSessionScreen {...newSession} open="backend" />)],
       // FLOW-SIGN-IN-R02: a signed-out backend reads Signed out, shown and not choosable; alone, the chip reads No

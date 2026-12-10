@@ -106,6 +106,11 @@ interface ComposerProps {
   force?: "hover" | "focus";
   /** Whether the composer takes focus when it appears: when a session opens (FLOW-NEW-SESSION). Off in the gallery. */
   autoFocus?: boolean;
+  /**
+   * It takes the place of a focused composer, as a new session's takes the new-session screen's (FLOW-NEW-SESSION-R56):
+   * its edge and focal glow are there from its first frame, not faded in, so the box does not blink as it changes hands.
+   */
+  takesOver?: boolean;
   /** The words, for a screen that returns focus to them, as after the folder dialog or the trust question. */
   inputRef?: Ref<HTMLTextAreaElement>;
 }
@@ -114,7 +119,7 @@ interface ComposerProps {
  * Where the user writes to the agent (docs/design/COMPOSER.md): the status line above the box, and the box holding
  * attach, the words and send. Enter sends; Shift+Enter starts a new line (FLOW-SEND-MESSAGE-R01).
  */
-export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef }: ComposerProps) {
+export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
   // Its own draft, made once, unless its session holds one.
   const [own] = useState(() => localDraft({ text: initialText, attachments: initialAttachments ?? [] }));
   const store = draft ?? own;
@@ -123,6 +128,18 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const setAttachments = (update: (now: readonly Attached[]) => readonly Attached[]) => store.set((d): Draft => ({ ...d, attachments: update(d.attachments) }));
   const words = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => words.current as HTMLTextAreaElement);
+  // Taking focus as it is drawn with words already in the box, as a new session's composer does with what was written
+  // while it started (FLOW-NEW-SESSION-R56), the caret goes after them, so typing goes on where it left off. Its
+  // focus is taken by then: React focuses the words before their composer's layout effects run.
+  useLayoutEffect(() => {
+    const el = words.current;
+    if (autoFocus && el && document.activeElement === el) el.setSelectionRange(el.value.length, el.value.length);
+    // Once, as it is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Taking over, its paint holds still until it has been drawn once (the stylesheet reads `data-taking-over`).
+  const [takingOver, setTakingOver] = useState(takesOver === true);
+  useEffect(() => setTakingOver(false), []);
   const busy = sending?.state === "sending";
   // Images that fit alone but not with those before them, derived so a removal clears them (R10).
   const over = overInline(attachments);
@@ -298,6 +315,7 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
         aria-label={t("composer.name")}
         data-unavailable={unavailable !== undefined || undefined}
         data-quiet-focus={quietFocus || undefined}
+        data-taking-over={takingOver || undefined}
         data-force={force}
         onSubmit={(event) => {
           event.preventDefault();
