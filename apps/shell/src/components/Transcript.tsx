@@ -104,6 +104,11 @@ export function Transcript({
   };
 
   const tools = useToolContext(transcript.items, workspace, now);
+  // Watching: the stream is live, caught up, and past what the last subscribe brought of what was missed.
+  const arrivals = useArrivals(
+    transcript.items,
+    stream.state === "live" && !view.catchingUp && (view.liveFrom === undefined || transcript.lastSeq > view.liveFrom),
+  );
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.
   const live = stream.state !== "offline";
@@ -139,6 +144,8 @@ export function Transcript({
               key={item.key}
               item={item}
               answer={answerTo(item, answers)}
+              arrived={arrivals.arrived.has(item.key) || undefined}
+              arriving={arrivals.arriving.has(item.key) || undefined}
               tools={tools}
               live={live}
               onDecide={onDecide}
@@ -160,6 +167,44 @@ export function Transcript({
       </div>
     </section>
   );
+}
+
+/** What arrived while the person watches (useArrivals). */
+interface Arrivals {
+  /** The messages to the agent that arrived live, for as long as the transcript is drawn: each fades in once. */
+  arrived: ReadonlySet<string>;
+  /** The items new or changed in this change, which arrived live. */
+  arriving: ReadonlySet<string>;
+}
+
+/**
+ * Which items arrived live, while the person watches (DESIGN.md, Motion: a sent message, streaming prose): those new
+ * or changed in a change drawn while the stream is live, caught up, and past what the last subscribe brought of what
+ * was missed. What the transcript shows as it is first drawn (a session chosen again, R18), the change that ends a
+ * catch-up (R19), and what a subscribe again after a gap or a reconnect brings is not watched arriving, so it appears
+ * at once. Each change looks at every item once, by identity: an item keeps its identity until its own event
+ * changes it.
+ */
+function useArrivals(items: readonly Item[], live: boolean): Arrivals {
+  const state = useRef<{ seen: Map<string, Item>; arrived: Set<string>; items?: readonly Item[]; arriving: ReadonlySet<string> }>(undefined);
+  // What the transcript shows as it is first drawn was there already, whatever the stream says.
+  const watching = state.current !== undefined && live;
+  state.current ??= { seen: new Map(), arrived: new Set(), arriving: new Set() };
+  const s = state.current;
+  // Drawn again with the same items (React's strict mode, or a change elsewhere): nothing arrived since.
+  if (s.items === items) return s;
+  const arriving = new Set<string>();
+  for (const item of items) {
+    const before = s.seen.get(item.key);
+    if (before === item) continue;
+    s.seen.set(item.key, item);
+    if (!watching) continue;
+    arriving.add(item.key);
+    if (before === undefined && item.kind === "user") s.arrived.add(item.key);
+  }
+  s.items = items;
+  s.arriving = arriving;
+  return s;
 }
 
 /** What tool cards share, and which calls sit inside another's card rather than in the turn. */
@@ -209,6 +254,10 @@ const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.le
 interface BlockProps {
   item: Item;
   answer?: Answer;
+  /** A message to the agent that arrived live: its bubble fades in. */
+  arrived?: true;
+  /** The item arrived or changed live in this change: the agent's words it gained fade in. */
+  arriving?: true;
   /** What tool cards share; unchanged while only text streams. */
   tools: Tools;
   /** Whether answers can reach Core now. */
@@ -247,10 +296,10 @@ function MessageAttachments({ attachments }: { attachments: readonly MessageAtta
 }
 
 /** A user's message (DESIGN.md, Layout): its attachments above its words. */
-function UserBubble({ item }: { item: Extract<Item, { kind: "user" }> }) {
+function UserBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; arrived?: true }) {
   return (
     // A bubble with no label: its place says who wrote it, and assistive technology hears "You" (DESIGN.md, Layout).
-    <div className="transcript-user" role="group" aria-label={t("transcript.userLabel")}>
+    <div className="transcript-user" role="group" aria-label={t("transcript.userLabel")} data-arrived={arrived}>
       {item.attachments && <MessageAttachments attachments={item.attachments} />}
       {item.text !== "" && <p className="transcript-text">{item.text}</p>}
     </div>
@@ -261,11 +310,11 @@ function UserBubble({ item }: { item: Extract<Item, { kind: "user" }> }) {
  * A message another session sent this one (FLOW-CO-WORK-R02): where the person's own sits, since it is a message to
  * the agent as theirs is, but its own bubble, headed by the session that sent it, so it is never read as theirs.
  */
-function PeerBubble({ item }: { item: Extract<Item, { kind: "user" }> }) {
+function PeerBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; arrived?: true }) {
   const label = item.peer === undefined ? t("transcript.peerUnnamedLabel") : t("transcript.peerLabel", { name: item.peer });
   const from = item.peer === undefined ? t("transcript.peerUnnamedFrom") : t("transcript.peerFrom", { name: item.peer });
   return (
-    <div className="transcript-user transcript-peer" role="group" aria-label={label}>
+    <div className="transcript-user transcript-peer" role="group" aria-label={label} data-arrived={arrived}>
       <p className="transcript-peer-from" aria-hidden="true">
         <Icon icon={MessagesSquare} size="icon-xs" />
         <span className="transcript-peer-name">{from}</span>
@@ -279,13 +328,13 @@ function PeerBubble({ item }: { item: Extract<Item, { kind: "user" }> }) {
  * One block. Memoised: items keep their identity until their own event
  * changes them, so a streamed delta re-renders one block, not the page.
  */
-const Block = memo(function Block({ item, answer, tools, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
+const Block = memo(function Block({ item, answer, arrived, arriving, tools, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
   switch (item.kind) {
     case "user":
-      return item.origin === "peer_session" ? <PeerBubble item={item} /> : <UserBubble item={item} />;
+      return item.origin === "peer_session" ? <PeerBubble item={item} arrived={arrived} /> : <UserBubble item={item} arrived={arrived} />;
     case "assistant":
       // Formatted text, never HTML (FLOW-READ-TRANSCRIPT-R01).
-      return <AgentText text={item.text} onOpenLink={onOpenLink} item={item} />;
+      return <AgentText text={item.text} onOpenLink={onOpenLink} item={item} arriving={arriving} />;
     case "thinking":
       return <ThinkingRow item={item} />;
     case "tool":

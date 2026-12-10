@@ -73,6 +73,22 @@ describe("follow", () => {
     ]);
   });
 
+  it("says up to which event a subscribe brings what was missed, so what arrives up to it is not shown arriving live", async () => {
+    let held = 7;
+    const { follower, last } = following({ "session.subscribe": () => Promise.resolve({ last_seq: held }) });
+    follower.attached();
+    await settle();
+    expect(last().liveFrom).toBe(7);
+    for (const event of replay.slice(0, 8)) follower.receive(event);
+    // The connection drops and comes back: Core held up to event 11 when it answered the new subscribe.
+    follower.detached();
+    held = 11;
+    follower.attached();
+    await settle();
+    expect(last().stream).toEqual({ state: "live" });
+    expect(last().liveFrom).toBe(11);
+  });
+
   it("applies only this session's events", () => {
     const { follower, last } = following();
     const other = { ...(replay[5] as (typeof replay)[number]), session_id: "s-other" };

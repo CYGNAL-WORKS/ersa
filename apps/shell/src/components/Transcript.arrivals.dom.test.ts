@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+// What arrives in the transcript while the person watches fades in (DESIGN.md, Motion: a sent message, streaming
+// prose): a message's bubble, and each piece of the agent's text as it arrives. What was there when the transcript was
+// drawn, what a catch-up brings in one change, and what arrives while the stream is not live, appear at once.
+
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Envelope, Event } from "../protocol/agent-events.gen";
+import type { SessionView } from "../session/follow";
+import { EVENT_VERSION, type Transcript as Model, apply, emptyTranscript } from "../session/transcript";
+import { Transcript } from "./Transcript";
+
+const envelope = (seq: number, event: Event, input: "live" | "record" = "live"): Envelope => ({
+  v: EVENT_VERSION,
+  session_id: "s1",
+  seq,
+  ts: "2026-12-10T09:00:00.000Z",
+  source: { backend: "claude-code", backend_version: "2.1.316", input },
+  event,
+});
+const said = (seq: number, text: string, input: "live" | "record" = "live") => envelope(seq, { type: "user.message", origin: "human", text }, input);
+const wrote = (seq: number, block: string, text: string, final = false, input: "live" | "record" = "live") =>
+  envelope(seq, { type: "assistant.text", block_id: block, text, final }, input);
+const peer = (seq: number, text: string) => envelope(seq, { type: "user.message", origin: "peer_session", peer: { session_id: "p1", name: "Docs" }, text });
+
+const history = [said(0, "Fix the reconnect.", "record"), wrote(1, "m1/0", "Fixed it.", true, "record")].reduce(apply, emptyTranscript);
+const more = (transcript: Model, ...envelopes: Envelope[]) => envelopes.reduce(apply, transcript);
+
+const live = { state: "live" } as const;
+const draw = (transcript: Model, stream: SessionView["stream"] = live, view: Partial<SessionView> = {}) =>
+  createElement(Transcript, {
+    title: "Fix the reconnect",
+    view: { id: "s1", transcript, stream, ...view },
+    onDecide: () => {},
+    onAnswer: () => {},
+  });
+
+const arrived = () => [...document.querySelectorAll("[data-arrived]")].map((el) => el.textContent);
+const pieces = () => [...document.querySelectorAll(".agent-text-arrived")].map((el) => el.textContent);
+const bubbles = () => [...document.querySelectorAll(".transcript-user")];
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("arrivals in the transcript", () => {
+  it("shows a session's history at once when it is drawn, with nothing fading", () => {
+    const { rerender } = render(draw(history));
+    expect(bubbles()).toHaveLength(1);
+    expect(arrived()).toEqual([]);
+    expect(pieces()).toEqual([]);
+    // Drawn again with nothing new, it stays still.
+    rerender(draw(history));
+    expect(arrived()).toEqual([]);
+    expect(pieces()).toEqual([]);
+  });
+
+  it("shows what a catch-up brings in one change at once, and fades only what arrives after", () => {
+    // A session chosen again: what the window kept, while it catches up, then what came since in one change.
+    const { rerender } = render(draw(history, { state: "subscribing" }, { catchingUp: true }));
+    const since = more(history, said(2, "And the retry?"), wrote(3, "m2/0", "Retry too."));
+    // Core held up to event 3 when it answered.
+    rerender(draw(since, { state: "subscribing" }, { catchingUp: true, liveFrom: 3 }));
+    rerender(draw(since, live, { liveFrom: 3 }));
+    expect(arrived()).toEqual([]);
+    expect(pieces()).toEqual([]);
+    // Then, watching, a new message arrives and fades: the first event after what was missed.
+    rerender(draw(more(since, said(4, "Thanks.")), live, { liveFrom: 3 }));
+    expect(arrived()).toEqual(["Thanks."]);
+  });
+
+  it("fades a sent message's bubble as it arrives, and keeps the bubbles before it still", () => {
+    const { rerender } = render(draw(history));
+    rerender(draw(more(history, said(2, "And the retry?"))));
+    expect(arrived()).toEqual(["And the retry?"]);
+    expect(bubbles()[0]?.hasAttribute("data-arrived")).toBe(false);
+  });
+
+  it("fades a message from another session as the person's own", () => {
+    const { rerender } = render(draw(history));
+    rerender(draw(more(history, peer(2, "Docs are done."))));
+    expect(document.querySelector(".transcript-peer")?.hasAttribute("data-arrived")).toBe(true);
+  });
+
+  it("fades the agent's text piece by piece as it grows, from transparent, each piece once", () => {
+    const { rerender } = render(draw(history));
+    let shown = more(history, wrote(2, "m2/0", "Retry"));
+    rerender(draw(shown));
+    expect(pieces()).toEqual(["Retry"]);
+    shown = more(shown, wrote(3, "m2/0", "Retry is fixed"));
+    rerender(draw(shown));
+    expect(pieces()).toEqual(["Retry", " is fixed"]);
+    // A change that leaves the text as it was adds no piece.
+    rerender(draw(more(shown, wrote(4, "m2/0", "Retry is fixed", true))));
+    expect(pieces()).toEqual(["Retry", " is fixed"]);
+    // The words read whole.
+    expect(document.querySelectorAll(".agent-text")[1]?.textContent).toBe("Retry is fixed");
+  });
+
+  it("fades only what a block from history gains while the person watches", () => {
+    // A reply still streaming when the session was chosen again: what it had shows at once, the rest fades.
+    const streaming = more(history, wrote(2, "m2/0", "Half of"));
+    const { rerender } = render(draw(streaming));
+    rerender(draw(more(streaming, wrote(3, "m2/0", "Half of it, then the rest"))));
+    expect(pieces()).toEqual([" it, then the rest"]);
+  });
+
+  it("fades several blocks that arrive in one change together, each as one piece", () => {
+    const { rerender } = render(draw(history));
+    rerender(draw(more(history, wrote(2, "m2/0", "One"), wrote(3, "m2/0", "One, two"), wrote(4, "m2/1", "Three"))));
+    expect(pieces()).toEqual(["One, two", "Three"]);
+  });
+
+  it("shows what a subscribe again brings of what was missed at once, and fades what arrives after it", () => {
+    const { rerender } = render(draw(history, live, { liveFrom: 1 }));
+    // The connection drops; subscribing again, Core answers that it holds up to event 3, then sends events 2 and 3,
+    // one change each, while the stream is live.
+    rerender(draw(history, { state: "offline" }, { liveFrom: 1 }));
+    rerender(draw(history, { state: "subscribing" }, { liveFrom: 1 }));
+    rerender(draw(history, live, { liveFrom: 3 }));
+    const missed = more(history, said(2, "And the retry?"));
+    rerender(draw(missed, live, { liveFrom: 3 }));
+    rerender(draw(more(missed, wrote(3, "m2/0", "Retry too.")), live, { liveFrom: 3 }));
+    expect(arrived()).toEqual([]);
+    expect(pieces()).toEqual([]);
+    rerender(draw(more(missed, wrote(3, "m2/0", "Retry too."), wrote(4, "m2/0", "Retry too. Done.")), live, { liveFrom: 3 }));
+    expect(pieces()).toEqual([" Done."]);
+  });
+
+  it("shows what arrives while the stream is offline or subscribing at once", () => {
+    const { rerender } = render(draw(history));
+    rerender(draw(more(history, said(2, "And the retry?")), { state: "subscribing" }));
+    expect(arrived()).toEqual([]);
+  });
+
+  it("fades streamed words inside formatting, a list and a code block, and never puts a piece between a list's items", () => {
+    const { rerender } = render(draw(history));
+    const first = "Steps:\n\n- **one**\n- two";
+    const shown = more(history, wrote(2, "m2/0", first));
+    rerender(draw(shown));
+    rerender(draw(more(shown, wrote(3, "m2/0", `${first}\n\n\`\`\`sh\npnpm test\n\`\`\``))));
+    // Every piece sits inside a block, never directly in a list.
+    for (const piece of document.querySelectorAll(".agent-text-arrived")) expect(piece.parentElement?.tagName).not.toBe("UL");
+    expect(pieces().join("")).toContain("one");
+    expect(document.querySelector(".code-block-code .agent-text-arrived")?.textContent).toBe("pnpm test");
+  });
+
+  // Last in this file: once the theme gives motion-stream, it is kept for the module's life.
+  it("stops fading a piece once motion-stream has passed, keeping its span, so it shows at once when its Markdown changes shape", () => {
+    document.documentElement.style.setProperty("--motion-stream", "1000ms");
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    let shown = more(history, wrote(2, "m2/0", "Try **again"));
+    rerender(draw(shown));
+    expect(pieces()).toEqual(["Try **again"]);
+    // A second later the first piece has faded; the next still fades.
+    now += 1_000;
+    shown = more(shown, wrote(3, "m2/0", "Try **again** now"));
+    rerender(draw(shown));
+    // One piece fades, the newest words; pieces are counted in characters as drawn, so as the emphasis's marks go
+    // from the words, it begins up to their four characters late.
+    expect(pieces()).toHaveLength(1);
+    expect(" now".endsWith(pieces()[0] ?? "-")).toBe(true);
+    // The first piece's words, drawn afresh in bold as the emphasis closed, stay still, in their spans.
+    expect(document.querySelector("strong")?.textContent).toBe("again");
+    expect(document.querySelector("strong [data-piece]")?.classList.contains("agent-text-arrived")).toBe(false);
+  });
+});

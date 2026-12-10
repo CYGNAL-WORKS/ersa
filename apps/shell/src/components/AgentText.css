@@ -176,3 +176,9 @@
 .code-block-code code {
   font: inherit;
 }
+
+/* A piece of the words that arrived live, while the person watches, fades from transparent to full ink, with no
+   movement (DESIGN.md, Motion: streaming prose). */
+.agent-text-arrived {
+  animation: motion-fade var(--motion-stream) var(--motion-ease-out);
+}

@@ -2,7 +2,7 @@
 // three primitives, presence, size ease and reorder, which start every animation script starts through `play`.
 
 export { breatheOnce } from "./cue";
-export { holdPartWay, reducedMotion } from "./play";
+export { holdPartWay, milliseconds, reducedMotion } from "./play";
 export { type Exit, Presence, usePresence } from "./presence";
 export { type SizeChange, SizeEase, useSizeEase } from "./sizeEase";
 export { type Place, arrive, placesOf, rearrange } from "./reorder";
