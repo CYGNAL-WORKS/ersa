@@ -1,4 +1,4 @@
-/* A quiet button: surface and line. The primary variant, for the one action a moment asks for, takes the accent.
+/* A quiet button: surface and line. The primary variant, for the one action a moment asks for, takes material-primary.
    `data-force` lets the gallery show a state without a pointer. */
 
 .button {
@@ -41,24 +41,26 @@
   cursor: default;
 }
 
-/* Primary: the accent, with its own ink. States change the edge, never the fill. */
+/* Primary: material-primary, lit from the top, with an accent edge and accent-ink words (DESIGN.md, Elevation &
+   Depth). As the composer's send, the primary button made square, the pointer's veil lies over the fill; a colour can
+   only be a lower layer, so the veil is laid on as a gradient. The edge turns ink-faint under the pointer and ink-muted
+   pressed, as an edged control's does (DESIGN.md, Pointer and press). */
 .button[data-variant="primary"] {
   color: var(--color-accent-ink);
-  background: var(--color-accent);
+  background: var(--material-primary);
   border-color: var(--color-accent);
 }
 
-/* The edge strengthens from hover to pressed, as the quiet button's does. */
 .button[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]):where(:not(:focus-visible)),
 .button[data-variant="primary"][data-force="hover"] {
-  background: var(--color-accent);
-  border-color: var(--color-ink-muted);
+  background: linear-gradient(var(--material-hover), var(--material-hover)), var(--material-primary);
+  border-color: var(--color-ink-faint);
 }
 
 .button[data-variant="primary"]:active:not(:disabled, [aria-disabled="true"]),
 .button[data-variant="primary"][data-force="pressed"] {
-  background: var(--color-accent);
-  border-color: var(--color-ink);
+  background: linear-gradient(var(--material-pressed), var(--material-pressed)), var(--material-primary);
+  border-color: var(--color-ink-muted);
 }
 
 /* Focus on a filled button turns its edge to ink: an accent edge would vanish into the accent fill. */

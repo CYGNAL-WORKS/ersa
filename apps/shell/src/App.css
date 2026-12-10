@@ -47,8 +47,11 @@
   min-height: 0;
 }
 
-/* The stage takes what the workbench leaves; its pages (the sessions page over the session behind it) share one cell. */
+/* The stage takes what the workbench leaves; its pages (the sessions page over the session behind it) share one cell.
+   It is the canvas the transcript reads on, so it carries the canvas's faint wash (DESIGN.md, Elevation & Depth): sized
+   to this region, since the rail and the workbench are panes over the window's edges. */
 .stages {
+  background: var(--material-wash);
   display: grid;
   flex: 1;
   min-width: 0;

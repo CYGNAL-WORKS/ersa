@@ -165,13 +165,14 @@
   border-top: var(--line-hairline) solid var(--color-line);
 }
 
+/* A card: lit from the top on the tile's material, with a line edge (DESIGN.md, Elevation & Depth). */
 .transcript-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
   min-width: 0;
   padding: var(--space-md);
-  background: var(--color-surface);
+  background: var(--material-tile);
   border: var(--line-hairline) solid var(--color-line);
   border-radius: var(--radius-md);
 }
