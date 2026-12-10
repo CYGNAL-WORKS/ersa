@@ -12,15 +12,6 @@ body {
   line-height: var(--type-ui-leading);
 }
 
-/* Every number the interface shows: mono, tabular figures (DESIGN.md, the instrument readout). */
-.readout {
-  font-family: var(--type-mono-family);
-  font-size: var(--type-mono-size);
-  line-height: var(--type-mono-leading);
-  font-variant-numeric: tabular-nums;
-  font-variant-ligatures: none;
-}
-
 /* Paths and anything else the user may copy. Ligatures off, so code shows the characters that were typed. */
 .mono {
   font-family: var(--type-mono-family);

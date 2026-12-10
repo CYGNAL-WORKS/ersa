@@ -13,6 +13,12 @@
   height: var(--size-ring);
 }
 
+/* The readout beside the gauge: its container's face (ui-small in the session controls and the shelf), with tabular
+   figures so the digits hold still as the share changes (DESIGN.md, Typography). */
+.context-ring-readout {
+  font-variant-numeric: tabular-nums;
+}
+
 /* A tile's ring, smaller and with no readout. */
 .context-ring[data-size="ring-sm"] .context-ring-gauge {
   width: var(--size-ring-sm);

@@ -76,7 +76,7 @@ export function QuitQuestion({ busy, onQuit, onCancel, quitting = false, failed,
           <>Ersa could not count the sessions. Any session working or waiting for you will stop. Closing the window instead keeps them running.</>
         ) : (
           <>
-            <span className="readout">{busy}</span> {busy === 1 ? "session is" : "sessions are"} working or waiting for you, and will stop.
+            <span className="quit-question-count">{busy}</span> {busy === 1 ? "session is" : "sessions are"} working or waiting for you, and will stop.
             Closing the window instead keeps {busy === 1 ? "it" : "them"} running.
           </>
         )}
