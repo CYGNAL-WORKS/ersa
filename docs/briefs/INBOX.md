@@ -14,5 +14,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-12-10 none: COMPOSER.md (The session controls) gives an unavailable chip only `ink-faint` and no change under the pointer, and DESIGN.md gives a disabled quiet button or icon button no cue beyond text color, so a dead control reads as usable (#96). Meanwhile `tokens.pending.yaml` adds `opacity-disabled` (0.6), and a disabled chip, quiet button (primary included) and icon button keep `ink-faint` and fade as a whole to it, edge, fill, icon and chevron with them, as VS Code and Claude Desktop fade a disabled control. Send with nothing to send keeps its own look (no fill, a `line` edge).
-- [ ] 2026-12-10 none: COMPOSER.md gives the composer's send the ink veils (`material-hover`, `material-pressed`) under the pointer and pressed, which barely change a light accent in dark (#96). Meanwhile send lays `material-primary-hover` and `material-primary-pressed` over `material-primary`, as the primary button does.

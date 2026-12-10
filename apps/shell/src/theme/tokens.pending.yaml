@@ -1,3 +1,0 @@
-opacity:
-  # How far a disabled control fades as a whole, edge, fill, icon and words together: a cue beyond its text color.
-  disabled: 0.6
