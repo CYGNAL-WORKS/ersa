@@ -207,7 +207,7 @@ function wrap(value: string, from: number, starts: readonly number[], since: rea
   const first = starts[0];
   if (first === undefined || to <= first) return [{ type: "text", value }];
   // Where the text is cut: at each piece's start inside it.
-  const cuts = [...new Set([from, ...starts.filter((start) => start > from && start < to), to])];
+  const cuts = [from, ...starts.filter((start) => start > from && start < to), to];
   const parts: TreeNode[] = [];
   for (let i = 0; i < cuts.length - 1; i++) {
     const cut = cuts[i]!;
