@@ -232,6 +232,23 @@ describe("arrivals in the transcript", () => {
     expect(pieces()).toEqual([" then run it", ", ok"]);
   });
 
+  // A link whose address repeats its label or the words before it: only what each change wrote fades.
+  it.each([
+    ["See [docs](https://example.com/do", "See [docs](https://example.com/docs)", []],
+    ["See [READ", "See [README.md](README.md) next", ["ME.md", " next"]],
+    ["Read the", "Read the [guide](https://example.com/guide)", ["guide"]],
+    ["Visit https://exa", "Visit https://example.com now", ["mple.com", " now"]],
+  ])("fades only what a change wrote after %j: %j", (first, then, fades) => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    const shown = more(history, wrote(2, "m2/0", first));
+    rerender(draw(shown));
+    now += 2_000;
+    rerender(draw(more(shown, wrote(3, "m2/0", then))));
+    expect(pieces()).toEqual(fades);
+  });
+
   it("fades the full stop after a link whose address held one", () => {
     let now = 5_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);

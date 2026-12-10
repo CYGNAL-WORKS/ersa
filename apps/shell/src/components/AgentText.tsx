@@ -33,7 +33,7 @@ export function isOpenable(href: string): boolean {
  * by the item, which keeps its identity until its own event changes it, so a message still streaming is let go with
  * the item each delta replaces.
  */
-const built = new WeakMap<object, { text: string; onOpenLink?: OpenLink; element: ReactElement; drawn: string }>();
+const built = new WeakMap<object, { text: string; onOpenLink?: OpenLink; element: ReactElement }>();
 
 /**
  * The agent's words as formatted text (FLOW-READ-TRANSCRIPT-R01; docs/design/TRANSCRIPT.md, Formatted text): Markdown
@@ -60,22 +60,18 @@ export const AgentText = memo(function AgentText({
   const pieces = usePieces(text, arriving);
   const element = useMemo(() => {
     // Words with pieces fading are never kept: drawn again later, as history, they appear at once.
-    const fading = pieces.starts.length > 0 || pieces.next !== undefined;
+    const fading = pieces.starts.length > 0;
     const kept = item && !fading && built.get(item);
-    if (kept && kept.text === text && kept.onOpenLink === onOpenLink) {
-      // The words as drawn when built, against which a piece that arrives next is placed.
-      pieces.drawn = kept.drawn;
-      return kept.element;
-    }
+    if (kept && kept.text === text && kept.onOpenLink === onOpenLink) return kept.element;
     // The sync Markdown component is a plain function of its props, with no hooks, so its element can be kept.
     const fresh = Markdown({
       remarkPlugins: PLUGINS,
-      // Counts the words' characters as drawn, and wraps each piece in its own span, which fades.
+      // Wraps each piece in spans of its own, which fade.
       rehypePlugins: [[markPieces, pieces]],
       components: stableComponents(onOpenLink),
       children: text,
     });
-    if (item && !fading) built.set(item, { text, onOpenLink, element: fresh, drawn: pieces.drawn });
+    if (item && !fading) built.set(item, { text, onOpenLink, element: fresh });
     return fresh;
     // `pieces` is one object for the component's life; a new piece comes with new text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,17 +80,13 @@ export const AgentText = memo(function AgentText({
 });
 
 /**
- * Where each piece of the words that arrived live begins, counted in characters of the words as drawn (not as
- * written, since Markdown's marks are not drawn and a code block's text has no place in the source), and when it
- * arrived; the words as last drawn, and as last written; and the piece that has just arrived, until the words are
- * drawn and it is placed: when it came, and what it added to the words as written.
+ * Where each piece of the words that arrived live begins in the words as written (where they ended before the change
+ * that brought it), and when it arrived; and the words as last written.
  */
 interface Pieces {
   starts: number[];
   at: number[];
-  drawn: string;
   text: string;
-  next?: { at: number; added: string };
 }
 
 /**
@@ -104,67 +96,19 @@ interface Pieces {
 function usePieces(text: string, arriving: boolean | undefined): Pieces {
   const pieces = useRef<Pieces>(undefined);
   if (pieces.current === undefined) {
-    // First drawn: arriving, all of it fades; else it was there already. What it comes to is kept as it is drawn.
+    // First drawn: arriving, all of it fades; else it was there already.
     const whole = arriving && text !== "";
-    pieces.current = { starts: whole ? [0] : [], at: whole ? [performance.now()] : [], drawn: "", text };
+    pieces.current = { starts: whole ? [0] : [], at: whole ? [performance.now()] : [], text };
   } else if (text !== pieces.current.text) {
-    // Grown while the person watches: a new piece, placed once the words are drawn. Drawn twice for one change
+    // Grown while the person watches: what it wrote from where the words ended is a piece. Drawn twice for one change
     // (React's strict mode), the second sees the text already taken.
     if (arriving && text.length > pieces.current.text.length) {
-      pieces.current.next = { at: performance.now(), added: text.slice(pieces.current.text.length) };
+      pieces.current.starts.push(pieces.current.text.length);
+      pieces.current.at.push(performance.now());
     }
     pieces.current.text = text;
   }
   return pieces.current;
-}
-
-const blank = (c: string | undefined) => c !== undefined && /\s/.test(c);
-
-/**
- * Where the words a change added begin in the words as drawn now. Walking back from the end, each drawn character is
- * found, in order, among the characters the change added as written, so their marks, drawn or not, are passed over
- * and the words shown before are never taken for new. White space is drawn where Markdown puts it (between a list's
- * items, a table's cells), not where it was written, so it is passed over too; the new words take the spaces just
- * before them on their line.
- */
-function newWordsIn(drawn: string, added: string): number {
-  let start = drawn.length;
-  let j = added.length - 1;
-  for (let i = drawn.length - 1; i >= 0; i--) {
-    if (blank(drawn[i])) continue;
-    while (j >= 0 && added[j] !== drawn[i]) j--;
-    if (j < 0) break;
-    j--;
-    start = i;
-  }
-  while (start > 0 && start < drawn.length && (drawn[start - 1] === " " || drawn[start - 1] === "\t")) start--;
-  return start;
-}
-
-/**
- * Where each place in the words as last drawn is in the words as drawn now, before `end`, where the new words begin:
- * the two are matched in order, character by character, passing over white space and what is no longer drawn, such
- * as an emphasis's or a link's marks once it closes. A place maps to where the first character kept at or after it now
- * is, or, when none is, to `end`.
- */
-function movedIn(before: string, drawn: string, end: number): (place: number) => number {
-  const to = new Array<number>(before.length + 1).fill(-1);
-  let i = 0;
-  for (let j = 0; j < before.length; j++) {
-    if (i < end && before[j] === drawn[i]) {
-      to[j] = i++;
-      continue;
-    }
-    if (blank(before[j])) continue;
-    while (i < end && blank(drawn[i])) i++;
-    if (i < end && before[j] === drawn[i]) to[j] = i++;
-  }
-  let next = end;
-  for (let j = before.length; j >= 0; j--) {
-    if (to[j]! >= 0) next = to[j]!;
-    to[j] = next;
-  }
-  return (place) => to[Math.min(place, before.length)]!;
 }
 
 /** The class of a piece's span while it fades; its stylesheet gives it the stream's fade. */
@@ -183,74 +127,92 @@ function fadeLength(): number {
   return streamMs ?? Infinity;
 }
 
+/** Where a node of the drawn tree came from in the words as written, when Markdown says. */
+const placeOf = (node: TreeNode) => {
+  const { start, end } = node.position ?? {};
+  return start?.offset !== undefined && end?.offset !== undefined ? { start: start.offset, end: end.offset } : undefined;
+};
+
 /**
- * A rehype plugin: keeps the words as drawn (every text in the drawn tree, in order) in `pieces.drawn`, places the
- * pieces in them, and puts the text from each piece's start in a span of its own. A piece still fading has the fade's class, so it fades from when
- * it arrived; one that has faded keeps its span without it, so the spans after it keep their place, and so their fade,
- * and a piece drawn afresh as its Markdown changes shape (an emphasis or a table closing) shows at once rather than
- * fading again. Text that is only white space is never wrapped: between a list's items or a table's cells a span has
- * no place.
+ * Where each character of a drawn text was written, between `from` and `to` in the words as written: each is found in
+ * order, passing over what is written but not drawn (a mark, an escape, an indent). One not found there takes the
+ * place the search stands at, so one odd character never throws off the rest.
+ */
+function writtenAt(value: string, source: string, from: number, to: number): number[] {
+  const places: number[] = [];
+  let k = from;
+  for (const c of value) {
+    const found = source.indexOf(c, k);
+    if (found >= 0 && found < to) {
+      places.push(found);
+      k = found + 1;
+    } else {
+      places.push(k);
+    }
+  }
+  return places;
+}
+
+/**
+ * A rehype plugin: puts each piece's words in spans of their own. Each drawn character's place in the words as written
+ * is found within the text node it is in, which Markdown places in the source (a code block's or an autolink's text,
+ * which it doesn't, within the nearest element it does, from where the text before it ended), so a piece is exactly
+ * what its change wrote whatever shape Markdown gives the words, and a link's address, never drawn, is never matched.
+ * A piece still fading has the fade's class, so it fades from when it arrived; one that has faded keeps its span
+ * without it, so the spans after it keep their place, and so their fade, and a piece drawn afresh as its Markdown
+ * changes shape shows at once rather than fading again. Text that is only white space is never wrapped: between a
+ * list's items or a table's cells a span has no place.
  */
 function markPieces(pieces: Pieces) {
   return (tree: TreeNode) => {
-    const drawn = textOf(tree);
-    const before = pieces.drawn;
-    pieces.drawn = drawn;
-    // Words with no piece, as history is, are only kept as drawn: every message of a long session is parsed so.
-    if (pieces.starts.length === 0 && pieces.next === undefined) return;
-    // The new piece from where the words it added begin; each piece before it where its words now are, since
-    // Markdown may have stopped drawing marks, or drawn white space, before them.
-    const end = pieces.next ? newWordsIn(drawn, pieces.next.added) : drawn.length;
-    // (Words first drawn here have no place before; a piece they began with stays at their start.)
-    if (before !== "") pieces.starts = pieces.starts.map(movedIn(before, drawn, end));
-    if (pieces.next !== undefined) {
-      if (end < drawn.length) {
-        pieces.starts.push(end);
-        pieces.at.push(pieces.next.at);
-      }
-      pieces.next = undefined;
-    }
+    // Words with no piece, as history is, are drawn as they are: every message of a long session is parsed so.
+    if (pieces.starts.length === 0) return;
     const now = performance.now();
     const fading = pieces.at.map((at) => now - at < fadeLength());
-    let at = 0;
-    const visit = (node: TreeNode) => {
+    // How far through the words as written the text drawn so far came from.
+    let read = 0;
+    const visit = (node: TreeNode, within: { start: number; end: number }) => {
       if (!node.children) return;
       node.children = node.children.flatMap((child) => {
+        const place = placeOf(child);
         if (child.type !== "text") {
-          visit(child);
+          if (place) read = Math.max(read, place.start);
+          visit(child, place ?? within);
           return [child];
         }
         const value = child.value ?? "";
-        const from = at;
-        at += value.length;
-        return wrap(value, from, pieces.starts, pieces.at, fading);
+        const from = place ? place.start : Math.max(read, within.start);
+        const places = writtenAt(value, pieces.text, from, place ? place.end : within.end);
+        read = Math.max(read, place ? place.end : (places.at(-1) ?? from) + 1);
+        return wrap(value, places, pieces.starts, pieces.at, fading);
       });
     };
-    visit(tree);
+    visit(tree, { start: 0, end: pieces.text.length });
   };
 }
 
 /**
- * A text that begins `from` characters into the words, split where pieces begin, each piece's part in its span, which
- * names when its piece arrived (`since`).
+ * A drawn text, each character with its place in the words as written, cut where it passes from one piece to the next:
+ * each piece's part in its span, which names when its piece arrived (`since`).
  */
-function wrap(value: string, from: number, starts: readonly number[], since: readonly number[], fading: readonly boolean[]): TreeNode[] {
-  const to = from + value.length;
-  const first = starts[0];
-  if (first === undefined || to <= first) return [{ type: "text", value }];
-  // Where the text is cut: at each piece's start inside it.
-  const cuts = [from, ...starts.filter((start) => start > from && start < to), to];
+function wrap(value: string, places: readonly number[], starts: readonly number[], since: readonly number[], fading: readonly boolean[]): TreeNode[] {
+  // The piece a place belongs to: the last that begins at or before it; -1 before the first.
+  const pieceAt = (place: number) => {
+    let piece = -1;
+    while (piece + 1 < starts.length && starts[piece + 1]! <= place) piece++;
+    return piece;
+  };
   const parts: TreeNode[] = [];
-  for (let i = 0; i < cuts.length - 1; i++) {
-    const cut = cuts[i]!;
-    const part = value.slice(cut - from, cuts[i + 1]! - from);
-    if (cut < first || part.trim() === "") {
+  let from = 0;
+  for (let i = 1; i <= value.length; i++) {
+    const piece = pieceAt(places[from]!);
+    if (i < value.length && pieceAt(places[i]!) === piece) continue;
+    const part = value.slice(from, i);
+    from = i;
+    if (piece < 0 || part.trim() === "") {
       parts.push({ type: "text", value: part });
       continue;
     }
-    // The piece this part belongs to: the last that begins at or before it.
-    let piece = 0;
-    while (piece + 1 < starts.length && starts[piece + 1]! <= cut) piece++;
     const properties: Record<string, unknown> = { dataPiece: true, dataSince: since[piece], ...(fading[piece] ? { className: [PIECE] } : {}) };
     parts.push({ type: "element", tagName: "span", properties, children: [{ type: "text", value: part }] });
   }
@@ -366,7 +328,14 @@ export function AgentLink({
 }
 
 /** A minimal view of the drawn tree's nodes, enough to read a code block's text and wrap a piece's. */
-type TreeNode = { type: string; value?: string; tagName?: string; properties?: Record<string, unknown>; children?: TreeNode[] };
+type TreeNode = {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: TreeNode[];
+  position?: { start?: { offset?: number }; end?: { offset?: number } };
+};
 
 /** The text under a node, as it was written. */
 function textOf(node: TreeNode | undefined): string {
