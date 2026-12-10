@@ -247,11 +247,19 @@ describe("arrivals in the transcript", () => {
     let now = 5_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const { rerender } = render(draw(history));
-    const shown = more(history, wrote(2, "m2/0", "- alpha\n- beta"));
+    let shown = more(history, wrote(2, "m2/0", "- alpha"));
     rerender(draw(shown));
-    now += 2_000;
-    rerender(draw(more(shown, wrote(3, "m2/0", "- alpha\n- beta\n\n- gamma"))));
-    expect(pieces()).toEqual(["gamma"]);
+    now += 100;
+    shown = more(shown, wrote(3, "m2/0", "- alpha\n- beta"));
+    rerender(draw(shown));
+    // 200 ms on, the list turns loose: the items shown keep their fades where they were, and only the new one starts.
+    now += 200;
+    rerender(draw(more(shown, wrote(4, "m2/0", "- alpha\n- beta\n\n- gamma"))));
+    expect(fadesFrom()).toEqual([
+      ["alpha", "-300ms"],
+      ["beta", "-200ms"],
+      ["gamma", "0ms"],
+    ]);
   });
 
   it("keeps the words of a paragraph that becomes a table where their fade was, adding no piece", () => {
