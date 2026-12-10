@@ -12,6 +12,12 @@
 //!   slow to say why it can't run, then writes `RESUME_FAILED` to stderr and
 //!   exits 1. So a check decides when the start fails. Detection and new
 //!   sessions, which pass no `--resume`, are not touched.
+//! - With a file named `ersa-stand-in-start` in its working folder, as a
+//!   check puts in a project's folder, its start waits while the file says
+//!   `hold` (50 s at most, within Core's minute for the handshake), as a CLI
+//!   slow to start; `fail` makes it write `START_FAILED` to stderr and exit 1,
+//!   and anything else lets it start. Detection runs in Core's own folder,
+//!   so only a session in that project waits.
 //! - With `ERSA_STAND_IN_ANSWER` set, it answers the host's `initialize`
 //!   request with one model, the CLI's own `default` entry, so detection
 //!   lists it and the session starts and takes messages; that entry
@@ -70,6 +76,9 @@ use std::io::{BufRead, Read, Write};
 /// Why a resume fails while `ERSA_STAND_IN_FAIL_RESUME`'s file is there.
 const RESUME_FAILED: &str = "This stand-in was told not to resume.";
 
+/// Why a start fails when its working folder's `ersa-stand-in-start` says `fail`.
+const START_FAILED: &str = "This stand-in was told not to start.";
+
 /// What the stand-in says when asked to sign in, which it never does.
 const SIGN_IN_REFUSED: &str = "This stand-in doesn't sign in.";
 use std::process::{Command, Stdio};
@@ -106,6 +115,19 @@ fn main() {
         }
         eprintln!("{RESUME_FAILED}");
         std::process::exit(1);
+    }
+    // Held while its folder's gate says `hold`, so a check sees a start that
+    // takes a moment, then lets it start or makes it fail.
+    let gate = std::path::Path::new("ersa-stand-in-start");
+    for _ in 0..500 {
+        match std::fs::read_to_string(gate).map(|said| said.trim().to_owned()) {
+            Ok(said) if said == "hold" => std::thread::sleep(Duration::from_millis(100)),
+            Ok(said) if said == "fail" => {
+                eprintln!("{START_FAILED}");
+                std::process::exit(1);
+            }
+            _ => break,
+        }
     }
     let me = std::env::current_exe().expect("the stand-in's own path");
     // Never waited on: it outlives this process until Core ends it.

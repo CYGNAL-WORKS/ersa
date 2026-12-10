@@ -11,10 +11,11 @@ import {
 } from "../session/controls";
 import type { ShellControl } from "../core/shell";
 import type { Attached } from "../session/attachments";
+import type { DraftHandle } from "../session/draft";
 import { pathName } from "../session/format";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
-import { type Exit, SizeEase, usePresence } from "../theme/motion";
+import { BeforeCommit, type Exit, SizeEase, carry, shownTop, usePresence } from "../theme/motion";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
 import { Composer, type StatusMessage, StatusProblem, StatusSlot, type Unavailable, statusMessage } from "./Composer";
 import { ContextRing } from "./ContextRing";
@@ -80,6 +81,11 @@ interface NewSessionScreenProps {
   rootWorkspaces?: Readonly<Record<string, string>>;
   starting?: Sending;
   /**
+   * The words and attachments in the box, held by App so that what is written while the session starts reaches the
+   * session's composer (FLOW-NEW-SESSION-R56); absent, as in the gallery, the composer holds its own.
+   */
+  draft?: DraftHandle;
+  /**
    * Opens the system's folder dialog on the local host and finds whether the folder picked is already a project
    * there; absent while there is no dialog to open or while something stands over the screen (the sessions page, the
    * quit or delete question), and Add project and Ctrl+O then do nothing.
@@ -134,6 +140,30 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   const project = projects.find((p) => p.id === wanted.project_id) ?? first;
   const hostId = project?.host_id ?? localHostId;
   const busy = starting?.state === "sending";
+
+  // The first send carries the column to the foot, where it sits in a session, and a start that fails, or is stopped,
+  // before the session exists carries it back beneath the wordmark (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The
+  // first send). The stylesheet puts it at either place by `data-sent`; the motion module's carry slides it from where
+  // it showed just before the commit that moved it, read then, so a move cut short goes on from where the column is.
+  // The wordmark fades where it stands: the row it stands in keeps the height it had, and the column takes the rest.
+  const column = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const wasSent = useRef(busy);
+  const before = useRef<{ shown: number; topHeight: number }>(undefined);
+  const takeColumn = () => {
+    if (busy !== wasSent.current && column.current && top.current) {
+      before.current = { shown: shownTop(column.current), topHeight: top.current.getBoundingClientRect().height };
+    }
+  };
+  useLayoutEffect(() => {
+    if (busy === wasSent.current) return;
+    wasSent.current = busy;
+    const was = before.current;
+    before.current = undefined;
+    // Its height kept while sent, shrinking only if the window does; given back to the stylesheet once not.
+    if (top.current) top.current.style.flex = busy && was ? `0 1 ${was.topHeight}px` : "";
+    if (was && column.current) carry(column.current, was.shown);
+  }, [busy]);
 
   // The chosen host's backends, read again each time the screen is shown, and each time the window is shown or takes
   // the focus while it is (FLOW-NEW-SESSION-R50): a person who installed a backend comes back to the window, and it
@@ -461,88 +491,95 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         : undefined;
 
   return (
-    <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined}>
-      {/* Three rows: the wordmark with the room above the box at its foot, the box and the session controls, and a
-          spacer as tall as the wordmark and its gap; the free space is shared between the first and the last, so the box
-          keeps its place as what stands above it grows, until the screen has no room left. */}
-      <div className="new-session-top">
-        <Wordmark />
-        {/* In the status line's place above the box (docs/design/COMPOSER.md, The trust question), opening upward:
-            the box and the session controls stay where they are. */}
-        <div ref={noteRoom.room} className="new-session-above">
-          <div ref={noteRoom.content} className="new-session-above-content">
-            {noteHere && <div {...noteRoom.rowProps}>{noteRoom.shown}</div>}
-            {drawnAsking !== undefined && (
-              // A screen that opens already asking, as the gallery's does, has the room from the start.
-              <TrustRoom ref={trust.ref} open={asking !== undefined} grows={props.initialAsking === undefined}>
-                <TrustQuestion
-                  name={pathName(drawnAsking)}
-                  path={drawnAsking}
-                  purpose="add"
-                  onTrust={() => void answer(true)}
-                  onDismiss={() => void answer(false)}
-                  takeFocus={props.initialAsking === undefined}
-                  forceCancelFocus={props.forceCancelFocus}
-                  leaving={trust.leaving}
-                />
-              </TrustRoom>
-            )}
-            {/* The status line in the room, which leaves the way it came and crossfades a new message over the old, as
-                the composer's does (COMPOSER.md, The status line). */}
-            <StatusSlot message={aboveMessage} />
+    <BeforeCommit take={takeColumn}>
+      <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined} data-sent={busy || undefined}>
+        {/* Three rows: the wordmark with the room above the box at its foot, the box and the session controls, and a
+            spacer as tall as the wordmark and its gap; the free space is shared between the first and the last, so the box
+            keeps its place as what stands above it grows, until the screen has no room left. */}
+        <div ref={top} className="new-session-top">
+          <Wordmark />
+          {/* In the status line's place above the box (docs/design/COMPOSER.md, The trust question), opening upward:
+              the box and the session controls stay where they are. */}
+          <div ref={noteRoom.room} className="new-session-above">
+            <div ref={noteRoom.content} className="new-session-above-content">
+              {noteHere && <div {...noteRoom.rowProps}>{noteRoom.shown}</div>}
+              {drawnAsking !== undefined && (
+                // A screen that opens already asking, as the gallery's does, has the room from the start.
+                <TrustRoom ref={trust.ref} open={asking !== undefined} grows={props.initialAsking === undefined}>
+                  <TrustQuestion
+                    name={pathName(drawnAsking)}
+                    path={drawnAsking}
+                    purpose="add"
+                    onTrust={() => void answer(true)}
+                    onDismiss={() => void answer(false)}
+                    takeFocus={props.initialAsking === undefined}
+                    forceCancelFocus={props.forceCancelFocus}
+                    leaving={trust.leaving}
+                  />
+                </TrustRoom>
+              )}
+              {/* The status line in the room, which leaves the way it came and crossfades a new message over the old, as
+                  the composer's does (COMPOSER.md, The status line). */}
+              <StatusSlot message={aboveMessage} />
+            </div>
           </div>
         </div>
-      </div>
-      <div className="new-session-start">
-        <Composer
-          inputRef={words}
-          // The trust question, or why a folder could not be added, opens in the status line's place, and the
-          // question holds the focal glow while it is open (docs/design/COMPOSER.md, The trust question).
-          statusTaken={aboveTaken || noteHere}
-          // Nothing is sent while a picked folder is found, asked about or added, so no session starts in the project
-          // chosen before it (FLOW-NEW-SESSION-R42); the words stay the user's to edit. A failed add frees send again.
-          held={asking !== undefined || folderBusy}
-          quietFocus={asking !== undefined}
-          autoFocus={props.autoFocus ?? true}
-          force={props.forceFocus ? "focus" : undefined}
-          initialText={props.initialText}
-          unavailable={unavailable}
-          sending={starting}
-          onStop={props.onStop}
-          onWrite={hold}
-          onAttach={props.onAttach && ((what) => props.onAttach?.(what, attachTo) ?? Promise.resolve([]))}
-          onRead={props.onRead && ((paths) => props.onRead?.(paths, attachTo) ?? Promise.resolve([]))}
-          dragDrop={props.dragDrop}
-          workspace={attachTo}
-          onSend={(text, attachments) => {
-            hold();
-            // A send moves past a failed add, whose reason holds the status line's place where the send has its own
-            // progress or failure to show (FLOW-NEW-SESSION-R44).
-            if (addFailed) props.onPassAddFailure?.();
-            // With no project, sending opens the folder dialog and the message stays for the user to send (R19).
-            if (!project) {
-              void addProject();
-              return Promise.resolve(false);
+        {/* The composer's column, as it is in a session: the room above the box, the box, and the session controls beneath
+            it, space-xs apart, so it stands at the foot exactly as the session's will (docs/design/COMPOSER.md). */}
+        <div ref={column} className="new-session-start">
+          <Composer
+            inputRef={words}
+            // The trust question, or why a folder could not be added, opens in the status line's place, and the
+            // question holds the focal glow while it is open (docs/design/COMPOSER.md, The trust question).
+            statusTaken={aboveTaken || noteHere}
+            // Nothing is sent while a picked folder is found, asked about or added, so no session starts in the project
+            // chosen before it (FLOW-NEW-SESSION-R42); the words stay the user's to edit. A failed add frees send again.
+            held={asking !== undefined || folderBusy}
+            quietFocus={asking !== undefined}
+            autoFocus={props.autoFocus ?? true}
+            force={props.forceFocus ? "focus" : undefined}
+            initialText={props.initialText}
+            draft={props.draft}
+            unavailable={unavailable}
+            sending={starting}
+            onStop={props.onStop}
+            onWrite={hold}
+            onAttach={props.onAttach && ((what) => props.onAttach?.(what, attachTo) ?? Promise.resolve([]))}
+            onRead={props.onRead && ((paths) => props.onRead?.(paths, attachTo) ?? Promise.resolve([]))}
+            dragDrop={props.dragDrop}
+            workspace={attachTo}
+            onSend={(text, attachments) => {
+              hold();
+              // A send moves past a failed add, whose reason holds the status line's place where the send has its own
+              // progress or failure to show (FLOW-NEW-SESSION-R44).
+              if (addFailed) props.onPassAddFailure?.();
+              // With no project, sending opens the folder dialog and the message stays for the user to send (R19).
+              if (!project) {
+                void addProject();
+                return Promise.resolve(false);
+              }
+              return onStart(text, values, attachments);
+            }}
+            controls={
+              <SessionControls
+                hosts={hosts}
+                localHostId={localHostId}
+                projects={projects}
+                backends={hostBackends}
+                detectionFailed={listingFailed !== undefined}
+                values={values}
+                onChoose={onChoose}
+                onAddProject={canAdd ? () => void addProject() : undefined}
+                disabled={busy || folderBusy}
+                open={props.open}
+                force={props.force}
+              />
             }
-            return onStart(text, values, attachments);
-          }}
-        />
-        <SessionControls
-          hosts={hosts}
-          localHostId={localHostId}
-          projects={projects}
-          backends={hostBackends}
-          detectionFailed={listingFailed !== undefined}
-          values={values}
-          onChoose={onChoose}
-          onAddProject={canAdd ? () => void addProject() : undefined}
-          disabled={busy || folderBusy}
-          open={props.open}
-          force={props.force}
-        />
-      </div>
-      <div className="new-session-foot" aria-hidden="true" />
-    </section>
+          />
+        </div>
+        <div className="new-session-foot" aria-hidden="true" />
+      </section>
+    </BeforeCommit>
   );
 }
 

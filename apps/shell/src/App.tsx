@@ -36,7 +36,7 @@ import { shelfAfter, shelfFollowing, shelfOf, useShelfShown } from "./session/sh
 import { sharedSubscriptions } from "./session/subscriptions";
 import { type DeletePhase, Deletion } from "./session/deletion";
 import { type Attached, attached, sendable, unreadable, waitingName } from "./session/attachments";
-import { answered, sessionDrafts } from "./session/draft";
+import { answered, localDraft, sessionDrafts } from "./session/draft";
 import { type Follower, type Kept, type SendProgress, type SessionView, type Sending, follow, keptAfter, progressOf, progressed, waitingOf } from "./session/follow";
 import { type Moving, sectionsUnavailable, useSections } from "./session/sections";
 import { beneathOf } from "./session/tree";
@@ -122,7 +122,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
 
   // What the stage shows: the active session, the new-session screen or a page over either (session/stage.ts); and
   // what the window knows of the active session.
-  const [{ activeId, composing, starting, page, resumes }, dispatch] = useReducer(stage, initialStage);
+  const [{ activeId, composing, starting, opening: openingId, fresh, page, resumes }, dispatch] = useReducer(stage, initialStage);
   // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
   // The settings page; FLOW-RESUME-SESSION-R37).
   const onPage = page !== undefined;
@@ -140,6 +140,11 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const keptBy = useRef<Record<string, Kept>>({});
   // Each session's composer box, its words and attachments, which outlive the composer (FLOW-SEND-MESSAGE-R25).
   const [draftOf] = useState(sessionDrafts);
+  // The new-session screen's box, held here, afresh for each screen drawn, so what is written in it while the session
+  // starts goes on to the session's composer (FLOW-NEW-SESSION-R56).
+  const screenKey = composing?.key ?? 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const screenDraft = useMemo(() => localDraft(), [screenKey]);
 
   // What each host's readings of its backends left, by host id: the last listing Core answered with, and why the
   // latest reading failed, if it did. Held together so that one update settles both.
@@ -653,11 +658,15 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     // which its follower starts from, and, when it is to go again, the words and attachments, the refused one marked.
     const failed = outcome.firstSend;
     const id = outcome.session.id;
-    if (failed) {
-      keptBy.current[id] = { ...keptBy.current[id], message: failed.sending };
-      const sent = { text, attachments };
-      if (failed.giveBack) draftOf(id).set(() => answered(sent, sent, false, failed.sending));
-    }
+    if (failed) keptBy.current[id] = { ...keptBy.current[id], message: failed.sending };
+    // What the screen's box holds goes on to the session's composer, which takes its place: anything written while the
+    // session started stays, and the message goes once it went, as from any composer (FLOW-NEW-SESSION-R56,
+    // FLOW-SEND-MESSAGE-R02); given back, it stays too (FLOW-NEW-SESSION-R08). Until the window follows the session,
+    // the screen's box reads and writes the session's draft, so nothing typed meanwhile is lost.
+    const sent = { text, attachments };
+    const box = screenDraft.get();
+    draftOf(id).set(() => (failed?.giveBack ? answered(box, sent, false, failed.sending) : answered(box, sent, true)));
+    screenDraft.set(() => ({ text: "", attachments: [] }));
     dispatch({ type: "started", id });
     return true;
   };
@@ -1354,6 +1363,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               title={(activeId && titles.current[activeId]) || t("rail.tile.untitledLabel")}
               untitled={!(activeId && titles.current[activeId])}
               view={shown}
+              fresh={fresh === shown.id || undefined}
               answers={answers[shown.id]}
               onDecide={decideShown}
               onAnswer={answerShown}
@@ -1464,6 +1474,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               dragDrop={dragDrop}
               rootWorkspaces={rootWorkspaces}
               starting={starting?.state === "sending" ? { state: "sending", progress: startProgress } : starting}
+              draft={openingId ? draftOf(openingId) : screenDraft}
               // Behind the sessions page or the settings page, the quit question or the delete question the screen is out of reach, and a
               // trust question it opened could not be seen or answered: Add project and Ctrl+O do nothing meanwhile.
               onChooseFolder={onPage || behind || quitAsk ? undefined : chooseFolder}

@@ -15,6 +15,12 @@
   border-bottom: var(--line-hairline) solid var(--color-line);
 }
 
+/* A session just started from the new-session screen: its header fades in as a page does, the composer already in its
+   place beneath (docs/design/COMPOSER.md, The first send). */
+.transcript[data-fresh] .transcript-header {
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
+}
+
 .transcript-state {
   color: var(--color-ink-muted);
 }

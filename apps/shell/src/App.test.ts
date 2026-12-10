@@ -3223,3 +3223,91 @@ describe("the quit question as it closes", () => {
     expect(document.activeElement).toBe(words());
   });
 });
+
+// The first send from the new-session screen (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The first send): the box
+// keeps focus and takes typing while the session starts, and what it holds goes on to the session's composer.
+describe("what the box holds as a new session's first send hands over to the session", () => {
+  const alphaRoot = { ...project("alpha"), vcs: "none" as const };
+  const made = { ...session("s-new", "alpha", "2026-11-03T09:00:00Z"), state: "idle" as const };
+  /** A start Core holds until `create()` answers it. */
+  async function heldStart(send: () => unknown = () => ({ turn: 1 })) {
+    let create = () => {};
+    const created = new Promise<void>((done) => (create = done));
+    let listed = false;
+    const core = await screenWith([alphaRoot], undefined, {
+      "session.create": () => created.then(() => ((listed = true), made)),
+      "session.list": () => (listed ? [made] : []),
+      "session.send": send,
+    });
+    return { core, create: () => act(async () => create()) };
+  }
+  const shownTranscript = () => document.querySelector(".transcript");
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("carries what is typed while the session starts to the session's composer, keeping focus in the box", async () => {
+    const { create } = await heldStart();
+    words().focus();
+    fireEvent.change(words(), { target: { value: "Fix it" } });
+    fireEvent.keyDown(words(), { key: "Enter" });
+    await settle();
+    // Still starting: the box takes more.
+    expect(document.activeElement).toBe(words());
+    fireEvent.change(words(), { target: { value: "Fix it, and the tests" } });
+    await create();
+    await settle();
+    await settle();
+    expect(shownTranscript()).not.toBeNull();
+    // The session's composer, drawn in the screen's place: the words written meanwhile, and keyboard focus.
+    expect(words().closest(".new-session")).toBeNull();
+    expect(words().value).toBe("Fix it, and the tests");
+    expect(document.activeElement).toBe(words());
+    // Shown as just started: its first catch-up fades in as watched.
+    expect(shownTranscript()?.hasAttribute("data-fresh")).toBe(true);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56, FLOW-SEND-MESSAGE-R02
+  it("leaves the session's box empty when nothing was written meanwhile, the message having gone", async () => {
+    const { create } = await heldStart();
+    fireEvent.change(words(), { target: { value: "Fix it" } });
+    fireEvent.keyDown(words(), { key: "Enter" });
+    await settle();
+    await create();
+    await settle();
+    await settle();
+    expect(shownTranscript()).not.toBeNull();
+    expect(words().value).toBe("");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56, FLOW-NEW-SESSION-R08
+  it("gives the message back in the session's box, with what was written meanwhile, when the first send fails after the session exists", async () => {
+    const { create } = await heldStart(() => {
+      // Refused, not unknown: the session ran, so it is kept and the message is given back (FLOW-NEW-SESSION-R08).
+      throw { message: "the backend refused it" };
+    });
+    fireEvent.change(words(), { target: { value: "Fix it" } });
+    fireEvent.keyDown(words(), { key: "Enter" });
+    await settle();
+    fireEvent.change(words(), { target: { value: "Fix it now" } });
+    await create();
+    await settle();
+    await settle();
+    expect(shownTranscript()).not.toBeNull();
+    expect(words().value).toBe("Fix it now");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R56
+  it("shows a session chosen from the rail afterwards as history, not as just started", async () => {
+    const { create } = await heldStart();
+    fireEvent.change(words(), { target: { value: "Fix it" } });
+    fireEvent.keyDown(words(), { key: "Enter" });
+    await settle();
+    await create();
+    await settle();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "New session in alpha" }));
+    await settle();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-session-id="s-new"] .session')!);
+    await settle();
+    expect(shownTranscript()?.hasAttribute("data-fresh")).toBe(false);
+  });
+});

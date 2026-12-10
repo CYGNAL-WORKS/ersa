@@ -54,6 +54,12 @@ interface TranscriptProps {
    * backend's own message.
    */
   backend?: string;
+  /**
+   * The session this window has just started from the new-session screen (FLOW-NEW-SESSION-R56): its header fades in,
+   * and what its first catch-up brings, the first message and the agent's words, fades in as watched, not as history
+   * (docs/design/COMPOSER.md, The first send).
+   */
+  fresh?: boolean;
 }
 
 /** The active session as a document: the user's and the agent's words, tool cards, and permission requests to answer. */
@@ -73,6 +79,7 @@ export function Transcript({
   workspace,
   now,
   backend,
+  fresh,
 }: TranscriptProps) {
   const { transcript, stream } = view;
   const scroller = useRef<HTMLDivElement>(null);
@@ -108,14 +115,18 @@ export function Transcript({
   // Depth); once it is answered, the next takes it.
   const focal = transcript.items.find((i) => i.kind === "permission" && isOpen(i))?.key;
   // Watching: the stream is live, and past what the last subscribe brought of what was missed, which a catch-up
-  // (R19) shows whole once it holds.
-  const arrivals = useArrivals(transcript.items, stream.state === "live" && (view.liveFrom === undefined || transcript.lastSeq > view.liveFrom));
+  // (R19) shows whole once it holds. A session just started from the new-session screen was watched from its first
+  // send, so what its first subscribe brings fades in too; one after it, as on a reconnect, is history again.
+  const firstLiveFrom = useRef<number>(undefined);
+  if (fresh && firstLiveFrom.current === undefined && view.liveFrom !== undefined) firstLiveFrom.current = view.liveFrom;
+  const pastMissed = view.liveFrom === undefined || transcript.lastSeq > view.liveFrom || (fresh === true && view.liveFrom === firstLiveFrom.current);
+  const arrivals = useArrivals(transcript.items, stream.state === "live" && pastMissed, fresh === true);
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.
   const live = stream.state !== "offline";
 
   return (
-    <section className="transcript" aria-label={t("transcript.name")}>
+    <section className="transcript" aria-label={t("transcript.name")} data-fresh={fresh || undefined}>
       <header className="transcript-header">
         <SessionTitle title={title} untitled={untitled} onRename={onRename} renaming={renaming} onReset={onRenameReset} disabled={renameDisabled}>
           <span className="transcript-state" data-needs-you={transcript.state === "waiting_user" || undefined}>
@@ -134,8 +145,9 @@ export function Transcript({
             </div>
           )}
           {stream.state === "offline" && <p className="transcript-note">{t("transcript.reconnectingProgress")}</p>}
-          {transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && (
-            // Loading while the events are read, or taken afresh and not yet all in (FLOW-READ-TRANSCRIPT-R19).
+          {transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && !(fresh && (stream.state === "subscribing" || view.catchingUp)) && (
+            // Loading while the events are read, or taken afresh and not yet all in (FLOW-READ-TRANSCRIPT-R19). Not for
+            // the session just started here: its first message comes in a moment, fading in, with nothing before it.
             <p className="transcript-note">{stream.state === "subscribing" || view.catchingUp ? t("transcript.loadingProgress") : t("transcript.nothingYetEmpty")}</p>
           )}
           {transcript.items.map((item) =>
@@ -185,12 +197,13 @@ interface Arrivals {
  * missed. What the transcript shows as it is first drawn (a session chosen again, R18), the change that ends a
  * catch-up (R19), and what a subscribe again after a gap or a reconnect brings is not watched arriving, so it appears
  * at once. Each change looks at every item once, by identity: an item keeps its identity until its own event
- * changes it.
+ * changes it. A `fresh` session's, just started from the new-session screen, was watched from the start.
  */
-function useArrivals(items: readonly Item[], live: boolean): Arrivals {
+function useArrivals(items: readonly Item[], live: boolean, fresh: boolean): Arrivals {
   const state = useRef<{ seen: Map<string, Item>; arrived: Set<string>; items?: readonly Item[]; arriving: ReadonlySet<string> }>(undefined);
-  // What the transcript shows as it is first drawn was there already, whatever the stream says.
-  const watching = state.current !== undefined && live;
+  // What the transcript shows as it is first drawn was there already, whatever the stream says, unless the session is
+  // the one just started here.
+  const watching = (state.current !== undefined || fresh) && live;
   state.current ??= { seen: new Map(), arrived: new Set(), arriving: new Set() };
   const s = state.current;
   // Drawn again with the same items (React's strict mode, or a change elsewhere): nothing arrived since.

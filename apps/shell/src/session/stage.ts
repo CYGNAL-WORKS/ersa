@@ -21,6 +21,11 @@ export interface StageState {
   starting?: Sending;
   /** The session just started, until the window follows it: the screen stays, sending, so the stage never blinks. */
   opening?: string;
+  /**
+   * The session this window has just started from the new-session screen, until the user leaves it: its first catch-up
+   * shows as watched, not as history (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The first send).
+   */
+  fresh?: string;
   /** The session the window follows, as it last said. */
   following?: string;
   /** The last `composing.key` given. */
@@ -91,7 +96,7 @@ export function showsScreen(state: Pick<StageState, "composing" | "starting" | "
 }
 
 /** The new-session screen, drawn afresh. */
-const compose = (state: StageState, projectId?: string): StageState => ({ ...state, composing: { projectId, key: state.keys + 1 }, keys: state.keys + 1, starting: undefined });
+const compose = (state: StageState, projectId?: string): StageState => ({ ...state, composing: { projectId, key: state.keys + 1 }, keys: state.keys + 1, starting: undefined, fresh: undefined });
 
 export function stage(state: StageState, action: StageAction): StageState {
   switch (action.type) {
@@ -121,12 +126,13 @@ export function stage(state: StageState, action: StageAction): StageState {
       // Left by then (a tile, New session, View all or Settings), what the window shows doesn't change: the session
       // only joins the rail. Otherwise it opens as a session chosen on the sessions page does.
       if (action.id === undefined || state.page !== "resume") return done;
-      return { ...done, activeId: action.id, composing: undefined, starting: undefined, page: undefined };
+      return { ...done, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined };
     }
     case "select":
       // Leaving the screen leaves nothing behind: nothing was created (FLOW-NEW-SESSION-R03).
       if (isStarting(state)) return state;
-      return { ...state, activeId: action.id, composing: undefined, starting: undefined, page: undefined };
+      // The session just started, chosen again, is no longer first shown: what it shows was there already.
+      return { ...state, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined };
     case "listed": {
       // Every list after the first leaves the stage as it is: sessions joining the rail, as a project added from the
       // new-session screen brings them, never take the user off what they are doing (FLOW-NEW-SESSION-R27).
@@ -146,8 +152,8 @@ export function stage(state: StageState, action: StageAction): StageState {
     case "started": {
       // The session becomes the active one (FLOW-NEW-SESSION-R12); the screen stays until the window follows it,
       // and goes now when the window already does.
-      if (state.following === action.id) return { ...state, activeId: action.id, opening: undefined, composing: undefined, starting: undefined };
-      return { ...state, activeId: action.id, opening: action.id };
+      if (state.following === action.id) return { ...state, activeId: action.id, opening: undefined, composing: undefined, starting: undefined, fresh: action.id };
+      return { ...state, activeId: action.id, opening: action.id, fresh: action.id };
     }
     case "followed":
       return state.opening === action.id
