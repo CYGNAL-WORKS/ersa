@@ -14,4 +14,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-12-10 none: no design page states the transcript permission card's title face; #95 asks for `heading`, so its title takes the heading family and weight at the UI size, as the trust and quit questions' titles do (TRUST/QUIT stylesheets), and a live check asserts the heading family. TRANSCRIPT.md (or DESIGN.md, Typography) could say so.
