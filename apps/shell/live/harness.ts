@@ -205,7 +205,7 @@ public static class ErsaWindows {
   // Where the window's page area starts, in screen pixels: below a system title bar, or at the window's top without one.
   static int ClientTop(IntPtr window) { var origin = new POINT(); ClientToScreen(window, ref origin); return origin.Y; }
   // Ersa's own shown window in the process: Tauri's class, Ersa's title.
-  static IntPtr Main(int process) {
+  static IntPtr ErsaWindowOf(int process) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((window, data) => {
       uint owner; GetWindowThreadProcessId(window, out owner);
@@ -221,7 +221,7 @@ public static class ErsaWindows {
   // the window itself. Top, left, right, bottom; an empty list when there is no such window or strip.
   public static int[] Edges(int process) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
-    var window = Main(process);
+    var window = ErsaWindowOf(process);
     if (window == IntPtr.Zero) return new int[0];
     var strip = FindWindowEx(window, IntPtr.Zero, "TAURI_DRAG_RESIZE_BORDERS", null);
     if (strip == IntPtr.Zero) return new int[0];
