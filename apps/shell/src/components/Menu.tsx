@@ -231,9 +231,12 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
               onClick={(event) => {
                 if (off) return;
                 if (sub) {
-                  // A click the keyboard made (Enter or Space) has no pointer presses to count.
-                  setSubFocus(event.detail === 0 ? "item" : "none");
-                  setSubmenu(subOpen ? undefined : i);
+                  // A click the keyboard made (Enter or Space) has no pointer presses to count; it opens or closes the
+                  // submenu. The pointer's click keeps it open, as a desktop's menus do: the pointer arriving on the item
+                  // has already opened it, and a click closing it again would leave nothing.
+                  const keyboard = event.detail === 0;
+                  setSubFocus(keyboard ? "item" : "none");
+                  setSubmenu(keyboard && subOpen ? undefined : i);
                   return;
                 }
                 onClose("choose");

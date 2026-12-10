@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Resume list in the window (FLOW-RESUME-SESSION, steps 5 and 6; R34, R35, R46) against a fake Core: Resume a
-// session in the arrange menu, what the list shows and says, and choosing a row, which brings the session in with
+// session in the title bar's File menu, what the list shows and says, and choosing a row, which brings the session in with
 // `session.bring_in` and opens it. Every session here is made up.
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

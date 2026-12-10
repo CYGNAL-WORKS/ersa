@@ -15,3 +15,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
+- [ ] 2026-12-10 none (docs/design/RAIL.md, Menus): #953 found that a pointer click on an item whose submenu the pointer has just opened closed that submenu again, since the click toggled it: the title bar's File and View, and every arrange submenu, flickered shut under a mouse. Built meanwhile as a desktop's menus do: the pointer's click keeps the submenu open; Enter or Space on the item still opens or closes it.

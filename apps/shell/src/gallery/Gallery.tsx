@@ -1090,7 +1090,7 @@ function FirstSend({ held }: { held?: number }) {
 /** Room beneath a specimen for a chip's open choices, which lie over what follows. */
 const room = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** Room beneath for the arrange menu, open. */
-const arrangeRoom = (node: ReactNode) => <div className="gallery-room gallery-room-menu">{node}</div>;
+const arrangeRoom = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** The workbench open at the right of a region standing in for the window beside the rail, in a resize edge's state. */
 const workbench = (force?: "hover" | "pressed" | "focus", body?: ReactNode, tall = false) => (
   <div className={tall ? "gallery-workbench gallery-workbench-tall" : "gallery-workbench"}>

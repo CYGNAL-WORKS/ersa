@@ -156,6 +156,16 @@ describe("a menu from the pointer", () => {
     expect(closed).toEqual([]);
   });
 
+  it("keeps a submenu the pointer opened open when the pointer then clicks its item", () => {
+    render(createElement(Owner, { focus: "menu" }));
+    const sub = screen.getByRole("menuitem", { name: "Move to section" });
+    fireEvent.pointerEnter(sub);
+    fireEvent.click(sub, { detail: 1 });
+    expect(sub.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(sub, { detail: 1 });
+    expect(sub.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("gives keyboard focus in a submenu the pointer closes to the item under the pointer, so the menu keeps its keys", () => {
     render(createElement(Owner, { focus: "item" }));
     key("ArrowDown");

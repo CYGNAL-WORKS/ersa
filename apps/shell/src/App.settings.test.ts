@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The settings page in the window (LAY-SHELL, The settings page; FLOW-CLEAN-UP, Storage) against a fake Core:
-// Settings in the arrange menu, what the page hides and keeps behind it, and Archive inactive sessions read from and
+// Settings in the title bar's File menu, what the page hides and keeps behind it, and Archive inactive sessions read from and
 // written to Core's settings.
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -234,8 +234,7 @@ describe("Archive inactive sessions", () => {
     expect(problem.textContent).toContain("not a choice");
   });
 
-  // Until the settings are read the arrange button waits, so the page can't open on a setting still loading: its
-  // look while loading is the component's and the gallery's.
+  // The page's look while the settings are still being read is the component's and the gallery's.
   it("says why when the settings can't be read, and offers no choice", async () => {
     await start(fakeCore({}, { read: () => Promise.reject({ kind: "rpc", error: { code: -32603, message: "settings.get: the settings file is damaged" } }) }));
     await openSettings();
