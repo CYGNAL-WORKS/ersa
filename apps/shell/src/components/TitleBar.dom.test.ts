@@ -102,13 +102,18 @@ describe("the title bar", () => {
   });
 
   // verifies: CMP-TITLE-BAR-R02
+  // verifies: CMP-TITLE-BAR-R09
   it("moves the window from a press on its empty part, and maximizes or restores it on a double-click", async () => {
     const { control } = fakeWindow();
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
     await shown(control);
     const empty = bar().firstElementChild as HTMLElement;
-    // A press: the window moves with the pointer, and the press takes nothing else (no focus, no text selection).
+    // A press: the window moves with the pointer, and the press takes nothing else: its default, which would move
+    // focus and start a text selection, is prevented, so focus stays where it was.
     const press = fireEvent.mouseDown(empty, { button: 0, detail: 1 });
     expect(press).toBe(false);
+    expect(document.activeElement).toBe(field);
     expect(control.startDragging).toHaveBeenCalledTimes(1);
     expect(control.toggleMaximize).not.toHaveBeenCalled();
     // The second press of a double-click maximizes, or restores; it does not move the window.
@@ -122,9 +127,12 @@ describe("the title bar", () => {
     fireEvent.mouseDown(empty, { button: 2, detail: 1 });
     expect(control.startDragging).toHaveBeenCalledTimes(2);
     expect(control.toggleMaximize).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(field);
+    field.remove();
   });
 
   // verifies: CMP-TITLE-BAR-R02
+  // verifies: CMP-TITLE-BAR-R09
   it("leaves a press on a window button to the button: it neither moves the window nor takes keyboard focus", async () => {
     const { control } = fakeWindow();
     const field = document.body.appendChild(document.createElement("input"));
