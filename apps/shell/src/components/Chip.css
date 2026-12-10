@@ -88,9 +88,11 @@
   cursor: default;
 }
 
-/* Under a running session the chips show its values: the same pills, as at rest, that do not open. */
+/* Under a running session the chips show its values: the same pills, as at rest, that do not open. Natively disabled
+   so they open nothing, they do not fade as an unavailable chip does. */
 .chip[data-read-only] {
   color: var(--color-ink-muted);
+  opacity: 1;
 }
 
 /* An invitation to act, such as Choose a folder, reads ink. */
