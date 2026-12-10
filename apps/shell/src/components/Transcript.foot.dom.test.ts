@@ -34,7 +34,7 @@ const permission = (seq: number) =>
 const decided = (seq: number) => envelope(seq, { type: "permission.decided", request_id: "r1", behavior: "allow", decided_by: "user" });
 const question = (seq: number) =>
   envelope(seq, { type: "question.asked", request_id: "q1", questions: [{ id: "a", text: "Which branch?", multi_select: false, takes_text: true }] });
-const answered = (seq: number) => envelope(seq, { type: "question.answered", request_id: "q1", answers: [] });
+const answered = (seq: number) => envelope(seq, { type: "question.answered", request_id: "q1", answers: [{ id: "a", value: "main", own_words: true }], declined: false, answered_by: "user" });
 const completed = (seq: number) => envelope(seq, { type: "turn.completed", turn: 1, outcome: "success", duration_ms: 1, is_error: false });
 
 const draw = (transcript: Model, now?: number) =>
