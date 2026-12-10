@@ -104,6 +104,9 @@ export function Transcript({
   };
 
   const tools = useToolContext(transcript.items, workspace, now);
+  // The screen's one focal glow: the oldest open permission request, the one to answer first (DESIGN.md, Elevation &
+  // Depth); once it is answered, the next takes it.
+  const focal = transcript.items.find((i) => i.kind === "permission" && isOpen(i))?.key;
   // Watching: the stream is live, and past what the last subscribe brought of what was missed, which a catch-up
   // (R19) shows whole once it holds.
   const arrivals = useArrivals(transcript.items, stream.state === "live" && (view.liveFrom === undefined || transcript.lastSeq > view.liveFrom));
@@ -144,6 +147,7 @@ export function Transcript({
               answer={answerTo(item, answers)}
               arrived={arrivals.arrived.has(item.key) || undefined}
               arriving={arrivals.arriving.has(item.key) || undefined}
+              glows={item.key === focal || undefined}
               tools={tools}
               live={live}
               onDecide={onDecide}
@@ -256,6 +260,8 @@ interface BlockProps {
   arrived?: true;
   /** The item arrived or changed live in this change: the agent's words it gained fade in. */
   arriving?: true;
+  /** The permission request holds the screen's one focal glow. */
+  glows?: true;
   /** What tool cards share; unchanged while only text streams. */
   tools: Tools;
   /** Whether answers can reach Core now. */
@@ -326,7 +332,7 @@ function PeerBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; 
  * One block. Memoised: items keep their identity until their own event
  * changes them, so a streamed delta re-renders one block, not the page.
  */
-const Block = memo(function Block({ item, answer, arrived, arriving, tools, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
+const Block = memo(function Block({ item, answer, arrived, arriving, glows, tools, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
   switch (item.kind) {
     case "user":
       return item.origin === "peer_session" ? <PeerBubble item={item} arrived={arrived} /> : <UserBubble item={item} arrived={arrived} />;
@@ -338,7 +344,7 @@ const Block = memo(function Block({ item, answer, arrived, arriving, tools, live
     case "tool":
       return <ToolCard item={item} context={tools} />;
     case "permission":
-      return <PermissionCard item={item} answer={answer} live={live} onDecide={onDecide} />;
+      return <PermissionCard item={item} answer={answer} live={live} glows={glows} onDecide={onDecide} />;
     case "question":
       return <QuestionCard item={item} answer={answer} live={live} onAnswer={onAnswer} />;
     case "problem":
@@ -369,11 +375,13 @@ function PermissionCard({
   item,
   answer,
   live,
+  glows,
   onDecide,
 }: {
   item: Extract<Item, { kind: "permission" }>;
   answer?: Answer;
   live: boolean;
+  glows?: true;
   onDecide: Decide;
 }) {
   const { request, decision } = item;
@@ -381,7 +389,7 @@ function PermissionCard({
   const open = isOpen(item);
   return (
     // Focusable outside the tab order, so focus moves to the card as an answer makes its answers unavailable.
-    <section tabIndex={-1} className="transcript-card transcript-permission" data-open={open || undefined} aria-label={t("transcript.permission.nameLabel", { tool: name })}>
+    <section tabIndex={-1} className="transcript-card transcript-permission" data-open={open || undefined} data-glow={glows} aria-label={t("transcript.permission.nameLabel", { tool: name })}>
       <div className="transcript-card-head">
         <span className="transcript-card-title">
           {open ? t("transcript.permission.openTitle", { tool: <Revealed text={name} /> }) : <Revealed text={name} />}

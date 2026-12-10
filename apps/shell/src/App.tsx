@@ -40,6 +40,7 @@ import { answered, sessionDrafts } from "./session/draft";
 import { type Follower, type Kept, type SendProgress, type SessionView, type Sending, follow, keptAfter, progressOf, progressed, waitingOf } from "./session/follow";
 import { type Moving, sectionsUnavailable, useSections } from "./session/sections";
 import { beneathOf } from "./session/tree";
+import { isOpen } from "./session/transcript";
 import { initialStage, showsScreen, stage } from "./session/stage";
 import { RESET_PATCH, choicePatch, collapsePatch, collapseStartedPatch, useLocalDay, useRailArrangement } from "./session/arrangement";
 import { useSessionNote, useSignIns } from "./session/signIn";
@@ -1376,8 +1377,9 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
             <Composer
               key={shown.id}
               unavailable={away}
-              // An open permission request holds the focal glow; the box shows focus by its edge alone.
-              quietFocus={listed?.tile.pending.some((p) => p.kind === "permission")}
+              // An open permission request holds the focal glow; the box shows focus by its edge alone. Read from the
+              // transcript, which draws the glow, never the tile, which Core sends on its own: so never two glows.
+              quietFocus={shown.transcript.items.some((i) => i.kind === "permission" && isOpen(i))}
               sending={shown.message}
               draft={draftOf(shown.id)}
               covered={onPage}

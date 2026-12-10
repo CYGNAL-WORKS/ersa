@@ -397,3 +397,34 @@ describe("answering a question", () => {
     expect(answerCalls(core)).toEqual([{ id: "s1", request_id: "rq", answers: [{ id: "q1", value: "Only nightly", own_words: true }] }]);
   });
 });
+
+describe("the one focal glow", () => {
+  const box = () => document.querySelector(".composer-box");
+  const open = async (core: ReturnType<typeof fakeCore>) => {
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    fireEvent.click(document.querySelector('[data-session-id="s1"] .session') as HTMLElement);
+    await settle();
+  };
+
+  it("quiets the composer while the transcript shows an open permission request, whatever the tile says yet", async () => {
+    // The tile has not caught up with the request; the transcript shows it open, with its glow.
+    const core = fakeCore([]);
+    await open(core);
+    expect(box()?.hasAttribute("data-quiet-focus")).toBe(false);
+    await core.send();
+    expect(screen.getByRole("region", { name: "Permission: Write" }).hasAttribute("data-open")).toBe(true);
+    expect(box()?.hasAttribute("data-quiet-focus")).toBe(true);
+  });
+
+  it("gives the composer its glow back once the transcript shows the request answered, though the tile still waits", async () => {
+    const core = fakeCore();
+    await open(core);
+    await core.send();
+    expect(box()?.hasAttribute("data-quiet-focus")).toBe(true);
+    await core.send(requested, envelope({ type: "permission.decided", request_id: "r1", behavior: "allow", decided_by: "user" }, 1));
+    expect(screen.getByRole("region", { name: "Permission: Write" }).hasAttribute("data-open")).toBe(false);
+    expect(box()?.hasAttribute("data-quiet-focus")).toBe(false);
+  });
+});
