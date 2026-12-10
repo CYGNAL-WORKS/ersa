@@ -22,11 +22,6 @@ describe("the context ring", () => {
     expect(html).toContain(`aria-label="${unreported}" title="${unreported}"`);
   });
 
-  it("before a session, with no reading, says none is used yet", () => {
-    const html = renderToStaticMarkup(createElement(ContextRing, { beforeSession: true }));
-    expect(html).toContain('aria-label="Context: none used yet"');
-  });
-
   it("with a reading of nothing used is the track alone and reads 0%", () => {
     const html = draw(0);
     expect(arc(html)).toBe("0");

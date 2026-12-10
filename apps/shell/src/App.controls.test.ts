@@ -129,7 +129,9 @@ async function start(core: ReturnType<typeof fakeCore>) {
 }
 
 const controls = () => screen.getByRole("group", { name: "Session controls" });
-const chip = (name: string) => within(controls()).getByRole("button", { name: new RegExp(`^${name}:`) });
+// The backend button stands apart, at the leading edge of the line above the box (docs/design/COMPOSER.md).
+const line = () => document.querySelector<HTMLElement>(".composer-line") ?? document.body;
+const chip = (name: string) => within(name === "Backend" ? line() : controls()).getByRole("button", { name: new RegExp(`^${name}:`) });
 const statusLine = () => document.querySelector(".composer-status-line");
 
 /** A promise the test settles. */
@@ -387,7 +389,7 @@ describe("the session controls' ring", () => {
     expect(ring().tabIndex).toBe(0);
   });
 
-  it("reads the context alone on a session with no windows and on the new-session screen", async () => {
+  it("reads the context alone on a session with no windows, and shows no ring on the new-session screen", async () => {
     const core = fakeCore(sessions);
     await start(core);
     core.play("s1", limits({ label: "5-hour limit", used: 0.84 }));
@@ -397,7 +399,8 @@ describe("the session controls' ring", () => {
     expect(ring().getAttribute("aria-label")).toBe("Context: 30 percent used");
     fireEvent.click(screen.getByRole("button", { name: "New session in alpha" }));
     await settle();
-    expect(ring().getAttribute("aria-label")).toBe("Context: none used yet");
+    // A backend reports nothing before a session, so the screen shows no ring (docs/design/COMPOSER.md, The context ring).
+    expect(within(controls()).queryByRole("img")).toBeNull();
   });
 });
 

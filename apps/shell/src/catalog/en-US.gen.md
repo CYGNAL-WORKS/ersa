@@ -1306,10 +1306,6 @@ No backend
 
 Detecting backends…
 
-### `sessionControls.contextRing.noneLabel`
-
-Context: none used yet
-
 ### `sessionControls.contextRing.unreportedLabel`
 
 Context isn't reported yet

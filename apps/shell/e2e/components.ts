@@ -24,6 +24,7 @@ export const components = [
   "SessionTitle",
   "ErrorBoundary",
   "NewSessionScreen",
+  "BackendButton",
   "Chip",
   "ContextRing",
   "TitleBar",

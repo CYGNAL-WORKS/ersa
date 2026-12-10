@@ -13,7 +13,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { type Adding, type FolderChoice, NewSessionScreen } from "./components/NewSessionScreen";
 import { QUIT_QUESTION_LEAVES, QuitQuestion } from "./components/QuitQuestion";
 import { usePresence } from "./theme/motion";
-import { SessionControls } from "./components/SessionControls";
+import { BackendButton, SessionControls } from "./components/SessionControls";
 import { SessionsPage } from "./components/SessionsPage";
 import { ResumeList } from "./components/ResumeList";
 import { SettingsPage } from "./components/SettingsPage";
@@ -1431,6 +1431,8 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               // Once chosen, stop takes no second choice until the turn ends, which would stop what waits (R20).
               stopping={shown.stopTaken}
               waiting={waitingOf(listed?.tile.waiting, shown.waitingHere)}
+              // The session's backend, from the start, by its id until a listing names it (FLOW-NEW-SESSION-R49).
+              backend={sessionControls && <BackendButton backends={[sessionControls.backend]} value={sessionControls.values.backend} onChoose={() => {}} readOnly />}
               controls={
                 sessionControls &&
                 controlsFor &&

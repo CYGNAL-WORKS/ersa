@@ -557,7 +557,6 @@ export const enUS = {
     detectingBackendsProgress: "Detecting backends…",
     // The context ring's name and tooltip, in the session controls and on a tile; its readout for a share under 1 percent.
     contextRing: {
-      noneLabel: "Context: none used yet",
       unreportedLabel: "Context isn't reported yet",
       usedLabel: "Context: {percent} percent used",
       underOneLabel: "Context: less than 1 percent used",

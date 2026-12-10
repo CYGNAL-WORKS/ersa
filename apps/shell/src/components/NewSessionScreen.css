@@ -53,9 +53,11 @@
   gap: var(--space-xl);
 }
 
-/* The spacer: no height of its own, an equal share of what is free. */
+/* The spacer: as tall as the line above the box and its gap, and an equal share of what is free, so the box keeps the
+   place a centred column of the wordmark and the box would give it, and the wordmark sits that line higher
+   (docs/design/COMPOSER.md, The status line). */
 .new-session-foot {
-  flex: 1 1 0;
+  flex: 1 1 calc(var(--size-control) + var(--space-xs));
 }
 
 /* Here the column is the screen's own, already padded. */

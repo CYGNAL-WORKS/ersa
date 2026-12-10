@@ -82,6 +82,18 @@ export function carry(el: HTMLElement, from: number): void {
 }
 
 /**
+ * Makes room across a row for `arriving`, an element just drawn at its end, as the context ring at a session's first
+ * reading (DESIGN.md, Motion: Move, a line): it fades in where it is, and each of `others`, which it pushed `by` pixels
+ * toward the leading edge, slides there from where it sat, all over `motion-quick` with `motion-ease-out`, by a
+ * transform. Called in a layout effect, before the page is painted. With reduced motion everything is in place at once.
+ */
+export function makeRoomAcross(arriving: HTMLElement, others: readonly HTMLElement[], by: number): void {
+  play(arriving, [{ opacity: 0 }, { opacity: 1 }], timingOf(arriving, LINE.duration, LINE.easing));
+  if (by === 0) return;
+  for (const el of others) play(el, [{ transform: `translateX(${by}px)` }, { transform: "none" }], timingOf(el, LINE.duration, LINE.easing));
+}
+
+/**
  * Fades out an element React has just removed, where it sat: put back under `root`, out of the layout (the rail's
  * stylesheet places `data-leaving`), out of reach, and with its marks gone so nothing takes it for what is on the page.
  * Bare copies of the ancestors it left with go with it, so it looks as it did among them. It goes once its fade ends,

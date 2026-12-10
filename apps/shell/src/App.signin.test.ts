@@ -128,7 +128,9 @@ const noteButton = () => note()?.querySelector("button") as HTMLButtonElement;
 const shownLabel = () => noteButton().querySelector(".button-label[data-shown]")?.textContent;
 const words = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
 const controls = () => screen.getByRole("group", { name: "Session controls" });
-const chip = (name: string) => within(controls()).getByRole("button", { name: new RegExp(`^${name}:`) });
+// The backend button stands apart, at the leading edge of the line above the box (docs/design/COMPOSER.md).
+const line = () => document.querySelector<HTMLElement>(".composer-line") ?? document.body;
+const chip = (name: string) => within(name === "Backend" ? line() : controls()).getByRole("button", { name: new RegExp(`^${name}:`) });
 const signIn = async () => {
   fireEvent.click(noteButton());
   await settled();
@@ -331,7 +333,7 @@ describe("the sign-in note on the new-session screen", () => {
     expect(note()).toBeNull();
     expect(words().disabled).toBe(false);
     await waitFor(() => expect(document.activeElement).toBe(words()));
-    expect(chip("Backend").textContent).toContain("Claude Code");
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: Claude Code");
     expect(chip("Model").textContent).toContain("Default");
     expect(core.called("session.create")).toHaveLength(0);
     expect(core.called("session.send")).toHaveLength(0);

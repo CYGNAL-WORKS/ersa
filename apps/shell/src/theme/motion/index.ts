@@ -5,5 +5,5 @@ export { breatheOnce } from "./cue";
 export { holdPartWay, milliseconds, reducedMotion } from "./play";
 export { type Exit, Presence, usePresence } from "./presence";
 export { type SizeChange, SizeEase, useSizeEase } from "./sizeEase";
-export { type Place, arrive, carry, placesOf, rearrange, shownTop } from "./reorder";
+export { type Place, arrive, carry, makeRoomAcross, placesOf, rearrange, shownTop } from "./reorder";
 export { BeforeCommit } from "./beforeCommit";

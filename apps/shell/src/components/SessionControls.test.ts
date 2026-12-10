@@ -143,10 +143,10 @@ describe("the how chips as Claude Desktop shows them", () => {
   });
 
   // verifies: FLOW-NEW-SESSION-R46
-  // verifies: FLOW-NEW-SESSION-R48
-  it("names the lone backend, the default model by the listed model it stands for, and the permission mode", () => {
+  it("names the default model by the listed model it stands for, and the permission mode, the backend not among them", () => {
     const html = render();
-    expect(shown(html, "Backend")).toBe("Claude Code");
+    // The backend is the backend button above the box (docs/design/COMPOSER.md, The session controls).
+    expect(html).not.toContain("Backend:");
     expect(shown(html, "Model")).toBe("Opus 5.5");
     expect(shown(html, "Permission mode")).toBe("Manual");
   });

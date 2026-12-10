@@ -63,3 +63,11 @@
 .worktree[data-disabled] .worktree-box {
   color: var(--color-ink-faint);
 }
+
+/* The backend button's place while the host's backends are detected: empty, size-control square, so the status line
+   beside it keeps its place when the listing comes (docs/design/COMPOSER.md, The session controls). */
+.backend-place {
+  flex: none;
+  width: var(--size-control);
+  height: var(--size-control);
+}
