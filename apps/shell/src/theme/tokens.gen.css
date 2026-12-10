@@ -96,6 +96,8 @@
   --material-tile: linear-gradient(to bottom, var(--color-surface-raised), var(--color-surface));
   --material-rail: linear-gradient(to bottom, var(--color-surface), color-mix(in oklab, var(--color-surface) 55%, var(--color-canvas)));
   --material-primary: linear-gradient(to bottom, color-mix(in oklab, var(--color-accent) 84%, white), var(--color-accent));
+  --material-primary-hover: color-mix(in oklab, black 10%, transparent);
+  --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
   --material-composer: linear-gradient(to bottom, var(--color-surface), var(--color-surface-raised));
   --material-open-session: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));
   --material-hover: color-mix(in oklab, var(--color-ink) 4%, transparent);
@@ -127,6 +129,8 @@
     --material-tile: linear-gradient(to bottom, var(--color-surface-raised), var(--color-surface));
     --material-rail: linear-gradient(to bottom, var(--color-surface), color-mix(in oklab, var(--color-surface) 55%, var(--color-canvas)));
     --material-primary: linear-gradient(to bottom, color-mix(in oklab, var(--color-accent) 84%, white), var(--color-accent));
+    --material-primary-hover: color-mix(in oklab, black 10%, transparent);
+    --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
     --material-composer: linear-gradient(to bottom, var(--color-surface), var(--color-surface-raised));
     --material-open-session: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));
     --material-hover: color-mix(in oklab, var(--color-ink) 4%, transparent);
@@ -158,6 +162,8 @@
   --material-tile: linear-gradient(to bottom, var(--color-surface-raised), var(--color-surface));
   --material-rail: linear-gradient(to bottom, var(--color-surface), color-mix(in oklab, var(--color-surface) 55%, var(--color-canvas)));
   --material-primary: linear-gradient(to bottom, color-mix(in oklab, var(--color-accent) 84%, white), var(--color-accent));
+  --material-primary-hover: color-mix(in oklab, black 10%, transparent);
+  --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
   --material-composer: linear-gradient(to bottom, var(--color-surface), var(--color-surface-raised));
   --material-open-session: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));
   --material-hover: color-mix(in oklab, var(--color-ink) 4%, transparent);
