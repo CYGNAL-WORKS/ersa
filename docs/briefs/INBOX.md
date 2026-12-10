@@ -15,4 +15,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
-- [ ] 2026-12-10 CMP-TITLE-BAR: #952 built two things R07 leaves open. (1) A lone Alt is one released with no other key and no pointer press between its press and release, and a lone Alt while the menu is open closes it as Escape does (focus back as R08 says), as Windows' menus do. (2) The keys also do nothing while the quit question is open, as Ctrl+O on the new-session screen already doesn't; the quit question is not a dialog, so R07 as worded doesn't cover it. Built so meanwhile.
