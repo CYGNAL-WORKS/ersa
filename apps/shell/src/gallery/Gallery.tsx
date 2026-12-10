@@ -1119,8 +1119,8 @@ const titleMenu = (more: Partial<Parameters<typeof TitleMenu>[0]> = {}) => (
  * workbench at the right when `workbench` is set, each running up through the bar, its content beneath it; the Menu
  * button at its leading edge, in the state `menu` gives.
  */
-const titleBar = (force?: Parameters<typeof TitleBar>[0]["force"], workbench = false, menu: Partial<Parameters<typeof TitleMenu>[0]> = {}) => (
-  <div className="gallery-window">
+const titleBar = (force?: Parameters<typeof TitleBar>[0]["force"], workbench = false, menu: Partial<Parameters<typeof TitleMenu>[0]> = {}, tall = false) => (
+  <div className={tall ? "gallery-window gallery-window-tall" : "gallery-window"}>
     <TitleBar force={force} menu={titleMenu(menu)} />
     <div className="gallery-window-rail">
       <RailTop onNewSession={() => {}} arrange={arrange} />
@@ -2236,9 +2236,9 @@ const entries: Entry[] = [
       ["The menu open, View open, Developer pane checked", titleBar({ inactive: false }, true, { workbenchOpen: true, initial: { shows: "all", submenu: 1 } })],
       [
         "File open while Ersa can't reach the sessions",
-        titleBar({ inactive: false }, false, { offline: t("rail.tile.offlineReason"), initial: { shows: "all", submenu: 0 } }),
+        titleBar({ inactive: false }, false, { offline: t("rail.tile.offlineReason"), initial: { shows: "all", submenu: 0 } }, true),
       ],
-      ["File alone, as Alt+F opens it", titleBar({ inactive: false }, false, { initial: { shows: "file" } })],
+      ["File alone, as Alt+F opens it", titleBar({ inactive: false }, false, { initial: { shows: "file" } }, true)],
     ],
   },
   {

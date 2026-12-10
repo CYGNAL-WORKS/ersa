@@ -408,6 +408,12 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // The same Quit from the title bar's File menu (CMP-TITLE-BAR-R05).
   const requestQuit = useCallback(() => {
     if (!shell) return;
+    // A window attached to a labelled endpoint leaves that Core running when it quits, so, as the tray's Quit there,
+    // it quits at once and asks nothing: no session would stop.
+    if (attachedTo !== undefined) {
+      shell.quit().catch(() => {});
+      return;
+    }
     answerQuit(client, shell, knownSessions.current).then(
       // Asked again while open: the count is the fresh one, and Cancel puts the window back in the tray if it
       // was there before either Quit.
@@ -423,7 +429,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
         shell.show().catch(() => {});
       },
     );
-  }, [client, shell]);
+  }, [client, shell, attachedTo]);
   useEffect(() => shell?.onQuitRequested(requestQuit), [shell, requestQuit]);
   const quit = () => {
     setQuitAsk((open) => open && { ...open, quitting: true, failed: undefined });

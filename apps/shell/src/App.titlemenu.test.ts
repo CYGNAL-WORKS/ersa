@@ -39,7 +39,7 @@ const session = (id: string, title: string, state: Session["tile"]["state"]): Se
 });
 
 /** A Core with one project and the sessions given; `reached` false, Ersa can't reach it at all. */
-function fakeCore(sessions: Session[] = [session("s1", "Fix the build", "idle")], reached = true) {
+function fakeCore(sessions: Session[] = [session("s1", "Fix the build", "idle")], reached = true, label?: string) {
   const answers: Partial<Record<Method, () => unknown>> = {
     "core.status": () => ({ sessions_running: 0, sessions_waiting: 0, uptime_s: 1, db_path: "x" }),
     "project.list": () => [{ id: "alpha", host_id: "local", path: "D:/code/alpha", name: "alpha", vcs: "git", trusted: true }],
@@ -53,7 +53,7 @@ function fakeCore(sessions: Session[] = [session("s1", "Fix the build", "idle")]
   };
   const client: CoreClient = {
     attach: () =>
-      reached ? Promise.resolve<Attachment>({ how: "attached", hello }) : Promise.reject({ kind: "unavailable", message: "Core did not start." }),
+      reached ? Promise.resolve<Attachment>({ how: "attached", hello, ...(label === undefined ? {} : { label }) }) : Promise.reject({ kind: "unavailable", message: "Core did not start." }),
     call: (method) => {
       const answer = answers[method];
       return answer ? Promise.resolve(answer() as never) : (Promise.reject({ kind: "unavailable", message: `no answer for ${method}` }) as never);
@@ -204,6 +204,15 @@ describe("choosing an item", () => {
   });
 
   // verifies: CMP-TITLE-BAR-R05
+  it("quits at once, asking nothing, in a window attached to a labelled Core, as the tray icon's Quit does there", async () => {
+    const { shell } = await open(fakeCore([session("s1", "Fix the build", "running")], true, "replay"));
+    choose("File", "Quit");
+    await settle();
+    expect(shell.quit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("region", { name: "Quit Ersa?" })).toBeNull();
+  });
+
+  // verifies: CMP-TITLE-BAR-R05
   // verifies: FLOW-CLOSE-AND-QUIT-R04
   it("asks first when Quit would stop a working session, as the tray icon's Quit does", async () => {
     const { shell } = await open(fakeCore([session("s1", "Fix the build", "running")]));
@@ -303,6 +312,27 @@ describe("the keys", () => {
     keyDown("v", { altKey: true });
     expect(rows(menu("View")!)).toEqual(["Developer pane"]);
     expect(document.activeElement).toBe(item("View", "Developer pane"));
+  });
+
+  // verifies: CMP-TITLE-BAR-R07
+  // verifies: CMP-TITLE-BAR-R08
+  it("moves focus to the first item of File or View when Alt+F or Alt+V opens it while a menu is open", async () => {
+    await open();
+    const composer = screen.getByRole("textbox", { name: /message/i });
+    composer.focus();
+    keyDown("f", { altKey: true });
+    keyDown("ArrowDown");
+    keyDown("ArrowDown");
+    expect(document.activeElement).toBe(item("File", "Settings"));
+    keyDown("v", { altKey: true });
+    expect(menu("File")).toBeNull();
+    expect(document.activeElement).toBe(item("View", "Developer pane"));
+    keyDown("f", { altKey: true });
+    expect(document.activeElement).toBe(item("File", "New session"));
+    // Escape still reaches it, and focus goes back to where it was before the first.
+    keyDown("Escape");
+    expect(menu("File")).toBeNull();
+    expect(document.activeElement).toBe(composer);
   });
 
   // verifies: CMP-TITLE-BAR-R07

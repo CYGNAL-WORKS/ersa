@@ -30,9 +30,8 @@ interface TitleMenuProps extends TitleMenuActions {
   initial?: { shows: TitleMenuShows; submenu?: number };
 }
 
-/** The menu while open: what it shows, where focus went as it opened, and where focus goes back when it closes. */
+/** The menu while open: where focus went as it opened, and where focus goes back when it closes. */
 interface Opened {
-  shows: TitleMenuShows;
   focus: "item" | "menu" | "none";
   /** What held focus when a key opened it; opened from the button, the button. */
   returnTo?: Element | null;
@@ -45,7 +44,10 @@ interface Opened {
  * without it. The menu is the rail's floating layer (`Menu`), so it moves through its items as every menu does.
  */
 export function TitleMenu({ keys = true, force, initial, ...actions }: TitleMenuProps) {
-  const [opened, setOpened] = useState<Opened | undefined>(initial && { shows: initial.shows, focus: "none" });
+  const [opened, setOpened] = useState<Opened | undefined>(initial && { focus: "none" });
+  // What the menu shows, kept as it was while it fades out. Each change draws the menu afresh, so a key that opens File
+  // or View while the menu is open moves focus to the new menu's first item, as opening it does.
+  const [shows, setShows] = useState<TitleMenuShows>(initial?.shows ?? "all");
   const button = useRef<HTMLButtonElement>(null);
   // The menu hangs from the button's slot, the bar's full height, so it opens space-xs below the bar; CSS needs the
   // name bare.
@@ -76,7 +78,6 @@ export function TitleMenu({ keys = true, force, initial, ...actions }: TitleMenu
   const view: MenuEntry[] = [
     { kind: "item", label: t("workbench.developerPaneButton"), checked: actions.workbenchOpen, onChoose: actions.onDeveloperPane },
   ];
-  const shows = opened?.shows ?? "all";
   const entries: MenuEntry[] =
     shows === "file"
       ? file
@@ -98,7 +99,8 @@ export function TitleMenu({ keys = true, force, initial, ...actions }: TitleMenu
     const byKey = (shows: TitleMenuShows) => {
       const now = latest.current.opened;
       // Opened again by a key while open, focus still goes back where it was before the first.
-      setOpened({ shows, focus: "item", returnTo: now ? now.returnTo : document.activeElement });
+      setShows(shows);
+      setOpened({ focus: "item", returnTo: now ? now.returnTo : document.activeElement });
     };
     const down = (event: KeyboardEvent) => {
       if (event.key === "Alt") {
@@ -152,9 +154,14 @@ export function TitleMenu({ keys = true, force, initial, ...actions }: TitleMenu
         aria-expanded={opened !== undefined}
         force={force}
         // A click the keyboard made (Enter or Space) has no pointer presses to count: focus goes to File, else to the menu.
-        onClick={(event) => setOpened(opened ? undefined : { shows: "all", focus: event.detail === 0 ? "item" : "menu" })}
+        onClick={(event) => {
+          if (opened) return setOpened(undefined);
+          setShows("all");
+          setOpened({ focus: event.detail === 0 ? "item" : "menu" });
+        }}
       />
       <Menu
+        key={shows}
         label={label}
         entries={entries}
         open={opened !== undefined}
