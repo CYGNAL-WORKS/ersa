@@ -1,15 +1,17 @@
 // The CoreClient the window uses: the Shell's two bridge commands
 // (documented on the Shell's Rust side, in src-tauri/src/lib.rs). Beside it,
 // the Shell's own controls for closing and quitting, the system's dialogs, and
-// drags from the file manager.
+// drags from the file manager, and the window's own commands for the title bar.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "../catalog";
 import type { Attachment, CoreClient, CoreEvent } from "./client";
 import type { ShellControl } from "./shell";
+import type { WindowControl } from "./window";
 
 export const tauriClient: CoreClient = {
   attach: (onEvent) => {
@@ -84,4 +86,16 @@ export const tauriShell: ShellControl = {
     });
     return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
   },
+};
+
+/** The Shell's window, through Tauri's window commands, which the main window's capability allows (CMP-TITLE-BAR). */
+export const tauriWindow: WindowControl = {
+  minimize: () => getCurrentWindow().minimize(),
+  toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+  // Tauri's close emits the window's close request first, as Windows' X does, and the Shell hides the window there
+  // (FLOW-CLOSE-AND-QUIT-R01).
+  close: () => getCurrentWindow().close(),
+  startDragging: () => getCurrentWindow().startDragging(),
+  isMaximized: () => getCurrentWindow().isMaximized(),
+  onResized: (handler) => listening(getCurrentWindow().onResized(() => handler())),
 };

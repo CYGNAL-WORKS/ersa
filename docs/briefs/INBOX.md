@@ -14,3 +14,7 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
+
+- [ ] 2026-12-10 CMP-TITLE-BAR: TITLE-BAR.md (The window buttons) says the glyphs come "from the system's icon font"; #951 draws them as inline SVG in the shapes of Windows' caption glyphs (Minimize's line, Maximize's square, Restore's two squares, Close's cross), hairline strokes at size-icon-xs, because Segoe Fluent Icons is absent from CI's Linux container, where the gallery baselines would show empty boxes, and from Windows 10. Built as SVG meanwhile.
+- [ ] 2026-12-10 CMP-TITLE-BAR: the title bar lies over the tops of the rail, the transcript area and the workbench and under every transient layer, so it needs a stack token: #951 adds pending `stack-title-bar: 1` (tokens.pending.yaml). DESIGN.md's stack comment and Elevation & Depth call the workbench's resize edge "the one lasting layer"; the bar is a second. Built with the pending token meanwhile.
+- [ ] 2026-12-10 CMP-TITLE-BAR: a press on a window button or on the bar takes no keyboard focus (it stays where it was, as with Windows' own buttons), and the bar's press selects no text; the brief says only that the window buttons are not in the tab order. #951's DOM test asserts it.

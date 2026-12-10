@@ -26,6 +26,7 @@ export const components = [
   "NewSessionScreen",
   "Chip",
   "ContextRing",
+  "TitleBar",
   "Workbench",
   "DeveloperPane",
   "SignInNote",

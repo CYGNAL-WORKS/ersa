@@ -80,7 +80,7 @@ describe("catalog strings (The string catalog)", () => {
   });
 
   it("have one section per area, so each migration adds to its own", () => {
-    expect(Object.keys(enUS)).toEqual(["rail", "transcript", "composer", "newSession", "sessionControls", "settings", "resumeList", "workbench", "developer", "quit", "trust", "format", "errors"]);
+    expect(Object.keys(enUS)).toEqual(["rail", "transcript", "composer", "newSession", "sessionControls", "settings", "resumeList", "titleBar", "workbench", "developer", "quit", "trust", "format", "errors"]);
   });
 });
 

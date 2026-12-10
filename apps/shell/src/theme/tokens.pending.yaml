@@ -1,0 +1,5 @@
+# Tokens proposed in docs/briefs/INBOX.md, merged into tokens.gen.css until a planning pass moves them into DESIGN.md.
+stack:
+  # The title bar lies over the tops of the rail, the transcript area and the workbench, as the workbench's resize edge
+  # lies over the pane beside it, and under every transient layer.
+  title-bar: 1

@@ -63,8 +63,16 @@ export interface ShownWindow extends Rect {
   title: string;
   /** Its window class's name. */
   className: string;
+  /** Its window styles (GWL_STYLE). */
+  style: number;
   /** Its extended window styles (GWL_EXSTYLE). */
   exStyle: number;
+  /** Whether it is maximized. */
+  zoomed: boolean;
+  /** Whether it is minimized. */
+  iconic: boolean;
+  /** Where its page area starts, in screen pixels: below a system title bar, or at the window's top without one. */
+  clientTop: number;
   /** Whether Windows' compositor draws it nowhere (DWMWA_CLOAKED). */
   cloaked: boolean;
 }
@@ -135,6 +143,11 @@ export interface Ersa {
   windowShown(): Promise<boolean>;
   /** The shown windows of the Shell's process tree, the foreground window's process, and the monitors, as Windows has them now. */
   placement(): Promise<Placement & { tree: number[] }>;
+  /**
+   * What Windows' hit test answers one pixel inside the middle of each edge of the window, top, left, right and
+   * bottom: the edge a press there resizes from (HTTOP 12, HTLEFT 10, HTRIGHT 11, HTBOTTOM 15), or none of those.
+   */
+  edgeHits(): Promise<number[]>;
   /** Whether the Shell's process and Core's are both still running. */
   running(): boolean;
 }
@@ -160,7 +173,7 @@ let counter = 0;
 const WINDOW_LIST = `Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public class ErsaRect { public int left, top, right, bottom; }
-public class ErsaWindow : ErsaRect { public int pid; public string title; public string className; public long exStyle; public bool cloaked; }
+public class ErsaWindow : ErsaRect { public int pid; public string title; public string className; public long style; public long exStyle; public bool cloaked; public bool zoomed; public bool iconic; public int clientTop; }
 public class ErsaPlacement { public int foreground; public List<ErsaRect> monitors = new List<ErsaRect>(); public List<ErsaWindow> windows = new List<ErsaWindow>(); }
 public static class ErsaWindows {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
@@ -178,6 +191,45 @@ public static class ErsaWindows {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref POINT point);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  // What Windows' hit test answers at a point, in screen pixels: which edge a press there would resize from.
+  static int HitAt(IntPtr window, int x, int y) {
+    // WM_NCHITTEST, the point packed as two 16-bit screen coordinates.
+    return SendMessage(window, 0x0084, IntPtr.Zero, new IntPtr((y & 0xFFFF) << 16 | (x & 0xFFFF))).ToInt32();
+  }
+  // Where the window's page area starts, in screen pixels: below a system title bar, or at the window's top without one.
+  static int ClientTop(IntPtr window) { var origin = new POINT(); ClientToScreen(window, ref origin); return origin.Y; }
+  // Ersa's own shown window in the process: Tauri's class, Ersa's title.
+  static IntPtr Main(int process) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      var text = new StringBuilder(256); GetWindowText(window, text, 256);
+      var name = new StringBuilder(256); GetClassName(window, name, 256);
+      if ((int)owner == process && IsWindowVisible(window) && text.ToString() == "Ersa" && name.ToString() == "Tauri Window") found = window;
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // The hit test one pixel inside each edge of Ersa's window, at the middle of the edge: the top through the strip
+  // Tauri lays along an undecorated window's top, which lies over the page, and the sides and the bottom through
+  // the window itself. Top, left, right, bottom; an empty list when there is no such window or strip.
+  public static int[] Edges(int process) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    var window = Main(process);
+    if (window == IntPtr.Zero) return new int[0];
+    var strip = FindWindowEx(window, IntPtr.Zero, "TAURI_DRAG_RESIZE_BORDERS", null);
+    if (strip == IntPtr.Zero) return new int[0];
+    RECT outer; GetWindowRect(window, out outer);
+    RECT top; GetWindowRect(strip, out top);
+    int midX = (outer.Left + outer.Right) / 2, midY = (outer.Top + outer.Bottom) / 2;
+    return new int[] { HitAt(strip, midX, top.Top + 1), HitAt(window, outer.Left + 1, midY), HitAt(window, outer.Right - 2, midY), HitAt(window, midX, outer.Bottom - 2) };
+  }
   // Sends WM_CLOSE, as the window's close button does, to each shown window of the process that is Ersa's own (Tauri's
   // class, Ersa's title), and says how many. Not Process.CloseMainWindow: the Shell has a second shown top-level window,
   // Tao's "Thread Event Target", and the main window .NET picks is whichever of the two is first in the z-order.
@@ -213,8 +265,9 @@ public static class ErsaWindows {
         // DWMWA_CLOAKED: nonzero when cloaked, for any reason.
         int cloaked; if (DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0) cloaked = 0;
         placement.windows.Add(new ErsaWindow { pid = (int)owner, title = text.ToString(), className = name.ToString(),
-          // GWL_EXSTYLE.
-          exStyle = GetWindowLongPtr(window, -20).ToInt64(), cloaked = cloaked != 0,
+          // GWL_STYLE and GWL_EXSTYLE.
+          style = GetWindowLongPtr(window, -16).ToInt64(), exStyle = GetWindowLongPtr(window, -20).ToInt64(), cloaked = cloaked != 0,
+          zoomed = IsZoomed(window), iconic = IsIconic(window), clientTop = ClientTop(window),
           left = area.Left, top = area.Top, right = area.Right, bottom = area.Bottom });
       }
       return true;
@@ -406,6 +459,14 @@ export const test = base.extend<{
             );
             // A close sent to no window would leave the test waiting for a hide that never comes.
             if (stdout.trim() !== "1") throw new Error(`closeWindow: the close message went to ${stdout.trim()} shown Ersa windows, not one`);
+          },
+          async edgeHits() {
+            const { stdout } = await promisify(execFile)(
+              "powershell",
+              ["-NoProfile", "-NonInteractive", "-Command", `${WINDOW_LIST}; ConvertTo-Json -Compress -InputObject ([ErsaWindows]::Edges(${shell?.pid}))`],
+              { windowsHide: true },
+            );
+            return JSON.parse(stdout) as number[];
           },
           windowShown: async () => (await windowsOf()).windows.some((w) => w.pid === shell?.pid && w.title === "Ersa"),
           async placement() {

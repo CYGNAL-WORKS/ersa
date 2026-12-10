@@ -1,5 +1,7 @@
-/* The window: the rail on the left, the transcript with the composer beneath it in the centre, and the workbench at
-   the right while it is open (LAY-SHELL). */
+/* The window: the title bar across its top, then the rail on the left, the transcript with the composer beneath it in
+   the centre, and the workbench at the right while it is open (LAY-SHELL). The title bar has no fill of its own: each
+   region runs to the window's top edge and its content starts size-title-bar lower (docs/design/TITLE-BAR.md, The
+   bar). */
 
 /* The window's whole viewport, edge to edge. */
 .app {
@@ -18,6 +20,7 @@
   min-width: 0;
   min-height: 0;
   padding: var(--space-sm);
+  padding-top: calc(var(--size-title-bar) + var(--space-sm));
   background: var(--material-rail);
   border-right: var(--line-hairline) solid var(--color-line);
 }
@@ -52,6 +55,7 @@
 /* The stage takes what the workbench leaves; its pages (the sessions page over the session behind it) share one cell. */
 .stages {
   display: grid;
+  padding-top: var(--size-title-bar);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -79,4 +83,14 @@
   font-family: var(--type-prose-family);
   font-size: var(--type-prose-size);
   line-height: var(--type-prose-leading);
+}
+
+/* The workbench's surface and its line run up through the title bar; its head starts beneath it, and so does its
+   resize edge, so nothing in the bar but its buttons takes the pointer (docs/design/TITLE-BAR.md, The bar). */
+.app .workbench {
+  padding-top: var(--size-title-bar);
+}
+
+.app .workbench-edge {
+  top: var(--size-title-bar);
 }
