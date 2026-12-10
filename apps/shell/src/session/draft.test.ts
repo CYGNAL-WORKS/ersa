@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Attached } from "./attachments";
-import { answered, localDraft, sessionDrafts } from "./draft";
+import { answered, localDraft, movingDraft, sessionDrafts } from "./draft";
 
 const file = (path: string): Attached => ({ path, name: path.split("/").at(-1) ?? path, kind: "file", detail: "1 KB" });
 
@@ -44,5 +44,24 @@ describe("a session's draft", () => {
     draftOf("s1").set((d) => ({ ...d, text: "" }));
     expect(heard).toBe(1);
     expect(localDraft({ text: "Mine", attachments: [] }).get().text).toBe("Mine");
+  });
+});
+
+describe("the new-session screen's draft", () => {
+  // verifies: FLOW-NEW-SESSION-R56
+  it("moves to the session its first message starts: seeded from what it held, then writing there, heard as before", () => {
+    const draftOf = sessionDrafts();
+    const screen = movingDraft();
+    let heard = 0;
+    screen.subscribe(() => heard++);
+    screen.set((d) => ({ ...d, text: "Fix it, and the tests" }));
+    screen.moveTo(draftOf("s1"), (held) => answered(held, { text: "Fix it", attachments: [] }, true));
+    expect(draftOf("s1").get().text).toBe("Fix it, and the tests");
+    // An attachment that arrives late, picked while the session started, lands in the session's draft.
+    const late = { kind: "file" as const, path: "D:/code/late.txt", name: "late.txt", detail: "" };
+    screen.set((d) => ({ ...d, attachments: [...d.attachments, late] }));
+    expect(draftOf("s1").get().attachments).toEqual([late]);
+    expect(screen.get()).toBe(draftOf("s1").get());
+    expect(heard).toBe(3);
   });
 });

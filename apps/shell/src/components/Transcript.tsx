@@ -145,9 +145,8 @@ export function Transcript({
             </div>
           )}
           {stream.state === "offline" && <p className="transcript-note">{t("transcript.reconnectingProgress")}</p>}
-          {transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && !(fresh && (stream.state === "subscribing" || view.catchingUp)) && (
-            // Loading while the events are read, or taken afresh and not yet all in (FLOW-READ-TRANSCRIPT-R19). Not for
-            // the session just started here: its first message comes in a moment, fading in, with nothing before it.
+          {transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && (
+            // Loading while the events are read, or taken afresh and not yet all in (FLOW-READ-TRANSCRIPT-R19).
             <p className="transcript-note">{stream.state === "subscribing" || view.catchingUp ? t("transcript.loadingProgress") : t("transcript.nothingYetEmpty")}</p>
           )}
           {transcript.items.map((item) =>

@@ -325,8 +325,8 @@ describe("a session this window has just started from the new-session screen (CO
     // Its first showing in this window is a catch-up, as any session's is: nothing shows, then all of it in one change.
     const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
     expect(document.querySelector(".transcript")?.hasAttribute("data-fresh")).toBe(true);
-    // No "Loading" while its first message is on its way: it comes in a moment, fading in.
-    expect(document.querySelector(".transcript-note")).toBeNull();
+    // Until its first catch-up holds, it says the transcript is loading, as any session's does (FLOW-READ-TRANSCRIPT-R19).
+    expect(document.querySelector(".transcript-note")).not.toBeNull();
     rerender(drawFresh(firstTurn, live, { liveFrom: 1 }));
     expect(arrived()).toEqual(["Fix the reconnect."]);
     expect(pieces()).toEqual(["Looking at it."]);
