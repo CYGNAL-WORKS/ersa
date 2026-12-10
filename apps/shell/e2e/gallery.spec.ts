@@ -570,12 +570,12 @@ test("every session control is reachable and works from the keyboard", async ({ 
     .filter({ hasText: "Ready, at the defaults" });
   const chips = screen.locator("button.chip");
   // Host and project, then model, effort and permission mode; the backend is the button above the box, which shows
-  // with one backend (FLOW-NEW-SESSION-R48), and Shift+Tab from attach reaches it.
+  // with one backend (FLOW-NEW-SESSION-R48), and Shift+Tab from the words reaches it, attach being unavailable here.
   await expect(chips).toHaveCount(5);
   const names = await chips.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
   const backend = screen.locator("button.chip-mark");
   await expect(backend).toHaveAttribute("aria-label", "Backend: Claude Code");
-  await screen.getByRole("button", { name: "Attach" }).focus();
+  await screen.locator("textarea").focus();
   await page.keyboard.press("Shift+Tab");
   await expect(backend).toBeFocused();
   const worktree = screen.getByRole("checkbox", { name: "Worktree" });
