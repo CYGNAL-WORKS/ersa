@@ -122,7 +122,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
 
   // What the stage shows: the active session, the new-session screen or a page over either (session/stage.ts); and
   // what the window knows of the active session.
-  const [{ activeId, composing, starting, opening: openingId, fresh, page, resumes }, dispatch] = useReducer(stage, initialStage);
+  const [{ activeId, composing, starting, fresh, page, resumes }, dispatch] = useReducer(stage, initialStage);
   // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
   // The settings page; FLOW-RESUME-SESSION-R37).
   const onPage = page !== undefined;
@@ -661,12 +661,11 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     if (failed) keptBy.current[id] = { ...keptBy.current[id], message: failed.sending };
     // What the screen's box holds goes on to the session's composer, which takes its place: anything written while the
     // session started stays, and the message goes once it went, as from any composer (FLOW-NEW-SESSION-R56,
-    // FLOW-SEND-MESSAGE-R02); given back, it stays too (FLOW-NEW-SESSION-R08). Until the window follows the session,
-    // the screen's box reads and writes the session's draft, so nothing typed meanwhile is lost.
+    // FLOW-SEND-MESSAGE-R02); given back, it stays too (FLOW-NEW-SESSION-R08). The window follows the session before
+    // the next keystroke is handled (React runs the effect that follows it first), so nothing typed is lost between.
     const sent = { text, attachments };
     const box = screenDraft.get();
     draftOf(id).set(() => (failed?.giveBack ? answered(box, sent, false, failed.sending) : answered(box, sent, true)));
-    screenDraft.set(() => ({ text: "", attachments: [] }));
     dispatch({ type: "started", id });
     return true;
   };
@@ -1474,7 +1473,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               dragDrop={dragDrop}
               rootWorkspaces={rootWorkspaces}
               starting={starting?.state === "sending" ? { state: "sending", progress: startProgress } : starting}
-              draft={openingId ? draftOf(openingId) : screenDraft}
+              draft={screenDraft}
               // Behind the sessions page or the settings page, the quit question or the delete question the screen is out of reach, and a
               // trust question it opened could not be seen or answered: Add project and Ctrl+O do nothing meanwhile.
               onChooseFolder={onPage || behind || quitAsk ? undefined : chooseFolder}

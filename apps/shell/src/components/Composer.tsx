@@ -123,6 +123,15 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const setAttachments = (update: (now: readonly Attached[]) => readonly Attached[]) => store.set((d): Draft => ({ ...d, attachments: update(d.attachments) }));
   const words = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => words.current as HTMLTextAreaElement);
+  // Taking focus as it is drawn with words already in the box, as a new session's composer does with what was written
+  // while it started (FLOW-NEW-SESSION-R56), the caret goes after them, so typing goes on where it left off. Its
+  // focus is taken by then: React focuses the words before their composer's layout effects run.
+  useLayoutEffect(() => {
+    const el = words.current;
+    if (autoFocus && el && document.activeElement === el) el.setSelectionRange(el.value.length, el.value.length);
+    // Once, as it is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const busy = sending?.state === "sending";
   // Images that fit alone but not with those before them, derived so a removal clears them (R10).
   const over = overInline(attachments);

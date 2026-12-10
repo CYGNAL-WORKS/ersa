@@ -414,3 +414,12 @@ describe("the status line as it leaves and changes", () => {
     expect(runs).toEqual([]);
   });
 });
+
+describe("a composer drawn with words already in its box", () => {
+  // verifies: FLOW-NEW-SESSION-R56
+  it("puts the caret after them as it takes focus, so typing goes on where it left off", () => {
+    render(createElement(Composer, { autoFocus: true, onSend: async () => true, initialText: "play live, and the tests" }));
+    expect(document.activeElement).toBe(words());
+    expect([words().selectionStart, words().selectionEnd]).toEqual([24, 24]);
+  });
+});

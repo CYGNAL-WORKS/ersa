@@ -492,7 +492,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
 
   return (
     <BeforeCommit take={takeColumn}>
-      <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined} data-sent={busy || undefined}>
+      <section ref={screen} className="new-session" aria-label="New session" data-noted={noteRoom.noted ? "" : undefined} data-sent={busy ? "" : undefined}>
         {/* Three rows: the wordmark with the room above the box at its foot, the box and the session controls, and a
             spacer as tall as the wordmark and its gap; the free space is shared between the first and the last, so the box
             keeps its place as what stands above it grows, until the screen has no room left. */}
