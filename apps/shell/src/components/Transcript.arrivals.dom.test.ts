@@ -182,8 +182,7 @@ describe("arrivals in the transcript", () => {
     rerender(draw(shown));
     expect(fadesFrom()).toEqual([
       ["Try ", "0ms"],
-      ["aga", "-300ms"],
-      ["in", "0ms"],
+      ["again", "-300ms"],
       [" now", "0ms"],
     ]);
     // A span kept as the words grow keeps the timing it was drawn with.
@@ -191,8 +190,7 @@ describe("arrivals in the transcript", () => {
     rerender(draw(more(shown, wrote(4, "m2/0", "Try **again** now, then"))));
     expect(fadesFrom()).toEqual([
       ["Try ", "0ms"],
-      ["aga", "-300ms"],
-      ["in", "0ms"],
+      ["again", "-300ms"],
       [" now", "0ms"],
       [", then", "0ms"],
     ]);
@@ -205,26 +203,44 @@ describe("arrivals in the transcript", () => {
     let shown = more(history, wrote(2, "m2/0", "Try **again"));
     rerender(draw(shown));
     expect(pieces()).toEqual(["Try **again"]);
-    // A second later the first piece has faded; the new words fade, and with them, since the emphasis's marks went
-    // from the words, the two characters before them.
+    // A second later the first piece has faded; only the new words fade, though the emphasis's marks went from the
+    // words before them.
     now += 1_000;
     shown = more(shown, wrote(3, "m2/0", "Try **again** now"));
     rerender(draw(shown));
-    expect(pieces()).toEqual(["in", " now"]);
+    expect(pieces()).toEqual([" now"]);
     // The first piece's words, drawn afresh in bold as the emphasis closed, stay still, in their span.
     expect(document.querySelector("strong")?.textContent).toBe("again");
     expect(document.querySelector("strong [data-piece]")?.classList.contains("agent-text-arrived")).toBe(false);
   });
 
-  it("fades all the words a closing link adds after a pause, though its address is no longer drawn", () => {
+  it("fades exactly the words a closing link adds after a pause, though its address, streamed in pieces, is no longer drawn", () => {
     let now = 5_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const { rerender } = render(draw(history));
-    let shown = more(history, wrote(2, "m2/0", "See [docs](https://example.com/very/long"));
+    let shown = more(history, wrote(2, "m2/0", "See [docs](https://exa"));
     rerender(draw(shown));
-    now += 2_000;
-    shown = more(shown, wrote(3, "m2/0", "See [docs](https://example.com/very/long) then run it"));
+    now += 300;
+    shown = more(shown, wrote(3, "m2/0", "See [docs](https://example.com/very/long"));
     rerender(draw(shown));
-    expect(pieces().join("")).toMatch(/ then run it$/);
+    now += 1_700;
+    shown = more(shown, wrote(4, "m2/0", "See [docs](https://example.com/very/long) then run it"));
+    rerender(draw(shown));
+    expect(pieces()).toEqual([" then run it"]);
+    now += 100;
+    rerender(draw(more(shown, wrote(5, "m2/0", "See [docs](https://example.com/very/long) then run it, ok"))));
+    expect(pieces()).toEqual([" then run it", ", ok"]);
+  });
+
+  it("fades again none of the words already shown when a change holds a whole emphasis", () => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    let shown = more(history, wrote(2, "m2/0", "Try it"));
+    rerender(draw(shown));
+    now += 1_000;
+    shown = more(shown, wrote(3, "m2/0", "Try it now **twice** ok"));
+    rerender(draw(shown));
+    expect(pieces()).toEqual([" now ", "twice", " ok"]);
   });
 });

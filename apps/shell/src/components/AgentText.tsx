@@ -33,7 +33,7 @@ export function isOpenable(href: string): boolean {
  * by the item, which keeps its identity until its own event changes it, so a message still streaming is let go with
  * the item each delta replaces.
  */
-const built = new WeakMap<object, { text: string; onOpenLink?: OpenLink; element: ReactElement; drawn: number }>();
+const built = new WeakMap<object, { text: string; onOpenLink?: OpenLink; element: ReactElement; drawn: string }>();
 
 /**
  * The agent's words as formatted text (FLOW-READ-TRANSCRIPT-R01; docs/design/TRANSCRIPT.md, Formatted text): Markdown
@@ -63,7 +63,7 @@ export const AgentText = memo(function AgentText({
     const fading = pieces.starts.length > 0 || pieces.next !== undefined;
     const kept = item && !fading && built.get(item);
     if (kept && kept.text === text && kept.onOpenLink === onOpenLink) {
-      // What they came to when built, where a piece that arrives next begins.
+      // The words as drawn when built, against which a piece that arrives next is placed.
       pieces.drawn = kept.drawn;
       return kept.element;
     }
@@ -86,36 +86,54 @@ export const AgentText = memo(function AgentText({
 /**
  * Where each piece of the words that arrived live begins, counted in characters of the words as drawn (not as
  * written, since Markdown's marks are not drawn and a code block's text has no place in the source), and when it
- * arrived; how many characters the words came to when last drawn; and the piece that has just arrived, placed once
- * the words are drawn: how many characters they came to before it, and how many characters it added to them as written.
+ * arrived; the words as last drawn, and as last written; and when the piece that has just arrived came, until the
+ * words are drawn and it is placed.
  */
 interface Pieces {
   starts: number[];
   at: number[];
-  drawn: number;
+  drawn: string;
   text: string;
-  next?: { before: number; grew: number; at: number };
+  next?: number;
 }
 
 /**
- * The pieces of these words that fade, for as long as they are drawn here. A piece begins where the words ended when
- * last drawn, each time they grow while `arriving`; words that arrive live whole are one piece from their start.
+ * The pieces of these words that fade, for as long as they are drawn here: one each time they grow while `arriving`;
+ * words that arrive live whole are one piece from their start.
  */
 function usePieces(text: string, arriving: boolean | undefined): Pieces {
   const pieces = useRef<Pieces>(undefined);
   if (pieces.current === undefined) {
-    // First drawn: arriving, all of it fades; else it was there already. What it came to is counted as it is drawn.
+    // First drawn: arriving, all of it fades; else it was there already. What it comes to is kept as it is drawn.
     const whole = arriving && text !== "";
-    pieces.current = { starts: whole ? [0] : [], at: whole ? [performance.now()] : [], drawn: 0, text };
+    pieces.current = { starts: whole ? [0] : [], at: whole ? [performance.now()] : [], drawn: "", text };
   } else if (text !== pieces.current.text) {
-    // Grown while the person watches: the new piece begins where the words ended. Drawn twice for one change (React's
-    // strict mode), the second sees the text already taken.
-    if (arriving && text.length > pieces.current.text.length) {
-      pieces.current.next = { before: pieces.current.drawn, grew: text.length - pieces.current.text.length, at: performance.now() };
-    }
+    // Grown while the person watches: a new piece, placed once the words are drawn. Drawn twice for one change
+    // (React's strict mode), the second sees the text already taken.
+    if (arriving && text.length > pieces.current.text.length) pieces.current.next = performance.now();
     pieces.current.text = text;
   }
   return pieces.current;
+}
+
+/**
+ * Where each character of the words as last drawn is in the words as drawn now. The two are matched in order,
+ * character by character, skipping what is no longer drawn, such as an emphasis's or a link's marks once it closes;
+ * what follows the last match is new. A place maps to where the first character kept at or after it now is, or, when
+ * none is, to where the new words begin.
+ */
+function realign(before: string, now: string): { moved: (place: number) => number; fresh: number } {
+  const to = new Array<number>(before.length + 1).fill(-1);
+  let fresh = 0;
+  for (let j = 0; j < before.length && fresh < now.length; j++) {
+    if (before[j] === now[fresh]) to[j] = fresh++;
+  }
+  let next = fresh;
+  for (let j = before.length; j >= 0; j--) {
+    if (to[j]! >= 0) next = to[j]!;
+    to[j] = next;
+  }
+  return { moved: (place) => to[Math.min(place, before.length)]!, fresh };
 }
 
 /** The class of a piece's span while it fades; its stylesheet gives it the stream's fade. */
@@ -135,8 +153,8 @@ function fadeLength(): number {
 }
 
 /**
- * A rehype plugin: counts the characters of every text in the drawn tree, in order, into `pieces.drawn`, and puts the
- * text from each piece's start in a span of its own. A piece still fading has the fade's class, so it fades from when
+ * A rehype plugin: keeps the words as drawn (every text in the drawn tree, in order) in `pieces.drawn`, places the
+ * pieces in them, and puts the text from each piece's start in a span of its own. A piece still fading has the fade's class, so it fades from when
  * it arrived; one that has faded keeps its span without it, so the spans after it keep their place, and so their fade,
  * and a piece drawn afresh as its Markdown changes shape (an emphasis or a table closing) shows at once rather than
  * fading again. Text that is only white space is never wrapped: between a list's items or a table's cells a span has
@@ -144,21 +162,19 @@ function fadeLength(): number {
  */
 function markPieces(pieces: Pieces) {
   return (tree: TreeNode) => {
-    // Words with no piece, as history is, are only counted: every message of a long session is parsed so.
-    const total = textOf(tree).length;
-    if (pieces.starts.length === 0 && pieces.next === undefined) {
-      pieces.drawn = total;
-      return;
-    }
-    if (pieces.next) {
-      // Where the new piece begins: where the words ended when last drawn, or, where Markdown's marks have since
-      // stopped being drawn (an emphasis or a link closing), as far back from the end as it added characters,
-      // whichever is earlier, so the new words always fade; at worst a few before them fade again with them.
-      const { before, grew, at } = pieces.next;
-      const start = Math.max(pieces.starts.at(-1) ?? 0, Math.min(before, total - grew));
-      if (start < total) {
-        pieces.starts.push(start);
-        pieces.at.push(at);
+    const drawn = textOf(tree);
+    const before = pieces.drawn;
+    pieces.drawn = drawn;
+    // Words with no piece, as history is, are only kept as drawn: every message of a long session is parsed so.
+    if (pieces.starts.length === 0 && pieces.next === undefined) return;
+    // Each piece where its words now are, since Markdown may have stopped drawing marks before them; and the new
+    // piece from where the words drawn before end.
+    const { moved, fresh } = realign(before, drawn);
+    pieces.starts = pieces.starts.map(moved);
+    if (pieces.next !== undefined) {
+      if (fresh < drawn.length) {
+        pieces.starts.push(fresh);
+        pieces.at.push(pieces.next);
       }
       pieces.next = undefined;
     }
@@ -179,7 +195,6 @@ function markPieces(pieces: Pieces) {
       });
     };
     visit(tree);
-    pieces.drawn = at;
   };
 }
 
@@ -192,7 +207,7 @@ function wrap(value: string, from: number, starts: readonly number[], since: rea
   const first = starts[0];
   if (first === undefined || to <= first) return [{ type: "text", value }];
   // Where the text is cut: at each piece's start inside it.
-  const cuts = [from, ...starts.filter((start) => start > from && start < to), to];
+  const cuts = [...new Set([from, ...starts.filter((start) => start > from && start < to), to])];
   const parts: TreeNode[] = [];
   for (let i = 0; i < cuts.length - 1; i++) {
     const cut = cuts[i]!;
