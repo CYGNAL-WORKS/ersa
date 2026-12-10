@@ -217,7 +217,7 @@ function wrap(value: string, from: number, starts: readonly number[], since: rea
  * starting again (DESIGN.md, Motion: a motion interrupted starts the next from where the element is).
  */
 function PieceSpan({ since, fading, children }: { since: number; fading: boolean; children: ReactNode }) {
-  const [behind] = useState(() => Math.max(0, performance.now() - since));
+  const [behind] = useState(() => Math.max(0, Math.round(performance.now() - since)));
   return (
     <span data-piece="" className={fading ? PIECE : undefined} style={fading && behind > 0 ? { animationDelay: `-${behind}ms` } : undefined}>
       {children}
