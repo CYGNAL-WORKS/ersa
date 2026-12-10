@@ -75,7 +75,8 @@ describe("the window's title bar", () => {
     const app = document.querySelector(".app")!;
     expect(app.firstElementChild?.classList.contains("title-bar")).toBe(true);
     const names = [...app.firstElementChild!.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
-    expect(names).toEqual(["Minimize", "Maximize", "Close"]);
+    // The Menu button at its leading edge, the window buttons at its trailing edge.
+    expect(names).toEqual(["Menu", "Minimize", "Maximize", "Close"]);
     expect(screen.getByRole("navigation", { name: "Rail" })).toBeTruthy();
   });
 

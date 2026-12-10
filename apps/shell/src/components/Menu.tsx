@@ -31,6 +31,11 @@ export type MenuEntry =
       /** The current choice, before the chevron (the arrange menu's). */
       current?: string;
       entries: MenuEntry[];
+      /**
+       * The submenu is a list of commands, not of choices, as the title bar's File and View are: it leaves no column
+       * for a check before its labels, and an item with `checked` turns something on and off (docs/design/TITLE-BAR.md).
+       */
+      commands?: boolean;
       unavailable?: string;
     }
   | { kind: "rule" };
@@ -38,8 +43,11 @@ export type MenuEntry =
 /** How a menu closed: the owner returns focus to what opened it for each but "away". */
 export type MenuClose = "escape" | "choose" | "away";
 
-/** Where a menu sits: below an anchor, aligned to its trailing edge; or at the pointer. */
-export type MenuPlace = { anchor: string } | { x: number; y: number };
+/**
+ * Where a menu sits: below an anchor, aligned to its trailing edge, or to its leading edge with `align: "start"` (the
+ * title bar's menu); or at the pointer.
+ */
+export type MenuPlace = { anchor: string; align?: "start" } | { x: number; y: number };
 
 interface MenuProps {
   /** The menu's name for assistive technology. */
@@ -58,8 +66,10 @@ interface MenuProps {
   inside?: () => (Element | null | undefined)[];
   /** For the gallery: the submenu, by its index in `entries`, shown open. */
   initialSubmenu?: number;
-  /** A submenu: it leaves a column before its labels for the chosen option's check, and Left closes it. */
+  /** A submenu: Left closes it, and unless `choices` is false it leaves a column before its labels for the chosen option's check. */
   nested?: boolean;
+  /** A submenu of commands rather than choices (`commands` on its entry): no check column, and checks at the trailing edge. */
+  choices?: boolean;
 }
 
 // A DOM without popovers (the tests') hides an element marked as one, so it is marked only where they exist.
@@ -75,7 +85,7 @@ const takes = (entry: MenuEntry) => entry.kind !== "rule" && entry.unavailable =
  * fades in and out. The arrow keys move through the items it can take, Right and Left open and close a submenu,
  * Escape closes the innermost menu, and choosing an item closes every menu.
  */
-export function Menu({ label, entries, open, place, focus = "item", onClose, inside, initialSubmenu, nested }: MenuProps) {
+export function Menu({ label, entries, open, place, focus = "item", onClose, inside, initialSubmenu, nested, choices = nested }: MenuProps) {
   const list = useRef<HTMLUListElement>(null);
   // Drawn while open, and while it fades out after, out of reach: it leaves through the motion module's presence.
   const presence = usePresence(open || undefined, CLOSES);
@@ -158,7 +168,7 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
       aria-label={label}
       popover={nested || !POPOVERS ? undefined : "manual"}
       tabIndex={-1}
-      data-place={"anchor" in place ? (nested ? "beside" : "below") : "point"}
+      data-place={"anchor" in place ? (nested ? "beside" : place.align === "start" ? "below-start" : "below") : "point"}
       style={position}
       onKeyDown={move}
       onBlur={(event) => {
@@ -175,7 +185,7 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
         const sub = entry.kind === "submenu";
         const subOpen = sub && submenu === i;
         const anchor = `--menu-${anchors}-${i}`;
-        // An option in a submenu is one of a set; an item with a check in a menu of its own turns something on and off.
+        // An option in a submenu of choices is one of a set; an item with a check elsewhere turns something on and off.
         const checked = entry.kind === "item" ? entry.checked : undefined;
         const option = checked !== undefined;
         return (
@@ -185,7 +195,7 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
                 itemRefs.current[i] = el;
               }}
               type="button"
-              role={option ? (nested ? "menuitemradio" : "menuitemcheckbox") : "menuitem"}
+              role={option ? (choices ? "menuitemradio" : "menuitemcheckbox") : "menuitem"}
               className="menu-item"
               data-takes={takes(entry) || undefined}
               data-danger={(entry.kind === "item" && entry.danger) || undefined}
@@ -231,11 +241,11 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
               }}
             >
               <span className="menu-row">
-                {nested && <span className="menu-check">{entry.kind === "item" && entry.checked && <Icon icon={Check} size="icon-sm" />}</span>}
+                {choices && <span className="menu-check">{entry.kind === "item" && entry.checked && <Icon icon={Check} size="icon-sm" />}</span>}
                 <span className="menu-label">{entry.label}</span>
                 {entry.kind === "item" && entry.keyHint && <span className="menu-key">{entry.keyHint}</span>}
                 {sub && entry.current && <span className="menu-current">{entry.current}</span>}
-                {!nested && checked && (
+                {!choices && checked && (
                   <span className="menu-on">
                     <Icon icon={Check} size="icon-sm" />
                   </span>
@@ -257,6 +267,7 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
                 place={{ anchor }}
                 focus={subFocus}
                 nested
+                choices={!entry.commands}
                 onClose={(how) => {
                   setSubmenu(undefined);
                   // Escape or Left closes only the submenu, and focus goes back to its item; choosing closes them all.

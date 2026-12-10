@@ -1706,6 +1706,46 @@ Restore down
 
 Close
 
+### `titleBar.menuButton`
+
+Menu
+
+### `titleBar.fileButton`
+
+File
+
+### `titleBar.viewButton`
+
+View
+
+### `titleBar.newSessionButton`
+
+New session
+
+### `titleBar.newSessionKey`
+
+Ctrl+N
+
+### `titleBar.resumeButton`
+
+Resume a session
+
+### `titleBar.settingsButton`
+
+Settings
+
+### `titleBar.settingsKey`
+
+Ctrl+,
+
+### `titleBar.closeWindowButton`
+
+Close window
+
+### `titleBar.quitButton`
+
+Quit
+
 ## `workbench`
 
 ### `workbench.developerPaneButton`

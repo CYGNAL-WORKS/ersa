@@ -52,6 +52,7 @@ import { useSettings } from "./session/settings";
 import { useCleanUp } from "./session/cleanupList";
 import { useResumeList } from "./session/resumeList";
 import { TitleBar } from "./components/TitleBar";
+import { TitleMenu } from "./components/TitleMenu";
 import type { WindowControl } from "./core/window";
 import { type RawLogReader, type RawLogView, readRawLog } from "./session/rawLog";
 import { type Changeable, type Changes, NO_CHANGES, changeAnswered, changeSent, changeSession, isChangeable, refusalSeen, runs } from "./session/change";
@@ -404,26 +405,26 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // sessions are read afresh then; the rail's list stands in when Core cannot be asked.
   const knownSessions = useRef<Session[] | undefined>(undefined);
   knownSessions.current = sessions.state === "ready" ? sessions.sessions : undefined;
-  useEffect(() => {
+  // The same Quit from the title bar's File menu (CMP-TITLE-BAR-R05).
+  const requestQuit = useCallback(() => {
     if (!shell) return;
-    return shell.onQuitRequested(() => {
-      answerQuit(client, shell, knownSessions.current).then(
-        // Asked again while open: the count is the fresh one, and Cancel puts the window back in the tray if it
-        // was there before either Quit.
-        (ask) => ask && setQuitAsk((open) => ({ ...ask, wasHidden: ask.wasHidden || (open?.wasHidden ?? false), quitting: false })),
-        // Once the window has heard, the Shell waits on it to quit, so a failed answer is said, never dropped.
-        (error) => {
-          setQuitAsk((open) => ({
-            busy: open ? open.busy : knownSessions.current && busySessions(knownSessions.current),
-            wasHidden: open?.wasHidden ?? false,
-            quitting: false,
-            failed: `Ersa did not quit: ${describeError(error)}`,
-          }));
-          shell.show().catch(() => {});
-        },
-      );
-    });
+    answerQuit(client, shell, knownSessions.current).then(
+      // Asked again while open: the count is the fresh one, and Cancel puts the window back in the tray if it
+      // was there before either Quit.
+      (ask) => ask && setQuitAsk((open) => ({ ...ask, wasHidden: ask.wasHidden || (open?.wasHidden ?? false), quitting: false })),
+      // Once the window has heard, the Shell waits on it to quit, so a failed answer is said, never dropped.
+      (error) => {
+        setQuitAsk((open) => ({
+          busy: open ? open.busy : knownSessions.current && busySessions(knownSessions.current),
+          wasHidden: open?.wasHidden ?? false,
+          quitting: false,
+          failed: `Ersa did not quit: ${describeError(error)}`,
+        }));
+        shell.show().catch(() => {});
+      },
+    );
   }, [client, shell]);
+  useEffect(() => shell?.onQuitRequested(requestQuit), [shell, requestQuit]);
   const quit = () => {
     setQuitAsk((open) => open && { ...open, quitting: true, failed: undefined });
     shell
@@ -1180,7 +1181,25 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
       {/* Across the window's top, over the rail, the stage and the workbench, in place of Windows' own title bar
           (LAY-SHELL, The title bar). Never inert: while a question is open the window still moves, minimizes and closes,
           as with Windows' own bar. */}
-      <TitleBar control={windowControl} />
+      <TitleBar
+        control={windowControl}
+        menu={
+          <TitleMenu
+            // Ersa's commands, each as it runs from its other place (CMP-TITLE-BAR-R05); those that need the sessions
+            // wait for Ersa to reach them (R06), and no key acts while a question stands over the window, the quit
+            // question included, as Ctrl+O doesn't on the new-session screen (R07).
+            onNewSession={() => dispatch({ type: "newSession" })}
+            onResume={() => dispatch({ type: "resume" })}
+            onSettings={() => dispatch({ type: "settings" })}
+            workbenchOpen={workbench.open}
+            onDeveloperPane={() => workbench.setOpen(!workbench.open)}
+            onCloseWindow={() => void windowControl?.close().catch(() => {})}
+            onQuit={requestQuit}
+            offline={view.phase === "connected" ? undefined : t("rail.tile.offlineReason")}
+            keys={!behind && !quitAsk}
+          />
+        }
+      />
       <nav className="rail" aria-label="Rail" inert={behind}>
         {/* Unavailable until Ersa has connected (LAY-SHELL, The foot). */}
         <RailTop

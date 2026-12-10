@@ -695,6 +695,18 @@ export const enUS = {
     restoreButton: "Restore",
     restoreTipButton: "Restore down",
     closeButton: "Close",
+    // The Menu button's accessible name and tooltip, and Ersa's menu: File and View and their items (LAY-SHELL, The
+    // title bar), with the keys that do the same as Claude Desktop names them (CMP-TITLE-BAR, Content).
+    menuButton: "Menu",
+    fileButton: "File",
+    viewButton: "View",
+    newSessionButton: "New session",
+    newSessionKey: "Ctrl+N",
+    resumeButton: "Resume a session",
+    settingsButton: "Settings",
+    settingsKey: "Ctrl+,",
+    closeWindowButton: "Close window",
+    quitButton: "Quit",
   },
   // The workbench at the window's right (LAY-SHELL, The workbench; docs/design/WORKBENCH.md).
   workbench: {
