@@ -249,6 +249,7 @@ describe("the keys", () => {
   });
 
   // verifies: CMP-TITLE-BAR-R07
+  // verifies: CMP-TITLE-BAR-R10
   it("closes the menu with a lone Alt while it is open, as Escape does", async () => {
     await open();
     const composer = screen.getByRole("textbox", { name: /message/i });
@@ -263,6 +264,7 @@ describe("the keys", () => {
   });
 
   // verifies: CMP-TITLE-BAR-R07
+  // verifies: CMP-TITLE-BAR-R10
   it("does nothing while the quit question is open", async () => {
     await open(fakeCore([session("s1", "Fix the build", "running")]));
     choose("File", "Quit");
@@ -277,6 +279,7 @@ describe("the keys", () => {
   });
 
   // verifies: CMP-TITLE-BAR-R07
+  // verifies: CMP-TITLE-BAR-R10
   it("doesn't open the menu when another key or the pointer comes between Alt's press and release", async () => {
     await open();
     keyDown("Alt", { altKey: true });
