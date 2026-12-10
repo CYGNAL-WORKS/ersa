@@ -10,8 +10,8 @@ No board on the design canvas draws these, and Claude Desktop has no developer p
 - **Opening and closing.** Its width grows from nothing over `motion-settle` with `motion-ease-out` while the transcript area narrows over the same, and closing runs it back. With reduced motion on it appears and leaves at once.
 - **The resize edge** is the hairline itself. A strip `space-sm` wide, centered on the line, takes the pointer and shows the column-resize cursor; it stacks above the pane beside it by `stack-edge`, so the half that lies over the pane takes the pointer too. Under the pointer the line turns `ink-faint`; while dragged, and with keyboard focus, `ink`. Dragging follows the pointer with no easing. It is named "Resize workbench"; Left and Right move it by `space-lg`, Home and End to its least and greatest width.
 - **The head** is a row `size-control` high, padded `space-sm` by `space-md`, with a `line` hairline beneath: the pane's name in `ui` at the `heading` weight in `ink`, and at the trailing edge Close, an icon button `size-control` square with an x icon at `size-icon-sm`, its tooltip and accessible name "Close". An icon button is a control without an edge (`DESIGN.md`, Pointer and press).
-- **Keyboard focus** never falls to the window when a control takes itself away: closing the workbench from inside it sends focus to the arrange button; closing the detail, by Close line or Escape, sends it to the list; and so does choosing Jump to latest (FLOW-READ-RAW-LOG-R20).
-- **In the arrange menu**, "Developer pane" sits above Settings in the last group and shows the check of an item that is on (`RAIL.md`, Menus) while the workbench is open.
+- **Keyboard focus** never falls to the window when a control takes itself away: closing the workbench from inside it sends focus to the Menu button; closing the detail, by Close line or Escape, sends it to the list; and so does choosing Jump to latest (FLOW-READ-RAW-LOG-R20).
+- **In the title bar's View menu**, "Developer pane" shows the check of an item that is on (`TITLE-BAR.md`, The menu) while the workbench is open.
 
 ## The developer pane
 
@@ -43,4 +43,4 @@ The pane's name is "Developer". Beneath the head, from top to bottom: the toolba
 
 ## Copy
 
-Every string is in the string catalog, under `workbench` and `developer`. Beyond those above: the arrange menu's "Developer pane"; the button "Open diagnostic log"; its unavailable reason, "This build is attached to {label}, so it has no diagnostic log to open."; "Ersa can't read the raw log. It's trying again."; and "Ersa couldn't open the diagnostic log."
+Every string is in the string catalog, under `workbench` and `developer`. Beyond those above: the View menu's "Developer pane"; the button "Open diagnostic log"; its unavailable reason, "This build is attached to {label}, so it has no diagnostic log to open."; "Ersa can't read the raw log. It's trying again."; and "Ersa couldn't open the diagnostic log."

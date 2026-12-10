@@ -206,7 +206,6 @@ describe("the stage", () => {
 describe("the Resume list on the stage", () => {
   const onResume = run([{ type: "listed", newest: "s1" }, { type: "resume" }]);
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("shows over the active session, which stays active, and asks for the list to be read", () => {
     expect(onResume.page).toBe("resume");
     expect(onResume.activeId).toBe("s1");
@@ -214,20 +213,17 @@ describe("the Resume list on the stage", () => {
     expect(onResume.resumes).toBe(1);
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("reads the list again when chosen while it shows", () => {
     const again = stage(onResume, { type: "resume" });
     expect(again.page).toBe("resume");
     expect(again.resumes).toBe(2);
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("takes the place of the sessions page or the settings page", () => {
     expect(run([{ type: "listed", newest: "s1" }, { type: "allSessions" }, { type: "resume" }]).page).toBe("resume");
     expect(run([{ type: "listed", newest: "s1" }, { type: "settings" }, { type: "resume" }]).page).toBe("resume");
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("shows what stands behind it on Escape or Cancel: the session, or the new-session screen, and never another page", () => {
     const back = stage(onResume, { type: "back" });
     expect(back.page).toBeUndefined();
@@ -245,7 +241,6 @@ describe("the Resume list on the stage", () => {
     expect(stage(settings, { type: "back" })).toBe(settings);
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("is left by a tile, New session, View all or Settings", () => {
     expect(stage(onResume, { type: "select", id: "s2" })).toMatchObject({ page: undefined, activeId: "s2" });
     expect(stage(onResume, { type: "newSession" }).page).toBeUndefined();
@@ -253,7 +248,6 @@ describe("the Resume list on the stage", () => {
     expect(stage(onResume, { type: "settings" }).page).toBe("settings");
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("stays as sessions join the rail and the list is read again, and with the new-session screen behind it when the active session leaves", () => {
     expect(stage(onResume, { type: "listed", newest: "s9" })).toBe(onResume);
     const left = stage(onResume, { type: "activeLeft" });
@@ -262,13 +256,12 @@ describe("the Resume list on the stage", () => {
     expect(stage(left, { type: "back" }).composing).toBeDefined();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("does nothing while a first message is on its way", () => {
     const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
     expect(stage(sending, { type: "resume" })).toBe(sending);
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37, FLOW-RESUME-SESSION-R35
+  // verifies: FLOW-RESUME-SESSION-R35
   it("does nothing while a session chosen on it is being brought in, and Escape and Cancel wait too", () => {
     const bringing = stage(onResume, { type: "bringingIn" });
     expect(bringing.bringingIn).toBe(true);
@@ -302,7 +295,6 @@ describe("the Resume list on the stage", () => {
     }
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("can't be chosen again after leaving until the session chosen on it has been brought in", () => {
     const left = run([{ type: "bringingIn" }, { type: "select", id: "s2" }], onResume);
     expect(stage(left, { type: "resume" })).toBe(left);

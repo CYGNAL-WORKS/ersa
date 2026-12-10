@@ -175,14 +175,12 @@ async function choose(item: string) {
 const openResume = () => choose("Resume a session");
 
 describe("Resume a session in the arrange menu", () => {
-  // verifies: FLOW-RESUME-SESSION-R37
   it("is the first item of the menu's last group, above Developer pane, with Settings last", async () => {
     await start(fakeCore());
     const items = arrangeItems();
     expect(items.slice(-4).map((i) => (i.getAttribute("role") === "separator" ? "separator" : i.textContent))).toEqual(["separator", "Resume a session", "Developer pane", "Settings"]);
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("shows the Resume list over the session, which stays active, hidden and out of reach, with focus in the search field", async () => {
     const core = fakeCore();
     await start(core);
@@ -199,7 +197,6 @@ describe("Resume a session in the arrange menu", () => {
     expect(rail().querySelector('.session[aria-current="true"]')?.textContent).toContain("Tidy the docs");
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("takes the place of the sessions page or the settings page", async () => {
     await start(fakeCore());
     await choose("View all");
@@ -219,7 +216,6 @@ describe("Resume a session in the arrange menu", () => {
     expect(screen.getByRole("heading", { name: "Tidy the docs" })).toBeTruthy();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("reads the list again when chosen while it shows, keeping the search text, with focus in the field", async () => {
     const core = fakeCore();
     await start(core);
@@ -233,7 +229,6 @@ describe("Resume a session in the arrange menu", () => {
     expect(document.activeElement).toBe(field());
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("shows what stands behind it on Cancel or on Escape with the field empty, giving focus back to the arrange button", async () => {
     await start(fakeCore());
     await openResume();
@@ -254,7 +249,6 @@ describe("Resume a session in the arrange menu", () => {
     expect(document.activeElement).toBe(arrangeButton());
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("clears the search text on Escape while the field holds any, and stays", async () => {
     await start(fakeCore());
     await openResume();
@@ -273,7 +267,6 @@ describe("Resume a session in the arrange menu", () => {
     expect(list()).not.toBeNull();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("is left for a tile, New session, View all or Settings", async () => {
     await start(fakeCore());
     await openResume();
@@ -295,7 +288,6 @@ describe("Resume a session in the arrange menu", () => {
     expect(document.querySelector(".settings-page")).not.toBeNull();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
   it("stays as sessions join the rail, the session list is read again and Ersa connects again", async () => {
     const core = fakeCore();
     await start(core);

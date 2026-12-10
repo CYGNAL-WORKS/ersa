@@ -96,7 +96,6 @@ afterEach(() => {
 });
 
 describe("opening and closing the workbench", () => {
-  // verifies: FLOW-READ-RAW-LOG-R01
   it("opens from Developer pane in the arrange menu, marks the item while open, and closes when it is chosen again", async () => {
     await start(fakeCore());
     expect(workbench()).toBeNull();
@@ -121,7 +120,6 @@ describe("opening and closing the workbench", () => {
     expect(developerPane().getAttribute("aria-checked")).toBe("false");
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
   it("closes from the pane's Close, and keyboard focus that was inside goes to the arrange button", async () => {
     await start(fakeCore());
     fireEvent.click(developerPane());
@@ -132,7 +130,6 @@ describe("opening and closing the workbench", () => {
     expect(document.activeElement).toBe(arrangeButton());
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
   it("leaves keyboard focus where it is when the workbench closes with focus outside it", async () => {
     await start(fakeCore({ workbench: { open: true } }));
     const close = within(workbench()!).getByRole("button", { name: "Close" });
@@ -143,7 +140,6 @@ describe("opening and closing the workbench", () => {
     expect(document.activeElement).toBe(newSession);
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
   it("stays while the sessions page shows", async () => {
     await start(fakeCore());
     fireEvent.click(developerPane());
