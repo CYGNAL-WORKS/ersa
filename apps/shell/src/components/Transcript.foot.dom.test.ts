@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, Event } from "../protocol/agent-events.gen";
 import { EVENT_VERSION, type Transcript as Model, apply, emptyTranscript } from "../session/transcript";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { Transcript } from "./Transcript";
 
 const start = Date.parse("2026-11-01T09:00:00Z");
@@ -20,6 +21,20 @@ const envelope = (seq: number, event: Event, input: "live" | "record" = "live"):
 });
 const turnStarted = (input: "live" | "record" = "live") => envelope(0, { type: "turn.started", turn: 1, trigger: "user" }, input);
 const tokens = (seq: number, n: number) => envelope(seq, { type: "usage.updated", turn_output_tokens: n });
+const permission = (seq: number) =>
+  envelope(seq, {
+    type: "permission.requested",
+    request_id: "r1",
+    tool_use_id: "t1",
+    tool_name: "Bash",
+    input: { command: "pnpm test" },
+    suggestions: [],
+    flags: { default_to_no: false, suppress_always_allow: false, requires_user_interaction: false, classifier_approvable: false },
+  });
+const decided = (seq: number) => envelope(seq, { type: "permission.decided", request_id: "r1", behavior: "allow", decided_by: "user" });
+const question = (seq: number) =>
+  envelope(seq, { type: "question.asked", request_id: "q1", questions: [{ id: "a", text: "Which branch?", multi_select: false, takes_text: true }] });
+const answered = (seq: number) => envelope(seq, { type: "question.answered", request_id: "q1", answers: [] });
 const completed = (seq: number) => envelope(seq, { type: "turn.completed", turn: 1, outcome: "success", duration_ms: 1, is_error: false });
 
 const draw = (transcript: Model, now?: number) =>
@@ -63,6 +78,44 @@ describe("the running turn's foot", () => {
     rerender(draw(apply(running, completed(1)), start + 13_000));
     expect(screen.queryByRole("img", { name: "Working" })).toBeNull();
     expect(foot()).toBeNull();
+  });
+
+  it("fades out where it sat once the turn completes, out of reach and unheard, then goes", async () => {
+    document.documentElement.style.setProperty("--motion-quick", "140ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    motionSetting(false);
+    const runs = fakeAnimations();
+    try {
+      const running = apply(emptyTranscript, turnStarted());
+      const { rerender } = render(draw(running, start + 12_000));
+      const leaving = foot();
+      rerender(draw(apply(running, completed(1)), start + 13_000));
+      // Still there while its fade plays back, as Presence keeps a leaving element (DESIGN.md, Motion: Exit).
+      expect(foot()).toBe(leaving);
+      expect([leaving?.hasAttribute("inert"), leaving?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+      expect(runs.filter((r) => r.el === leaving).map((r) => r.options.direction)).toEqual(["reverse"]);
+      for (const r of runs) r.animation.finish();
+      await act(ended);
+      expect(foot()).toBeNull();
+    } finally {
+      dropAnimations();
+      vi.unstubAllGlobals();
+      document.documentElement.removeAttribute("style");
+    }
+  });
+
+  it("steps aside while the turn waits on the user's answer to a request or a question, and comes back counting from the turn's start", () => {
+    const running = apply(emptyTranscript, turnStarted());
+    const asking = apply(running, permission(1));
+    const { rerender } = render(draw(asking, start + 40_000));
+    expect(screen.queryByRole("img", { name: "Working" })).toBeNull();
+    rerender(draw(apply(asking, decided(2)), start + 41_000));
+    expect(foot()?.textContent).toBe("41s");
+    const questioned = apply(apply(asking, decided(2)), question(3));
+    rerender(draw(questioned, start + 50_000));
+    expect(screen.queryByRole("img", { name: "Working" })).toBeNull();
+    rerender(draw(apply(questioned, answered(4)), start + 52_000));
+    expect(foot()?.textContent).toBe("52s");
   });
 
   it("is never shown for a session read from history", () => {

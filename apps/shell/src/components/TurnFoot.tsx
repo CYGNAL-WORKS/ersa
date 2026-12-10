@@ -2,6 +2,7 @@
 // breathing its tone on the motion module's breath, until the family of activity marks replaces it (DESIGN.md, Motion); then the time
 // since the turn started and the output tokens it has written so far, from the events alone.
 
+import type { Ref } from "react";
 import { t } from "../catalog";
 import type { Transcript } from "../session/transcript";
 import { tokens as formatTokens } from "../session/format";
@@ -28,8 +29,11 @@ export function TurnFoot({ running, now }: { running?: Running; now?: number }) 
   );
 }
 
-/** The mark, then the elapsed time once it reaches a second, a middle dot, and the tokens once any are known. */
-function Foot({ running, now: fixed }: { running: Running; now?: number }) {
+/**
+ * The mark, then the elapsed time once it reaches a second, a middle dot, and the tokens once any are known. It places
+ * the ref `Presence` hands it, which is how its exit finds the line to fade.
+ */
+function Foot({ running, now: fixed, ref }: { running: Running; now?: number; ref?: Ref<HTMLParagraphElement> }) {
   // The clock moves each second: a timer, not a motion, so it counts with reduced motion on too.
   const now = useNow(true, fixed);
   // From the turn's start as Core's clock gave it, by this one: nothing under a second, nor before it started.
@@ -37,7 +41,7 @@ function Foot({ running, now: fixed }: { running: Running; now?: number }) {
   const tokens = running.outputTokens === undefined ? undefined : formatTokens(running.outputTokens);
   const readouts = elapsed && tokens ? t("transcript.foot.readoutsLabel", { elapsed, tokens }) : (elapsed ?? tokens);
   return (
-    <p className="transcript-foot">
+    <p ref={ref} className="transcript-foot">
       <span className="glyph motion-breath" data-tone="accent" role="img" aria-label={t("transcript.foot.workingLabel")} />
       {readouts}
     </p>
