@@ -63,7 +63,7 @@ typography:
     lineHeight: 1.55
 rounded:
   sm: 4px
-  md: 8px
+  md: 6px
   lg: 12px
   pill: 999px
 spacing:
@@ -292,7 +292,7 @@ Each moving thing has one motion, reviewed live in the design system's Motion ca
 
 ## Shapes
 
-Corners come from a small set of radii assigned by role, so things of one kind share one shape: `radius-sm` for small things inside a card (an output block), `radius-md` for controls and cards (buttons included, as Claude Desktop's are) and for an option inside a floating layer, so its corners nest within the layer's, `radius-lg` for floating layers, the user's message bubble and a message from another session, and `radius-pill` for pills. Panes have no radius; they meet at lines. Every line is `hairline` wide; focus and state change a line's color, never its width.
+Corners come from a small set of radii assigned by role, so things of one kind share one shape: `radius-sm` for small things inside a card (an output block), `radius-md` for controls and cards (buttons included, as Claude Desktop's are, though Ersa's are a step squarer on the owner's word) and for an option inside a floating layer, so its corners nest within the layer's, `radius-lg` for floating layers, the user's message bubble and a message from another session, and `radius-pill` for pills. Panes have no radius; they meet at lines. Every line is `hairline` wide; focus and state change a line's color, never its width.
 
 ## Iconography
 
