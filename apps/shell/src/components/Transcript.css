@@ -182,19 +182,20 @@
   border-color: var(--color-accent);
 }
 
-/* An open permission request holds the screen's one focal glow (DESIGN.md, Elevation & Depth); the focused composer
-   shows its focus by its edge alone meanwhile. The glow is a change of the card's own shadow: it fades in as the card
-   arrives, from no shadow, and out once the request is answered, over motion-settle with motion-ease-out. */
+/* An open permission request, the oldest when several are, holds the screen's one focal glow (DESIGN.md, Elevation &
+   Depth); the focused composer shows its focus by its edge alone meanwhile. The glow is a change of the card's own
+   shadow: it fades in as the card arrives, or as the request before it is answered, from no shadow, and out once its
+   own request is answered, over motion-settle with motion-ease-out. */
 .transcript-permission {
   transition: box-shadow var(--motion-settle) var(--motion-ease-out);
 }
 
-.transcript-permission[data-open] {
+.transcript-permission[data-glow] {
   box-shadow: var(--glow-focal);
 }
 
 @starting-style {
-  .transcript-permission[data-open] {
+  .transcript-permission[data-glow] {
     box-shadow: none;
   }
 }
