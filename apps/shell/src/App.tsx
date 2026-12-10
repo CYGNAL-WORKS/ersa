@@ -131,7 +131,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // what the window knows of the active session.
   const [{ activeId, composing, starting, fresh, page, resumes }, dispatch] = useReducer(stage, initialStage);
   // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
-  // The settings page; FLOW-RESUME-SESSION-R37).
+  // The settings page; FLOW-RESUME-SESSION-R46).
   const onPage = page !== undefined;
   // As it is when a bring-in answers, which may be after the user left the Resume list.
   const pageNow = useRef(page);
@@ -941,7 +941,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     if (page === "settings" && reached) readCleanUp.current();
   }, [page, reached]);
   // Resume a session reads the Resume list each time it is taken, the list showing or not (FLOW-RESUME-SESSION-R34,
-  // R37): `resumes` counts the times.
+  // R46): `resumes` counts the times.
   const resumeShows = page === "resume";
   const readResume = resumeList.read;
   useEffect(() => {
@@ -1324,7 +1324,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
       )}
       {page === "resume" && (
         // As the sessions page: the stage behind is hidden and out of reach, its session still active
-        // (FLOW-RESUME-SESSION-R37).
+        // (FLOW-RESUME-SESSION-R46).
         <main className="stage" inert={behind}>
           <ErrorBoundary what={t("resumeList.boundaryName")}>
             <ResumeList

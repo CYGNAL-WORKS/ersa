@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The workbench in the window (FLOW-READ-RAW-LOG, step 1; R01, R02, R16) against a fake Core: Developer pane in the
-// arrange menu, the pane's Close, the open state and width kept in Core's settings, and the resize edge.
+// The workbench in the window (FLOW-READ-RAW-LOG, step 1; R27, R02, R16) against a fake Core: Developer pane in the
+// title bar's View menu, the pane's Close, the open state and width kept in Core's settings, and the resize edge.
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
@@ -94,7 +94,7 @@ afterEach(() => {
 });
 
 describe("opening and closing the workbench", () => {
-  // verifies: FLOW-READ-RAW-LOG-R01
+  // verifies: FLOW-READ-RAW-LOG-R27
   it("opens from Developer pane in the title bar's View menu, marks the item while open, and closes when it is chosen again", async () => {
     await start(fakeCore());
     expect(workbench()).toBeNull();
@@ -111,7 +111,7 @@ describe("opening and closing the workbench", () => {
     expect(developerPane().getAttribute("aria-checked")).toBe("false");
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
+  // verifies: FLOW-READ-RAW-LOG-R27
   it("closes from the pane's Close, and keyboard focus that was inside goes to the Menu button", async () => {
     await start(fakeCore());
     fireEvent.click(developerPane());
@@ -122,7 +122,7 @@ describe("opening and closing the workbench", () => {
     expect(document.activeElement).toBe(titleMenuButton());
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
+  // verifies: FLOW-READ-RAW-LOG-R27
   it("leaves keyboard focus where it is when the workbench closes with focus outside it", async () => {
     await start(fakeCore({ workbench: { open: true } }));
     const close = within(workbench()!).getByRole("button", { name: "Close" });
@@ -133,7 +133,7 @@ describe("opening and closing the workbench", () => {
     expect(document.activeElement).toBe(newSession);
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
+  // verifies: FLOW-READ-RAW-LOG-R27
   it("stays while the sessions page shows", async () => {
     await start(fakeCore());
     fireEvent.click(developerPane());

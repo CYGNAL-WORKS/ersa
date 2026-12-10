@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Resume list in the window (FLOW-RESUME-SESSION, steps 5 and 6; R34, R35, R37) against a fake Core: Resume a
+// The Resume list in the window (FLOW-RESUME-SESSION, steps 5 and 6; R34, R35, R46) against a fake Core: Resume a
 // session in the arrange menu, what the list shows and says, and choosing a row, which brings the session in with
 // `session.bring_in` and opens it. Every session here is made up.
 
@@ -179,7 +179,7 @@ async function choose(item: string) {
 const openResume = () => choose("Resume a session");
 
 describe("Resume a session in the title bar's File menu", () => {
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("is the File menu's, and not the arrange menu's, which ends with View all", async () => {
     await start(fakeCore());
     const items = arrangeItems();
@@ -189,7 +189,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(titleMenuItem("File", "Resume a session")).toBeTruthy();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("shows the Resume list over the session, which stays active, hidden and out of reach, with focus in the search field", async () => {
     const core = fakeCore();
     await start(core);
@@ -206,7 +206,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(rail().querySelector('.session[aria-current="true"]')?.textContent).toContain("Tidy the docs");
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("takes the place of the sessions page or the settings page", async () => {
     await start(fakeCore());
     await choose("View all");
@@ -226,7 +226,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(screen.getByRole("heading", { name: "Tidy the docs" })).toBeTruthy();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("reads the list again when chosen while it shows, keeping the search text, with focus in the field", async () => {
     const core = fakeCore();
     await start(core);
@@ -240,7 +240,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(document.activeElement).toBe(field());
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("shows what stands behind it on Cancel or on Escape with the field empty, giving focus back to the Menu button", async () => {
     await start(fakeCore());
     await openResume();
@@ -261,7 +261,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(document.activeElement).toBe(titleMenuButton());
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("clears the search text on Escape while the field holds any, and stays", async () => {
     await start(fakeCore());
     await openResume();
@@ -280,7 +280,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(list()).not.toBeNull();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("is left for a tile, New session, View all or Settings", async () => {
     await start(fakeCore());
     await openResume();
@@ -302,7 +302,7 @@ describe("Resume a session in the title bar's File menu", () => {
     expect(document.querySelector(".settings-page")).not.toBeNull();
   });
 
-  // verifies: FLOW-RESUME-SESSION-R37
+  // verifies: FLOW-RESUME-SESSION-R46
   it("stays as sessions join the rail, the session list is read again and Ersa connects again", async () => {
     const core = fakeCore();
     await start(core);

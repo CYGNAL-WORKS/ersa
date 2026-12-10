@@ -21,7 +21,7 @@ function runCli(command: string, cwd: string, env: NodeJS.ProcessEnv, ms: number
   });
 }
 
-// The Resume list with real Claude Code (#705; FLOW-RESUME-SESSION-R34, R35, R37): a session the CLI ran in a
+// The Resume list with real Claude Code (#705; FLOW-RESUME-SESSION-R34, R35, R46): a session the CLI ran in a
 // project's folder, which Ersa holds no session for, is on the Resume list, and choosing it shows its transcript with
 // nothing started.
 test.use({ backend: "claude" });

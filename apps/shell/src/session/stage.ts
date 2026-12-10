@@ -37,15 +37,15 @@ export interface StageState {
   launched?: true;
   /**
    * The page shown in place of the transcript or the new-session screen: the sessions page (FLOW-ORGANIZE-SESSIONS,
-   * step 9), the settings page (LAY-SHELL, The settings page) or the Resume list (FLOW-RESUME-SESSION-R37). The rest
+   * step 9), the settings page (LAY-SHELL, The settings page) or the Resume list (FLOW-RESUME-SESSION-R46). The rest
    * of this state stands behind it: the active session stays active (FLOW-ORGANIZE-SESSIONS-R20).
    */
   page?: StagePage;
-  /** How many times Resume a session has been taken: each time, the Resume list is read again (R34, R37). */
+  /** How many times Resume a session has been taken: each time, the Resume list is read again (R34, R46). */
   resumes: number;
   /**
    * A session chosen on the Resume list is being brought in: until Core answers, Resume a session does nothing, and
-   * neither Escape nor Cancel leaves the list (FLOW-RESUME-SESSION-R35, R37).
+   * neither Escape nor Cancel leaves the list (FLOW-RESUME-SESSION-R35, R46).
    */
   bringingIn?: true;
 }
@@ -53,9 +53,9 @@ export interface StageState {
 export type StageAction =
   | { type: "newSession"; projectId?: string }
   | { type: "allSessions" }
-  /** Settings, from the arrange menu until the title bar is built (LAY-SHELL, The arrange button). */
+  /** Settings, from the title bar's File menu or Ctrl+, (LAY-SHELL, The settings page). */
   | { type: "settings" }
-  /** Resume a session, from the arrange menu until the title bar is built (FLOW-RESUME-SESSION-R37). */
+  /** Resume a session, from the title bar's File menu (FLOW-RESUME-SESSION-R46). */
   | { type: "resume" }
   /** Escape with the Resume list's search field empty, or its Cancel: what stands behind the list shows again. */
   | { type: "back" }
