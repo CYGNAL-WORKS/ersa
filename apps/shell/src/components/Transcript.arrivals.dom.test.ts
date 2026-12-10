@@ -107,6 +107,23 @@ describe("arrivals in the transcript", () => {
     expect(pieces()).toEqual([" it, then the rest"]);
   });
 
+  it("shows words that arrived live at once when the session is chosen again, and fades only what they gain after", () => {
+    const { rerender, unmount } = render(draw(history));
+    const shown = more(history, wrote(2, "m2/0", "Retry"), wrote(3, "m2/0", "Retry is fixed"));
+    rerender(draw(more(history, wrote(2, "m2/0", "Retry"))));
+    rerender(draw(shown));
+    expect(pieces()).toEqual(["Retry", " is fixed"]);
+    // Another session chosen, then this one again: the transcript is drawn afresh from what the window kept.
+    unmount();
+    const again = render(draw(shown));
+    expect(pieces()).toEqual([]);
+    again.unmount();
+    // Drawn afresh once more, its words come from what was kept when last drawn; what they gain then fades alone.
+    const third = render(draw(shown));
+    third.rerender(draw(more(shown, wrote(4, "m2/0", "Retry is fixed, and tested"))));
+    expect(pieces()).toEqual([", and tested"]);
+  });
+
   it("fades several blocks that arrive in one change together, each as one piece", () => {
     const { rerender } = render(draw(history));
     rerender(draw(more(history, wrote(2, "m2/0", "One"), wrote(3, "m2/0", "One, two"), wrote(4, "m2/1", "Three"))));
