@@ -21,7 +21,8 @@
 }
 
 /* The window buttons (TITLE-BAR.md, The window buttons): flush with the window's top and trailing edges, each
-   size-title-bar-button wide and the bar's full height, with no radius and no gap, as Windows' own are. */
+   size-title-bar-button wide and the bar's full height (the bar's flex rows stretch them), with no radius and no
+   gap, as Windows' own are. */
 .title-bar-buttons {
   display: flex;
   flex: none;
@@ -32,7 +33,6 @@
   align-items: center;
   justify-content: center;
   width: var(--size-title-bar-button);
-  height: 100%;
   padding: 0;
   color: var(--color-ink);
   background: transparent;
