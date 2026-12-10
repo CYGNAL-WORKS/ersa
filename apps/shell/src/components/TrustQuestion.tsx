@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type Ref, useEffect, useRef } from "react";
 import { t } from "../catalog";
 import { Button } from "./Button";
 import "./TrustQuestion.css";
@@ -18,6 +18,10 @@ interface TrustQuestionProps {
   takeFocus?: boolean;
   /** For the gallery: Cancel shown focused, as the keyboard leaves it when the question opens. */
   forceCancelFocus?: boolean;
+  /** Closed, and still drawn while it plays its exit: its opener has already moved focus on. */
+  leaving?: boolean;
+  /** The question's element, for the rail's presence that draws it while it leaves. */
+  ref?: Ref<HTMLElement>;
 }
 
 /**
@@ -25,19 +29,21 @@ interface TrustQuestionProps {
  * safety check, and what agents can do there (FLOW-NEW-SESSION-R24), answered by Cancel, first and focused, or Trust
  * (R25). Trusting is never the default, so neither answer is primary.
  */
-export function TrustQuestion({ name, path, purpose, onTrust, onDismiss, takeFocus = true, forceCancelFocus }: TrustQuestionProps) {
+export function TrustQuestion({ name, path, purpose, onTrust, onDismiss, takeFocus = true, forceCancelFocus, leaving = false, ref }: TrustQuestionProps) {
   // The control that opened the question is disabled or elsewhere while it shows, so focus moves here rather than
   // to the page: to Cancel, so Enter cancels until the user moves to Trust.
   const cancel = useRef<HTMLButtonElement>(null);
   const trust = useRef<HTMLButtonElement>(null);
   // Only as it opens, so the first value of `takeFocus` is the one that counts.
   const focusOnOpen = useRef(takeFocus);
+  // Each time it opens, the first time or back while leaving.
   useEffect(() => {
-    if (focusOnOpen.current) cancel.current?.focus({ preventScroll: true });
-  }, []);
+    if (!leaving && focusOnOpen.current) cancel.current?.focus({ preventScroll: true });
+  }, [leaving]);
   const title = t("trust.question.title", { name });
   return (
     <section
+      ref={ref}
       className="trust-question"
       // Adding opens above the composer's box as a card that holds the screen's focal glow (docs/design/COMPOSER.md,
       // The trust question); trusting an added project opens in the rail, under the project.

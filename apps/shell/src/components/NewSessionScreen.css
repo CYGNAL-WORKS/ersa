@@ -78,6 +78,17 @@
   gap: var(--space-xs);
 }
 
+/* The trust question's room: the card fades in as the room grows upward from the box, and leaves the same way
+   (docs/design/COMPOSER.md, The trust question). */
+.new-session-trust {
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
+}
+
+/* While it eases, the card is clipped where the room ends and only there, so its glow shows the whole way. */
+.new-session-trust[data-easing] {
+  clip-path: inset(calc(-1 * var(--space-xxl)) calc(-1 * var(--space-xxl)) 0);
+}
+
 /* While the room grows, or closes as the note leaves, what it holds is clipped to it, so the note never paints over
    the wordmark. */
 .new-session-above[data-easing] {

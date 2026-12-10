@@ -1067,7 +1067,7 @@ const arrivalOf = (page: Page, selector: string) =>
     return { name, from, xs: space("--space-xs"), md: space("--space-md") };
   });
 
-test("the shelf and the trust questions arrive from their own side, by the module's arrive", async ({ page }) => {
+test("the shelf and the rail's trust question arrive from their own side; the one above the box fades in", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto("/gallery.html?component=Shelf&theme=light");
   const shelf = await arrivalOf(page, ".shelf");
@@ -1077,9 +1077,10 @@ test("the shelf and the trust questions arrive from their own side, by the modul
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/gallery.html?component=NewSessionScreen&theme=light");
-  // COMPOSER.md: the trust question above the box opens upward, from below; the rail's unfolds from the control above it.
-  const rising = await arrivalOf(page, '.trust-question[data-place="composer"]');
-  expect(rising).toMatchObject({ name: "motion-arrive", from: `0px ${rising.xs}px` });
+  // COMPOSER.md: the trust question above the box fades in as its room grows (script's, not the stylesheet's), so the
+  // card slides from nowhere; the rail's unfolds from the control above it.
+  const card = page.locator('.trust-question[data-place="composer"]').first();
+  expect(await card.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el.parentElement!).animationName])).toEqual(["none", "motion-fade"]);
   await page.goto("/gallery.html?component=RailTree&theme=light");
   const unfolding = await arrivalOf(page, '.trust-question:not([data-place="composer"])');
   expect(unfolding).toMatchObject({ name: "motion-arrive", from: `0px ${-unfolding.xs}px` });

@@ -1,8 +1,9 @@
 import { ChevronDown, type LucideIcon, ShieldAlert } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type Exit, Presence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
-import { useOpenSide } from "./openSide";
+import { type OpenSide, useOpenSide } from "./openSide";
 import "./Chip.css";
 
 export interface ChipOption {
@@ -81,6 +82,9 @@ interface ChipProps {
   /** For the gallery: one option of an open list shown hovered, pressed or with keyboard focus. */
   forceOption?: { id: string; state: "hover" | "pressed" | "focus" };
 }
+
+/** A list leaves the way it came: sliding back toward its chip as it fades (docs/design/COMPOSER.md, A chip's list). */
+const listLeaves = (side: OpenSide | undefined): Exit => ({ motion: "arrive", from: side === "above" ? "below" : "above", duration: "--motion-quick" });
 
 /**
  * One of the session controls: a pill naming a value, which opens its choices beneath it. The keyboard opens it
@@ -238,8 +242,10 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
           </span>
         )}
       </button>
+      {/* Closed, it stays as it was, out of reach, while it plays its exit. */}
+      <Presence exit={listLeaves(side)}>
       {open && (
-        <ul ref={list} id={listId} className="chip-list" data-side={side} data-wide={wide || undefined} style={{ positionAnchor: anchor } as CSSProperties} role="listbox" aria-label={name} onKeyDown={onListKey}>
+        <ul key="list" ref={list} id={listId} className="chip-list" data-side={side} data-wide={wide || undefined} style={{ positionAnchor: anchor } as CSSProperties} role="listbox" aria-label={name} onKeyDown={onListKey}>
           {options.map((option, n) => {
             // An option with a description is named by its label alone and described by the sentence beneath it.
             const described = option.description !== undefined;
@@ -323,6 +329,7 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
           )}
         </ul>
       )}
+      </Presence>
     </div>
   );
 }

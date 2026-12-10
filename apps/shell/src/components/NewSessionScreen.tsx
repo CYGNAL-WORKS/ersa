@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../catalog";
 import type { BackendInfo, Project } from "../protocol/core-api.gen";
 import {
@@ -14,6 +14,7 @@ import type { Attached } from "../session/attachments";
 import { pathName } from "../session/format";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
+import { type Exit, SizeEase, usePresence } from "../theme/motion";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
 import { Composer, type StatusMessage, StatusProblem, StatusSlot, type Unavailable, statusMessage } from "./Composer";
 import { ContextRing } from "./ContextRing";
@@ -22,6 +23,9 @@ import { SignInNote } from "./SignInNote";
 import { useNoteRoom } from "./noteRoom";
 import { TrustQuestion } from "./TrustQuestion";
 import "./NewSessionScreen.css";
+
+/** The trust question leaves as it came: its fade played back over motion-settle, as its room closes (TrustRoom). */
+const TRUST_LEAVES: Exit = { motion: "fade", duration: "--motion-settle" };
 
 /**
  * What came of the folder dialog: the user canceled it, picked a folder that is already a project on the host
@@ -150,6 +154,9 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   const noteShown = noteBackend(backends[hostId]) !== undefined;
   // The folder the trust question asks about, while it is open.
   const [asking, setAsking] = useState(props.initialAsking);
+  // The card is drawn while it is asked, and while it leaves, still naming the folder it asked about.
+  const trust = usePresence(asking, TRUST_LEAVES);
+  const drawnAsking = trust.shown;
   const addFailed = adding?.state === "failed" ? adding : undefined;
   // Finding or adding a picked folder: nothing is sent meanwhile (FLOW-NEW-SESSION-R42), and the screen says so in the
   // status line's place with the ring for work of unknown length, unless it says Ersa can't reach the sessions,
@@ -179,8 +186,10 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   // hold even its title, folder and answers, it takes its place in the column instead and the box moves down, since
   // a question whose folder is out of sight must never be answered.
   const screen = useRef<HTMLElement>(null);
+  // Fitted for as long as the card is drawn, so a tight screen stays tight until it has gone and the column closes
+  // with it, rather than all at once.
   useLayoutEffect(() => {
-    if (asking === undefined) return;
+    if (drawnAsking === undefined) return;
     const fit = () => {
       // The note's room, set up below (useNoteRoom); this runs before it eases, so it reads the fit's data-tight.
       const zone = noteRoom.room.current;
@@ -262,7 +271,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
       watch?.disconnect();
       if (screen.current) delete screen.current.dataset.tight;
     };
-  }, [asking, noteShown]);
+  }, [drawnAsking, noteShown]);
 
   // The folder dialog is the local host's (FLOW-NEW-SESSION-R27, R19): a remote host's folders are not this computer's.
   const canAdd = onChooseFolder !== undefined && hostId === localHostId && !busy && asking === undefined;
@@ -463,16 +472,20 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         <div ref={noteRoom.room} className="new-session-above">
           <div ref={noteRoom.content} className="new-session-above-content">
             {noteHere && <div {...noteRoom.rowProps}>{noteRoom.shown}</div>}
-            {asking !== undefined && (
-              <TrustQuestion
-                name={pathName(asking)}
-                path={asking}
-                purpose="add"
-                onTrust={() => void answer(true)}
-                onDismiss={() => void answer(false)}
-                takeFocus={props.initialAsking === undefined}
-                forceCancelFocus={props.forceCancelFocus}
-              />
+            {drawnAsking !== undefined && (
+              // A screen that opens already asking, as the gallery's does, has the room from the start.
+              <TrustRoom ref={trust.ref} open={asking !== undefined} grows={props.initialAsking === undefined}>
+                <TrustQuestion
+                  name={pathName(drawnAsking)}
+                  path={drawnAsking}
+                  purpose="add"
+                  onTrust={() => void answer(true)}
+                  onDismiss={() => void answer(false)}
+                  takeFocus={props.initialAsking === undefined}
+                  forceCancelFocus={props.forceCancelFocus}
+                  leaving={trust.leaving}
+                />
+              </TrustRoom>
             )}
             {/* The status line in the room, which leaves the way it came and crossfades a new message over the old, as
                 the composer's does (COMPOSER.md, The status line). */}
@@ -535,4 +548,37 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
 
 function Wordmark() {
   return <h1 className="new-session-wordmark">Ersa</h1>;
+}
+
+/**
+ * The room the trust question takes above the box (docs/design/COMPOSER.md, The trust question): it grows upward from
+ * nothing as the card fades in, through the module's size ease, and closes the same way as the card leaves. Turned
+ * around part-way, it eases from where it has got to. `ref` is the presence's that keeps it while it leaves; with
+ * `grows` false it is there at its whole height from the start.
+ */
+function TrustRoom({ open, grows, ref, children }: { open: boolean; grows: boolean; ref: (el: HTMLElement | null) => void; children: ReactNode }) {
+  const room = useRef<HTMLDivElement | null>(null);
+  const drawn = useCallback(
+    (el: HTMLDivElement | null) => {
+      room.current = el;
+      ref(el);
+    },
+    [ref],
+  );
+  const [ease] = useState(() => new SizeEase());
+  useLayoutEffect(() => {
+    const el = room.current;
+    if (!el) return;
+    if (!open) {
+      // Held closed once there, until the presence takes it away.
+      ease.change(el, true, { from: el.getBoundingClientRect().height, to: 0, clipShrink: true, onClosed: () => {} });
+    } else if (grows) {
+      ease.change(el, true, { from: 0, clipGrowth: true });
+    }
+  }, [open, grows, ease]);
+  return (
+    <div ref={drawn} className="new-session-trust" data-grows="">
+      {children}
+    </div>
+  );
 }

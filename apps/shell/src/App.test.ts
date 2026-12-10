@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dropAnimations, fakeAnimations, motionSetting } from "./theme/motion/testing";
+import { dropAnimations, ended, fakeAnimations, motionSetting } from "./theme/motion/testing";
 import { App } from "./App";
 import { mergePatch } from "./session/settings";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
@@ -3139,5 +3139,87 @@ describe("a session chosen again", () => {
     expect(said()).toEqual(["Fix the build", "And the tests"]);
     await core.emit(on(5, "Rebuilt 5"));
     expect(said()).toEqual(["Rebuilt 0", "Rebuilt 1", "Rebuilt 2", "Rebuilt 3", "Rebuilt 4", "Rebuilt 5"]);
+  });
+});
+
+// The quit question leaves the way it came (#101; DESIGN.md, Motion: Exit): back down toward the rail's foot over
+// motion-quick, with focus already back where it was.
+describe("the quit question as it closes", () => {
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    document.documentElement.style.setProperty("--space-xs", "4px");
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+  const card = () => document.querySelector<HTMLElement>(".quit-question");
+  const cancelButton = () => within(card()!).getByRole("button", { name: "Cancel", hidden: true });
+  const open = async (reduce = false) => {
+    motionSetting(reduce);
+    const runs = fakeAnimations();
+    let quitRequested = () => {};
+    const shell = {
+      ...fakeShell(),
+      onQuitRequested: (handler: () => void) => {
+        quitRequested = handler;
+        return () => {};
+      },
+    };
+    // A session running when Quit is chosen, so the window asks first (FLOW-CLOSE-AND-QUIT-R04).
+    const running: Session = { ...session("s1", "alpha", "2026-11-01T00:00:00Z"), state: "running", tile: { state: "running", pending: [] } };
+    let lists = 0;
+    await screenWith([project("alpha")], shell, { "session.list": () => (lists++ === 0 ? [] : [running]) });
+    act(() => words().focus());
+    const ask = async () => {
+      await act(async () => quitRequested());
+      await settle();
+    };
+    await ask();
+    return { ask, exits: () => runs.filter((r) => r.el.classList.contains("quit-question")) };
+  };
+
+  it("stays, out of reach, sliding back down as it fades, then goes; focus is back at once", async () => {
+    const { exits } = await open();
+    expect(document.activeElement).toBe(cancelButton());
+    fireEvent.click(cancelButton());
+    expect(document.activeElement).toBe(words());
+    expect([card()?.hasAttribute("inert"), card()?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+    expect(card()?.textContent).toContain("1 session is working");
+    expect(exits().map((r) => [r.keyframes, r.options])).toEqual([
+      [
+        [{ opacity: 0, translate: "0 4px" }, { opacity: 1, translate: "0 0" }],
+        { duration: 120, easing: "ease-out", direction: "reverse", fill: "forwards" },
+      ],
+    ]);
+    await act(async () => {
+      exits()[0]!.animation.finish();
+      await ended();
+    });
+    expect(card()).toBeNull();
+  });
+
+  it("asked again part-way, turns around with focus on Cancel, and gives it back again", async () => {
+    const { ask, exits } = await open();
+    fireEvent.click(cancelButton());
+    const leaving = card();
+    await ask();
+    expect(document.querySelectorAll(".quit-question")).toHaveLength(1);
+    expect(card()).toBe(leaving);
+    expect(exits()[0]!.playbackRate).toBe(-1);
+    expect(card()?.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(cancelButton());
+    fireEvent.click(cancelButton());
+    expect(document.activeElement).toBe(words());
+  });
+
+  it("goes at once with reduced motion", async () => {
+    await open(true);
+    fireEvent.click(cancelButton());
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(words());
   });
 });

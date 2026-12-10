@@ -46,7 +46,8 @@ export function useNoteRoom(note: ReactNode | undefined, words: RefObject<HTMLEl
     const zone = room.current;
     const held = content.current;
     if (!zone || !held) return;
-    const eases = noted || easedNoted.current;
+    // A part easing its own height, as the trust question's room does, is followed as it goes, not eased after.
+    const eases = (noted || easedNoted.current) && !held.querySelector("[data-grows][data-easing]");
     easedNoted.current = noted;
     // Closing as the note leaves, the room clips it too, so the note, still drawn as it plays its exit, never paints
     // over what lies above the room.

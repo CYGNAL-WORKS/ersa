@@ -11,7 +11,8 @@ import { DeveloperPane } from "./components/DeveloperPane";
 import { RailFoot } from "./components/RailFoot";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { type Adding, type FolderChoice, NewSessionScreen } from "./components/NewSessionScreen";
-import { QuitQuestion } from "./components/QuitQuestion";
+import { QUIT_QUESTION_LEAVES, QuitQuestion } from "./components/QuitQuestion";
+import { usePresence } from "./theme/motion";
 import { SessionControls } from "./components/SessionControls";
 import { SessionsPage } from "./components/SessionsPage";
 import { ResumeList } from "./components/ResumeList";
@@ -420,6 +421,8 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
     if (quitAsk && shell) cancelQuit(shell, quitAsk).catch(() => {});
     setQuitAsk(undefined);
   };
+  // The quit question while it is open, and as it was while it leaves.
+  const quitQuestion = usePresence(quitAsk, QUIT_QUESTION_LEAVES);
 
   // A host's backends, read on each new connection and again each time the new-session screen asks
   // (FLOW-NEW-SESSION-R50): Core may have found a backend since. A reading already out for the host answers for a
@@ -1242,8 +1245,16 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
           </ErrorBoundary>
         </div>
         <div className="rail-core">
-          {quitAsk && (
-            <QuitQuestion busy={quitAsk.busy} quitting={quitAsk.quitting} failed={quitAsk.failed} onQuit={quit} onCancel={cancel} />
+          {quitQuestion.shown && (
+            <QuitQuestion
+              ref={quitQuestion.ref}
+              leaving={quitQuestion.leaving}
+              busy={quitQuestion.shown.busy}
+              quitting={quitQuestion.shown.quitting}
+              failed={quitQuestion.shown.failed}
+              onQuit={quit}
+              onCancel={cancel}
+            />
           )}
           <ErrorBoundary what={t("rail.foot.boundaryName")} resetKey={coreVersion} action={<Button onClick={retry}>{t("rail.foot.retryButton")}</Button>}>
             <RailFoot view={view} retried={attempt > 0} onRetry={retry} />

@@ -476,3 +476,146 @@ describe("the folder's wait as it leaves", () => {
     expect(document.querySelector(".new-session-above .composer-status-line")).toBeNull();
   });
 });
+
+// The trust question comes and goes by fade and growth (#101; docs/design/COMPOSER.md, The trust question; DESIGN.md,
+// Motion: Exit and Resize): its room eases open from nothing as it arrives; answered, it stays, out of reach, while it
+// fades out over motion-settle and the room closes, with focus already back in the words.
+describe("the trust question as it comes and goes", () => {
+  let runs: ReturnType<typeof fakeAnimations> = [];
+  beforeEach(() => {
+    runs = [];
+    document.documentElement.style.setProperty("--motion-settle", "260ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    // jsdom lays nothing out: the card's room is 200px tall, and 80px part-way through easing.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const easing = runs.some((r) => r.el === this && r.state === "running" && "height" in r.keyframes[0]!);
+      const height = !this.classList.contains("new-session-trust") ? 0 : easing ? 80 : 200;
+      return { top: 0, bottom: height, left: 0, right: 0, width: 0, height, x: 0, y: 0, toJSON: () => ({}) };
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+  const room = () => document.querySelector<HTMLElement>(".new-session-trust");
+  const words = () => screen.getByRole("textbox", { name: "Message" });
+  const ask = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Project:/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: /Add project…/ }));
+    });
+  };
+  const open = async (reduce = false) => {
+    const setting = motionSetting(reduce);
+    runs = fakeAnimations();
+    const folders = ["D:\\Clones\\stranger", "D:\\Clones\\other"];
+    render(createElement(NewSessionScreen, props([alpha], { onChooseFolder: async () => ({ kind: "new", path: folders.shift()! }) })));
+    await ask();
+    const ofRoom = () => runs.filter((r) => r.el.classList.contains("new-session-trust"));
+    const sizes = () => ofRoom().filter((r) => "height" in r.keyframes[0]!);
+    const fades = () => ofRoom().filter((r) => "opacity" in r.keyframes[0]!);
+    return { setting, sizes, fades };
+  };
+  const cancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  it("grows open from nothing over motion-settle", async () => {
+    const { sizes } = await open();
+    expect(sizes().map((r) => [r.keyframes, r.options])).toEqual([[[{ height: "0px" }, { height: "200px" }], { duration: 260, easing: "ease-out" }]]);
+    expect(room()?.hasAttribute("data-easing")).toBe(true);
+  });
+
+  it("canceled, stays out of reach, fading as its room closes, then goes; focus is in the words at once", async () => {
+    const { sizes, fades } = await open();
+    // Open all the way.
+    await act(async () => {
+      sizes()[0]!.animation.finish();
+      await ended();
+    });
+    cancel();
+    expect(document.activeElement).toBe(words());
+    expect([room()?.hasAttribute("inert"), room()?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
+    expect(room()?.textContent).toContain("Trust stranger?");
+    expect(fades().map((r) => [r.keyframes, r.options])).toEqual([
+      [[{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out", direction: "reverse", fill: "forwards" }],
+    ]);
+    expect(sizes()[1]!.keyframes).toEqual([{ height: "200px" }, { height: "0px" }]);
+    // Held closed until the card has gone, so it never springs open for a frame.
+    expect(sizes()[1]!.options).toEqual({ duration: 260, easing: "ease-out", fill: "forwards" });
+    await act(async () => {
+      sizes()[1]!.animation.finish();
+      fades()[0]!.animation.finish();
+      await ended();
+    });
+    expect(room()).toBeNull();
+  });
+
+  it("asked again part-way, turns around naming the new folder, with focus on Cancel", async () => {
+    const { sizes, fades } = await open();
+    await act(async () => {
+      sizes()[0]!.animation.finish();
+      await ended();
+    });
+    cancel();
+    const leaving = room();
+    await ask();
+    expect(document.querySelectorAll(".new-session-trust")).toHaveLength(1);
+    expect(room()).toBe(leaving);
+    expect(fades()[0]!.playbackRate).toBe(-1);
+    expect([room()?.hasAttribute("inert"), room()?.hasAttribute("aria-hidden")]).toEqual([false, false]);
+    expect(room()?.textContent).toContain("Trust other?");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    // The close it was in is dropped, and the room opens again from where it had got to.
+    expect(sizes()[1]!.state).toBe("canceled");
+    expect(sizes()[2]!.keyframes).toEqual([{ height: "80px" }, { height: "200px" }]);
+  });
+
+  // The sign-in note puts the room above the box in the column (jsdom's zero room does for "too tight").
+  const signedOut = { local: [{ ...claude, status: "signed_out" as const }] };
+
+  it("keeps the screen tight until it has gone, so the column closes with it", async () => {
+    motionSetting(false);
+    runs = fakeAnimations();
+    render(createElement(NewSessionScreen, props([alpha], { backends: signedOut, onChooseFolder: async () => ({ kind: "new", path: "D:/clones/stranger" }) })));
+    await ask();
+    const section = screen.getByRole("region", { name: "New session" });
+    expect(section.hasAttribute("data-tight")).toBe(true);
+    cancel();
+    expect(section.hasAttribute("data-tight")).toBe(true);
+    await act(async () => {
+      for (const run of runs.filter((r) => r.el === room())) run.animation.finish();
+      await ended();
+    });
+    expect(room()).toBeNull();
+    expect(section.hasAttribute("data-tight")).toBe(false);
+  });
+
+  it("is followed by the sign-in note's room as it grows, which starts no ease of its own", async () => {
+    // The room holds 300px with the question in it and 100px without.
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("new-session-above-content") ? (this.querySelector(".new-session-trust") ? 300 : 100) : 0;
+      },
+    });
+    try {
+      motionSetting(false);
+      runs = fakeAnimations();
+      render(createElement(NewSessionScreen, props([alpha], { backends: signedOut, onChooseFolder: async () => ({ kind: "new", path: "D:/clones/stranger" }) })));
+      await ask();
+      expect(runs.filter((r) => r.el === room() && "height" in r.keyframes[0]!)).toHaveLength(1);
+      expect(runs.filter((r) => r.el.classList.contains("new-session-above"))).toEqual([]);
+    } finally {
+      delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    }
+  });
+
+  it("goes at once with reduced motion", async () => {
+    const { sizes } = await open(true);
+    cancel();
+    expect(room()).toBeNull();
+    expect(sizes()).toEqual([]);
+  });
+});
