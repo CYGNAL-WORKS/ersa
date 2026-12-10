@@ -6,8 +6,8 @@ The bar follows Claude Desktop's on Windows (`claude-desktop/title-bar-menus-202
 
 ## The bar
 
-- **The strip** is `size-title-bar` high across the window's whole width. It has no fill and no rule of its own: the rail, the transcript area and the workbench each run to the window's top edge, and the bar is their top. Over the rail it lies on `material-rail`, over the transcript area on the canvas, over the workbench on its `surface`, and the `line` hairlines between them run up through it to the top edge. Their content starts beneath it: New session, the transcript header and the workbench's head keep their places, `size-title-bar` lower. The workbench's resize edge starts beneath the bar, so nothing in the bar but its buttons takes the pointer.
-- **Moving the window.** Every part of the bar that is not a button moves the window and shows the ordinary pointer, never a hand or a move cursor.
+- **The strip** is `size-title-bar` high across the window's whole width. It has no fill and no rule of its own: the rail, the transcript area and the workbench each run to the window's top edge, and the bar is their top. Over the rail it lies on `material-rail`, over the transcript area on the canvas, over the workbench on its `surface`, and the `line` hairlines between them run up through it to the top edge. Their content starts beneath it: New session, the transcript header and the workbench's head keep their places, `size-title-bar` lower. The workbench's resize edge starts beneath the bar, so nothing in the bar but its buttons takes the pointer. The bar stacks above the regions whose tops it lies over by `stack-title-bar`, and under every transient layer, so an open menu or the shelf still covers it.
+- **Moving the window.** Every part of the bar that is not a button moves the window and shows the ordinary pointer, never a hand or a move cursor. A press there selects no text and takes no keyboard focus.
 
 ## The Menu button
 
@@ -29,8 +29,9 @@ Ersa's menu is the rail's floating layer (`RAIL.md`, Menus): `surface`, a `line`
 Ersa draws Windows' three buttons itself and gives them Windows' shape, so the window looks like every other window's at its corner.
 
 - Minimize, Maximize or Restore, and Close sit side by side at the bar's trailing edge, flush with the window's top and trailing edges, each `size-title-bar-button` wide and the bar's full height, with no radius and no gap.
-- **The glyphs** are Windows' own caption glyphs, from the system's icon font, at `size-icon-xs`, in `ink`; while the window is not the active window, `ink-faint`. Maximize's glyph turns to Restore's while the window is maximized.
+- **The glyphs** are the shapes of Windows' own caption glyphs, which Ersa draws itself rather than taking them from the system's icon font, which Windows 10 and the gallery's Linux build lack: Minimize's line, Maximize's square, Restore's two offset squares and Close's cross, in `hairline` strokes at `size-icon-xs`, in `ink`; while the window is not the active window, `ink-faint`. Maximize's glyph turns to Restore's while the window is maximized.
 - **Under the pointer** Minimize and Maximize take `material-hover`, and pressed `material-pressed`. Close under the pointer and pressed fills `danger` with its glyph in `canvas`, as Windows' own Close turns red: the one place a danger fill appears, because it is Windows' signal and not Ersa's. Fills change over `motion-instant` with `motion-ease-out`, as quick as Windows' own.
+- A press on one takes no keyboard focus, as on Windows' own: focus stays where it was, so a window button never shows a focus edge.
 - Their accessible names are "Minimize", "Maximize" or "Restore", and "Close". They show Windows' own tooltips' words as tooltips.
 
 ## Both themes

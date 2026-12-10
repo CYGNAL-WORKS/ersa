@@ -125,8 +125,9 @@ size:
   # A row of the developer pane's list: one line of `mono` with room to tell rows apart.
   log-row: 24px
 stack:
-  # Custom group. Stacking orders, lowest first. The workbench's resize edge is the one lasting layer: it lies over the pane beside it, which is placed too, and under every transient layer. A menu sits above the page it opens over; a dialog above everything.
+  # Custom group. Stacking orders, lowest first. The two lasting layers are the workbench's resize edge, which lies over the pane beside it, which is placed too, and the title bar, which lies over the tops of the rail, the transcript area and the workbench; both lie under every transient layer. They never meet, since the edge starts beneath the bar, so they share the lowest order. A menu sits above the page it opens over; a dialog above everything.
   edge: 1
+  title-bar: 1
   menu: 10
   # The shelf lies over the transcript and above a menu.
   shelf: 20
@@ -259,7 +260,7 @@ Each of these is a token, built from color roles so it follows the theme and the
 
 **Pointer and press.** A control with an edge (a button) shows the pointer by its edge turning `ink-faint` and its fill stepping up a surface, and sinks to `canvas` when pressed, its edge turning `ink`. A control without an edge (a tile, a project heading, a quiet row, an icon button, a chip, an option in a chip's list) takes `material-hover` under the pointer and `material-pressed` when pressed, inside `radius-md` corners (a chip's are `radius-pill`), and with keyboard focus its edge turns `ink`. **Unavailable**, a button (the primary included), an icon button or a chip, the Worktree checkbox among them, reads `ink-faint` and fades as a whole to `opacity-disabled`, edge, fill, icon and chevron with it, as VS Code and Claude Desktop fade a disabled control, and does not change under the pointer. An unavailable option in a list reads `ink-faint` and does not fade, and a chip showing a session's value under a session is at rest, not unavailable. Send with nothing to send keeps its own look (`COMPOSER.md`).
 
-Shadows are kept for transient layers (menus, popovers, drag previews), soft and short: `shadow-transient`, with `radius-lg` corners. A transient layer stacks above the page it opens over by a `stack` token (`stack-menu`), never a bare number. So does the one lasting layer, the workbench's resize edge (`stack-edge`): its strip lies over the pane beside it and under every transient layer, as VS Code's sashes lie over the views they divide and under its menus, so the whole strip takes the pointer and an open menu still covers it.
+Shadows are kept for transient layers (menus, popovers, drag previews), soft and short: `shadow-transient`, with `radius-lg` corners. A transient layer stacks above the page it opens over by a `stack` token (`stack-menu`), never a bare number. So do the two lasting layers. The workbench's resize edge (`stack-edge`) lies over the pane beside it and under every transient layer, as VS Code's sashes lie over the views they divide and under its menus, so the whole strip takes the pointer and an open menu still covers it. The title bar (`stack-title-bar`) lies over the tops of the rail, the transcript area and the workbench in the same way (`TITLE-BAR.md`).
 
 ## Motion
 
@@ -301,7 +302,7 @@ Corners come from a small set of radii assigned by role, so things of one kind s
 
 ## Iconography
 
-Icons are Lucide, drawn as Lucide draws them: an even stroke with round ends, 2 units wide on Lucide's 24-unit grid, so the stroke scales with the icon and stays in step with the type beside it. Each icon is sized to that type. Which Lucide package the interface takes is decided by the first ticket that draws an icon, under ADR 0015. An icon sits beside a label unless it is universally understood (close, copy, search), and then it has a tooltip and an accessible name. Icons take ink colors, except a mark that carries state: a tile's chevron, and the shield on a project that is not trusted. That shield is also the one icon that stands without its label though it isn't universally understood, on a collapsed project heading; `RAIL.md` gives the rule. The exceptions are a backend's mark in the rail, a filled glyph that is the backend's own (ADR 0036, `RAIL.md`), and the window buttons in the title bar, which draw Windows' own glyphs so the window's corner looks like every other window's (`TITLE-BAR.md`).
+Icons are Lucide, drawn as Lucide draws them: an even stroke with round ends, 2 units wide on Lucide's 24-unit grid, so the stroke scales with the icon and stays in step with the type beside it. Each icon is sized to that type. Which Lucide package the interface takes is decided by the first ticket that draws an icon, under ADR 0015. An icon sits beside a label unless it is universally understood (close, copy, search), and then it has a tooltip and an accessible name. Icons take ink colors, except a mark that carries state: a tile's chevron, and the shield on a project that is not trusted. That shield is also the one icon that stands without its label though it isn't universally understood, on a collapsed project heading; `RAIL.md` gives the rule. The exceptions are a backend's mark in the rail, a filled glyph that is the backend's own (ADR 0036, `RAIL.md`), and the window buttons in the title bar, which Ersa draws in the shapes of Windows' own caption glyphs, with `hairline` strokes, so the window's corner looks like every other window's (`TITLE-BAR.md`).
 
 ## Components
 
