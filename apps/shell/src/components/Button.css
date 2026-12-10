@@ -42,9 +42,9 @@
 }
 
 /* Primary: material-primary, lit from the top, with an accent edge and accent-ink words (DESIGN.md, Elevation &
-   Depth). As the composer's send, the primary button made square, the pointer's veil lies over the fill; a colour can
-   only be a lower layer, so the veil is laid on as a gradient. The edge strengthens from hover to pressed, as the quiet
-   button's does. */
+   Depth). Under the pointer a veil darkens the fill, and pressed a deeper one; the ink veils other controls take barely
+   change a light accent in dark. A colour can only be a lower layer, so the veil is laid on as a gradient. The edge
+   strengthens from hover to pressed, as the quiet button's does. */
 .button[data-variant="primary"] {
   color: var(--color-accent-ink);
   background: var(--material-primary);
@@ -53,13 +53,13 @@
 
 .button[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]):where(:not(:focus-visible)),
 .button[data-variant="primary"][data-force="hover"] {
-  background: linear-gradient(var(--material-hover), var(--material-hover)), var(--material-primary);
+  background: linear-gradient(var(--material-primary-hover), var(--material-primary-hover)), var(--material-primary);
   border-color: var(--color-ink-muted);
 }
 
 .button[data-variant="primary"]:active:not(:disabled, [aria-disabled="true"]),
 .button[data-variant="primary"][data-force="pressed"] {
-  background: linear-gradient(var(--material-pressed), var(--material-pressed)), var(--material-primary);
+  background: linear-gradient(var(--material-primary-pressed), var(--material-primary-pressed)), var(--material-primary);
   border-color: var(--color-ink);
 }
 

@@ -1,0 +1,5 @@
+material:
+  # Under the pointer and while pressed, the primary button's fill darkens: a veil of black, the same in both themes.
+  # The ink veils (`hover`, `pressed`) barely change a light accent in dark, where ink is as light as the fill.
+  primary-hover: "color-mix(in oklab, black 10%, transparent)"
+  primary-pressed: "color-mix(in oklab, black 20%, transparent)"
