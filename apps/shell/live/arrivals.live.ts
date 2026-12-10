@@ -22,9 +22,12 @@ async function addProject(ersa: { page: Page; dir: string; answerDialog: (answer
   await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
 }
 
+/** Starts a session with a turn the stand-in plays to its end: a recorded short answer. */
 async function newSession(page: Page, text: string, count: number) {
   await rail(page).getByRole("button", { name: /^New session in / }).click();
-  const words = page.getByRole("textbox", { name: "Message" });
+  // Its own composer, not the one of the session shown before it, which has the same name.
+  const words = page.getByRole("region", { name: "New session" }).getByRole("textbox", { name: "Message" });
+  await expect(words).toBeVisible();
   await words.fill(text);
   await words.press("Enter");
   await expect(rail(page).locator("[data-session-id]")).toHaveCount(count, { timeout: 60_000 });
@@ -67,7 +70,7 @@ test("what arrives live fades in, the composer takes input meanwhile, and a sess
   test.setTimeout(240_000);
   const { page } = ersa;
   await addProject(ersa, "arrivals");
-  await newSession(page, "first", 1);
+  await newSession(page, "play short", 1);
   const transcript = page.getByRole("region", { name: "Transcript" });
   const words = page.getByRole("textbox", { name: "Message" });
   await expect(page.getByRole("form", { name: "Composer" }).getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 60_000 });
@@ -114,11 +117,19 @@ test("what arrives live fades in, the composer takes input meanwhile, and a sess
   // The turn ends; another session is started, and this one chosen again: its history shows at once, nothing fading.
   await expect(page.getByRole("form", { name: "Composer" }).getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 120_000 });
   const firstId = await rail(page).locator("[data-session-id]").first().getAttribute("data-session-id");
-  await newSession(page, "second", 2);
+  await newSession(page, "play short", 2);
   await expect(page.getByRole("form", { name: "Composer" }).getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 60_000 });
   await rail(page).locator(`[data-session-id="${firstId}"] .session`).click();
   await expect(transcript.locator(".transcript-user").filter({ hasText: "play live" })).toBeVisible();
-  expect(await runningInTranscript(page)).toEqual([]);
+  // Its words, the person's and the agent's, show at once: nothing in a bubble or the agent's text moves. (A tool
+  // card's mark has its own enter, which this ticket leaves as it is.)
+  const text = await page.evaluate(() =>
+    [...document.querySelectorAll(".transcript-page .transcript-user, .transcript-page .agent-text")]
+      .flatMap((el) => el.getAnimations({ subtree: true }))
+      .filter((going) => going.playState === "running")
+      .map((going) => ("animationName" in going ? String(going.animationName) : "transition")),
+  );
+  expect(text).toEqual([]);
   await expect(transcript.locator("[data-arrived], .agent-text-arrived")).toHaveCount(0);
   await ersa.shot("chosen-again");
 });
@@ -129,7 +140,7 @@ test("with reduced motion on, what arrives live appears at once", async ({ ersa 
   const { page } = ersa;
   await page.emulateMedia({ reducedMotion: "reduce" });
   await addProject(ersa, "arrivals-still");
-  await newSession(page, "first", 1);
+  await newSession(page, "play short", 1);
   const transcript = page.getByRole("region", { name: "Transcript" });
   const words = page.getByRole("textbox", { name: "Message" });
   await expect(page.getByRole("form", { name: "Composer" }).getByRole("button", { name: "Send", exact: true })).toBeVisible({ timeout: 60_000 });
