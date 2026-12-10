@@ -257,6 +257,11 @@
   overflow: hidden;
 }
 
+/* Room for a menu that runs past the stand-in's usual height. */
+.gallery-window-tall {
+  height: calc(var(--size-card-max) + var(--size-card-max));
+}
+
 .gallery-window-rail {
   padding: var(--space-sm);
   padding-top: calc(var(--size-title-bar) + var(--space-sm));

@@ -19,6 +19,8 @@ type WindowButton = "minimize" | "maximize" | "close";
 interface TitleBarProps {
   /** The window the bar moves; the gallery has none, and its buttons then do nothing. */
   control?: WindowControl;
+  /** The Menu button and its menu, at the bar's leading edge (`TitleMenu`). */
+  menu?: ReactNode;
   /** For the gallery: the window maximized or not active, and one button under the pointer or pressed. */
   force?: { maximized?: boolean; inactive?: boolean; button?: WindowButton; state?: "hover" | "pressed" };
 }
@@ -27,9 +29,9 @@ interface TitleBarProps {
  * The title bar across the window's top, in place of Windows' own (CMP-TITLE-BAR; docs/design/TITLE-BAR.md): no fill
  * of its own, so the regions beneath run up through it; its empty part moves the window, and a double-click on it
  * maximizes or restores the window; Minimize, Maximize or Restore, and Close at its trailing edge. Its leading edge is
- * kept for the Menu button.
+ * the Menu button's.
  */
-export function TitleBar({ control, force }: TitleBarProps) {
+export function TitleBar({ control, menu, force }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const [active, setActive] = useState(() => document.hasFocus());
 
@@ -67,12 +69,13 @@ export function TitleBar({ control, force }: TitleBarProps) {
   }, []);
 
   // A press on the bar's empty part moves the window; the second press of a double-click maximizes or restores it,
-  // as Windows' own title bar does (Tauri's drag regions follow the same rule). A press on a window button is the
-  // button's. The press takes nothing else: no focus leaves what had it, and no text is selected.
+  // as Windows' own title bar does (Tauri's drag regions follow the same rule). A press on a button, or in the Menu
+  // button's menu, which is drawn inside the bar, is theirs. The press takes nothing else: no focus leaves what had it,
+  // and no text is selected.
   const onMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    if (event.target instanceof Element && event.target.closest("button")) return;
+    if (event.target instanceof Element && event.target.closest("button, [role=menu]")) return;
     if (event.detail === 2) void control?.toggleMaximize().catch(() => {});
     else if (event.detail === 1) void control?.startDragging().catch(() => {});
   };
@@ -81,7 +84,8 @@ export function TitleBar({ control, force }: TitleBarProps) {
   const forced = (button: WindowButton) => (force?.button === button ? force.state : undefined);
   return (
     <div className="title-bar" data-inactive={(force?.inactive ?? !active) ? "" : undefined} onMouseDown={onMouseDown}>
-      {/* The leading edge, where the Menu button goes; empty, it moves the window. */}
+      {menu}
+      {/* The rest of the bar up to the window buttons: empty, it moves the window. */}
       <div className="title-bar-space" />
       <div className="title-bar-buttons">
         <WindowButtonView

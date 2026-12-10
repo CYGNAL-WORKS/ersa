@@ -14,7 +14,16 @@
   user-select: none;
 }
 
-/* The leading edge, where the Menu button goes, and the rest of the bar up to the window buttons. */
+/* The Menu button's slot at the leading edge (TITLE-BAR.md, The Menu button): the bar's full height, so its menu opens
+   space-xs below the bar, and space-sm in from the window's edge, so the button sits above New session. */
+.title-bar-menu {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: var(--space-sm);
+}
+
+/* The rest of the bar up to the window buttons. */
 .title-bar-space {
   flex: 1;
   min-width: 0;

@@ -29,6 +29,13 @@
   margin: var(--space-xs) 0;
 }
 
+/* Below what opened it, aligned to its leading edge (the title bar's menu); with no room below, above it. */
+.menu[data-place="below-start"] {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+  margin: var(--space-xs) 0;
+}
+
 /* A submenu opens beside its item, top edges aligned; with no room beside it, on the other side. */
 .menu[data-place="beside"] {
   position-area: inline-end span-block-end;

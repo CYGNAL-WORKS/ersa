@@ -149,6 +149,19 @@ describe("the title bar", () => {
     field.remove();
   });
 
+  // verifies: CMP-TITLE-BAR-R02
+  it("leaves a press in the Menu button's menu, which it draws, to the menu: it doesn't move the window", async () => {
+    const { control } = fakeWindow();
+    const menu = createElement("ul", { role: "menu" }, createElement("li", { role: "separator", className: "menu-rule" }));
+    render(createElement(TitleBar, { control, menu }));
+    await act(async () => {});
+    const rule = bar().querySelector(".menu-rule")!;
+    fireEvent.mouseDown(rule, { button: 0, detail: 1 });
+    fireEvent.mouseDown(rule, { button: 0, detail: 2 });
+    expect(control.startDragging).not.toHaveBeenCalled();
+    expect(control.toggleMaximize).not.toHaveBeenCalled();
+  });
+
   it("stops hearing the window's size once it goes", async () => {
     const { control, state } = fakeWindow();
     const { unmount } = render(createElement(TitleBar, { control }));
