@@ -182,6 +182,23 @@
   border-color: var(--color-accent);
 }
 
+/* An open permission request holds the screen's one focal glow (DESIGN.md, Elevation & Depth); the focused composer
+   shows its focus by its edge alone meanwhile. The glow is a change of the card's own shadow: it fades in as the card
+   arrives, from no shadow, and out once the request is answered, over motion-settle with motion-ease-out. */
+.transcript-permission {
+  transition: box-shadow var(--motion-settle) var(--motion-ease-out);
+}
+
+.transcript-permission[data-open] {
+  box-shadow: var(--glow-focal);
+}
+
+@starting-style {
+  .transcript-permission[data-open] {
+    box-shadow: none;
+  }
+}
+
 /* An answered permission card holds focus while its answer is on its way; keyboard focus shows as an ink edge,
    over the open card's accent. */
 .transcript-permission:focus,
@@ -203,6 +220,11 @@
 
 .transcript-card-title {
   font-weight: var(--type-heading-weight);
+}
+
+/* A permission request's title is in the heading face, as the trust and quit questions' are. */
+.transcript-permission .transcript-card-title {
+  font-family: var(--type-heading-family);
 }
 
 .transcript-card-status,
