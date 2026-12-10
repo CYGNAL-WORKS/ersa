@@ -155,8 +155,8 @@ function writtenAt(value: string, source: string, from: number, to: number): num
 
 /**
  * A rehype plugin: puts each piece's words in spans of their own. Each drawn character's place in the words as written
- * is found within the text node it is in, which Markdown places in the source (a code block's or an autolink's text,
- * which it doesn't, within the nearest element it does, from where the text before it ended), so a piece is exactly
+ * is found within the text node it is in, which Markdown places in the source (a code block's text, which it doesn't,
+ * within the nearest element it does), so a piece is exactly
  * what its change wrote whatever shape Markdown gives the words, and a link's address, never drawn, is never matched.
  * A piece still fading has the fade's class, so it fades from when it arrived; one that has faded keeps its span
  * without it, so the spans after it keep their place, and so their fade, and a piece drawn afresh as its Markdown
@@ -169,22 +169,19 @@ function markPieces(pieces: Pieces) {
     if (pieces.starts.length === 0) return;
     const now = performance.now();
     const fading = pieces.at.map((at) => now - at < fadeLength());
-    // How far through the words as written the text drawn so far came from.
-    let read = 0;
     const visit = (node: TreeNode, within: { start: number; end: number }) => {
       if (!node.children) return;
       node.children = node.children.flatMap((child) => {
         const place = placeOf(child);
         if (child.type !== "text") {
-          if (place) read = Math.max(read, place.start);
-          visit(child, place ?? within);
+          // A code block's code is written from the line after its opening fence, whose language is not drawn.
+          const code = place && child.tagName === "code" && node.tagName === "pre" ? pieces.text.indexOf("\n", place.start) + 1 : 0;
+          visit(child, place ? { start: Math.max(place.start, code), end: place.end } : within);
           return [child];
         }
         const value = child.value ?? "";
-        const from = place ? place.start : Math.max(read, within.start);
-        const places = writtenAt(value, pieces.text, from, place ? place.end : within.end);
-        read = Math.max(read, place ? place.end : (places.at(-1) ?? from) + 1);
-        return wrap(value, places, pieces.starts, pieces.at, fading);
+        const { start, end } = place ?? within;
+        return wrap(value, writtenAt(value, pieces.text, start, end), pieces.starts, pieces.at, fading);
       });
     };
     visit(tree, { start: 0, end: pieces.text.length });

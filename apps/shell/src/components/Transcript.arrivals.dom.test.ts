@@ -238,6 +238,8 @@ describe("arrivals in the transcript", () => {
     ["See [READ", "See [README.md](README.md) next", ["ME.md", " next"]],
     ["Read the", "Read the [guide](https://example.com/guide)", ["guide"]],
     ["Visit https://exa", "Visit https://example.com now", ["mple.com", " now"]],
+    // A code block's language is never drawn, so its letters are never taken for its code's.
+    ["```python\n", "```python\nprint(1)", ["print(1)"]],
   ])("fades only what a change wrote after %j: %j", (first, then, fades) => {
     let now = 5_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
