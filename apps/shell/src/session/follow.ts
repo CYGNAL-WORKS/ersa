@@ -134,6 +134,11 @@ export interface SessionView {
     | { state: "offline" }
     /** `gap`: an event never arrived; the stream is live again if it still does. */
     | { state: "failed"; message: string; gap?: true };
+  /**
+   * The last event Core held when it last answered a subscribe: events up to it were missed while the stream was not
+   * live (a catch-up, a reconnect, a gap), not watched arriving, so they appear at once (DESIGN.md, Motion).
+   */
+  liveFrom?: number;
   /** The composer's message, while it is on its way or after it was refused. */
   message?: Sending;
   /**
@@ -338,7 +343,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
         // all have arrived before this answer.
         if (catchUp) catchUp.target = last;
         if (catchUp && (view.transcript.lastSeq >= last || view.transcript.refused)) catchUp = undefined;
-        set((v) => ({ ...v, stream: { state: "live" } }));
+        set((v) => ({ ...v, stream: { state: "live" }, liveFrom: last }));
       },
       (error) => {
         if (mine === generation) set((v) => ({ ...v, stream: { state: "failed", message: describeError(error) } }));

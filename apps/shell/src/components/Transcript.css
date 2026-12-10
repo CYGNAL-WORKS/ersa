@@ -95,6 +95,12 @@
   white-space: nowrap;
 }
 
+/* A message that arrived while the person watches fades in at the foot of the transcript: alpha only, no movement
+   (DESIGN.md, Motion: a sent message). One there when the transcript was drawn shows at once. */
+.transcript-user[data-arrived] {
+  animation: motion-fade var(--motion-slow) var(--motion-ease-out);
+}
+
 /* What came with the message, above its words (FLOW-SEND-MESSAGE-R11): as the composer shows attachments, wrapping,
    space-sm apart; an image as itself, up to size-attachment-image either way. */
 .transcript-attachments {

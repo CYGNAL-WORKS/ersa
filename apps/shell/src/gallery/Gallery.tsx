@@ -739,6 +739,37 @@ const transcriptStates: [string, SessionView, answers?: Record<string, Answer>][
   ["Not receiving events", sessionView([], { stream: { state: "failed", message: "Core closed the connection" } })],
 ];
 
+/**
+ * What arrives while the person watches (DESIGN.md, Motion: a sent message, streaming prose): a turn from history,
+ * drawn at once; then, live, the person's next message and the first words of the reply, then more of them; held
+ * part-way, so the new bubble and each piece of the reply show fading.
+ */
+function Arriving() {
+  const stage = useRef<HTMLDivElement>(null);
+  const history: Event[] = [
+    { type: "user.message", origin: "human", text: "Why does the reconnect test fail on Windows?" },
+    { type: "assistant.text", block_id: "m1/0", text: "The socket closes before the retry starts, so the second attach finds nothing to resume.", final: true },
+  ];
+  const asked: Event[] = [...history, { type: "user.message", origin: "human", text: "Can you fix it?" }];
+  const [steps] = useState(() => [
+    sessionView(history),
+    sessionView([...asked, { type: "assistant.text", block_id: "m2/0", text: "Yes: the retry waits", final: false }]),
+    sessionView([...asked, { type: "assistant.text", block_id: "m2/0", text: "Yes: the retry waits for the socket to close, then attaches again.", final: false }]),
+  ]);
+  const [step, setStep] = useState(0);
+  useLayoutEffect(() => {
+    if (step < steps.length - 1) setStep(step + 1);
+    else if (stage.current) holdPartWay(stage.current, 1 / 4);
+    // Each step drawn once, the last held.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+  return (
+    <div ref={stage}>
+      <Transcript title="Fix the flaky reconnect test" view={steps[step]!} onDecide={() => {}} onAnswer={() => {}} now={transcriptNow} />
+    </div>
+  );
+}
+
 // The transcript's events all carry one time; its running cards read the clock 12 seconds after it.
 const transcriptNow = Date.parse("2026-11-01T09:00:12Z");
 
@@ -1802,10 +1833,13 @@ const entries: Entry[] = [
   {
     name: "Transcript",
     wide: true,
-    states: transcriptStates.map(([label, view, answers]) => [
-      label,
-      <Transcript title="Fix the flaky reconnect test" view={view} answers={answers} onDecide={() => {}} onAnswer={() => {}} onRetry={() => {}} now={transcriptNow} />,
-    ]),
+    states: [
+      ...transcriptStates.map(([label, view, answers]): [string, ReactNode] => [
+        label,
+        <Transcript title="Fix the flaky reconnect test" view={view} answers={answers} onDecide={() => {}} onAnswer={() => {}} onRetry={() => {}} now={transcriptNow} />,
+      ]),
+      ["Arriving, held part-way", <Arriving />],
+    ],
   },
   {
     name: "ToolCard",
