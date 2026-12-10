@@ -132,11 +132,24 @@ for (const theme of ["light", "dark"] as const) {
     expect(atFoot.left).toBeCloseTo(before.left, 1);
     await ersa.shot(`${theme}-waiting-at-the-foot`);
 
-    // The backend starts: the session's transcript shows with the column already in place.
+    // The backend starts: the session's transcript shows with the column already in place. What moves in its box as it
+    // takes the screen's place is watched from the first frame: its glow must not dip and fade back in.
+    await page.evaluate(() => {
+      const w = window as unknown as { handOver?: string[] };
+      const watch = new MutationObserver(() => {
+        const box = document.querySelector(".stage .transcript ~ * .composer-box, .stage .composer-box");
+        if (!document.querySelector(".transcript") || !box) return;
+        watch.disconnect();
+        getComputedStyle(box).boxShadow;
+        w.handOver = box.getAnimations().map((a) => ("transitionProperty" in a ? String(a.transitionProperty) : "animation"));
+      });
+      watch.observe(document.body, { subtree: true, childList: true });
+    });
     gate(folder, "go");
     const transcript = page.getByRole("region", { name: "Transcript" });
     await expect(transcript).toBeVisible({ timeout: 60_000 });
     const inSession = await boxRect(page);
+    expect(await page.evaluate(() => (window as unknown as { handOver?: string[] }).handOver)).toEqual([]);
     expect(inSession.top).toBeCloseTo(atFoot.top, 0);
     expect(inSession.left).toBeCloseTo(atFoot.left, 1);
     expect(inSession.width).toBeCloseTo(atFoot.width, 1);

@@ -1391,6 +1391,8 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               quietFocus={shown.transcript.items.some((i) => i.kind === "permission" && isOpen(i))}
               sending={shown.message}
               draft={draftOf(shown.id)}
+              // The session just started takes the new-session screen's composer's place, focused (FLOW-NEW-SESSION-R56).
+              takesOver={fresh === shown.id}
               covered={onPage}
               onAttach={attach && ((what) => attach(what, listed?.workspace_id))}
               onRead={read && ((paths) => read(paths, listed?.workspace_id))}

@@ -117,6 +117,11 @@
     box-shadow var(--motion-settle) var(--motion-ease-out);
 }
 
+/* Taking the place of a focused composer (FLOW-NEW-SESSION-R56), its edge and glow are there from its first frame. */
+.composer-box[data-taking-over] {
+  transition-duration: initial;
+}
+
 /* Under the pointer, unfocused, its edge is ink-faint. */
 .composer-box:hover:not(:focus-within):not([data-unavailable]):not([data-drag-over]),
 .composer-box[data-force="hover"] {
