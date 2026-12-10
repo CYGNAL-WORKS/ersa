@@ -1,5 +1,5 @@
 import { Square, SquareCheck } from "lucide-react";
-import { type ReactElement, type ReactNode, memo, useMemo, useRef } from "react";
+import { type ReactElement, type ReactNode, memo, useMemo, useRef, useState } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { t } from "../catalog";
@@ -60,7 +60,7 @@ export const AgentText = memo(function AgentText({
   const pieces = usePieces(text, arriving);
   const element = useMemo(() => {
     // Words with pieces fading are never kept: drawn again later, as history, they appear at once.
-    const fading = pieces.starts.length > 0;
+    const fading = pieces.starts.length > 0 || pieces.next !== undefined;
     const kept = item && !fading && built.get(item);
     if (kept && kept.text === text && kept.onOpenLink === onOpenLink) {
       // What they came to when built, where a piece that arrives next begins.
@@ -77,22 +77,24 @@ export const AgentText = memo(function AgentText({
     });
     if (item && !fading) built.set(item, { text, onOpenLink, element: fresh, drawn: pieces.drawn });
     return fresh;
-    // `pieces` is one object for the component's life; a new piece changes its count of starts.
+    // `pieces` is one object for the component's life; a new piece comes with new text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, onOpenLink, item, pieces.starts.length]);
+  }, [text, onOpenLink, item]);
   return <div className="agent-text">{element}</div>;
 });
 
 /**
  * Where each piece of the words that arrived live begins, counted in characters of the words as drawn (not as
  * written, since Markdown's marks are not drawn and a code block's text has no place in the source), and when it
- * arrived; and how many characters the words came to when last drawn.
+ * arrived; how many characters the words came to when last drawn; and the piece that has just arrived, placed once
+ * the words are drawn: how many characters they came to before it, and how many characters it added to them as written.
  */
 interface Pieces {
   starts: number[];
   at: number[];
   drawn: number;
   text: string;
+  next?: { before: number; grew: number; at: number };
 }
 
 /**
@@ -109,8 +111,7 @@ function usePieces(text: string, arriving: boolean | undefined): Pieces {
     // Grown while the person watches: the new piece begins where the words ended. Drawn twice for one change (React's
     // strict mode), the second sees the text already taken.
     if (arriving && text.length > pieces.current.text.length) {
-      pieces.current.starts.push(pieces.current.drawn);
-      pieces.current.at.push(performance.now());
+      pieces.current.next = { before: pieces.current.drawn, grew: text.length - pieces.current.text.length, at: performance.now() };
     }
     pieces.current.text = text;
   }
@@ -144,9 +145,22 @@ function fadeLength(): number {
 function markPieces(pieces: Pieces) {
   return (tree: TreeNode) => {
     // Words with no piece, as history is, are only counted: every message of a long session is parsed so.
-    if (pieces.starts.length === 0) {
-      pieces.drawn = textOf(tree).length;
+    const total = textOf(tree).length;
+    if (pieces.starts.length === 0 && pieces.next === undefined) {
+      pieces.drawn = total;
       return;
+    }
+    if (pieces.next) {
+      // Where the new piece begins: where the words ended when last drawn, or, where Markdown's marks have since
+      // stopped being drawn (an emphasis or a link closing), as far back from the end as it added characters,
+      // whichever is earlier, so the new words always fade; at worst a few before them fade again with them.
+      const { before, grew, at } = pieces.next;
+      const start = Math.max(pieces.starts.at(-1) ?? 0, Math.min(before, total - grew));
+      if (start < total) {
+        pieces.starts.push(start);
+        pieces.at.push(at);
+      }
+      pieces.next = undefined;
     }
     const now = performance.now();
     const fading = pieces.at.map((at) => now - at < fadeLength());
@@ -161,7 +175,7 @@ function markPieces(pieces: Pieces) {
         const value = child.value ?? "";
         const from = at;
         at += value.length;
-        return wrap(value, from, pieces.starts, fading);
+        return wrap(value, from, pieces.starts, pieces.at, fading);
       });
     };
     visit(tree);
@@ -169,8 +183,11 @@ function markPieces(pieces: Pieces) {
   };
 }
 
-/** A text that begins `from` characters into the words, split where pieces begin, each piece's part in its span. */
-function wrap(value: string, from: number, starts: readonly number[], fading: readonly boolean[]): TreeNode[] {
+/**
+ * A text that begins `from` characters into the words, split where pieces begin, each piece's part in its span, which
+ * names when its piece arrived (`since`).
+ */
+function wrap(value: string, from: number, starts: readonly number[], since: readonly number[], fading: readonly boolean[]): TreeNode[] {
   const to = from + value.length;
   const first = starts[0];
   if (first === undefined || to <= first) return [{ type: "text", value }];
@@ -187,10 +204,25 @@ function wrap(value: string, from: number, starts: readonly number[], fading: re
     // The piece this part belongs to: the last that begins at or before it.
     let piece = 0;
     while (piece + 1 < starts.length && starts[piece + 1]! <= cut) piece++;
-    const properties: Record<string, unknown> = { dataPiece: true, ...(fading[piece] ? { className: [PIECE] } : {}) };
+    const properties: Record<string, unknown> = { dataPiece: true, dataSince: since[piece], ...(fading[piece] ? { className: [PIECE] } : {}) };
     parts.push({ type: "element", tagName: "span", properties, children: [{ type: "text", value: part }] });
   }
   return parts;
+}
+
+/**
+ * A piece of the words that arrived live. While it fades, its fade is set back by how long ago its piece arrived, fixed
+ * when it is drawn: a span kept as the words grow keeps its fade's timing, and one drawn afresh part-way, as when its
+ * Markdown changes shape (an emphasis or a link closing), goes on from where its piece's fade has got to rather than
+ * starting again (DESIGN.md, Motion: a motion interrupted starts the next from where the element is).
+ */
+function PieceSpan({ since, fading, children }: { since: number; fading: boolean; children: ReactNode }) {
+  const [behind] = useState(() => Math.max(0, performance.now() - since));
+  return (
+    <span data-piece="" className={fading ? PIECE : undefined} style={fading && behind > 0 ? { animationDelay: `-${behind}ms` } : undefined}>
+      {children}
+    </span>
+  );
 }
 
 // One set of components for each link handler, so React keeps a link's or a code block's elements as the text around
@@ -207,6 +239,16 @@ function stableComponents(onOpenLink?: OpenLink): Components {
 /** The elements Ersa draws its own way: links, images, code blocks, tables and task boxes. */
 function componentsFor(onOpenLink?: OpenLink): Components {
   return {
+    // A piece's span (markPieces): it fades from when its piece arrived.
+    span: ({ node: _node, children, ...props }) => {
+      const since = (props as Record<string, unknown>)["data-since"];
+      if (since === undefined) return <span {...props}>{children}</span>;
+      return (
+        <PieceSpan since={Number(since)} fading={props.className === PIECE}>
+          {children}
+        </PieceSpan>
+      );
+    },
     a: ({ href, children }) => (
       <AgentLink href={href} onOpenLink={onOpenLink}>
         {children}
@@ -287,7 +329,7 @@ function textOf(node: TreeNode | undefined): string {
 }
 
 /** A part of a code block's text, and whether it is a piece that arrived live and fades. */
-type CodePart = { text: string; piece?: true; fading?: true };
+type CodePart = { text: string; since?: number; fading?: true };
 
 /**
  * A code block's language (from its `language-…` class, which a fence's info string gives) and its text without its
@@ -305,7 +347,7 @@ function codeOf(pre: ExtraProps["node"]): { language?: string; text: string; par
   const children = (code ?? tree)?.children ?? [];
   if (!children.some(isPiece)) return { language, text };
   const parts: CodePart[] = children.map((child) =>
-    !isPiece(child) ? { text: textOf(child) } : { text: textOf(child), piece: true, ...(isFading(child) ? { fading: true as const } : {}) },
+    !isPiece(child) ? { text: textOf(child) } : { text: textOf(child), since: Number(child.properties?.dataSince), ...(isFading(child) ? { fading: true as const } : {}) },
   );
   const last = parts[parts.length - 1];
   if (last) last.text = last.text.replace(/\n$/, "");
@@ -348,10 +390,10 @@ export function CodeBlock({
         <code>
           {parts
             ? parts.map((part, i) =>
-                part.piece ? (
-                  <span key={i} data-piece="" className={part.fading ? PIECE : undefined}>
+                part.since !== undefined ? (
+                  <PieceSpan key={i} since={part.since} fading={part.fading === true}>
                     {part.text}
-                  </span>
+                  </PieceSpan>
                 ) : (
                   part.text
                 ),

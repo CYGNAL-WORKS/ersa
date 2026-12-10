@@ -165,24 +165,66 @@ describe("arrivals in the transcript", () => {
   });
 
   // Last in this file: once the theme gives motion-stream, it is kept for the module's life.
-  it("stops fading a piece once motion-stream has passed, keeping its span, so it shows at once when its Markdown changes shape", () => {
+  const fadesFrom = () =>
+    [...document.querySelectorAll(".agent-text-arrived")].map((el) => [el.textContent, (el as HTMLElement).style.animationDelay || "0ms"]);
+
+  it("goes on with a piece's fade from where it was when its Markdown changes shape part-way, and keeps a kept span's timing", () => {
     document.documentElement.style.setProperty("--motion-stream", "1000ms");
     let now = 5_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const { rerender } = render(draw(history));
     let shown = more(history, wrote(2, "m2/0", "Try **again"));
     rerender(draw(shown));
+    expect(fadesFrom()).toEqual([["Try **again", "0ms"]]);
+    // 300 ms on, the emphasis closes: the piece's words are drawn afresh, in bold, 300 ms into their fade.
+    now += 300;
+    shown = more(shown, wrote(3, "m2/0", "Try **again** now"));
+    rerender(draw(shown));
+    expect(fadesFrom()).toEqual([
+      ["Try ", "0ms"],
+      ["aga", "-300ms"],
+      ["in", "0ms"],
+      [" now", "0ms"],
+    ]);
+    // A span kept as the words grow keeps the timing it was drawn with.
+    now += 200;
+    rerender(draw(more(shown, wrote(4, "m2/0", "Try **again** now, then"))));
+    expect(fadesFrom()).toEqual([
+      ["Try ", "0ms"],
+      ["aga", "-300ms"],
+      ["in", "0ms"],
+      [" now", "0ms"],
+      [", then", "0ms"],
+    ]);
+  });
+
+  it("stops fading a piece once motion-stream has passed, keeping its span, so it shows at once when its Markdown changes shape", () => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    let shown = more(history, wrote(2, "m2/0", "Try **again"));
+    rerender(draw(shown));
     expect(pieces()).toEqual(["Try **again"]);
-    // A second later the first piece has faded; the next still fades.
+    // A second later the first piece has faded; the new words fade, and with them, since the emphasis's marks went
+    // from the words, the two characters before them.
     now += 1_000;
     shown = more(shown, wrote(3, "m2/0", "Try **again** now"));
     rerender(draw(shown));
-    // One piece fades, the newest words; pieces are counted in characters as drawn, so as the emphasis's marks go
-    // from the words, it begins up to their four characters late.
-    expect(pieces()).toHaveLength(1);
-    expect(" now".endsWith(pieces()[0] ?? "-")).toBe(true);
-    // The first piece's words, drawn afresh in bold as the emphasis closed, stay still, in their spans.
+    expect(pieces()).toEqual(["in", " now"]);
+    // The first piece's words, drawn afresh in bold as the emphasis closed, stay still, in their span.
     expect(document.querySelector("strong")?.textContent).toBe("again");
     expect(document.querySelector("strong [data-piece]")?.classList.contains("agent-text-arrived")).toBe(false);
+  });
+
+  it("fades all the words a closing link adds after a pause, though its address is no longer drawn", () => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    let shown = more(history, wrote(2, "m2/0", "See [docs](https://example.com/very/long"));
+    rerender(draw(shown));
+    now += 2_000;
+    shown = more(shown, wrote(3, "m2/0", "See [docs](https://example.com/very/long) then run it"));
+    rerender(draw(shown));
+    expect(pieces().join("")).toMatch(/ then run it$/);
   });
 });
