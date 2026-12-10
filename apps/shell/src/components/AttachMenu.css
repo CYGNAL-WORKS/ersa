@@ -6,12 +6,6 @@
   display: inline-flex;
 }
 
-/* Open, attach is pressed and reads ink, whatever the pointer does. */
-.icon-button.composer-attach[aria-expanded="true"] {
-  color: var(--color-ink);
-  background: var(--material-pressed);
-}
-
 /* Its entrance is the chip list's, which slides away from attach on whichever side the window placed it. */
 .chip-list.attach-menu {
   position-area: block-start span-inline-end;

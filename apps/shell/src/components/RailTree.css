@@ -370,12 +370,6 @@
   opacity: 1;
 }
 
-/* More, while its menu is open, reads ink on material-pressed (RAIL.md, Menus). */
-.rail-heading-actions .icon-button[aria-expanded="true"] {
-  color: var(--color-ink);
-  background: var(--material-pressed);
-}
-
 /* The heading's buttons fit inside its hairline edge, so their fills and focus edges stay within the heading. */
 .rail-heading-actions .icon-button {
   box-sizing: border-box;

@@ -3,6 +3,7 @@ import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useSt
 import { t } from "../catalog";
 import { Icon, IconButton } from "./Icon";
 import { useOpenSide } from "./openSide";
+import { popupKeys, popupOpenerKeys, useFocusOnOpen, usePressAway } from "./popup";
 import "./Chip.css";
 import "./AttachMenu.css";
 
@@ -40,21 +41,14 @@ export function AttachMenu({ onChoose, disabled, initialOpen = false, forceChoic
   const focusOnOpen = useRef(false);
   const off = disabled || onChoose === undefined;
 
-  useEffect(() => {
-    if (!open || !focusOnOpen.current) return;
+  useFocusOnOpen(open, () => {
+    if (!focusOnOpen.current) return undefined;
     focusOnOpen.current = false;
-    items(menu.current)[0]?.focus({ preventScroll: true });
-  }, [open]);
+    return items(menu.current)[0];
+  });
 
   // A press anywhere outside closes the menu, leaving focus where the press put it.
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
+  usePressAway(open, () => [root.current], () => setOpen(false));
 
   useEffect(() => {
     if (off) setOpen(false);
@@ -75,32 +69,16 @@ export function AttachMenu({ onChoose, disabled, initialOpen = false, forceChoic
 
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const all = items(menu.current);
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const move = (to: number) => {
-      event.preventDefault();
-      all[(to + all.length) % all.length]?.focus({ preventScroll: true });
-    };
+    // The menu is attach's; Escape here is not also a request to leave the screen.
+    if (popupKeys(event, all, close)) return;
     switch (event.key) {
-      case "ArrowDown":
-        return move(at + 1);
-      case "ArrowUp":
-        return move(at - 1);
-      case "Home":
-        return move(0);
-      case "End":
-        return move(all.length - 1);
-      case "Escape":
-        event.preventDefault();
-        // The menu is attach's; Escape here is not also a request to leave the screen.
-        event.stopPropagation();
-        return close();
       case "Tab":
         setOpen(false);
         return;
       case "Enter":
       case " ": {
         event.preventDefault();
-        const what = all[at]?.dataset.what as AttachWhat | undefined;
+        const what = all[all.indexOf(document.activeElement as HTMLElement)]?.dataset.what as AttachWhat | undefined;
         if (what) choose(what);
       }
     }
@@ -119,17 +97,7 @@ export function AttachMenu({ onChoose, disabled, initialOpen = false, forceChoic
         style={{ anchorName: anchor } as CSSProperties}
         disabled={off}
         onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-            event.preventDefault();
-            if (open) items(menu.current)[0]?.focus({ preventScroll: true });
-            else show();
-          } else if (event.key === "Escape" && open) {
-            event.preventDefault();
-            event.stopPropagation();
-            setOpen(false);
-          }
-        }}
+        onKeyDown={(event) => popupOpenerKeys(event, open, { show, enter: () => items(menu.current)[0]?.focus({ preventScroll: true }), close: () => setOpen(false) })}
       />
       {open && (
         <div ref={menu} id={id} className="chip-list attach-menu" data-side={side} role="menu" aria-label={t("composer.attach.menuLabel")} style={{ positionAnchor: anchor } as CSSProperties} onKeyDown={onMenuKey}>

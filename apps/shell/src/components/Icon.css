@@ -42,6 +42,12 @@
   color: var(--color-ink);
   background: var(--material-pressed);
 }
+/* Its menu open, an icon button reads pressed and ink, whatever the pointer does: the arrange button, a heading's or a
+   tile's More, and attach (docs/design/RAIL.md, Menus; docs/design/COMPOSER.md, The attach menu). */
+.icon-button[aria-haspopup="menu"][aria-expanded="true"] {
+  color: var(--color-ink);
+  background: var(--material-pressed);
+}
 .icon-button:focus-visible,
 .icon-button[data-force="focus"] {
   outline: none;

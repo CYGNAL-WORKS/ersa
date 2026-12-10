@@ -4,6 +4,7 @@ import { type Exit, Presence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { type OpenSide, useOpenSide } from "./openSide";
+import { popupKeys, popupOpenerKeys, useFocusOnOpen, usePressAway } from "./popup";
 import "./Chip.css";
 
 export interface ChipOption {
@@ -108,22 +109,18 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
   // Focus the chosen option as the list opens from the keyboard or a click, so the arrows start from it.
   // The gallery's open chip does not take focus.
   const focusOnOpen = useRef(false);
-  useEffect(() => {
-    if (!open || !focusOnOpen.current) return;
-    focusOnOpen.current = false;
+  const chosenOrFirst = () => {
     const items = optionsIn(list.current);
-    (items.find((el) => el.dataset.id === inUse) ?? items[0])?.focus({ preventScroll: true });
-  }, [open, inUse]);
+    return items.find((el) => el.dataset.id === inUse) ?? items[0];
+  };
+  useFocusOnOpen(open, () => {
+    if (!focusOnOpen.current) return undefined;
+    focusOnOpen.current = false;
+    return chosenOrFirst();
+  });
 
   // A press anywhere outside closes the list, leaving focus where the press put it.
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
+  usePressAway(open, () => [root.current], () => setOpen(false));
 
   // Disabled while open, as when the first message is sent: the list goes too, so nothing changes after.
   useEffect(() => {
@@ -136,11 +133,6 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
     onOpen?.();
     focusOnOpen.current = true;
     setOpen(true);
-  };
-  // An arrow on the chip while its list is already open goes into the list at once.
-  const enter = () => {
-    const items = optionsIn(list.current);
-    (items.find((el) => el.dataset.id === inUse) ?? items[0])?.focus({ preventScroll: true });
   };
   const close = () => {
     setOpen(false);
@@ -157,39 +149,12 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
     action.onChoose();
   };
 
-  const onChipKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (open) enter();
-      else show();
-    } else if (event.key === "Escape" && open) {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-    }
-  };
-
   const onListKey = (event: KeyboardEvent<HTMLUListElement>) => {
     const items = optionsIn(list.current);
+    // The list is the chip's; Escape here is not also a request to leave the screen.
+    if (popupKeys(event, items, close)) return;
     const at = items.indexOf(document.activeElement as HTMLElement);
-    const move = (to: number) => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus({ preventScroll: true });
-    };
     switch (event.key) {
-      case "ArrowDown":
-        return move(at + 1);
-      case "ArrowUp":
-        return move(at - 1);
-      case "Home":
-        return move(0);
-      case "End":
-        return move(items.length - 1);
-      case "Escape":
-        event.preventDefault();
-        // The list is the chip's; Escape here is not also a request to leave the screen.
-        event.stopPropagation();
-        return close();
       case "Tab":
         // Tab moves on from the chip, as if the list had not been open.
         setOpen(false);
@@ -224,7 +189,7 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
         style={{ anchorName: anchor } as CSSProperties}
         disabled={disabled || readOnly}
         onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={onChipKey}
+        onKeyDown={(event) => popupOpenerKeys(event, open, { show, enter: () => chosenOrFirst()?.focus({ preventScroll: true }), close: () => setOpen(false) })}
       >
         {problem && <span className="glyph" data-tone="danger" aria-hidden="true" />}
         {pending && <ContextRing turning />}

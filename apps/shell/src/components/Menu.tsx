@@ -1,7 +1,8 @@
 import { Check, ChevronRight } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { type Exit, usePresence } from "../theme/motion";
 import { Icon } from "./Icon";
+import { popupKeys, useFocusOnOpen, usePressAway } from "./popup";
 import "./Menu.css";
 
 /** One row of a menu (docs/design/RAIL.md, Menus). */
@@ -117,26 +118,12 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
     };
   }, [open, shown, px, py]);
 
-  // Focus moves in as it opens, as the opener asked.
-  useEffect(() => {
-    if (!open) return;
-    const el = list.current;
-    // With no item it can take, the menu itself, so its keys still reach it.
-    if (focus === "item") (firstItem(el) ?? el)?.focus({ preventScroll: true });
-    else if (focus === "menu") el?.focus({ preventScroll: true });
-  }, [open, focus]);
+  // Focus moves in as it opens, as the opener asked: with no item it can take, to the menu itself, so its keys still
+  // reach it.
+  useFocusOnOpen(open, () => (focus === "item" ? (firstItem(list.current) ?? list.current) : focus === "menu" ? list.current : undefined), focus);
 
   // A press anywhere but on the menu, its submenus or what opened it closes it, leaving focus where the press put it.
-  useEffect(() => {
-    if (!open || nested) return;
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (list.current?.contains(target) || inside?.().some((el) => el?.contains(target))) return;
-      onClose("away");
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [open, nested, onClose, inside]);
+  usePressAway(open && !nested, () => [list.current, ...(inside?.() ?? [])], () => onClose("away"));
 
   const [submenu, setSubmenu] = useState<number | undefined>(initialSubmenu);
   // A menu opens with its submenus closed, whatever was open when it last closed; one open as it closes fades with it.
@@ -152,35 +139,13 @@ export function Menu({ label, entries, open, place, focus = "item", onClose, ins
 
   const move = (event: KeyboardEvent<HTMLUListElement>) => {
     const items = [...(list.current?.querySelectorAll<HTMLElement>(":scope > li > [data-takes]") ?? [])];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const go = (i: number) => items[(i + items.length) % items.length]?.focus({ preventScroll: true });
-    switch (event.key) {
-      case "ArrowDown":
-        go(at + 1);
-        break;
-      case "ArrowUp":
-        go(at < 0 ? -1 : at - 1);
-        break;
-      case "Home":
-        go(0);
-        break;
-      case "End":
-        go(-1);
-        break;
-      case "Escape":
-        onClose("escape");
-        break;
-      case "ArrowLeft":
-        // Left closes a submenu, back to its item; a top menu has nothing to its left.
-        if (!nested) return;
-        onClose("escape");
-        break;
-      default:
-        return;
-    }
+    // Escape here closes this menu alone, not the menu above it.
+    if (popupKeys(event, items, () => onClose("escape"))) return;
+    // Left closes a submenu, back to its item; a top menu has nothing to its left.
+    if (event.key !== "ArrowLeft" || !nested) return;
     event.preventDefault();
-    // A menu's keys are its own: Escape here does not also close the menu above it, or leave the screen.
     event.stopPropagation();
+    onClose("escape");
   };
 
   if (!shown) return null;
