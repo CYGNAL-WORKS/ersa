@@ -40,18 +40,17 @@
 }
 
 /* Beside the rail: the stage, then the workbench at the right while it is open. The workbench's width is a share of
-   this region's, the width it shares with the transcript area (FLOW-READ-RAW-LOG-R16). */
+   this region's, the width it shares with the transcript area (FLOW-READ-RAW-LOG-R16). Beside the rail is the canvas,
+   so this region carries its faint wash (DESIGN.md, Elevation & Depth), as the gallery's stand-in for it does. */
 .work {
+  background: var(--material-wash);
   display: flex;
   min-width: 0;
   min-height: 0;
 }
 
-/* The stage takes what the workbench leaves; its pages (the sessions page over the session behind it) share one cell.
-   It is the canvas the transcript reads on, so it carries the canvas's faint wash (DESIGN.md, Elevation & Depth): sized
-   to this region, since the rail and the workbench are panes over the window's edges. */
+/* The stage takes what the workbench leaves; its pages (the sessions page over the session behind it) share one cell. */
 .stages {
-  background: var(--material-wash);
   display: grid;
   flex: 1;
   min-width: 0;

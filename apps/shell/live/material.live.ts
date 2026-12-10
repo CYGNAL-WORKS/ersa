@@ -38,7 +38,7 @@ test("the canvas carries the wash, the cards the tile's light, and Allow the pri
   await expect(page.locator(".transcript-permission[data-open]")).toBeVisible({ timeout: 60_000 });
 
   // Two radial gradients over the canvas: the wash from the top right and the bottom left.
-  expect((await imageOf(page, ".stages"))?.match(/radial-gradient/g)).toHaveLength(2);
+  expect((await imageOf(page, ".work"))?.match(/radial-gradient/g)).toHaveLength(2);
   // The cards and the primary answer: one top-lit linear gradient each.
   for (const selector of [".tool-card", ".transcript-permission", ".transcript-permission .button[data-variant='primary']"]) {
     expect(await imageOf(page, selector)).toMatch(/^linear-gradient\(/);
