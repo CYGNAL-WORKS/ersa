@@ -11,7 +11,7 @@ adrs: [0011, 0035]
 
 ## Intent
 
-Closing the window and quitting are different acts. Closing hides the window to the tray icon: Core and every session keep running, so an agent can finish its work with the window out of the way. Quit, from the tray icon's menu, stops Ersa entirely: Core stops every session and exits, and nothing of Ersa is left running. A Shell that exits any other way (a crash, an update, a kill) leaves Core and the sessions running, and the next launch attaches to them.
+Closing the window and quitting are different acts. Closing hides the window to the tray icon: Core and every session keep running, so an agent can finish its work with the window out of the way. Quit, from the tray icon's menu or the title bar's File menu (CMP-TITLE-BAR-R05), stops Ersa entirely: Core stops every session and exits, and nothing of Ersa is left running. A Shell that exits any other way (a crash, an update, a kill) leaves Core and the sessions running, and the next launch attaches to them.
 
 ## Requirements
 
@@ -42,6 +42,7 @@ A debug build attached to a labeled endpoint (LAY-SHELL, Development) quits with
 
 ## Changes
 
+- 2026-12-10: for #547: the title bar's File menu offers Close window and Quit, which do what closing the window (R01) and the tray icon's Quit (R03, R04) do (CMP-TITLE-BAR-R05). The File menu's item is named Quit, as the tray's is, where Claude Desktop names both Exit. No requirement IDs changed.
 - 2026-11-13: from #349 inbox: when Ersa's application data folder can't be found there is no `daily` folder, so the daily build runs no Core and its window says why; that window's web data goes in a folder of its own in the system's temporary folder. The window is the only place the user learns what went wrong, and Ersa keeps nothing in web data. FLOW-CLOSE-AND-QUIT-R11 and R12 added.
 - 2026-11-13: from #342 inbox: the daily build installs in the per-user installer's default folder, beside the development build's data, which it never removes; its window's web data goes inside the `daily` folder, since both builds share one bundle identifier and so would share the webview's data. FLOW-CLOSE-AND-QUIT-R09 added; R10 gives ADR 0035's separate window claim its own requirement. Whether the uninstaller leaves the development data is the install ticket's owner check.
 - 2026-11-13: the daily build runs beside a development build, each with its own Shell and Core (ADR 0035). FLOW-CLOSE-AND-QUIT-R08 added.

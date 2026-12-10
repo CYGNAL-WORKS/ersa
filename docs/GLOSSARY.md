@@ -72,6 +72,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 
 ## Interface
 
+- **Title bar**: the strip across the top of Ersa's window: the Menu button at its leading edge, which opens Ersa's menu (File and View, holding Ersa's commands), and the window buttons (Minimize, Maximize or Restore, Close) at its trailing edge. Its empty part moves the window.
 - **Rail**: the left column listing sessions as tiles in groups, by project unless the user arranges them otherwise. *Not: sidebar.*
 - **Tile**: a session's entry in the rail: backend icon, title, state, context ring, and cost as reported by the backend.
 - **Project heading**: a project's row in the rail, above the tiles of its sessions. It collapses and expands them.
@@ -90,7 +91,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Session controls**: the row beneath the composer naming where and how a session runs: the host and project chips, the Worktree checkbox, then the backend, model, effort and permission mode chips, with the context ring. Set before the first message; shown during the session, where the model, effort and permission mode can still change.
 - **Worktree checkbox**: the checkbox in the session controls, labeled Worktree, that gives a new session an isolated workspace of its own. Unchecked, the session runs in the root workspace. "Worktree" is the label; the thing it makes is an isolated workspace.
 - **Sessions page**: what the transcript area shows after View all: every session in one list, active or archived, with search. Choosing one opens it.
-- **Resume list**: what the transcript area shows after Resume a session is chosen, in the arrange menu until the title bar has its menus: the backend-only sessions of the user's projects, newest first, with search. Choosing one brings it in and opens it. The same act as resuming a session from the list in the backend's own apps.
+- **Resume list**: what the transcript area shows after Resume a session is chosen in the title bar's File menu (in the arrange menu until the title bar is built): the backend-only sessions of the user's projects, newest first, with search. Choosing one brings it in and opens it. The same act as resuming a session from the list in the backend's own apps.
 - **Settings page**: what the transcript area shows after Settings is chosen from its menu: Ersa's settings, in sections. Storage is the first.
 - **Clean up**: the list under Storage of what Ersa can remove and removes only once the user approves: the folders of sessions gone unused, the folders kept after archiving and the leftovers that hold unsaved work, branches no session uses, and folders Ersa can't identify.
 - **New-session screen**: what the transcript area shows while no session is active: the composer and the session controls, ready for the first message, which starts the session.
