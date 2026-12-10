@@ -58,6 +58,33 @@
   display: none;
 }
 
+/* The line above the box, with the session controls (docs/design/COMPOSER.md, The status line): size-control high,
+   the backend button at its leading edge and the status line space-xs after it. The status line keeps the line's
+   height, and a message longer than one line grows upward from it over what is above, unless the note stands above
+   it, when it takes its height as before. */
+.composer-line {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-xs);
+  min-height: var(--size-control);
+}
+
+.composer-line .composer-status {
+  flex: 1;
+  min-width: 0;
+  height: var(--size-control);
+}
+
+/* The backend button fades in where its place was kept, as the host's backends are listed (DESIGN.md, Enter). */
+.composer-line .chip-mark {
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
+}
+
+/* Beside the backend button the status line is padded at its trailing side alone. */
+.composer-line .composer-status-line {
+  padding-left: 0;
+}
+
 /* The status line's place and type: size-control high at least, padded space-sm at the sides, in ui-small. A refused
    resume, said above the archived note in the status line's place, reads this one rule. */
 .composer-status-line,
@@ -211,7 +238,8 @@
   /* The line counts are of text, so padding sits outside them. */
   box-sizing: content-box;
   resize: none;
-  padding: var(--space-xs) var(--space-sm);
+  /* None at the sides: the box's gap sets them space-sm from attach and from send. */
+  padding: var(--space-xs) 0;
   font-family: var(--type-prose-family);
   font-size: var(--type-prose-size);
   line-height: var(--type-prose-leading);

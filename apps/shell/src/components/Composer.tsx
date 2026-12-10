@@ -74,10 +74,20 @@ interface ComposerProps {
   onWrite?: () => void;
   /** What a screen opens above the box in the status line's place, such as the trust question: the line says nothing meanwhile. */
   statusTaken?: boolean;
+  /**
+   * What the screen says in the status line, in place of what the composer would: on the new-session screen, a picked
+   * folder being checked or added, or why it couldn't be (docs/design/COMPOSER.md, The status line).
+   */
+  screenMessage?: StatusMessage;
   /** A question the screen asks stands before sending, such as the trust question: nothing is sent while it is open. */
   held?: boolean;
-  /** The session controls, beneath the box in the same column, space-xs below it (docs/design/COMPOSER.md). */
+  /**
+   * The session controls, beneath the box in the same column, space-xs below it (docs/design/COMPOSER.md). With them,
+   * the line above the box takes its height, holding `backend` at its leading edge and then the status line.
+   */
   controls?: ReactNode;
+  /** The backend button, at the leading edge of the line above the box (docs/design/COMPOSER.md, The status line). */
+  backend?: ReactNode;
   /**
    * The sign-in note under a session (FLOW-SIGN-IN-R17): at the top of the column, above the status line, taking
    * height there, so the box and the session controls keep their place and what stands above the composer gives it up.
@@ -119,7 +129,7 @@ interface ComposerProps {
  * Where the user writes to the agent (docs/design/COMPOSER.md): the status line above the box, and the box holding
  * attach, the words and send. Enter sends; Shift+Enter starts a new line (FLOW-SEND-MESSAGE-R01).
  */
-export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, held: heldByScreen, controls, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
+export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, screenMessage, held: heldByScreen, controls, backend, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
   // Its own draft, made once, unless its session holds one.
   const [own] = useState(() => localDraft({ text: initialText, attachments: initialAttachments ?? [] }));
   const store = draft ?? own;
@@ -294,20 +304,34 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
     }
   };
 
+  // A line longer than one opens upward over what stands above it, unless the note stands above it: the box and the
+  // session controls stay where they are.
+  const status = (
+    <div className="composer-status">
+      <StatusSlot
+        message={statusTaken ? undefined : (screenMessage ?? statusMessage({ unavailable, sending, refusedChange, dialogFailed: dialogFailed || !!forceDialogFailed, marked: refusedHere, waiting }))}
+      />
+    </div>
+  );
+  // With the session controls, the line above the box is always there, the backend button at its leading edge, so a
+  // message of one line takes no more room (docs/design/COMPOSER.md, The status line). Without them, as in the
+  // gallery's composer alone, the status line takes no height.
+  const lined = Boolean(controls);
+
   return (
     <div className="composer" data-noted={noteRoom.noted || undefined} data-note-leaving={noteRoom.leaving || undefined}>
       <div ref={noteRoom.room} className="composer-room">
         <div ref={noteRoom.content} className="composer-room-content">
           {noteRoom.shown !== undefined && <div {...noteRoom.rowProps}>{noteRoom.shown}</div>}
-          {/* Takes no height and grows upward, unless the note stands above it: the box and the session controls stay
-              where they are. */}
-          <div className="composer-status">
-            <StatusSlot
-              message={statusTaken ? undefined : statusMessage({ unavailable, sending, refusedChange, dialogFailed: dialogFailed || !!forceDialogFailed, marked: refusedHere, waiting })}
-            />
-          </div>
+          {!lined && status}
         </div>
       </div>
+      {lined && (
+        <div className="composer-line">
+          {backend}
+          {status}
+        </div>
+      )}
       <form
         ref={box}
         className="composer-box"

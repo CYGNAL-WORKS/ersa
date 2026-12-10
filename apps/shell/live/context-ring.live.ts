@@ -2,40 +2,67 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
 
-// The context ring (#410; LAY-SHELL, Tiles and Context) in the running app, against a real Core and the stand-in
-// backend: before a session the ring says none is used; a new session's tile shows the ring from the start, saying
-// what it reads, and its session controls show the same ring with the same words.
-test("a new session's tile and session controls always show the context ring", async ({ ersa }) => {
+// The context ring (#410, #949; LAY-SHELL, Tiles and Context; COMPOSER.md, The session controls) in the running app,
+// against a real Core and the stand-in backend, in both themes: the new-session screen shows the backend button above
+// the box and no ring, and the backend's list opens from it; a new session's tile shows the ring from the start, while
+// its session controls show one only once the backend reports a reading (the stand-in reports usage windows on the
+// message "limits", and no context), the ring then arriving at the row's end.
+test("the backend button stands above the box, and the session controls' ring arrives with the first reading", async ({ ersa }) => {
   const { page } = ersa;
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const folder = path.join(ersa.dir, "ring-check");
   mkdirSync(folder);
   const rail = page.getByRole("navigation", { name: "Rail" });
+  const controls = page.getByRole("group", { name: "Session controls" });
 
   const screen = page.getByRole("region", { name: "New session" });
-  await expect(screen.getByRole("img", { name: "Context: none used yet" })).toBeVisible();
   await screen.getByRole("button", { name: "Project: Choose a folder" }).click();
   const answered = ersa.answerDialog(folder);
   await screen.getByRole("option", { name: /Add project…/ }).click();
   await answered;
   await page.getByRole("button", { name: "Trust", exact: true }).click();
 
+  // The backend's icon alone, in the line above the box, not in the row; no ring before a session.
+  const backend = screen.getByRole("button", { name: "Backend: Claude Code" });
+  await expect(backend).toBeVisible();
+  await expect(backend).toHaveAttribute("title", "Claude Code");
+  await expect(controls.getByRole("button", { name: /^Backend:/ })).toHaveCount(0);
+  await expect(screen.getByRole("img", { name: /^Context|limit/ })).toHaveCount(0);
+  await ersa.shot("new-session-light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await ersa.shot("new-session-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  // Its list opens upward from it, as the chip's did.
+  await backend.click();
+  const list = page.getByRole("listbox", { name: "Backend" });
+  await expect(list.getByRole("option", { name: /Claude Code/ })).toBeVisible();
+  expect((await list.boundingBox())!.y).toBeLessThan((await backend.boundingBox())!.y);
+  await ersa.shot("backend-list-light");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(backend).toBeFocused();
+
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Hello");
   await words.press("Enter");
   await expect(page.getByRole("region", { name: "Transcript" })).toBeVisible({ timeout: 60_000 });
 
-  // Whatever the backend has reported so far, the ring is there and names it: not reported yet, or a share.
-  const named = /^Context( isn't reported yet|: (less than 1|\d+) percent used)$/;
-  const tileRing = rail.getByRole("img", { name: named });
-  await expect(tileRing).toHaveCount(1);
-  const controlsRing = page.getByRole("group", { name: "Session controls" }).getByRole("img", { name: named });
-  await expect(controlsRing).toBeVisible();
-  // The same words on the tile and in the session controls, once both have drawn the same reading.
-  await expect(async () => expect(await tileRing.getAttribute("aria-label")).toBe(await controlsRing.getAttribute("aria-label"))).toPass();
-  // Under the pointer it lists its one reading, the context, as it says it to assistive technology.
-  await controlsRing.hover();
-  await expect(page.getByRole("tooltip")).toHaveText(named);
-  await ersa.shot("ring");
+  // The tile's ring is there from the start, saying what it reads.
+  await expect(rail.getByRole("img", { name: /^Context( isn't reported yet|: (less than 1|\d+) percent used)$/ })).toHaveCount(1);
+  // Under the session the backend button names its backend and opens nothing; the row has no ring before a reading.
+  await expect(page.getByRole("button", { name: "Backend: Claude Code" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Transcript" })).toContainText("Hello");
+  await expect(controls.getByRole("img")).toHaveCount(0);
+  await ersa.shot("no-reading-light");
+
+  // The first reading brings the ring.
+  await words.fill("limits");
+  await words.press("Enter");
+  const ring = controls.getByRole("img", { name: /percent used$/ });
+  await expect(ring).toBeVisible({ timeout: 30_000 });
+  await ersa.shot("ring-arrived-light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await ersa.shot("ring-arrived-dark");
 });
 
 // The plan's usage limits on the ring (#422; LAY-SHELL, Context; COMPOSER.md, The context ring): once the backend

@@ -135,6 +135,25 @@
   --motion-arrive-y: var(--space-xs);
 }
 
+/* A chip drawn as its mark alone, the backend button (docs/design/COMPOSER.md, The session controls): the quiet icon
+   button (Icon.css) at size-control, reading ink while its list is open, and its list opening upward, as the attach
+   menu's does, below it only where the window has no room above. */
+.chip-mark[data-open] {
+  color: var(--color-ink);
+  background: var(--material-pressed);
+}
+
+/* Under a session it shows the session's backend and opens nothing: ink-muted, unchanged under the pointer, never
+   faded as an unavailable one is. */
+.chip-mark[data-read-only]:disabled {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+.chip-list[data-above] {
+  position-area: block-start span-inline-end;
+}
+
 /* An option (docs/design/COMPOSER.md, A chip's list): size-control high, radius-md, padded space-sm at the sides,
    in ui; a control without an edge (DESIGN.md, Pointer and press). */
 .chip-option {

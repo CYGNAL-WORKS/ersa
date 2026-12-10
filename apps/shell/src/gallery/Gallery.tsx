@@ -36,7 +36,7 @@ import { CleanUpQuestion } from "../components/CleanUpQuestion";
 import { type ItemView, tickedByDefault } from "../session/cleanup";
 import type { CleanUpActions, CleanUpView } from "../session/cleanupList";
 import { PINNED_KEY, RailTree } from "../components/RailTree";
-import { SessionControls } from "../components/SessionControls";
+import { BackendButton, SessionControls } from "../components/SessionControls";
 import { Shelf } from "../components/Shelf";
 import { SessionTitle } from "../components/SessionTitle";
 import { QuestionForm } from "../components/QuestionForm";
@@ -1035,7 +1035,7 @@ function SessionStage({ noted: initial, held, refusedChange }: { noted: boolean;
         onSend={async () => false}
         note={noted ? signInNote({ kind: "signedOut" }, { place: "session" }) : undefined}
         refusedChange={refusedChange}
-        controls={sessionControls({ changeable: true })}
+        backend={sessionBackend} controls={sessionControls({ changeable: true })}
       />
     </div>
   );
@@ -1156,6 +1156,27 @@ const sessionControls = (more: Partial<Parameters<typeof SessionControls>[0]> = 
     {...more}
   />
 );
+/** The backend button under a session: the session's backend, opening nothing (FLOW-NEW-SESSION-R49). */
+const sessionBackend = <BackendButton backends={[claudeCode]} value="claude-code" onChoose={() => {}} readOnly />;
+
+/**
+ * A session's composer as its first reading arrives (docs/design/COMPOSER.md, The context ring): drawn with none, then
+ * given one, the ring fading in and the chips sliding aside held `held` of the way.
+ */
+function RingArrives({ held }: { held: number }) {
+  const [used, setUsed] = useState<number>();
+  const stage = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => setUsed(0.42), []);
+  useLayoutEffect(() => {
+    if (used !== undefined && stage.current) holdPartWay(stage.current, held);
+  }, [used, held]);
+  return (
+    <div ref={stage}>
+      <Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls({ changeable: true, used })} />
+    </div>
+  );
+}
+
 /** A message's attachments (FLOW-SEND-MESSAGE-R09, R17): a file in the workspace, an image, and a folder Core copies. */
 const galleryWorkspace = "w-gallery";
 const inWorkspace = { workspace: galleryWorkspace, copied: false };
@@ -2105,6 +2126,27 @@ const entries: Entry[] = [
     ],
   },
   {
+    // The backend button (docs/design/COMPOSER.md, The session controls): the backend's icon alone, above the box.
+    name: "BackendButton",
+    wide: true,
+    states: [
+      ["Default", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} />],
+      ["Hover", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} force="hover" />],
+      ["Focus", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} force="focus" />],
+      ["Pressed", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} force="pressed" />],
+      // While the first message is on its way.
+      ["Disabled", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} disabled />],
+      ["Copilot", <BackendButton backends={[claudeCode, copilot("available")]} value="copilot" onChoose={() => {}} />],
+      // FLOW-NEW-SESSION-R07, R11: none can run, or the host couldn't list them.
+      ["No backend", <BackendButton backends={[copilot("missing")]} onChoose={() => {}} />],
+      ["Detection failed", <BackendButton backends={[]} detectionFailed onChoose={() => {}} />],
+      // FLOW-NEW-SESSION-R49: under a session it shows the session's backend and opens nothing.
+      ["Under a session", sessionBackend],
+      // Its list opens upward, as the attach menu's does.
+      ["Open", <div className="gallery-room-before gallery-list-above"><BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} open /></div>],
+    ],
+  },
+  {
     name: "Chip",
     // On the canvas, as the session controls stand, so the hover fill shows as it does on the screen.
     wide: true,
@@ -2171,7 +2213,6 @@ const entries: Entry[] = [
     name: "ContextRing",
     states: [
       // LAY-SHELL, Context: each band, the empty ring and the smallest arc, in the session controls and on a tile.
-      ["Before a session", <ContextRing beforeSession />],
       ["Not reported yet", <ContextRing />],
       ["Nothing used", <ContextRing used={0} />],
       ["Under 1 percent", <ContextRing used={0.003} />],
@@ -2328,19 +2369,23 @@ const entries: Entry[] = [
     states: [
       ["Empty", <Composer autoFocus={false} onSend={async () => false} />],
       // Ended: its values, as pills that do not open; model, effort and permission mode keep the chevron's place.
-      ["Under a session, with its values", <Composer autoFocus={false} onSend={async () => false} controls={sessionControls()} />],
+      ["Under a session, with its values", <Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls()} />],
       // A session in the project's own folder: the Worktree checkbox unavailable and unchecked (issue 412).
       [
         "Under a session in the project folder",
         <Composer
           autoFocus={false}
           onSend={async () => false}
-          controls={sessionControls({ values: { host_id: hello.host.id, project_id: "p1", workspace: "root", backend: "claude-code", model: "opus", effort: "high", permission_mode: "default" } })}
+          backend={sessionBackend} controls={sessionControls({ values: { host_id: hello.host.id, project_id: "p1", workspace: "root", backend: "claude-code", model: "opus", effort: "high", permission_mode: "default" } })}
         />,
       ],
       // Running: model, effort and permission mode open (FLOW-NEW-SESSION-R30).
-      ["Under a running session", <Composer autoFocus={false} onSend={async () => false} controls={sessionControls({ changeable: true })} />],
-      ["Under a running session, a chip open", menuRoom(<Composer autoFocus={false} onSend={async () => false} controls={sessionControls({ changeable: true, open: "model" })} />)],
+      ["Under a running session", <Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls({ changeable: true })} />],
+      // No reading yet: no ring, and no room kept for it (docs/design/COMPOSER.md, The context ring).
+      ["Under a session, no reading yet", <Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls({ changeable: true, used: undefined })} />],
+      // The first reading: the ring fading in as the chips slide aside, held half-way.
+      ["Under a session, the first reading arriving", <RingArrives held={1 / 2} />],
+      ["Under a running session, a chip open", menuRoom(<Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls({ changeable: true, open: "model" })} />)],
       [
         "Under a running session, a change refused",
         statusRoom(
@@ -2348,7 +2393,7 @@ const entries: Entry[] = [
             autoFocus={false}
             onSend={async () => false}
             refusedChange="Ersa can't change the effort. The model takes no effort high."
-            controls={sessionControls({ changeable: true })}
+            backend={sessionBackend} controls={sessionControls({ changeable: true })}
           />,
         ),
       ],
@@ -2360,12 +2405,12 @@ const entries: Entry[] = [
           onSend={async () => false}
           note={signInNote({ kind: "signedOut" }, { place: "session" })}
           refusedChange="Ersa can't change the effort. The model takes no effort high."
-          controls={sessionControls({ changeable: true })}
+          backend={sessionBackend} controls={sessionControls({ changeable: true })}
         />,
       ],
       [
         "Under a running session, signing in",
-        <Composer autoFocus={false} onSend={async () => false} note={signInNote({ kind: "waiting" }, { place: "session" })} controls={sessionControls({ changeable: true })} />,
+        <Composer autoFocus={false} onSend={async () => false} note={signInNote({ kind: "waiting" }, { place: "session" })} backend={sessionBackend} controls={sessionControls({ changeable: true })} />,
       ],
       // The note takes room at the top of the composer's column; the transcript above gives it up and keeps its end in view.
       ["A session's stage, not signed in", <SessionStage noted />],

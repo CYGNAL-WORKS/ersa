@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { BackendInfo, Choice, Project } from "../protocol/core-api.gen";
 
 import { ContextRing } from "./ContextRing";
+import type { UsageWindow } from "../session/limits";
 import { NewSessionScreen } from "./NewSessionScreen";
 import { SessionControls } from "./SessionControls";
 
@@ -54,8 +55,12 @@ const render = (props: Partial<Parameters<typeof NewSessionScreen>[0]>) =>
     }),
   );
 
-/** Each chip's accessible name, "Project: ersa", in order. */
-const chips = (html: string) => [...html.matchAll(/class="chip"[^>]*aria-label="([^"]*)"|aria-label="([^"]*)"[^>]*class="chip"/g)].map((m) => m[1] ?? m[2] ?? "");
+/** Each chip's accessible name, "Project: ersa", in order, the backend button's among them. */
+const chips = (html: string) =>
+  [...html.matchAll(/class="(?:chip|icon-button chip-mark)"[^>]*aria-label="([^"]*)"|aria-label="([^"]*)"[^>]*class="(?:chip|icon-button chip-mark)"/g)].map((m) => m[1] ?? m[2] ?? "");
+/** The line above the box, and the session controls' row, each as markup. */
+const line = (html: string) => html.match(/<div class="composer-line">.*?<form/)?.[0] ?? "";
+const row = (html: string) => html.slice(html.indexOf('class="session-controls"'));
 
 describe("the new-session screen", () => {
   // verifies: FLOW-NEW-SESSION-R01
@@ -64,14 +69,15 @@ describe("the new-session screen", () => {
     expect(html).toContain(">Ersa</h1>");
     expect(html).toMatch(/<textarea[^>]*autofocus/i);
     expect(chips(html)).toEqual([
+      "Backend: Claude Code",
       "Host: Local",
       "Project: ersa",
-      "Backend: Claude Code",
       "Model: Default (recommended)",
       "Effort: Default",
       "Permission mode: Manual",
     ]);
-    expect(html).toContain('aria-label="Context: none used yet"');
+    // No context ring: a backend reports none before a session (docs/design/COMPOSER.md, The context ring).
+    expect(html).not.toContain("context-ring");
     // The Worktree checkbox, checked, in place of the workspace chip (issue 412).
     expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""/);
     expect(html).toContain("Worktree</label>");
@@ -236,6 +242,26 @@ describe("the new-session screen", () => {
     expect(chips(render({}))).toContain("Backend: Claude Code");
   });
 
+  // verifies: FLOW-NEW-SESSION-R48
+  it("shows the backend as its icon alone at the leading edge of the line above the box, not in the row", () => {
+    const html = render({});
+    // The button, then the status line, in the line above the box; tooltipped by the backend's label.
+    expect(line(html)).toMatch(/^<div class="composer-line"><div class="chip-root"><button[^>]*class="icon-button chip-mark"[^>]*aria-label="Backend: Claude Code" title="Claude Code"[^>]*><svg class="icon" data-size="icon-sm"[^>]*><path d="m4\.7144/);
+    expect(line(html)).toMatch(/<\/button><\/div><div class="composer-status">/);
+    // Its icon alone: no words on the button.
+    expect(line(html)).not.toMatch(/chip-value/);
+    expect(row(html)).not.toContain("Backend:");
+    // Its list opens upward.
+    expect(render({ open: "backend" })).toMatch(/class="chip-list"[^>]*data-above="true"/);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R23
+  it("keeps the backend button's place empty while the host's backends are detected", () => {
+    const html = render({ backends: {} });
+    expect(line(html)).toMatch(/^<div class="composer-line"><span class="backend-place" aria-hidden="true"><\/span><div class="composer-status">/);
+    expect(chips(html)).not.toContain("Backend: No backend");
+  });
+
   it("leaves out the chip for a choice the backend does not offer", () => {
     const html = render({ backends: { local: [{ ...claude(), efforts: [] }] } });
     expect(chips(html).some((c) => c.startsWith("Effort"))).toBe(false);
@@ -256,20 +282,25 @@ describe("the context ring", () => {
     expect(html).not.toContain("NaN");
   });
 
-  // LAY-SHELL, Context; docs/design/COMPOSER.md, The context ring: on a session, an empty ring says context isn't
-  // reported yet, where before one it says none is used.
-  it("under a session with no reading says context isn't reported yet", () => {
-    const html = renderToStaticMarkup(
-      createElement(SessionControls, {
-        hosts: [host],
-        localHostId: "local",
-        projects: [ersa],
-        backends: [claude()],
-        values: { host_id: "local", project_id: "p1", workspace: "isolated" },
-        onChoose: () => {},
-        readOnly: true,
-      }),
-    );
-    expect(html).toContain('aria-label="Context isn&#x27;t reported yet"');
+  // LAY-SHELL, Context; docs/design/COMPOSER.md, The context ring: the ring shows only with a reading, and keeps no
+  // room before one.
+  it("under a session shows only with a reading: a share, none used included, or a well-formed window", () => {
+    const controls = (more: { used?: number; windows?: UsageWindow[] }) =>
+      renderToStaticMarkup(
+        createElement(SessionControls, {
+          hosts: [host],
+          localHostId: "local",
+          projects: [ersa],
+          backends: [claude()],
+          values: { host_id: "local", project_id: "p1", workspace: "isolated" },
+          onChoose: () => {},
+          readOnly: true,
+          ...more,
+        }),
+      );
+    expect(controls({})).not.toContain("context-ring");
+    expect(controls({ windows: [{ used: 0.4 } as UsageWindow] })).not.toContain("context-ring");
+    expect(controls({ used: 0 })).toContain('aria-label="Context: 0 percent used"');
+    expect(controls({ windows: [{ label: "5-hour limit", used: 0.84 }] })).toContain('aria-label="5-hour limit: 84 percent used"');
   });
 });

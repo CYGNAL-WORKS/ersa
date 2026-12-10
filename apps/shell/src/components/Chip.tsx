@@ -1,5 +1,5 @@
 import { ChevronDown, type LucideIcon, ShieldAlert } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type Exit, Presence } from "../theme/motion";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
@@ -82,6 +82,12 @@ interface ChipProps {
   force?: "hover" | "focus" | "pressed";
   /** For the gallery: one option of an open list shown hovered, pressed or with keyboard focus. */
   forceOption?: { id: string; state: "hover" | "pressed" | "focus" };
+  /**
+   * Drawn as a quiet icon button holding this mark alone, its list opening upward, as the backend button is
+   * (docs/design/COMPOSER.md, The session controls): the value is said by its accessible name and its tooltip, and
+   * a `problem` shows its glyph in the mark's place.
+   */
+  mark?: ReactNode;
 }
 
 /** A list leaves the way it came: sliding back toward its chip as it fades (docs/design/COMPOSER.md, A chip's list). */
@@ -92,7 +98,7 @@ const listLeaves = (side: OpenSide | undefined): Exit => ({ motion: "arrive", fr
  * with Enter, Space or the arrows, moves with the arrows, chooses with Enter or Space, and Escape closes it with
  * focus back on the chip.
  */
-export function Chip({ name, icon, value, marked, reads, placeholder, problem, pending, readOnly, keepsChevron, waiting, onOpen, options, onChoose, action, wide, disabled, initialOpen = false, force, forceOption, invites }: ChipProps) {
+export function Chip({ name, icon, value, marked, reads, placeholder, problem, pending, readOnly, keepsChevron, waiting, onOpen, options, onChoose, action, wide, disabled, initialOpen = false, force, forceOption, invites, mark }: ChipProps) {
   const [open, setOpen] = useState(initialOpen);
   const chip = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -174,8 +180,10 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
       <button
         ref={chip}
         type="button"
-        className="chip"
+        className={mark === undefined ? "chip" : "icon-button chip-mark"}
         aria-label={`${name}: ${shown}`}
+        // A mark alone says its value under the pointer; a pill shows it.
+        title={mark === undefined ? undefined : shown}
         // A read-only chip shows a value and opens nothing, so it names no list.
         aria-haspopup={readOnly ? undefined : "listbox"}
         aria-expanded={readOnly ? undefined : open}
@@ -191,26 +199,17 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(event) => popupOpenerKeys(event, open, { show, enter: () => chosenOrFirst()?.focus({ preventScroll: true }), close: () => setOpen(false) })}
       >
-        {problem && <span className="glyph" data-tone="danger" aria-hidden="true" />}
-        {pending && <ContextRing turning />}
-        {icon && (
-          <span className="chip-icon">
-            <Icon icon={icon} size="icon-xs" />
-          </span>
-        )}
-        <span className="chip-value">{shown}</span>
-        {/* A chip that opens a list ends with a chevron; one that cannot change, or is waiting, does not, unless it
-            keeps the chevron's place for when its session runs. */}
-        {((!readOnly && !pending) || keepsChevron) && (
-          <span className="chip-chevron" data-hidden={readOnly || undefined}>
-            <Icon icon={ChevronDown} size="icon-xs" />
-          </span>
+        {mark !== undefined ? (
+          // The mark alone, or the problem's glyph in its place.
+          problem ? <span className="glyph" data-tone="danger" aria-hidden="true" /> : mark
+        ) : (
+          <ChipFace icon={icon} problem={problem} pending={pending} shown={shown} chevron={(!readOnly && !pending) || keepsChevron} chevronHidden={readOnly} />
         )}
       </button>
       {/* Closed, it stays as it was, out of reach, while it plays its exit. */}
       <Presence exit={listLeaves(side)}>
       {open && (
-        <ul key="list" ref={list} id={listId} className="chip-list" data-side={side} data-wide={wide || undefined} style={{ positionAnchor: anchor } as CSSProperties} role="listbox" aria-label={name} onKeyDown={onListKey}>
+        <ul key="list" ref={list} id={listId} className="chip-list" data-side={side} data-wide={wide || undefined} data-above={mark !== undefined || undefined} style={{ positionAnchor: anchor } as CSSProperties} role="listbox" aria-label={name} onKeyDown={onListKey}>
           {options.map((option, n) => {
             // An option with a description is named by its label alone and described by the sentence beneath it.
             const described = option.description !== undefined;
@@ -296,6 +295,29 @@ export function Chip({ name, icon, value, marked, reads, placeholder, problem, p
       )}
       </Presence>
     </div>
+  );
+}
+
+/** What a pill shows: its glyph or turning ring, its icon, its value, then its chevron. */
+function ChipFace({ icon, problem, pending, shown, chevron, chevronHidden }: { icon?: LucideIcon; problem?: boolean; pending?: boolean; shown: string; chevron?: boolean; chevronHidden?: boolean }) {
+  return (
+    <>
+      {problem && <span className="glyph" data-tone="danger" aria-hidden="true" />}
+      {pending && <ContextRing turning />}
+      {icon && (
+        <span className="chip-icon">
+          <Icon icon={icon} size="icon-xs" />
+        </span>
+      )}
+      <span className="chip-value">{shown}</span>
+      {/* A chip that opens a list ends with a chevron; one that cannot change, or is waiting, does not, unless it
+          keeps the chevron's place for when its session runs. */}
+      {chevron && (
+        <span className="chip-chevron" data-hidden={chevronHidden || undefined}>
+          <Icon icon={ChevronDown} size="icon-xs" />
+        </span>
+      )}
+    </>
   );
 }
 

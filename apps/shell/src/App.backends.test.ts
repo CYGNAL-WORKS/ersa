@@ -118,7 +118,9 @@ const refusal = (message: string) => ({ kind: "rpc", error: { code: -32000, mess
 
 const rail = () => screen.getByRole("navigation", { name: "Rail" });
 const controls = () => screen.getByRole("group", { name: "Session controls" });
-const chip = (name: string) => within(controls()).getByRole("button", { name: new RegExp(`^${name}:`) });
+// The backend button stands apart, at the leading edge of the line above the box (docs/design/COMPOSER.md).
+const line = () => document.querySelector<HTMLElement>(".composer-line") ?? document.body;
+const chip = (name: string) => within(name === "Backend" ? line() : controls()).getByRole("button", { name: new RegExp(`^${name}:`) });
 const statusLine = () => document.querySelector(".composer-status-line");
 const words = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
 const newSession = () => fireEvent.click(within(rail()).getByRole("button", { name: "New session" }));

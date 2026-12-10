@@ -11,11 +11,6 @@ interface ContextRingProps {
   /** `ring-sm` is a tile's ring, drawn without its readout; `ring` is the session controls', with it. */
   size?: "ring" | "ring-sm";
   /**
-   * Before a session exists, as on the new-session screen: with no reading the ring says none is used yet, since
-   * there is nothing to report, rather than that context isn't reported yet.
-   */
-  beforeSession?: boolean;
-  /**
    * Waiting on work of unknown length, as while backends are detected: the track with a quarter arc in ink-muted,
    * turning once per motion-loop-ring (docs/design/COMPOSER.md, The session controls). A mark beside words that say
    * what is waited on, so it carries no name of its own.
@@ -45,10 +40,10 @@ const BOX = { ring: 16, "ring-sm": 12 } as const;
 const MIN_ARC = 5;
 
 /** What the ring says of a reading, to assistive technology and as a line of its list. */
-function readingLabel(reading: Reading, beforeSession: boolean | undefined): string {
+function readingLabel(reading: Reading): string {
   const { label, percent, under1 } = reading;
   if (label !== undefined) return t("sessionControls.contextRing.windowUsedLabel", { label, percent: percent ?? 0 });
-  if (percent === undefined) return t(beforeSession ? "sessionControls.contextRing.noneLabel" : "sessionControls.contextRing.unreportedLabel");
+  if (percent === undefined) return t("sessionControls.contextRing.unreportedLabel");
   return under1 ? t("sessionControls.contextRing.underOneLabel") : t("sessionControls.contextRing.usedLabel", { percent });
 }
 
@@ -56,7 +51,7 @@ function readingLabel(reading: Reading, beforeSession: boolean | undefined): str
  * The context ring (GLOSSARY): a gauge of context consumed, with its readout beside it once there is one. In the
  * session controls it reads the nearest limit instead, the context or a usage window, and lists every reading.
  */
-export function ContextRing({ used, size = "ring", beforeSession, turning, mark, windows, force, now: fixedNow }: ContextRingProps) {
+export function ContextRing({ used, size = "ring", turning, mark, windows, force, now: fixedNow }: ContextRingProps) {
   const id = useId();
   // When the list's reset times are counted from: when the pointer or focus last arrived, so the time left is read
   // as the list opens rather than when the last report came.
@@ -84,7 +79,7 @@ export function ContextRing({ used, size = "ring", beforeSession, turning, mark,
   const arc = percent === undefined || (percent === 0 && !under1) ? undefined : mark ? percent : Math.max(percent, MIN_ARC);
   // The band follows the whole percent shown, so the tone and the figure never disagree (LAY-SHELL, Context).
   const band = mark || percent === undefined ? undefined : ringBand(percent / 100);
-  const label = readingLabel(shown, beforeSession);
+  const label = readingLabel(shown);
   const anchor = `--context-ring-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
   const tipId = `${id}-tip`;
   const ring = (
@@ -137,7 +132,7 @@ export function ContextRing({ used, size = "ring", beforeSession, turning, mark,
             // The context is first and each window keeps its place, so the index is a stable key.
             // biome-ignore lint/suspicious/noArrayIndexKey: the list is never re-sorted
             <span key={i} className="context-ring-tip-line">
-              <span>{readingLabel(reading, beforeSession)}</span>
+              <span>{readingLabel(reading)}</span>
               {resets && <span className="context-ring-tip-resets">{resets}</span>}
             </span>
           );

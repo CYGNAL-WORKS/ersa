@@ -17,9 +17,9 @@ import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { BeforeCommit, type Exit, SizeEase, carry, shownTop, usePresence } from "../theme/motion";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
-import { Composer, type StatusMessage, StatusProblem, StatusSlot, type Unavailable, statusMessage } from "./Composer";
+import { Composer, type StatusMessage, StatusProblem, type Unavailable } from "./Composer";
 import { ContextRing } from "./ContextRing";
-import { type ControlKey, DEFAULT_EFFORT, type Host, SessionControls } from "./SessionControls";
+import { BackendButton, type ControlKey, DEFAULT_EFFORT, type Host, SessionControls } from "./SessionControls";
 import { SignInNote } from "./SignInNote";
 import { useNoteRoom } from "./noteRoom";
 import { TrustQuestion } from "./TrustQuestion";
@@ -466,15 +466,12 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     words,
     () => screen.current?.hasAttribute("data-tight") === true,
   );
-  // The note's room holds the status line beneath the note until the note has gone.
   const noteHere = noteRoom.shown !== undefined;
 
-  // While the note shows, the status line stands beneath it in the room above the box, so the note covers nothing it
-  // says (docs/design/COMPOSER.md, The sign-in note).
-  const aboveTaken = asking !== undefined || folderFailure !== undefined || folderWait !== undefined;
-  // What the status line in the room says, one message at a time: the picked folder's wait, why it couldn't be added
-  // while no question is asked, else, beneath the sign-in note, what the composer's own line would say.
-  const aboveMessage: StatusMessage | undefined = folderWait
+  // What the screen says in the composer's status line, in place of what the composer would: the picked folder's
+  // wait, else why it couldn't be added while no question is asked (docs/design/COMPOSER.md, The status line). The
+  // sign-in note and the trust question stand above that line, so neither covers what it says.
+  const screenMessage: StatusMessage | undefined = folderWait
     ? {
         key: `folder:${folderWait}`,
         line: (
@@ -486,9 +483,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
       }
     : asking === undefined && folderFailure
       ? { key: `folderFailure:${folderFailure.message}`, line: <StatusProblem>{folderFailure.message}</StatusProblem> }
-      : noteHere && !aboveTaken
-        ? statusMessage({ unavailable, sending: starting, dialogFailed: false, marked: false })
-        : undefined;
+      : undefined;
 
   return (
     <BeforeCommit take={takeColumn}>
@@ -518,9 +513,6 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
                   />
                 </TrustRoom>
               )}
-              {/* The status line in the room, which leaves the way it came and crossfades a new message over the old, as
-                  the composer's does (COMPOSER.md, The status line). */}
-              <StatusSlot message={aboveMessage} />
             </div>
           </div>
         </div>
@@ -529,9 +521,10 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         <div ref={column} className="new-session-start">
           <Composer
             inputRef={words}
-            // The trust question, or why a folder could not be added, opens in the status line's place, and the
-            // question holds the focal glow while it is open (docs/design/COMPOSER.md, The trust question).
-            statusTaken={aboveTaken || noteHere}
+            // While the trust question is open the line says nothing, unless a picked folder is being checked, and the
+            // question holds the focal glow (docs/design/COMPOSER.md, The trust question).
+            statusTaken={asking !== undefined && folderWait === undefined}
+            screenMessage={screenMessage}
             // Nothing is sent while a picked folder is found, asked about or added, so no session starts in the project
             // chosen before it (FLOW-NEW-SESSION-R42); the words stay the user's to edit. A failed add frees send again.
             held={asking !== undefined || folderBusy}
@@ -560,13 +553,23 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
               }
               return onStart(text, values, attachments);
             }}
+            backend={
+              <BackendButton
+                backends={hostBackends}
+                detectionFailed={listingFailed !== undefined}
+                value={values.backend}
+                onChoose={(id) => onChoose("backend", id)}
+                disabled={busy || folderBusy}
+                open={props.open === "backend"}
+                force={props.force?.key === "backend" ? props.force.state : undefined}
+              />
+            }
             controls={
               <SessionControls
                 hosts={hosts}
                 localHostId={localHostId}
                 projects={projects}
                 backends={hostBackends}
-                detectionFailed={listingFailed !== undefined}
                 values={values}
                 onChoose={onChoose}
                 onAddProject={canAdd ? () => void addProject() : undefined}

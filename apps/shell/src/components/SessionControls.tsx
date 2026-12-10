@@ -1,4 +1,5 @@
 import { Folder, Monitor, Plus, Square, SquareCheck } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { t } from "../catalog";
 import type { BackendInfo, Choice, CoreHelloResult, ModelChoice, PermissionModeChoice, Project } from "../protocol/core-api.gen";
 import {
@@ -9,10 +10,12 @@ import {
   workspaceKinds,
 } from "../session/controls";
 import { isChangeable } from "../session/change";
+import { makeRoomAcross } from "../theme/motion";
+import { BackendMark } from "./BackendMark";
 import { Chip, type ChipOption } from "./Chip";
 import { Icon } from "./Icon";
 import { ContextRing } from "./ContextRing";
-import type { UsageWindow } from "../session/limits";
+import { type UsageWindow, readings } from "../session/limits";
 import "./SessionControls.css";
 
 export type Host = CoreHelloResult["host"];
@@ -42,8 +45,6 @@ interface SessionControlsProps {
   projects: readonly Project[];
   /** The backends on the values' host, from `backend.list`; absent while Core is still detecting them. */
   backends?: readonly BackendInfo[];
-  /** Why the host could not list its backends: the backend chip says detection failed (FLOW-NEW-SESSION-R11). */
-  detectionFailed?: boolean;
   values: SessionValues;
   onChoose: (key: ControlKey, id: string) => void;
   /** Add project…, which ends the project chip's list; absent while it cannot be taken, as on a remote host (FLOW-NEW-SESSION-R27). */
@@ -58,7 +59,7 @@ interface SessionControlsProps {
   waiting?: readonly ControlKey[];
   /** A chip's list opened. */
   onOpen?: () => void;
-  /** The context ring's share used; absent while none is reported. */
+  /** The context ring's share used; absent while none is reported, and then, with no window either, there is no ring. */
   used?: number;
   /**
    * The usage windows the session's backend last reported, which the ring reads with the context (LAY-SHELL,
@@ -71,7 +72,7 @@ interface SessionControlsProps {
 }
 
 /**
- * A backend in the backend chip's list: its version while it can run, else why it can't, and then it is shown and not
+ * A backend in the backend button's list: its version while it can run, else why it can't, and then it is shown and not
  * choosable (FLOW-NEW-SESSION-R07); a signed-out one reads Signed out, as a missing one reads its status
  * (FLOW-SIGN-IN-R02).
  */
@@ -185,12 +186,58 @@ function WorktreeCheckbox({ checked, onChange, disabled, force }: { checked: boo
 }
 
 /**
- * The session controls (GLOSSARY): a chip for each of host and project, the Worktree checkbox for a project Ersa
- * can make worktrees for, and a chip for each of backend, model, effort and permission mode, with the context ring at
- * the row's end (LAY-SHELL). The backend chip shows whenever the host's backends are listed, with one backend as with
- * several (FLOW-NEW-SESSION-R48), and lists a missing backend with its status (FLOW-NEW-SESSION-R07).
+ * The backend button (docs/design/COMPOSER.md, The session controls): the backend's icon alone, as a rail tile shows
+ * it, at the leading edge of the line above the composer's box, apart from the session controls' row. It shows
+ * whenever the host's backends are listed, with one backend as with several, named by the backend's label
+ * (FLOW-NEW-SESSION-R48), and lists a missing backend with its status (FLOW-NEW-SESSION-R07). With none that can run it
+ * shows the danger glyph, named No backend, or Detection failed when the host could not list them (R11). While they
+ * are detected its place is kept empty, so the status line beside it does not shift when the listing comes. Under a
+ * session it is there from the start, showing the session's backend by the label it is given, which is its id until a
+ * listing names it (R49), and opens nothing.
  */
-export function SessionControls({ hosts, localHostId, projects, backends, detectionFailed, values, onChoose, onAddProject, disabled, readOnly, changeable, waiting, onOpen, used, windows, open, force }: SessionControlsProps) {
+export function BackendButton({ backends, detectionFailed, value, onChoose, onOpen, disabled, readOnly, open, force }: {
+  /** The backends on the host, from `backend.list`; absent while Core is still detecting them. */
+  backends?: readonly BackendInfo[];
+  /** The host could not list its backends (FLOW-NEW-SESSION-R11). */
+  detectionFailed?: boolean;
+  value?: string;
+  onChoose: (id: string) => void;
+  onOpen?: () => void;
+  disabled?: boolean;
+  readOnly?: boolean;
+  /** For the gallery: the list shown open, or the button in a pointer or keyboard state. */
+  open?: boolean;
+  force?: "hover" | "focus" | "pressed";
+}) {
+  if (backends === undefined) return <span className="backend-place" aria-hidden="true" />;
+  return (
+    <Chip
+      name="Backend"
+      // With none chosen, none can run, and the danger glyph takes the mark's place.
+      mark={<BackendMark backend={value ?? ""} />}
+      value={value}
+      // A listing that failed is not a host without backends (FLOW-NEW-SESSION-R11).
+      placeholder={t(detectionFailed ? "sessionControls.detectionFailedStatus" : "sessionControls.noBackendStatus")}
+      // Under a session the button shows the session's backend, whatever the listing says of it.
+      problem={!readOnly && available(backends).length === 0}
+      options={backends.map(backendOption)}
+      onChoose={onChoose}
+      onOpen={onOpen}
+      readOnly={readOnly}
+      initialOpen={open ?? false}
+      force={force}
+      // A host with no backend at all has nothing to list; the button says so itself.
+      disabled={disabled || backends.length === 0}
+    />
+  );
+}
+
+/**
+ * The session controls (GLOSSARY): a chip for each of host and project, the Worktree checkbox for a project Ersa
+ * can make worktrees for, and a chip for each of model, effort and permission mode, with the context ring at the row's
+ * end once there is a reading (LAY-SHELL). The backend is not here: it is the backend button above the box.
+ */
+export function SessionControls({ hosts, localHostId, projects, backends, values, onChoose, onAddProject, disabled, readOnly, changeable, waiting, onOpen, used, windows, open, force }: SessionControlsProps) {
   const project = projects.find((p) => p.id === values.project_id);
   const backend = backends?.find((b) => b.name === values.backend);
   const chip = (key: ControlKey): ChipHandlers => ({
@@ -204,6 +251,27 @@ export function SessionControls({ hosts, localHostId, projects, backends, detect
     initialOpen: open === key,
     force: force?.key === key ? force.state : undefined,
   });
+
+  // The ring shows only with a reading, which a backend gives only on a session (docs/design/COMPOSER.md, The context
+  // ring): a share of the context, none used included, or a usage window. No room is kept for it before then; at its
+  // first reading it fades in as the chips before it slide aside to make room, and on a session opened with a reading
+  // it is simply there.
+  // A window counts as the ring lists it: one Core passed on ill formed is no reading.
+  const reading = used !== undefined || readings(undefined, windows).length > 1;
+  const how = useRef<HTMLDivElement>(null);
+  const hadReading = useRef(reading);
+  useLayoutEffect(() => {
+    if (reading === hadReading.current) return;
+    hadReading.current = reading;
+    const group = how.current;
+    const ring = group?.querySelector<HTMLElement>(":scope > .context-ring");
+    if (!reading || !group || !ring) return;
+    // The trailing group keeps to the trailing edge, so everything before the ring moved by its width and the gap.
+    const before: HTMLElement[] = [];
+    // A chip whose list is open stays where its list is anchored, rather than slide off it (DESIGN.md, Motion: Move).
+    for (let el = ring.previousElementSibling; el instanceof HTMLElement; el = el.previousElementSibling) if (!el.querySelector("[data-open]")) before.push(el);
+    makeRoomAcross(ring, before, ring.offsetWidth + (parseFloat(getComputedStyle(group).columnGap) || 0));
+  }, [reading]);
 
   return (
     <div className="session-controls" role="group" aria-label="Session controls">
@@ -249,24 +317,11 @@ export function SessionControls({ hosts, localHostId, projects, backends, detect
           />
         )}
       </div>
-      <div className="session-controls-how">
+      <div ref={how} className="session-controls-how">
         {backends === undefined ? (
           <Chip name="Backend" placeholder={t("sessionControls.detectingBackendsProgress")} pending options={[]} onChoose={() => {}} disabled />
         ) : (
           <>
-            {/* Always in the row, so nothing shifts when a listing arrives. Under a session it is the session's backend,
-                which reads its id until a listing names it (FLOW-NEW-SESSION-R48, R49). */}
-            <Chip
-              name="Backend"
-              value={values.backend}
-              // A listing that failed is not a host without backends (FLOW-NEW-SESSION-R11).
-              placeholder={t(detectionFailed ? "sessionControls.detectionFailedStatus" : "sessionControls.noBackendStatus")}
-              problem={available(backends).length === 0}
-              options={backends.map(backendOption)}
-              {...chip("backend")}
-              // A host with no backend at all has nothing to list; the chip says so itself.
-              disabled={disabled || backends.length === 0}
-            />
             {/* A backend that offers no choice of one has no chip for it: the backend decides. */}
             {backend && backend.models.length > 0 && (
               <Chip name="Model" {...modelChip(backend.models, values.model)} {...chip("model")} />
@@ -282,7 +337,7 @@ export function SessionControls({ hosts, localHostId, projects, backends, detect
             )}
           </>
         )}
-        <ContextRing used={used} windows={windows ?? []} beforeSession={!readOnly} />
+        {reading && <ContextRing used={used} windows={windows ?? []} />}
       </div>
     </div>
   );
