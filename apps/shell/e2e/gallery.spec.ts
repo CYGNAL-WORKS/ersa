@@ -561,17 +561,23 @@ test("a tile keeps its chevron beside More, and its mark while its title is edit
 });
 
 // The session controls from the keyboard (FLOW-NEW-SESSION-R01): every chip and the Worktree checkbox on the way
-// from the composer, each chip opening its choices, Escape closing them with focus back on the chip, a choice taking
-// effect, and Space toggling the checkbox with focus kept on it.
+// from the composer, the backend button before the box, each opening its choices, Escape closing them with focus
+// back on it, a choice taking effect, and Space toggling the checkbox with focus kept on it.
 test("every session control is reachable and works from the keyboard", async ({ page }) => {
   await page.goto("/gallery.html?component=NewSessionScreen&theme=light");
   const screen = page
     .locator('[data-theme="light"] [data-component="NewSessionScreen"] figure')
     .filter({ hasText: "Ready, at the defaults" });
   const chips = screen.locator("button.chip");
-  // Host and project, then backend, model, effort and permission mode: the backend shows with one (FLOW-NEW-SESSION-R48).
-  await expect(chips).toHaveCount(6);
+  // Host and project, then model, effort and permission mode; the backend is the button above the box, which shows
+  // with one backend (FLOW-NEW-SESSION-R48), and Shift+Tab from attach reaches it.
+  await expect(chips).toHaveCount(5);
   const names = await chips.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+  const backend = screen.locator("button.chip-mark");
+  await expect(backend).toHaveAttribute("aria-label", "Backend: Claude Code");
+  await screen.getByRole("button", { name: "Attach" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(backend).toBeFocused();
   const worktree = screen.getByRole("checkbox", { name: "Worktree" });
 
   // Tab from the composer reaches send, which keeps focus with nothing to send, then each control in turn: host,
@@ -586,7 +592,7 @@ test("every session control is reachable and works from the keyboard", async ({ 
   }
   expect(reached).toEqual([names[0], names[1], "Worktree", ...names.slice(2)]);
 
-  for (const name of names) {
+  for (const name of ["Backend: Claude Code", ...names]) {
     const chip = screen.getByRole("button", { name: name ?? "" });
     await chip.focus();
     await page.keyboard.press("Enter");
