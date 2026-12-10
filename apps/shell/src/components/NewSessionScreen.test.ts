@@ -301,6 +301,6 @@ describe("the context ring", () => {
     expect(controls({})).not.toContain("context-ring");
     expect(controls({ windows: [{ used: 0.4 } as UsageWindow] })).not.toContain("context-ring");
     expect(controls({ used: 0 })).toContain('aria-label="Context: 0 percent used"');
-    expect(controls({ windows: [{ label: "5-hour limit", used: 0.84 }] })).toContain('aria-label="5-hour limit: 84 percent used"');
+    expect(controls({ windows: [{ id: "five_hour", label: "5-hour limit", used: 0.84 }] })).toContain('aria-label="5-hour limit: 84 percent used"');
   });
 });

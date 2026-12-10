@@ -19,9 +19,9 @@ const backend: BackendInfo = {
   status: "available",
   version: "2.1.0",
   tested: { min: "", max: "" },
-  models: [{ id: "opus", label: "Opus" }],
+  models: [{ id: "opus", label: "Opus", default: false }],
   efforts: [],
-  permission_modes: [{ id: "default", label: "Manual" }],
+  permission_modes: [{ id: "default", label: "Manual", default: true }],
 };
 const controls = (used: number | undefined) =>
   createElement(SessionControls, {
