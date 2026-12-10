@@ -52,7 +52,7 @@ import { useSettings } from "./session/settings";
 import { useCleanUp } from "./session/cleanupList";
 import { useResumeList } from "./session/resumeList";
 import { TitleBar } from "./components/TitleBar";
-import { TitleMenu } from "./components/TitleMenu";
+import { focusMenuButton, menuButton, TitleMenu } from "./components/TitleMenu";
 import type { WindowControl } from "./core/window";
 import { type RawLogReader, type RawLogView, readRawLog } from "./session/rawLog";
 import { type Changeable, type Changes, NO_CHANGES, changeAnswered, changeSent, changeSession, isChangeable, refusalSeen, runs } from "./session/change";
@@ -948,10 +948,10 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     if (resumeShows) void readResume();
   }, [resumeShows, resumes, readResume]);
   // Escape with the search field empty, or Cancel: what stands behind the list shows, and keyboard focus goes back to
-  // the arrange button, or stays with the window while that button is unavailable (R37). Moved before the list goes,
-  // so focus never falls out of the window on the way.
+  // the Menu button, whose File menu showed it and which is never unavailable. Moved before the list goes, so focus
+  // never falls out of the window on the way.
   const leaveResume = () => {
-    document.querySelector<HTMLElement>('.rail-arrange:not([aria-disabled="true"])')?.focus({ preventScroll: true });
+    focusMenuButton();
     dispatch({ type: "back" });
   };
   // A row chosen (R35): Core brings the session in, starting nothing, and it opens in place of the list; or Core
@@ -1222,10 +1222,6 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
             newSectionUnavailable: sectionsUnavailable(sections.view),
             onReset: () => arrange(RESET_PATCH),
             onAllSessions: () => dispatch({ type: "allSessions" }),
-            workbenchOpen: workbench.open,
-            onDeveloperPane: () => workbench.setOpen(!workbench.open),
-            onSettings: () => dispatch({ type: "settings" }),
-            onResume: () => dispatch({ type: "resume" }),
           }}
         />
         <div className="rail-body">
@@ -1535,7 +1531,8 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
         inert={behind}
         onResize={workbench.resize}
         onClose={() => workbench.setOpen(false)}
-        focusAfterClose={() => document.querySelector<HTMLElement>(".rail-arrange")}
+        // Closed from inside, keyboard focus goes to the Menu button, whose View menu opens and closes it.
+        focusAfterClose={menuButton}
       >
         {/* Until the reader has the new session's lines the pane shows none of the one left (FLOW-READ-RAW-LOG-R04). */}
         <DeveloperPane session={shownId} view={rawLog?.session === shownId ? rawLog : undefined} backend={rawLogBackend}

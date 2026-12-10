@@ -96,14 +96,6 @@ Reset to defaults
 
 View all
 
-### `rail.arrange.resumeButton`
-
-Resume a session
-
-### `rail.arrange.settingsButton`
-
-Settings
-
 ### `rail.arrange.groupByProjectButton`
 
 Project

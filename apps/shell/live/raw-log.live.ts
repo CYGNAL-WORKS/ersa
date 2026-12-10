@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 
 // The developer pane in the running window (#569, #570; FLOW-READ-RAW-LOG-R03, R07, R10, R12, R14, R17), against the
 // stand-in backend: a session's lines arrive as messages are sent and the list follows them; scrolled up, it stays where
@@ -30,8 +30,7 @@ test("the raw log's lines arrive and the list follows them, stays once scrolled 
   await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
 
   // On the new-session screen the pane has no session to read.
-  await rail(page).getByRole("button", { name: "Arrange sessions" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Developer pane" }).click();
+  await (await titleMenuItem(page, "View", "Developer pane")).click();
   await expect(pane(page).getByText("No session is open. Choose a session to see its raw log.")).toBeVisible();
   await ersa.shot("no-session");
 

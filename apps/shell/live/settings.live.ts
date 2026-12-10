@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 
 // The settings page in the running window (#544; LAY-SHELL, The settings page; FLOW-CLEAN-UP-R15): opened from
-// Settings in the arrange menu, Archive inactive sessions changed, and the value kept when the page opens again.
+// Settings in the title bar's File menu, Archive inactive sessions changed, and the value kept when the page opens again.
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 const chip = (page: Page) => page.getByRole("button", { name: /^Archive inactive sessions:/ });
@@ -10,8 +10,7 @@ const chip = (page: Page) => page.getByRole("button", { name: /^Archive inactive
 async function openSettings(page: Page) {
   const arrange = rail(page).getByRole("button", { name: "Arrange sessions" });
   await expect(arrange).toBeEnabled({ timeout: 60_000 });
-  await arrange.click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await (await titleMenuItem(page, "File", "Settings")).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 }
 

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { titleMenuItem } from "./components/TitleMenu.testing";
 import type { Attachment, CoreClient, Method } from "./core/client";
 import { mergePatch } from "./session/settings";
 import type { CoreHelloResult, Session, Workspace } from "./protocol/core-api.gen";
@@ -102,8 +103,7 @@ function arrangeItems() {
 }
 
 async function openSettings() {
-  arrangeItems();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+  fireEvent.click(titleMenuItem("File", "Settings"));
   await settle();
 }
 
@@ -117,12 +117,9 @@ async function choose(label: string) {
 }
 
 describe("the settings page", () => {
-  it("opens from the arrange menu's last item, Settings, after Developer pane", async () => {
+  it("opens from Settings in the title bar's File menu", async () => {
     await start(fakeCore());
-    const items = arrangeItems();
-    expect(items.at(-1)?.textContent).toBe("Settings");
-    expect(items.at(-2)?.textContent).toBe("Developer pane");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(titleMenuItem("File", "Settings"));
     await settle();
     const page = settingsPage()!;
     expect(within(page).getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();

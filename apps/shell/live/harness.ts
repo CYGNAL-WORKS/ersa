@@ -874,3 +874,13 @@ async function windowPage(browser: Browser, deadline: number): Promise<Page> {
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/**
+ * Opens the title bar's menu with the Menu button, then File or View, and returns the item labelled `name` in it, as a
+ * person reaches it with the pointer. Its items that need the sessions are unavailable until the window has connected.
+ */
+export async function titleMenuItem(page: Page, menu: "File" | "View", name: string): Promise<Locator> {
+  await page.locator(".title-bar").getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("menuitem", { name: menu, exact: true }).click();
+  return page.getByRole("menu", { name: menu, exact: true }).getByRole(name === "Developer pane" ? "menuitemcheckbox" : "menuitem", { name, exact: true });
+}

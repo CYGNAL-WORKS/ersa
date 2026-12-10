@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { titleMenuButton, titleMenuItem } from "./components/TitleMenu.testing";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
 import { mergePatch } from "./session/settings";
 import type { BackendInfo, CoreHelloResult, OutsideSession, Session, SessionListOutsideResult, Workspace } from "./protocol/core-api.gen";
@@ -166,20 +167,26 @@ function arrangeItems() {
   return [...screen.getAllByRole("menu")[0]!.querySelectorAll("li")];
 }
 
+/** View all from the arrange menu; Resume a session or Settings from the title bar's File menu. */
 async function choose(item: string) {
-  arrangeItems();
-  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+  if (item === "View all") {
+    arrangeItems();
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+  } else fireEvent.click(titleMenuItem("File", item));
   await settle();
 }
 
 const openResume = () => choose("Resume a session");
 
-describe("Resume a session in the arrange menu", () => {
+describe("Resume a session in the title bar's File menu", () => {
   // verifies: FLOW-RESUME-SESSION-R37
-  it("is the first item of the menu's last group, above Developer pane, with Settings last", async () => {
+  it("is the File menu's, and not the arrange menu's, which ends with View all", async () => {
     await start(fakeCore());
     const items = arrangeItems();
-    expect(items.slice(-4).map((i) => (i.getAttribute("role") === "separator" ? "separator" : i.textContent))).toEqual(["separator", "Resume a session", "Developer pane", "Settings"]);
+    expect(items.at(-1)?.textContent).toBe("View all");
+    expect(items.map((i) => i.textContent)).not.toContain("Resume a session");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(titleMenuItem("File", "Resume a session")).toBeTruthy();
   });
 
   // verifies: FLOW-RESUME-SESSION-R37
@@ -225,7 +232,7 @@ describe("Resume a session in the arrange menu", () => {
     await start(core);
     await openResume();
     fireEvent.change(field(), { target: { value: "notes" } });
-    arrangeButton().focus();
+    titleMenuButton().focus();
     const before = core.count("session.list_outside");
     await openResume();
     expect(core.count("session.list_outside")).toBe(before + 1);
@@ -234,14 +241,14 @@ describe("Resume a session in the arrange menu", () => {
   });
 
   // verifies: FLOW-RESUME-SESSION-R37
-  it("shows what stands behind it on Cancel or on Escape with the field empty, giving focus back to the arrange button", async () => {
+  it("shows what stands behind it on Cancel or on Escape with the field empty, giving focus back to the Menu button", async () => {
     await start(fakeCore());
     await openResume();
     fireEvent.click(cancel());
     await settle();
     expect(list()).toBeNull();
     expect(screen.getByRole("heading", { name: "Tidy the docs" })).toBeTruthy();
-    expect(document.activeElement).toBe(arrangeButton());
+    expect(document.activeElement).toBe(titleMenuButton());
 
     // Behind it the new-session screen, as it was left.
     fireEvent.click(within(rail()).getAllByRole("button", { name: "New session" })[0]!);
@@ -251,7 +258,7 @@ describe("Resume a session in the arrange menu", () => {
     await settle();
     expect(list()).toBeNull();
     expect(document.querySelector("main:not([hidden]) .new-session")).not.toBeNull();
-    expect(document.activeElement).toBe(arrangeButton());
+    expect(document.activeElement).toBe(titleMenuButton());
   });
 
   // verifies: FLOW-RESUME-SESSION-R37

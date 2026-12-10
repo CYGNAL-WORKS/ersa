@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 
-// The workbench in the running window (#567; FLOW-READ-RAW-LOG-R01, R02, R16): opened from Developer pane in the
-// arrange menu, resized by dragging its edge and from the keyboard, and open at that width after Ersa and Core start
+// The workbench in the running window (#567; FLOW-READ-RAW-LOG, R02, R16): opened from Developer pane in the
+// title bar's View menu, resized by dragging its edge and from the keyboard, and open at that width after Ersa and Core start
 // again.
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
@@ -16,8 +16,7 @@ test("the workbench opens, resizes, and opens again at that width after a restar
   await expect(arrange).toBeEnabled({ timeout: 60_000 });
   await expect(workbench(page)).toHaveCount(0);
 
-  await arrange.click();
-  await page.getByRole("menuitemcheckbox", { name: "Developer pane" }).click();
+  await (await titleMenuItem(page, "View", "Developer pane")).click();
   await expect(workbench(page)).toBeVisible();
   // Grown from nothing over motion-settle, it rests at the design's width, or half the width beside the rail when that
   // is less, as in a small window.
@@ -57,16 +56,16 @@ test("the workbench opens, resizes, and opens again at that width after a restar
   await expect(workbench(page)).toBeVisible({ timeout: 60_000 });
   await expect(edge(page)).toHaveAttribute("aria-valuenow", "404");
   await expect.poll(async () => Math.round((await workbench(page).boundingBox())?.width ?? 0)).toBe(404);
-  await rail(page).getByRole("button", { name: "Arrange sessions" }).click();
-  await expect(page.getByRole("menuitemcheckbox", { name: "Developer pane" })).toHaveAttribute("aria-checked", "true");
+  await expect(await titleMenuItem(page, "View", "Developer pane")).toHaveAttribute("aria-checked", "true");
   await ersa.shot("after-restart");
 
-  // Closed from its Close, focus goes to the arrange button.
+  // Closed from its Close, focus goes to the Menu button.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await workbench(page).getByRole("button", { name: "Close" }).focus();
   await page.keyboard.press("Enter");
   await expect(workbench(page)).toHaveCount(0);
-  await expect(rail(page).getByRole("button", { name: "Arrange sessions" })).toBeFocused();
+  await expect(page.locator(".title-bar").getByRole("button", { name: "Menu" })).toBeFocused();
   // Out of reach at once, it runs back to nothing over motion-settle, then the size ease lets it go.
   await expect(page.locator(".workbench")).toHaveCount(0);
   await ersa.shot("closed");

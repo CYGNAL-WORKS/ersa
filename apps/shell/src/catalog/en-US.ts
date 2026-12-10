@@ -46,10 +46,6 @@ export const enUS = {
       newSectionButton: "New section",
       resetButton: "Reset to defaults",
       viewAllButton: "View all",
-      // Shows the Resume list, until the title bar's menus do (FLOW-RESUME-SESSION-R37). Its words are the list's heading's.
-      resumeButton: "Resume a session",
-      // Opens the settings page, until the title bar's menu does (LAY-SHELL, The settings page).
-      settingsButton: "Settings",
       groupByProjectButton: "Project",
       groupBySectionButton: "Section",
       groupByDateButton: "Date",
@@ -701,6 +697,7 @@ export const enUS = {
     viewButton: "View",
     newSessionButton: "New session",
     newSessionKey: "Ctrl+N",
+    // Shows the Resume list; its words are the list's heading's (FLOW-RESUME-SESSION).
     resumeButton: "Resume a session",
     settingsButton: "Settings",
     settingsKey: "Ctrl+,",
@@ -709,7 +706,7 @@ export const enUS = {
   },
   // The workbench at the window's right (LAY-SHELL, The workbench; docs/design/WORKBENCH.md).
   workbench: {
-    // The arrange menu's item that opens and closes it (FLOW-READ-RAW-LOG, step 1).
+    // The View menu's item that opens and closes it (FLOW-READ-RAW-LOG, step 1).
     developerPaneButton: "Developer pane",
     // The edge beside the transcript, for assistive technology.
     resizeLabel: "Resize workbench",

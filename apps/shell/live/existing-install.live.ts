@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 import { encodeCwd } from "./real-claude";
 
 // An install from before Ersa listed only its own sessions (#707; FLOW-RESUME-SESSION-R31): its store holds sessions an
@@ -58,8 +58,7 @@ test("an install from before keeps the sessions a person made their own, and off
 
   /** Opens the Resume list and waits for its rows to be read. */
   const openResumeList = async () => {
-    await rail.getByRole("button", { name: "Arrange sessions" }).click();
-    const item = page.getByRole("menuitem", { name: "Resume a session" });
+    const item = await titleMenuItem(page, "File", "Resume a session");
     await item.click();
     await expect(item).toHaveCount(0);
     const list = page.locator(".resume-list");
