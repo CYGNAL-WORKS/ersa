@@ -96,14 +96,14 @@
   --material-tile: linear-gradient(to bottom, var(--color-surface-raised), var(--color-surface));
   --material-rail: linear-gradient(to bottom, var(--color-surface), color-mix(in oklab, var(--color-surface) 55%, var(--color-canvas)));
   --material-primary: linear-gradient(to bottom, color-mix(in oklab, var(--color-accent) 84%, white), var(--color-accent));
+  --material-primary-hover: color-mix(in oklab, black 10%, transparent);
+  --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
   --material-composer: linear-gradient(to bottom, var(--color-surface), var(--color-surface-raised));
   --material-open-session: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));
   --material-hover: color-mix(in oklab, var(--color-ink) 4%, transparent);
   --material-pressed: color-mix(in oklab, var(--color-ink) 9%, transparent);
   --material-diff-added: color-mix(in oklab, var(--color-positive) 12%, transparent);
   --material-diff-removed: color-mix(in oklab, var(--color-danger) 12%, transparent);
-  --material-primary-hover: color-mix(in oklab, black 10%, transparent);
-  --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
   --glow-focal: 0 0 0 1px var(--color-accent), 0 0 0 4px color-mix(in oklab, var(--color-accent) 16%, transparent), 0 0 12px 2px color-mix(in oklab, var(--color-accent) 20%, transparent);
   --shadow-transient: 0 4px 12px -4px color-mix(in oklab, var(--color-ink) 14%, transparent);
 }
@@ -129,14 +129,14 @@
     --material-tile: linear-gradient(to bottom, var(--color-surface-raised), var(--color-surface));
     --material-rail: linear-gradient(to bottom, var(--color-surface), color-mix(in oklab, var(--color-surface) 55%, var(--color-canvas)));
     --material-primary: linear-gradient(to bottom, color-mix(in oklab, var(--color-accent) 84%, white), var(--color-accent));
+    --material-primary-hover: color-mix(in oklab, black 10%, transparent);
+    --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
     --material-composer: linear-gradient(to bottom, var(--color-surface), var(--color-surface-raised));
     --material-open-session: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));
     --material-hover: color-mix(in oklab, var(--color-ink) 4%, transparent);
     --material-pressed: color-mix(in oklab, var(--color-ink) 9%, transparent);
     --material-diff-added: color-mix(in oklab, var(--color-positive) 12%, transparent);
     --material-diff-removed: color-mix(in oklab, var(--color-danger) 12%, transparent);
-    --material-primary-hover: color-mix(in oklab, black 10%, transparent);
-    --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
     --glow-focal: 0 0 0 1px var(--color-accent), 0 0 16px -4px color-mix(in oklab, var(--color-accent) 32%, transparent);
     --shadow-transient: 0 4px 12px -4px color-mix(in oklab, black 60%, transparent);
   }
@@ -162,14 +162,14 @@
   --material-tile: linear-gradient(to bottom, var(--color-surface-raised), var(--color-surface));
   --material-rail: linear-gradient(to bottom, var(--color-surface), color-mix(in oklab, var(--color-surface) 55%, var(--color-canvas)));
   --material-primary: linear-gradient(to bottom, color-mix(in oklab, var(--color-accent) 84%, white), var(--color-accent));
+  --material-primary-hover: color-mix(in oklab, black 10%, transparent);
+  --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
   --material-composer: linear-gradient(to bottom, var(--color-surface), var(--color-surface-raised));
   --material-open-session: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));
   --material-hover: color-mix(in oklab, var(--color-ink) 4%, transparent);
   --material-pressed: color-mix(in oklab, var(--color-ink) 9%, transparent);
   --material-diff-added: color-mix(in oklab, var(--color-positive) 12%, transparent);
   --material-diff-removed: color-mix(in oklab, var(--color-danger) 12%, transparent);
-  --material-primary-hover: color-mix(in oklab, black 10%, transparent);
-  --material-primary-pressed: color-mix(in oklab, black 20%, transparent);
   --glow-focal: 0 0 0 1px var(--color-accent), 0 0 16px -4px color-mix(in oklab, var(--color-accent) 32%, transparent);
   --shadow-transient: 0 4px 12px -4px color-mix(in oklab, black 60%, transparent);
 }

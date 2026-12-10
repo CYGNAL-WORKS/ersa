@@ -139,6 +139,9 @@ material:
   rail: "linear-gradient(to bottom, {colors.surface}, color-mix(in oklab, {colors.surface} 55%, {colors.canvas}))"
   # The primary button.
   primary: "linear-gradient(to bottom, color-mix(in oklab, {colors.accent} 84%, white), {colors.accent})"
+  # Under the pointer and while pressed, the primary button's fill darkens: a veil of black over `primary`, the same in both themes, since a veil of ink barely changes a light accent in dark.
+  primary-hover: "color-mix(in oklab, black 10%, transparent)"
+  primary-pressed: "color-mix(in oklab, black 20%, transparent)"
   # The composer, lit from below, toward the user's hands.
   composer: "linear-gradient(to bottom, {colors.surface}, {colors.surface-raised})"
   # The open session's tile in the rail: a quiet neutral highlight, no accent.
@@ -247,7 +250,7 @@ Depth comes from tone and light, not from drop shadows:
 - **Focal glow.** The one focused or waiting element (an open permission request, a question the user answers before going on such as whether to trust a folder, or, when neither is open, the focused composer) glows in the accent and fades in as it arrives, over `motion-settle` with `motion-ease-out`. In dark it is a soft blur; in light a wide blur reads as a shadow, so it is a tight tinted ring instead.
 - **Not a halo.** No luminous backdrop or halo around the window: tried, and too strong.
 
-Each of these is a token, built from color roles so it follows the theme and the palette. `material-wash` is the canvas. `material-tile` lights tiles and cards from the top, `material-rail` settles the rail toward the canvas at its foot, `material-primary` is the primary button, and `material-composer` is the composer. The open session's tile is `material-open-session`, a quiet neutral highlight with no accent outline. `material-hover` and `material-pressed` are a veil of ink over whatever is beneath. `glow-focal` is the focal glow. Light and dark set their own glows; the materials are the same in both. While a permission request is open in the transcript it holds the focal glow (the shelf carries none: `RAIL.md`), and the focused composer shows its focus by its edge alone, so the screen keeps one focal glow.
+Each of these is a token, built from color roles so it follows the theme and the palette. `material-wash` is the canvas. `material-tile` lights tiles and cards from the top, `material-rail` settles the rail toward the canvas at its foot, `material-primary` is the primary button, which under the pointer and pressed lays `material-primary-hover` and `material-primary-pressed` over it, a veil of black, and `material-composer` is the composer. The open session's tile is `material-open-session`, a quiet neutral highlight with no accent outline. `material-hover` and `material-pressed` are a veil of ink over whatever is beneath. `glow-focal` is the focal glow. Light and dark set their own glows; the materials are the same in both. While a permission request is open in the transcript it holds the focal glow (the shelf carries none: `RAIL.md`), and the focused composer shows its focus by its edge alone, so the screen keeps one focal glow.
 
 **Pointer and press.** A control with an edge (a button) shows the pointer by its edge turning `ink-faint` and its fill stepping up a surface, and sinks to `canvas` when pressed. A control without an edge (a tile, a project heading, a quiet row, an icon button, a chip, an option in a chip's list) takes `material-hover` under the pointer and `material-pressed` when pressed, inside `radius-md` corners (a chip's are `radius-pill`), and with keyboard focus its edge turns `ink`.
 

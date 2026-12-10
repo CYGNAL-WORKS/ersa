@@ -14,4 +14,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-- [ ] 2026-12-10 none: DESIGN.md (Elevation & Depth) gives the primary button `material-primary` but no hover or pressed fill; `material-hover` and `material-pressed` (4% and 9% ink) barely change a light accent in dark, where ink is as light as the fill, so hover reads the same as rest (#94). Meanwhile `tokens.pending.yaml` adds `material-primary-hover` and `material-primary-pressed`, a veil of black at 10% and 20%, and the primary button lays them over `material-primary`; the composer's send still takes the ink veils (COMPOSER.md) and has the same weak hover in dark.
