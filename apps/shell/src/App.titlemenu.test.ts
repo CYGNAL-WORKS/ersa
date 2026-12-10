@@ -249,6 +249,34 @@ describe("the keys", () => {
   });
 
   // verifies: CMP-TITLE-BAR-R07
+  it("closes the menu with a lone Alt while it is open, as Escape does", async () => {
+    await open();
+    const composer = screen.getByRole("textbox", { name: /message/i });
+    composer.focus();
+    keyDown("Alt", { altKey: true });
+    keyUp("Alt");
+    expect(menu("Menu")).not.toBeNull();
+    keyDown("Alt", { altKey: true });
+    keyUp("Alt");
+    expect(menu("Menu")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+  });
+
+  // verifies: CMP-TITLE-BAR-R07
+  it("does nothing while the quit question is open", async () => {
+    await open(fakeCore([session("s1", "Fix the build", "running")]));
+    choose("File", "Quit");
+    await settle();
+    expect(screen.getByRole("region", { name: "Quit Ersa?" })).toBeTruthy();
+    keyDown("Alt", { altKey: true });
+    keyUp("Alt");
+    keyDown("f", { altKey: true });
+    keyDown(",", { ctrlKey: true });
+    expect(screen.queryByRole("menu", { name: /^(Menu|File|View)$/ })).toBeNull();
+    expect(settingsPage()).toBeNull();
+  });
+
+  // verifies: CMP-TITLE-BAR-R07
   it("doesn't open the menu when another key or the pointer comes between Alt's press and release", async () => {
     await open();
     keyDown("Alt", { altKey: true });

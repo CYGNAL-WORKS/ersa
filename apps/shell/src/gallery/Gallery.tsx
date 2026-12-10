@@ -12,6 +12,7 @@ import { ContextRing } from "../components/ContextRing";
 import { ArchivedNote } from "../components/ArchivedNote";
 import { Workbench } from "../components/Workbench";
 import { TitleBar } from "../components/TitleBar";
+import { TitleMenu } from "../components/TitleMenu";
 import { AgentLink, AgentText, CodeBlock } from "../components/AgentText";
 import { AttachmentChip } from "../components/AttachmentChip";
 import { Composer } from "../components/Composer";
@@ -1099,13 +1100,28 @@ const workbench = (force?: "hover" | "pressed" | "focus", body?: ReactNode, tall
     </Workbench>
   </div>
 );
+/** The title bar's menu doing nothing, the workbench closed and the sessions reached, unless a scene says otherwise. */
+const titleMenu = (more: Partial<Parameters<typeof TitleMenu>[0]> = {}) => (
+  <TitleMenu
+    onNewSession={() => {}}
+    onResume={() => {}}
+    onSettings={() => {}}
+    workbenchOpen={false}
+    onDeveloperPane={() => {}}
+    onCloseWindow={() => {}}
+    onQuit={() => {}}
+    keys={false}
+    {...more}
+  />
+);
 /**
  * The title bar across the top of a stand-in for the window: the rail with its top row, the transcript area, and the
- * workbench at the right when `workbench` is set, each running up through the bar, its content beneath it.
+ * workbench at the right when `workbench` is set, each running up through the bar, its content beneath it; the Menu
+ * button at its leading edge, in the state `menu` gives.
  */
-const titleBar = (force?: Parameters<typeof TitleBar>[0]["force"], workbench = false) => (
+const titleBar = (force?: Parameters<typeof TitleBar>[0]["force"], workbench = false, menu: Partial<Parameters<typeof TitleMenu>[0]> = {}) => (
   <div className="gallery-window">
-    <TitleBar force={force} />
+    <TitleBar force={force} menu={titleMenu(menu)} />
     <div className="gallery-window-rail">
       <RailTop onNewSession={() => {}} arrange={arrange} />
     </div>
@@ -2212,6 +2228,17 @@ const entries: Entry[] = [
       ["Restore under the pointer", titleBar({ inactive: false, maximized: true, button: "maximize", state: "hover" })],
       ["The window not active", titleBar({ inactive: true }, true)],
       ["The window not active, Close under the pointer", titleBar({ inactive: true, button: "close", state: "hover" })],
+      ["Menu button under the pointer", titleBar({ inactive: false }, false, { force: "hover" })],
+      ["Menu button pressed", titleBar({ inactive: false }, false, { force: "pressed" })],
+      ["Menu button, keyboard focus", titleBar({ inactive: false }, false, { force: "focus" })],
+      ["The menu open", titleBar({ inactive: false }, false, { initial: { shows: "all" } })],
+      ["The menu open, File open", titleBar({ inactive: false }, false, { initial: { shows: "all", submenu: 0 } })],
+      ["The menu open, View open, Developer pane checked", titleBar({ inactive: false }, true, { workbenchOpen: true, initial: { shows: "all", submenu: 1 } })],
+      [
+        "File open while Ersa can't reach the sessions",
+        titleBar({ inactive: false }, false, { offline: t("rail.tile.offlineReason"), initial: { shows: "all", submenu: 0 } }),
+      ],
+      ["File alone, as Alt+F opens it", titleBar({ inactive: false }, false, { initial: { shows: "file" } })],
     ],
   },
   {
