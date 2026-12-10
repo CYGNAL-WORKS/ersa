@@ -129,12 +129,6 @@
   pointer-events: none;
 }
 
-.session-more.icon-button[aria-expanded="true"],
-.session-more.icon-button[aria-expanded="true"]:hover {
-  color: var(--color-ink);
-  background: var(--material-pressed);
-}
-
 /* Renaming on the tile: the title becomes a field in its place, ui on surface with a line edge that is accent while
    focused, radius-md, the tile's height unchanged. */
 .session[data-editing] {
