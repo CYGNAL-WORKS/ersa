@@ -44,10 +44,12 @@ test("the canvas carries the wash, the cards the tile's light, and Allow the pri
     expect(await imageOf(page, selector)).toMatch(/^linear-gradient\(/);
   }
 
+  // The request's file path names the Windows user, so it is painted over in the screenshots.
+  const hide = [page.locator(".transcript-permission dd", { hasText: ersa.dir })];
   await page.mouse.move(0, 0);
   await settled(page);
-  await ersa.shot("material-dark");
+  await ersa.shot("material-dark", hide);
   await page.emulateMedia({ colorScheme: "light" });
   await settled(page);
-  await ersa.shot("material-light");
+  await ersa.shot("material-light", hide);
 });
