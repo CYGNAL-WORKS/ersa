@@ -121,7 +121,7 @@ export function ContextRing({ used, size = "ring", beforeSession, turning, mark,
         />
       </svg>
       {percent !== undefined && size === "ring" && !mark && (
-        <span className="readout context-ring-readout">{under1 ? t("sessionControls.contextRing.underOneReadout", { percent: 1 }) : `${percent}%`}</span>
+        <span className="context-ring-readout">{under1 ? t("sessionControls.contextRing.underOneReadout", { percent: 1 }) : `${percent}%`}</span>
       )}
     </span>
   );

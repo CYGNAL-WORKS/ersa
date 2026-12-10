@@ -33,8 +33,10 @@
   line-height: var(--type-ui-small-leading);
 }
 
-.quit-question-detail .readout {
+/* The count, in the line's ui-small face with tabular figures, in ink (DESIGN.md, Typography). */
+.quit-question-count {
   color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .quit-question-actions {
