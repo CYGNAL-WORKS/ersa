@@ -9,7 +9,9 @@ test.use({ installedLater: true });
 test("a backend installed while Ersa is open is offered once the window comes back", async ({ ersa }) => {
   const { page } = ersa;
   const screen = page.getByRole("region", { name: "New session" });
-  const statusLine = screen.locator(".composer-status-line");
+  // The line a person reads: as one message crossfades over another, the one leaving is hidden from assistive
+  // technology until it has gone (DESIGN.md, Motion: Crossfade and Exit).
+  const statusLine = screen.locator('.composer-status-line:not([aria-hidden="true"])');
   const backendChip = screen.getByRole("button", { name: /^Backend:/ });
   await expect(statusLine).toHaveText(
     "Ersa can't find Claude Code on this host. Install it, and Ersa looks again when you come back to this window.",
