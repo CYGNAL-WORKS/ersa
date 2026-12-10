@@ -143,6 +143,11 @@ function fadeLength(): number {
  */
 function markPieces(pieces: Pieces) {
   return (tree: TreeNode) => {
+    // Words with no piece, as history is, are only counted: every message of a long session is parsed so.
+    if (pieces.starts.length === 0) {
+      pieces.drawn = textOf(tree).length;
+      return;
+    }
     const now = performance.now();
     const fading = pieces.at.map((at) => now - at < fadeLength());
     let at = 0;
