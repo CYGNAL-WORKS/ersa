@@ -11,7 +11,8 @@
   cursor: pointer;
 }
 
-/* Hover darkens the edge as well as the fill: surface-raised alone barely differs from surface. */
+/* Hover darkens the edge as well as the fill: surface-raised alone barely differs from surface. Pressed sinks to canvas
+   and its edge turns ink, a clear step past hover's ink-faint in both themes. */
 /* :where() adds no specificity, so :active below still wins on a press. */
 .button:hover:not(:disabled, [aria-disabled="true"]):where(:not(:focus-visible)),
 .button[data-force="hover"] {
@@ -22,7 +23,7 @@
 .button:active:not(:disabled, [aria-disabled="true"]),
 .button[data-force="pressed"] {
   background: var(--color-canvas);
-  border-color: var(--color-ink-muted);
+  border-color: var(--color-ink);
 }
 
 /* Focus takes the accent, the colour of the thing you can act on: edge and label. */
@@ -33,11 +34,13 @@
   color: var(--color-accent);
 }
 
-/* Disabled keeps the default fill and loses the edge's weight and the text's ink. A button unavailable for a moment
-   but kept focusable (aria-disabled) looks the same. */
+/* Disabled reads ink-faint and fades as a whole to opacity-disabled, edge and fill with it, so it reads apart from a
+   resting button by more than its text. A button unavailable for a moment but kept focusable (aria-disabled) looks
+   the same. */
 .button:disabled,
 .button[aria-disabled="true"] {
   color: var(--color-ink-faint);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -71,7 +74,7 @@
   border-color: var(--color-ink);
 }
 
-/* Disabled primary looks like a disabled quiet button: nothing to act on. */
+/* Disabled primary looks like a disabled quiet button, faded as it is: nothing to act on. */
 .button[data-variant="primary"]:disabled,
 .button[data-variant="primary"][aria-disabled="true"] {
   color: var(--color-ink-faint);
