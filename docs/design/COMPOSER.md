@@ -16,6 +16,16 @@ The composer is one column, `size-measure` wide at most and centered, holding fr
 
 Their fills and edges change over `motion-quick` with `motion-ease-out`. Send becoming stop and back crossfades over `motion-quick`.
 
+## The first send
+
+On the new-session screen the composer stands beneath the wordmark. The send of the first message carries it to the foot, where it sits in a session (FLOW-NEW-SESSION-R56), as one motion of the screen:
+
+- **At the press**, the wordmark fades out over `motion-settle` with `motion-ease-out` (Exit), and the composer's column, with its status line and session controls, moves from where it stands to its place at the foot over `motion-slow` with `motion-ease-out` (Move), both starting together. The column moves only up or down: its width and its place across the reading column are the same on the screen and in a session. While the session starts the column waits at the foot, the message in the box and the status line saying the backend is starting.
+- **When the session's transcript shows**, the column is already in its place, so nothing in it moves. The transcript header fades in over `motion-settle` as a page does, the first message's bubble fades in as a sent message does, and the agent's words as streaming prose (`DESIGN.md`, Each moving thing). The first events arrive together, but they fade as watched, not as history.
+- **A start that fails before the session exists** plays the same move back: the column returns beneath the wordmark as it fades in, with the message in the box and the reason in the status line.
+
+The box keeps keyboard focus and the focal glow throughout, and takes typing while the column moves and while it waits; what is written then stays in the box when the session's composer takes its place. A move cut short goes on from where the column is, as every motion does; choosing a tile, New session, View all, Resume a session or Settings meanwhile shows that at once, as it does from anywhere. With reduced motion the column, the wordmark and the transcript are in their places at once. Only this send moves the composer: every other change of screen is as it was.
+
 ## Focus
 
 - **Focused**, the box's edge is `accent` and it carries `glow-focal`, fading in over `motion-settle` with `motion-ease-out`: it is the screen's one focal glow.
