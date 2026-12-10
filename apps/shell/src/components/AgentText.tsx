@@ -86,15 +86,15 @@ export const AgentText = memo(function AgentText({
 /**
  * Where each piece of the words that arrived live begins, counted in characters of the words as drawn (not as
  * written, since Markdown's marks are not drawn and a code block's text has no place in the source), and when it
- * arrived; the words as last drawn, and as last written; and when the piece that has just arrived came, until the
- * words are drawn and it is placed.
+ * arrived; the words as last drawn, and as last written; and the piece that has just arrived, until the words are
+ * drawn and it is placed: when it came, and what it added to the words as written.
  */
 interface Pieces {
   starts: number[];
   at: number[];
   drawn: string;
   text: string;
-  next?: number;
+  next?: { at: number; added: string };
 }
 
 /**
@@ -110,30 +110,61 @@ function usePieces(text: string, arriving: boolean | undefined): Pieces {
   } else if (text !== pieces.current.text) {
     // Grown while the person watches: a new piece, placed once the words are drawn. Drawn twice for one change
     // (React's strict mode), the second sees the text already taken.
-    if (arriving && text.length > pieces.current.text.length) pieces.current.next = performance.now();
+    if (arriving && text.length > pieces.current.text.length) {
+      pieces.current.next = { at: performance.now(), added: text.slice(pieces.current.text.length) };
+    }
     pieces.current.text = text;
   }
   return pieces.current;
 }
 
+const blank = (c: string | undefined) => c !== undefined && /\s/.test(c);
+
 /**
- * Where each character of the words as last drawn is in the words as drawn now. The two are matched in order,
- * character by character, skipping what is no longer drawn, such as an emphasis's or a link's marks once it closes;
- * what follows the last match is new. A place maps to where the first character kept at or after it now is, or, when
- * none is, to where the new words begin.
+ * Where the words a change added begin in the words as drawn now. Walking back from the end, each drawn character is
+ * found, in order, among the characters the change added as written, so their marks, drawn or not, are passed over
+ * and the words shown before are never taken for new. White space is drawn where Markdown puts it (between a list's
+ * items, a table's cells), not where it was written, so it is passed over too; the new words take the spaces just
+ * before them on their line.
  */
-function realign(before: string, now: string): { moved: (place: number) => number; fresh: number } {
-  const to = new Array<number>(before.length + 1).fill(-1);
-  let fresh = 0;
-  for (let j = 0; j < before.length && fresh < now.length; j++) {
-    if (before[j] === now[fresh]) to[j] = fresh++;
+function newWordsIn(drawn: string, added: string): number {
+  let start = drawn.length;
+  let j = added.length - 1;
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    if (blank(drawn[i])) continue;
+    while (j >= 0 && added[j] !== drawn[i]) j--;
+    if (j < 0) break;
+    j--;
+    start = i;
   }
-  let next = fresh;
+  while (start > 0 && start < drawn.length && (drawn[start - 1] === " " || drawn[start - 1] === "\t")) start--;
+  return start;
+}
+
+/**
+ * Where each place in the words as last drawn is in the words as drawn now, before `end`, where the new words begin:
+ * the two are matched in order, character by character, passing over white space and what is no longer drawn, such
+ * as an emphasis's or a link's marks once it closes. A place maps to where the first character kept at or after it now
+ * is, or, when none is, to `end`.
+ */
+function movedIn(before: string, drawn: string, end: number): (place: number) => number {
+  const to = new Array<number>(before.length + 1).fill(-1);
+  let i = 0;
+  for (let j = 0; j < before.length; j++) {
+    if (i < end && before[j] === drawn[i]) {
+      to[j] = i++;
+      continue;
+    }
+    if (blank(before[j])) continue;
+    while (i < end && blank(drawn[i])) i++;
+    if (i < end && before[j] === drawn[i]) to[j] = i++;
+  }
+  let next = end;
   for (let j = before.length; j >= 0; j--) {
     if (to[j]! >= 0) next = to[j]!;
     to[j] = next;
   }
-  return { moved: (place) => to[Math.min(place, before.length)]!, fresh };
+  return (place) => to[Math.min(place, before.length)]!;
 }
 
 /** The class of a piece's span while it fades; its stylesheet gives it the stream's fade. */
@@ -167,14 +198,15 @@ function markPieces(pieces: Pieces) {
     pieces.drawn = drawn;
     // Words with no piece, as history is, are only kept as drawn: every message of a long session is parsed so.
     if (pieces.starts.length === 0 && pieces.next === undefined) return;
-    // Each piece where its words now are, since Markdown may have stopped drawing marks before them; and the new
-    // piece from where the words drawn before end.
-    const { moved, fresh } = realign(before, drawn);
-    pieces.starts = pieces.starts.map(moved);
+    // The new piece from where the words it added begin; each piece before it where its words now are, since
+    // Markdown may have stopped drawing marks, or drawn white space, before them.
+    const end = pieces.next ? newWordsIn(drawn, pieces.next.added) : drawn.length;
+    // (Words first drawn here have no place before; a piece they began with stays at their start.)
+    if (before !== "") pieces.starts = pieces.starts.map(movedIn(before, drawn, end));
     if (pieces.next !== undefined) {
-      if (fresh < drawn.length) {
-        pieces.starts.push(fresh);
-        pieces.at.push(pieces.next);
+      if (end < drawn.length) {
+        pieces.starts.push(end);
+        pieces.at.push(pieces.next.at);
       }
       pieces.next = undefined;
     }

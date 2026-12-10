@@ -232,6 +232,43 @@ describe("arrivals in the transcript", () => {
     expect(pieces()).toEqual([" then run it", ", ok"]);
   });
 
+  it("fades the full stop after a link whose address held one", () => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    const shown = more(history, wrote(2, "m2/0", "See [docs](https://example.com/a"));
+    rerender(draw(shown));
+    now += 2_000;
+    rerender(draw(more(shown, wrote(3, "m2/0", "See [docs](https://example.com/a). Then run it"))));
+    expect(pieces()).toEqual([". Then run it"]);
+  });
+
+  it("fades again none of the words already shown when a list turns loose, and fades its new item", () => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    const shown = more(history, wrote(2, "m2/0", "- alpha\n- beta"));
+    rerender(draw(shown));
+    now += 2_000;
+    rerender(draw(more(shown, wrote(3, "m2/0", "- alpha\n- beta\n\n- gamma"))));
+    expect(pieces()).toEqual(["gamma"]);
+  });
+
+  it("keeps the words of a paragraph that becomes a table where their fade was, adding no piece", () => {
+    let now = 5_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { rerender } = render(draw(history));
+    const shown = more(history, wrote(2, "m2/0", "| Name | Size |\n| --"));
+    rerender(draw(shown));
+    now += 300;
+    rerender(draw(more(shown, wrote(3, "m2/0", "| Name | Size |\n| --- | --- |\n"))));
+    expect(document.querySelector("table")).not.toBeNull();
+    expect(fadesFrom()).toEqual([
+      ["Name", "-300ms"],
+      ["Size", "-300ms"],
+    ]);
+  });
+
   it("fades again none of the words already shown when a change holds a whole emphasis", () => {
     let now = 5_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
