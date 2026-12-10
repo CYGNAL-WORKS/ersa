@@ -30,7 +30,8 @@
   cursor: pointer;
   transition:
     background var(--motion-quick) var(--motion-ease-out),
-    color var(--motion-quick) var(--motion-ease-out);
+    color var(--motion-quick) var(--motion-ease-out),
+    opacity var(--motion-quick) var(--motion-ease-out);
 }
 .icon-button:hover:not(:disabled, [aria-disabled="true"]),
 .icon-button[data-force="hover"] {
@@ -53,9 +54,12 @@
   outline: none;
   border-color: var(--color-ink);
 }
-/* Unavailable, natively or kept focusable (aria-disabled, so a keyboard user keeps their place), looks the same. */
+/* Unavailable, natively or kept focusable (aria-disabled, so a keyboard user keeps their place), looks the same:
+   ink-faint, faded as a whole to opacity-disabled, so it reads apart from a resting icon button's ink-muted by more
+   than one step of ink. */
 .icon-button:disabled,
 .icon-button[aria-disabled="true"] {
   color: var(--color-ink-faint);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }

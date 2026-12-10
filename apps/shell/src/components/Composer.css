@@ -256,15 +256,16 @@
   background: var(--material-primary);
 }
 
-/* The pointer's material lies over the fill; a colour can only be a lower layer, so it is laid on as a gradient. */
+/* The primary button's veils of black lie over the fill, as on the primary button: the ink veils barely change a light
+   accent in dark. A colour can only be a lower layer, so the veil is laid on as a gradient. */
 .composer-send:hover:not(:disabled, [aria-disabled="true"], [data-stop]),
 .composer-send[data-force="hover"]:not(:disabled, [aria-disabled="true"], [data-stop]) {
-  background: linear-gradient(var(--material-hover), var(--material-hover)), var(--material-primary);
+  background: linear-gradient(var(--material-primary-hover), var(--material-primary-hover)), var(--material-primary);
 }
 
 .composer-send:active:not(:disabled, [aria-disabled="true"], [data-stop]),
 .composer-send[data-force="pressed"]:not(:disabled, [aria-disabled="true"], [data-stop]) {
-  background: linear-gradient(var(--material-pressed), var(--material-pressed)), var(--material-primary);
+  background: linear-gradient(var(--material-primary-pressed), var(--material-primary-pressed)), var(--material-primary);
 }
 
 /* With nothing to send: no fill, a line edge and a faint arrow, unchanged under the pointer. */
@@ -304,9 +305,11 @@
   border-color: var(--color-ink-faint);
 }
 
+/* Pressed sinks to canvas and its edge turns ink, as a quiet button's does, so a press reads past hover. */
 .composer-send[data-stop]:active,
 .composer-send[data-stop][data-force="pressed"] {
   background: var(--color-canvas);
+  border-color: var(--color-ink);
 }
 
 /* Keyboard focus is an ink edge on stop, and on send with nothing to send, which stop turns back into with focus. */

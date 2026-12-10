@@ -28,7 +28,8 @@
   transition:
     background var(--motion-quick) var(--motion-ease-out),
     border-color var(--motion-quick) var(--motion-ease-out),
-    color var(--motion-quick) var(--motion-ease-out);
+    color var(--motion-quick) var(--motion-ease-out),
+    opacity var(--motion-quick) var(--motion-ease-out);
 }
 
 /* A where chip's icon leading it; the chevron of one that opens a list. */
@@ -77,10 +78,13 @@
   border-color: var(--color-ink);
 }
 
-/* Unavailable: ink-faint, unchanged under the pointer. A chip that is a label marks it with data-disabled. */
+/* Unavailable: ink-faint, unchanged under the pointer, and faded as a whole to opacity-disabled, icon and chevron with
+   it, so it reads apart from a resting chip's ink-faint icon by more than its words' color. A chip that is a label
+   marks it with data-disabled. */
 .chip:disabled,
 .chip[data-disabled] {
   color: var(--color-ink-faint);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
