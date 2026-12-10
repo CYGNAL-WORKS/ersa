@@ -95,6 +95,9 @@ test("an open permission request holds the one focal glow, fading in, and gives 
   await expect(page.locator(OPEN)).toHaveCount(0, { timeout: 30_000 });
   await page.getByRole("textbox", { name: "Message" }).focus();
   await expect.poll(async () => (await glowOf(page, ".transcript-permission"))?.shadow).toBe("none");
+  // Its title is back in the ui face, as every other card's.
+  const rested = await glowOf(page, ".transcript-permission");
+  expect(rested?.titleFamily?.replace(/["']/g, "")).not.toBe(rested?.heading.replace(/["']/g, ""));
   await expect.poll(async () => (await glowOf(page, ".composer-box"))?.shadow).not.toBe("none");
   await ersa.shot("request-answered");
 });

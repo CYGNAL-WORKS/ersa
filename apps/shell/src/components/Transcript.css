@@ -222,8 +222,9 @@
   font-weight: var(--type-heading-weight);
 }
 
-/* A permission request's title is in the heading face, as the trust and quit questions' are. */
-.transcript-permission .transcript-card-title {
+/* An open permission request's title is in the heading face and weight at the ui size, as the titles of Ersa's own
+   questions are (TRANSCRIPT.md, The permission card); every other card's title stays in ui. */
+.transcript-permission[data-open] .transcript-card-title {
   font-family: var(--type-heading-family);
 }
 
