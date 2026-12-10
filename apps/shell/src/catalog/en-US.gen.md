@@ -864,6 +864,14 @@ Image from {tool}
 
 {hours}h {minutes}m
 
+### `transcript.foot.workingLabel`
+
+Working
+
+### `transcript.foot.readoutsLabel`
+
+{elapsed} · {tokens}
+
 ### `transcript.diff.addedDetail`
 
 +{count}
@@ -1837,6 +1845,24 @@ Cancel
 ### `format.gigabytesDetail`
 
 {size} GB
+
+### `format.tokensDetail`
+
+#### `one`
+
+{count} token
+
+#### `other`
+
+{count} tokens
+
+### `format.thousandsTokensDetail`
+
+{amount}k tokens
+
+### `format.millionsTokensDetail`
+
+{amount}M tokens
 
 ## `errors`
 

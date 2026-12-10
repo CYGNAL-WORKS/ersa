@@ -616,6 +616,15 @@ const streaming: Event[] = [
   { type: "tool.progress", tool_use_id: "t0", detail: "Reading DESIGN.md" },
   { type: "assistant.text", block_id: "m1/0", text: "Ready, and reading the", final: false },
 ];
+// A turn the agent works on: its foot shows the working mark and the time since it started, and then the
+// output tokens it has written so far.
+const workingTurn: Event[] = [
+  { type: "session.state", state: "running" },
+  { type: "user.message", origin: "human", text: "Find why the reconnect test is flaky." },
+  { type: "turn.started", turn: 1, trigger: "user" },
+  { type: "assistant.text", block_id: "m1/0", text: "Reading the reconnect test and the bridge it drives.", final: true },
+];
+const workingWithTokens: Event[] = [...workingTurn, { type: "usage.updated", turn_output_tokens: 1234 }];
 const failing: Event[] = [
   { type: "user.message", origin: "human", text: "Run the tests." },
   { type: "tool.requested", tool_use_id: "t1", name: "Bash", input: { command: "cargo test" } },
@@ -702,6 +711,8 @@ const transcriptStates: [string, SessionView, answers?: Record<string, Answer>][
   ["Loading", sessionView([], { stream: { state: "subscribing" } })],
   ["Empty", sessionView([])],
   ["Streaming", sessionView(streaming)],
+  ["Working on a turn", sessionView(workingTurn)],
+  ["Working, with its tokens", sessionView(workingWithTokens)],
   ["Permission open", sessionView(asked)],
   ["Permission with suggestions", sessionView(withSuggestions)],
   ["Permission sending", sessionView(asked), { r1: { state: "sending", decision: "allow" } }],

@@ -82,8 +82,12 @@ export interface Transcript {
   items: Item[];
   /** The session's lifecycle state, as its latest `session.state` said. */
   state?: SessionState["state"];
-  /** The agent is working on a turn: from `turn.started` until the turn completes or the session ends (FLOW-SEND-MESSAGE-R03). */
-  working?: boolean;
+  /**
+   * The turn the agent is working on: from `turn.started` until the turn completes or the session ends
+   * (FLOW-SEND-MESSAGE-R03). `since` is its `turn.started` event's `ts`, and `outputTokens` the output tokens the
+   * backend has reported for it so far (PROTO-AGENT-EVENTS, usage.updated): its foot shows both (GLOSSARY, Working mark).
+   */
+  working?: { since: string; outputTokens?: number };
   /**
    * The usage windows the backend last reported for the session, in its order (PROTO-AGENT-EVENTS, usage.updated):
    * a report's list replaces the last one, and a report without one leaves it. None until the first report.
@@ -127,7 +131,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       const items = stopUnfinished(next.items).map((i) =>
         (i.kind === "permission" && isOpen(i)) || (i.kind === "question" && isOpenQuestion(i)) ? { ...i, unanswered: true as const } : i,
       );
-      return add({ ...next, items, working: false }, { kind: "ended", key: `ended:${envelope.seq}`, reason: endedReason[event.reason] ?? "Ended." });
+      return add({ ...next, items, working: undefined }, { kind: "ended", key: `ended:${envelope.seq}`, reason: endedReason[event.reason] ?? "Ended." });
     }
     case "session.notice":
       return add(next, { kind: "notice", key: `notice:${envelope.seq}`, message: event.message });
@@ -202,7 +206,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
     case "turn.completed": {
       // A call with no result when its turn ends never will have one: it has stopped (FLOW-READ-TRANSCRIPT-R16). The
       // backend sends every result of a turn before the turn's end, which only the live stream carries.
-      const ended = { ...next, items: stopUnfinished(next.items), working: false };
+      const ended = { ...next, items: stopUnfinished(next.items), working: undefined };
       // A turn that ended other than by finishing says so; one that
       // succeeded needs no mark, its last words are on the page.
       return event.outcome === "success"
@@ -210,11 +214,17 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
         : add(ended, { kind: "notice", key: `turn:${envelope.seq}`, message: turnOutcome[event.outcome] ?? "The turn ended early." });
     }
     case "turn.started":
-      return { ...next, working: true };
-    case "usage.updated":
-      // The rest of a report is the tile's (Core carries it); the windows are read only here, for the session
-      // controls' ring (LAY-SHELL, Context).
-      return Array.isArray(event.rate_limit?.windows) ? { ...next, windows: event.rate_limit.windows } : next;
+      // Only the live stream carries turns (the record holds messages), so a turn read from history is never one being
+      // worked on. A new turn drops the last one's tokens, which belonged to it (PROTO-AGENT-EVENTS, usage.updated).
+      return { ...next, working: { since: envelope.ts } };
+    case "usage.updated": {
+      // The rest of a report is the tile's (Core carries it); the windows are read here for the session controls' ring
+      // (LAY-SHELL, Context), and the turn's output tokens for its foot while it runs.
+      const windows = Array.isArray(event.rate_limit?.windows) ? { windows: event.rate_limit.windows } : {};
+      const tokens = event.turn_output_tokens;
+      const working = next.working && typeof tokens === "number" ? { working: { ...next.working, outputTokens: tokens } } : {};
+      return { ...next, ...windows, ...working };
+    }
     case "session.started":
     case "backend.passthrough":
       return next;

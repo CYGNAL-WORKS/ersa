@@ -1403,7 +1403,7 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
               refusedChange={changeHere.refused}
               // Stop, from sending until the turn ends: cancels the message on its way, or interrupts the turn (FLOW-SEND-MESSAGE-R03).
               // While it works, Enter still sends, and the message waits in the backend (R18).
-              working={shown.transcript.working || shown.turnPending}
+              working={shown.transcript.working !== undefined || shown.turnPending === true}
               onStop={() => void follower.current?.interrupt()}
               // Once chosen, stop takes no second choice until the turn ends, which would stop what waits (R20).
               stopping={shown.stopTaken}

@@ -355,6 +355,14 @@ export const enUS = {
         hoursMinutesLabel: "{hours}h {minutes}m",
       },
     },
+    // The foot of the turn the agent works on (GLOSSARY, Working mark): the working mark, then the time since the turn started and
+    // the output tokens it has written so far, as CONTENT.md writes a duration and a count of tokens.
+    foot: {
+      // Heard, not shown: the working mark's name.
+      workingLabel: "Working",
+      // The elapsed time and the tokens, a middle dot between them, as the session controls' readouts are.
+      readoutsLabel: "{elapsed} · {tokens}",
+    },
     // A diff card (docs/design/TRANSCRIPT.md, Diff cards): a tool card whose call changes files.
     diff: {
       // The row's detail: the lines added and removed, each figure after its sign, "+12 −3" (the minus sign, U+2212).
@@ -751,6 +759,10 @@ export const enUS = {
     kilobytesDetail: "{size} KB",
     megabytesDetail: "{size} MB",
     gigabytesDetail: "{size} GB",
+    // A count of tokens (CONTENT.md): as it is under 1,000, then "1.2k tokens", "48k tokens", "1.3M tokens".
+    tokensDetail: { one: "{count} token", other: "{count} tokens" },
+    thousandsTokensDetail: "{amount}k tokens",
+    millionsTokensDetail: "{amount}M tokens",
   },
   // Errors more than one area shows.
   errors: {

@@ -18,6 +18,7 @@ import { QuestionForm } from "./QuestionForm";
 import { Revealed } from "./Revealed";
 import { InputFields, ThinkingRow, ToolCard, type ToolContext } from "./ToolCard";
 import { SessionTitle } from "./SessionTitle";
+import { TurnFoot } from "./TurnFoot";
 import "./Transcript.css";
 
 type Decide = (requestId: string, decision: Decision) => void;
@@ -147,6 +148,9 @@ export function Transcript({
             />
             ),
           )}
+          {/* The foot of the running turn, which is always the last (GLOSSARY, Working mark). While the turn waits on
+              the user (a request or a question open) the agent is not working, so the foot steps aside for it. */}
+          <TurnFoot running={waitsOnUser(transcript.items) ? undefined : transcript.working} now={now} />
           {transcript.refused && (
             <p className="problem" role="alert">
               {transcript.refused}
@@ -442,4 +446,9 @@ function decisionText(behavior: "allow" | "deny", by: "user" | "rule" | "backend
   if (by === "user") return decision;
   const how = by === "rule" ? "byRuleLabel" : by === "backend" ? "byBackendLabel" : "timedOutLabel";
   return t(`transcript.permission.${how}`, { decision });
+}
+
+/** Whether an open permission request or question waits on the user's answer. */
+function waitsOnUser(items: Item[]): boolean {
+  return items.some((i) => (i.kind === "permission" && isOpen(i)) || (i.kind === "question" && isOpenQuestion(i)));
 }

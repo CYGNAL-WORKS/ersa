@@ -731,6 +731,23 @@ test("a working glyph breathes, and holds still with reduced motion on", async (
   expect(await animation()).toBe("motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1");
 });
 
+// GLOSSARY, Working mark: while a turn runs, its foot's placeholder mark breathes its tone as a working session's glyph
+// does, and holds still with reduced motion on; the time beside it is a clock, not a motion.
+test("the running turn's working mark breathes, and holds still with reduced motion on", async ({ page }) => {
+  const animation = async () => {
+    await page.goto("/gallery.html?component=Transcript&theme=light");
+    return page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector(".transcript-foot .glyph")!);
+      return [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount].join(" ");
+    });
+  };
+  expect(await animation()).toBe("motion-breath 3s cubic-bezier(0.4, 0, 0.2, 1) infinite");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await animation()).toBe("motion-breath 0s cubic-bezier(0.4, 0, 0.2, 1) 1");
+  // The readouts still show beside the still mark.
+  await expect(page.locator('[data-theme="light"] figure').filter({ has: page.locator("figcaption", { hasText: /^Working, with its tokens$/ }) }).locator(".transcript-foot")).toHaveText("12s · 1.2k tokens");
+});
+
 
 // A project heading (docs/design/RAIL.md): the note after a withdrawal of trust starts where the project's name does,
 // and an expanded, trusted heading keeps no empty place toward its trailing edge that would cut its name shorter.
