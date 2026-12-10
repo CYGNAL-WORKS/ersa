@@ -686,6 +686,16 @@ export const enUS = {
     // Names the list when it fails to draw: "The list of sessions to resume could not be shown:".
     boundaryName: "The list of sessions to resume",
   },
+  // The title bar across the window's top (LAY-SHELL, The title bar; CMP-TITLE-BAR).
+  titleBar: {
+    // The window buttons' accessible names (CMP-TITLE-BAR, Accessibility), and their tooltips, which are Windows' own
+    // buttons' words (docs/design/TITLE-BAR.md, The window buttons), in sentence case: Windows' Restore says "Restore down".
+    minimizeButton: "Minimize",
+    maximizeButton: "Maximize",
+    restoreButton: "Restore",
+    restoreTipButton: "Restore down",
+    closeButton: "Close",
+  },
   // The workbench at the window's right (LAY-SHELL, The workbench; docs/design/WORKBENCH.md).
   workbench: {
     // The arrange menu's item that opens and closes it (FLOW-READ-RAW-LOG, step 1).

@@ -1684,6 +1684,28 @@ Its folder isn't ready. Try again in a moment.
 
 The list of sessions to resume
 
+## `titleBar`
+
+### `titleBar.minimizeButton`
+
+Minimize
+
+### `titleBar.maximizeButton`
+
+Maximize
+
+### `titleBar.restoreButton`
+
+Restore
+
+### `titleBar.restoreTipButton`
+
+Restore down
+
+### `titleBar.closeButton`
+
+Close
+
 ## `workbench`
 
 ### `workbench.developerPaneButton`

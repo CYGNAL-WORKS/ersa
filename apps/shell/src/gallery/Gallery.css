@@ -245,3 +245,40 @@
   display: inline-flex;
   color: var(--color-accent);
 }
+
+/* A stand-in for the window beneath the title bar, laid out as App.css lays the window out: the rail on its material
+   and the transcript area on the wash each run to the top edge, their content size-title-bar lower; the workbench's
+   surface too, its head and resize edge beneath the bar. */
+.gallery-window {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--size-rail) 1fr;
+  height: var(--size-card-max);
+  overflow: hidden;
+}
+
+.gallery-window-rail {
+  padding: var(--space-sm);
+  padding-top: calc(var(--size-title-bar) + var(--space-sm));
+  background: var(--material-rail);
+  border-right: var(--line-hairline) solid var(--color-line);
+}
+
+.gallery-window-work {
+  display: flex;
+  min-width: 0;
+  background: var(--material-wash);
+}
+
+.gallery-window-stage {
+  flex: 1;
+  min-width: 0;
+}
+
+.gallery-window .workbench {
+  padding-top: var(--size-title-bar);
+}
+
+.gallery-window .workbench-edge {
+  top: var(--size-title-bar);
+}

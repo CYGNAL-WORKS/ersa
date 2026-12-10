@@ -51,6 +51,8 @@ import { useArchiveSetting } from "./session/archiveInactive";
 import { useSettings } from "./session/settings";
 import { useCleanUp } from "./session/cleanupList";
 import { useResumeList } from "./session/resumeList";
+import { TitleBar } from "./components/TitleBar";
+import type { WindowControl } from "./core/window";
 import { type RawLogReader, type RawLogView, readRawLog } from "./session/rawLog";
 import { type Changeable, type Changes, NO_CHANGES, changeAnswered, changeSent, changeSession, isChangeable, refusalSeen, runs } from "./session/change";
 
@@ -109,7 +111,11 @@ interface HostReading {
 /** Whether a host's latest reading failed on `link`, the connection now: only its failures count. */
 const failedOn = (r: HostReading, link: unknown) => r.failed !== undefined && r.failed.link === link;
 
-export function App({ client, shell }: { client: CoreClient; shell?: ShellControl }) {
+/**
+ * The window: `client` reaches Core, `shell` the Shell's tray and dialogs, and `windowControl` the window the title bar
+ * moves (CMP-TITLE-BAR).
+ */
+export function App({ client, shell, windowControl }: { client: CoreClient; shell?: ShellControl; windowControl?: WindowControl }) {
   const [view, setView] = useState<CoreView>({ phase: "connecting" });
   // The labeled endpoint a debug build is attached to, kept once Core has named it: the Shell fixes it at start, so it
   // holds while the connection is lost too, and Open diagnostic log stays unavailable (FLOW-READ-RAW-LOG-R13).
@@ -1163,6 +1169,10 @@ export function App({ client, shell }: { client: CoreClient; shell?: ShellContro
   const railWaits = arranging || (arrangement.groupBy === "section" && sections.view.state === "loading");
   return (
     <div className="app">
+      {/* Across the window's top, over the rail, the stage and the workbench, in place of Windows' own title bar
+          (LAY-SHELL, The title bar). Never inert: while a question is open the window still moves, minimizes and closes,
+          as with Windows' own bar. */}
+      <TitleBar control={windowControl} />
       <nav className="rail" aria-label="Rail" inert={behind}>
         {/* Unavailable until Ersa has connected (LAY-SHELL, The foot). */}
         <RailTop

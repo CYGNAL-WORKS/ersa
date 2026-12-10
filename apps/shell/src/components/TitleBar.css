@@ -1,0 +1,77 @@
+/* The title bar (docs/design/TITLE-BAR.md, The bar): size-title-bar high across the window's top, with no fill and no
+   rule of its own, laid over the tops of the rail, the transcript area and the workbench, which run up through it.
+   It lies over them and under every transient layer. Every part of it that is not a button moves the window and
+   shows the ordinary pointer. */
+.title-bar {
+  position: absolute;
+  z-index: var(--stack-title-bar);
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  height: var(--size-title-bar);
+  cursor: default;
+  user-select: none;
+}
+
+/* The leading edge, where the Menu button goes, and the rest of the bar up to the window buttons. */
+.title-bar-space {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The window buttons (TITLE-BAR.md, The window buttons): flush with the window's top and trailing edges, each
+   size-title-bar-button wide and the bar's full height (the bar's flex rows stretch them), with no radius and no
+   gap, as Windows' own are. */
+.title-bar-buttons {
+  display: flex;
+  flex: none;
+}
+
+.title-bar-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-title-bar-button);
+  padding: 0;
+  color: var(--color-ink);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  /* Windows' own buttons keep the ordinary pointer. */
+  cursor: default;
+  transition:
+    background var(--motion-instant) var(--motion-ease-out),
+    color var(--motion-instant) var(--motion-ease-out);
+}
+
+/* The window is not the active window: the glyphs fade to ink-faint, as Windows' do. */
+.title-bar[data-inactive] .title-bar-button {
+  color: var(--color-ink-faint);
+}
+
+.title-bar-button:hover,
+.title-bar-button[data-force="hover"] {
+  background: var(--material-hover);
+}
+
+.title-bar-button:active,
+.title-bar-button[data-force="pressed"] {
+  background: var(--material-pressed);
+}
+
+/* Close under the pointer and pressed fills danger with its glyph in canvas, as Windows' own Close turns red: the one
+   danger fill, since it is Windows' signal and not Ersa's. It wins over an inactive window's faint glyph. */
+.title-bar-button[data-kind="close"]:is(:hover, :active, [data-force]) {
+  color: var(--color-canvas);
+  background: var(--color-danger);
+}
+
+/* Windows' caption glyphs, drawn at size-icon-xs in strokes as thin as a hairline. */
+.title-bar-glyph {
+  width: var(--size-icon-xs);
+  height: var(--size-icon-xs);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--line-hairline);
+}

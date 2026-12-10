@@ -527,6 +527,12 @@ pub fn run() {
                 .title("Ersa")
                 .inner_size(1200.0, 800.0)
                 .min_inner_size(640.0, 400.0)
+                // No system title bar: the Interface draws Ersa's own, with
+                // the window buttons, and moves the window from it
+                // (CMP-TITLE-BAR-R01). The window still resizes from every
+                // edge: Tauri keeps a resize strip along the top and Windows'
+                // frame around the rest, and keeps the shadow.
+                .decorations(false)
                 // A live check's window is shown only once it is out of
                 // sight. It never takes the focus: WebView2 activates its
                 // window as it starts unless the window cannot take focus.

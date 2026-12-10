@@ -11,6 +11,7 @@ import { Chip } from "../components/Chip";
 import { ContextRing } from "../components/ContextRing";
 import { ArchivedNote } from "../components/ArchivedNote";
 import { Workbench } from "../components/Workbench";
+import { TitleBar } from "../components/TitleBar";
 import { AgentLink, AgentText, CodeBlock } from "../components/AgentText";
 import { AttachmentChip } from "../components/AttachmentChip";
 import { Composer } from "../components/Composer";
@@ -1064,6 +1065,22 @@ const workbench = (force?: "hover" | "pressed" | "focus", body?: ReactNode, tall
     <Workbench open width={undefined} eases={false} onResize={() => {}} onClose={() => {}} focusAfterClose={() => null} force={force}>
       {body}
     </Workbench>
+  </div>
+);
+/**
+ * The title bar across the top of a stand-in for the window: the rail with its top row, the transcript area, and the
+ * workbench at the right when `workbench` is set, each running up through the bar, its content beneath it.
+ */
+const titleBar = (force?: Parameters<typeof TitleBar>[0]["force"], workbench = false) => (
+  <div className="gallery-window">
+    <TitleBar force={force} />
+    <div className="gallery-window-rail">
+      <RailTop onNewSession={() => {}} arrange={arrange} />
+    </div>
+    <div className="gallery-window-work">
+      <div className="gallery-window-stage" />
+      {workbench && <Workbench open width={undefined} eases={false} onResize={() => {}} onClose={() => {}} focusAfterClose={() => null} />}
+    </div>
   </div>
 );
 /** A session's raw log as the developer pane holds it: requests to the backend and its streaming answers, a long one among them. */
@@ -2140,6 +2157,26 @@ const entries: Entry[] = [
           <ContextRing used={0.3} windows={[weeklyWindow, fiveHourWindow, overageWindow]} now={galleryNow} force="focus" />
         </div>,
       ],
+    ],
+  },
+  {
+    // The title bar in place of Windows' own, over the rail, the transcript area and the workbench, and its window
+    // buttons in each state (docs/design/TITLE-BAR.md; CMP-TITLE-BAR). The window is active unless a scene says not.
+    name: "TitleBar",
+    wide: true,
+    states: [
+      ["Over the rail and the transcript area", titleBar({ inactive: false })],
+      ["With the workbench open", titleBar({ inactive: false }, true)],
+      ["Minimize under the pointer", titleBar({ inactive: false, button: "minimize", state: "hover" })],
+      ["Minimize pressed", titleBar({ inactive: false, button: "minimize", state: "pressed" })],
+      ["Maximize under the pointer", titleBar({ inactive: false, button: "maximize", state: "hover" })],
+      ["Maximize pressed", titleBar({ inactive: false, button: "maximize", state: "pressed" })],
+      ["Close under the pointer", titleBar({ inactive: false, button: "close", state: "hover" })],
+      ["Close pressed", titleBar({ inactive: false, button: "close", state: "pressed" })],
+      ["Maximized: Restore", titleBar({ inactive: false, maximized: true })],
+      ["Restore under the pointer", titleBar({ inactive: false, maximized: true, button: "maximize", state: "hover" })],
+      ["The window not active", titleBar({ inactive: true }, true)],
+      ["The window not active, Close under the pointer", titleBar({ inactive: true, button: "close", state: "hover" })],
     ],
   },
   {
