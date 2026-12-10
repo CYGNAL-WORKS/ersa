@@ -1,98 +1,136 @@
 // @vitest-environment jsdom
-// The context ring's arrival in the session controls (docs/design/COMPOSER.md, The context ring; LAY-SHELL, Context):
-// at a session's first reading it fades in as the chips before it slide aside, over motion-quick with motion-ease-out;
-// a session drawn with a reading shows it at once, and with reduced motion nothing moves. A design rule, so no
-// requirement IDs. jsdom lays nothing out, so the ring's width and the row's gap are given.
+// The Worktree checkbox in the session controls, in place of the workspace chip (issue 412).
 
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BackendInfo, Project } from "../protocol/core-api.gen";
-import { dropAnimations, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { SessionControls } from "./SessionControls";
 
-const host = { id: "local", name: "DESKTOP", platform: "windows" as const };
-const project: Project = { id: "p1", host_id: "local", name: "ersa", path: "D:/code/ersa", vcs: "git", trusted: true } as Project;
-const backend: BackendInfo = {
-  name: "claude-code",
-  label: "Claude Code",
-  status: "available",
-  version: "2.1.0",
-  tested: { min: "", max: "" },
-  models: [{ id: "opus", label: "Opus" }],
-  efforts: [],
-  permission_modes: [{ id: "default", label: "Manual" }],
-};
-const controls = (used: number | undefined) =>
-  createElement(SessionControls, {
-    hosts: [host],
-    localHostId: "local",
-    projects: [project],
-    backends: [backend],
-    values: { host_id: "local", project_id: "p1", workspace: "isolated", backend: "claude-code", model: "opus", permission_mode: "default" },
-    onChoose: () => {},
-    readOnly: true,
-    changeable: true,
-    used,
+const project: Project = { id: "p1", host_id: "local", path: "D:/code/alpha", name: "alpha", vcs: "git", trusted: true };
+const host = { id: "local", name: "devbox", platform: "windows" } as const;
+
+afterEach(cleanup);
+
+function controls(workspace: "isolated" | "root", more: { readOnly?: boolean; disabled?: boolean; projects?: Project[] } = {}) {
+  const onChoose = vi.fn();
+  render(
+    createElement(SessionControls, {
+      hosts: [host],
+      localHostId: "local",
+      projects: more.projects ?? [project],
+      backends: [],
+      values: { host_id: "local", project_id: "p1", workspace },
+      onChoose,
+      readOnly: more.readOnly,
+      disabled: more.disabled,
+    }),
+  );
+  return { onChoose, box: () => screen.queryByRole("checkbox", { name: "Worktree" }) as HTMLInputElement | null };
+}
+
+describe("the Worktree checkbox", () => {
+  // verifies: FLOW-NEW-SESSION-R37
+  it("reads Worktree, checked for a new isolated workspace, says what it means, and stands where the workspace chip was", () => {
+    const { box } = controls("isolated");
+    expect(box()?.checked).toBe(true);
+    expect(box()?.getAttribute("aria-description")).toBe("The session works in an isolated copy of the repository.");
+    expect(box()?.closest("label")?.getAttribute("title")).toBe("The session works in an isolated copy of the repository.");
+    expect(screen.queryByRole("button", { name: /^Workspace:/ })).toBeNull();
+    // Where the session runs leads the row: host, project, then the checkbox, straight after the project chip.
+    const where = box()?.closest(".session-controls-where");
+    const order = [...(where?.querySelectorAll("button.chip, label.worktree") ?? [])].map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    expect(order).toEqual(["Host: Local", "Project: alpha", "Worktree"]);
   });
 
-describe("the context ring's first reading", () => {
-  beforeEach(() => {
-    document.documentElement.style.setProperty("--motion-quick", "120ms");
-    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
-    // The ring 40 pixels wide, the row's gap 4.
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains("context-ring") ? 40 : 0;
-    });
-    // The motion tokens as the root sets them, and the trailing group's gap.
-    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
-      const root = document.documentElement.style;
-      return {
-        columnGap: (el as HTMLElement).classList?.contains("session-controls-how") ? "4px" : "",
-        getPropertyValue: (name: string) => root.getPropertyValue(name),
-      } as unknown as CSSStyleDeclaration;
-    });
-  });
-  afterEach(() => {
+  // verifies: FLOW-NEW-SESSION-R37
+  it("unchecked, chooses the project folder; checked again, a new isolated workspace", () => {
+    const { box, onChoose } = controls("isolated");
+    fireEvent.click(box()!);
+    expect(onChoose).toHaveBeenLastCalledWith("workspace", "root");
     cleanup();
-    vi.restoreAllMocks();
-    dropAnimations();
-    document.documentElement.removeAttribute("style");
+    const root = controls("root");
+    expect(root.box()?.checked).toBe(false);
+    fireEvent.click(root.box()!);
+    expect(root.onChoose).toHaveBeenLastCalledWith("workspace", "isolated");
   });
 
-  it("fades the ring in and slides the chips before it aside by its width and the gap", () => {
-    motionSetting(false);
-    const runs = fakeAnimations();
-    const { rerender, container } = render(controls(undefined));
-    // No ring, and no room kept for it.
-    expect(container.querySelector(".context-ring")).toBeNull();
-    rerender(controls(0.42));
-    const ring = container.querySelector<HTMLElement>(".session-controls-how > .context-ring");
-    expect(ring).not.toBeNull();
-    const fade = runs.find((r) => r.el === ring);
-    expect([fade?.keyframes, fade?.options]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" }]);
-    const chips = [...(container.querySelector(".session-controls-how")?.children ?? [])].filter((el) => el !== ring && el.classList.contains("chip-root"));
-    expect(chips).toHaveLength(2);
-    for (const chip of chips) {
-      const slide = runs.find((r) => r.el === chip);
-      expect([slide?.keyframes, slide?.options]).toEqual([[{ transform: "translateX(44px)" }, { transform: "none" }], { duration: 120, easing: "ease-out" }]);
-    }
+  // verifies: FLOW-NEW-SESSION-R06
+  it("is absent for a project Ersa has no workspace adapter for", () => {
+    expect(controls("root", { projects: [{ ...project, vcs: "none" }] }).box()).toBeNull();
   });
 
-  it("shows a reading the session is drawn with at once, sliding nothing", () => {
-    motionSetting(false);
-    const runs = fakeAnimations();
-    const { container } = render(controls(0.42));
-    expect(container.querySelector(".context-ring")).not.toBeNull();
-    expect(runs).toEqual([]);
+  // verifies: FLOW-NEW-SESSION-R12
+  // verifies: FLOW-NEW-SESSION-R39
+  it("shows, unavailable, whether a session runs in a worktree", () => {
+    expect(controls("isolated", { readOnly: true }).box()).toMatchObject({ checked: true, disabled: true });
+    cleanup();
+    expect(controls("root", { readOnly: true }).box()).toMatchObject({ checked: false, disabled: true });
   });
 
-  it("moves nothing with reduced motion", () => {
-    motionSetting(true);
-    const runs = fakeAnimations();
-    const { rerender, container } = render(controls(undefined));
-    rerender(controls(0.42));
-    expect(container.querySelector(".context-ring")).not.toBeNull();
-    expect(runs).toEqual([]);
+  // verifies: FLOW-NEW-SESSION-R39
+  it("is unavailable while the first message is on its way", () => {
+    // The browser sends a disabled box no click, so nothing can change it.
+    expect(controls("isolated", { disabled: true }).box()?.disabled).toBe(true);
+  });
+});
+
+describe("the permission mode chip's list", () => {
+  const backend: BackendInfo = {
+    name: "claude-code",
+    label: "Claude Code",
+    status: "available",
+    tested: { min: "2.1.0", max: "2.1.400" },
+    models: [],
+    efforts: [],
+    permission_modes: [
+      { id: "default", label: "Manual", default: true, description: "Always ask before making changes" },
+      { id: "plan", label: "Plan", default: false, description: "Create a plan before making changes" },
+      // A mode its adapter says nothing more of.
+      { id: "custom", label: "Custom", default: false },
+    ],
+  };
+
+  function openModes() {
+    render(
+      createElement(SessionControls, {
+        hosts: [host],
+        localHostId: "local",
+        projects: [project],
+        backends: [backend],
+        values: { host_id: "local", project_id: "p1", workspace: "isolated", backend: "claude-code", permission_mode: "plan" },
+        onChoose: vi.fn(),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Permission mode:/ }));
+    return screen.getByRole("listbox", { name: "Permission mode" });
+  }
+
+  // What assistive technology hears after the option's name: the text of what it is described by.
+  const described = (option: HTMLElement) =>
+    (option.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+
+  // verifies: FLOW-NEW-SESSION-R45
+  it("shows each mode's description beneath its label, and the label alone for a mode with none", () => {
+    const list = openModes();
+    const manual = within(list).getByRole("option", { name: "Manual" });
+    const plan = within(list).getByRole("option", { name: "Plan" });
+    const custom = within(list).getByRole("option", { name: "Custom" });
+    // The option is still named by its label; the sentence is what it says next.
+    expect(described(manual)).toBe("Always ask before making changes");
+    expect(described(plan)).toBe("Create a plan before making changes");
+    // Beneath the label: the label first, then the description, each its own line of the option.
+    const lines = (option: HTMLElement) =>
+      [...option.querySelectorAll(".chip-option-label, .chip-option-description")].map((el) => el.textContent);
+    expect(lines(manual)).toEqual(["Manual", "Always ask before making changes"]);
+    expect(manual.dataset.described).toBeDefined();
+    // No empty second line for a mode with no description.
+    expect(lines(custom)).toEqual(["Custom"]);
+    expect(custom.dataset.described).toBeUndefined();
+    expect(custom.hasAttribute("aria-describedby")).toBe(false);
   });
 });
