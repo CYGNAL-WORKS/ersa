@@ -104,11 +104,9 @@ export function Transcript({
   };
 
   const tools = useToolContext(transcript.items, workspace, now);
-  // Watching: the stream is live, caught up, and past what the last subscribe brought of what was missed.
-  const arrivals = useArrivals(
-    transcript.items,
-    stream.state === "live" && !view.catchingUp && (view.liveFrom === undefined || transcript.lastSeq > view.liveFrom),
-  );
+  // Watching: the stream is live, and past what the last subscribe brought of what was missed, which a catch-up
+  // (R19) shows whole once it holds.
+  const arrivals = useArrivals(transcript.items, stream.state === "live" && (view.liveFrom === undefined || transcript.lastSeq > view.liveFrom));
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.
   const live = stream.state !== "offline";
@@ -179,8 +177,8 @@ interface Arrivals {
 
 /**
  * Which items arrived live, while the person watches (DESIGN.md, Motion: a sent message, streaming prose): those new
- * or changed in a change drawn while the stream is live, caught up, and past what the last subscribe brought of what
- * was missed. What the transcript shows as it is first drawn (a session chosen again, R18), the change that ends a
+ * or changed in a change drawn while the stream is live and past what the last subscribe brought of what was
+ * missed. What the transcript shows as it is first drawn (a session chosen again, R18), the change that ends a
  * catch-up (R19), and what a subscribe again after a gap or a reconnect brings is not watched arriving, so it appears
  * at once. Each change looks at every item once, by identity: an item keeps its identity until its own event
  * changes it.
