@@ -1,0 +1,24 @@
+Claude Desktop's title bar and its menus on Windows, read 2026-12-10 from the installed app's program files, version 18.57950.1.0 (Windows): its two Electron archives, app.asar (the main process) and ion-dist.asar (the interface). Nothing was run or observed in the app: no window was opened or clicked, no screenshot was taken, and none of its data folders or settings were read. The code is minified, so the behavior is restated in plain words; this is not the code's text. Each statement is marked [read] when it was read from the code, or [inferred] when it is a conclusion drawn from what was read.
+
+1. The window and its title bar
+  [read] The main window is made without the system's title bar, and on Windows asks Windows to draw its own minimize, maximize and close buttons over the window's top-right corner. On macOS the same window keeps the system's three buttons at the top-left, placed by the app.
+  [read] The interface draws one bar across the top of the window, 44 pixels high, laid over the top of the sidebar and the page beneath it rather than taking a row of its own. The bar moves the window when dragged. Its trailing padding keeps room for Windows' buttons.
+  [read] From the leading edge the bar holds, on Windows, a button with a menu icon and no text, named "Menu", which opens a menu; then a button that shows or hides the sidebar, named "Show sidebar" or "Hide sidebar"; then a slot the page fills, then the page's own actions.
+  [read] The app has no menu bar on Windows: the system's menu bar is hidden on every window.
+
+2. What the Menu button opens
+  [read] It opens the application's whole menu as one pop-up menu, the system's own, beneath the button: File, Edit, View, Go and Help, each opening its own submenu, with Developer between Go and Help only once developer mode is on. Opened from the keyboard (Enter or Space on the button), the menu opens at the window's top-left, just below the bar.
+  [read] File: New Session (Ctrl+N; New Chat or New Task in the app's other modes), New Window, New Side Chat (Ctrl+;), New Project…, Open File…, Open Folder…, a separator, Settings (Ctrl+,), a separator, items to close a session, a pane or the window and to reopen a closed session (Ctrl+Shift+T), a separator, then Exit, last.
+  [read] Edit: Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All, then Find… (Ctrl+F), Find Next (F3) and Find Previous (Shift+F3).
+  [read] View: among others, Command Palette… (Ctrl+K), the sidebar (Ctrl+B, reading Show Sidebar or Hide Sidebar), Split View with its own items, then one item for each pane (Changes, Browser, Files, Terminal, Side Chat), each reading Show or Hide followed by the pane's name, and Close Pane; zoom and Full Screen (F11).
+  [read] Go: Back, Forward, Search…, and the previous and next session.
+  [read] Help: Claude Help, Keyboard Shortcuts (Ctrl+/), View Changelog, Send Feedback…, Get Support, the policies, and About Claude.
+  [read] Exit is also the last item of the tray icon's menu, which begins with Show App.
+
+3. Keyboard
+  [read] Pressing and releasing Alt alone, with no other key, opens the whole menu from the keyboard, as the Menu button does.
+  [read] Alt with the first letter of a menu's name (Alt+F for File, Alt+E, Alt+V, Alt+G, Alt+H) opens that menu alone, from the keyboard, at the same place.
+  [read] Settings is Ctrl+, and New Session is Ctrl+N; both work without opening the menu.
+  [inferred] Moving through the menu with the arrow keys, Enter and Escape is the system's own, since the menu is the system's pop-up menu.
+
+Not observed: how the bar looks in either theme; how Windows' buttons look over it; what the slot the page fills shows in the Code tab; whether the bar's empty part maximizes the window on a double-click; what F10, which the View menu binds to a hidden item, does; and where focus goes when the menu closes.

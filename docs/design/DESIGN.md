@@ -80,6 +80,9 @@ line:
   hairline: 1px
 size:
   # Custom group. Fixed layout sizes.
+  # The title bar's height, Claude Desktop's on Windows; and a window button's width, the 4px step nearest Windows' own.
+  title-bar: 44px
+  title-bar-button: 48px
   # The rail's width; a tile fills it.
   rail: 288px
   # The transcript's reading column.
@@ -293,12 +296,13 @@ Corners come from a small set of radii assigned by role, so things of one kind s
 
 ## Iconography
 
-Icons are Lucide, drawn as Lucide draws them: an even stroke with round ends, 2 units wide on Lucide's 24-unit grid, so the stroke scales with the icon and stays in step with the type beside it. Each icon is sized to that type. Which Lucide package the interface takes is decided by the first ticket that draws an icon, under ADR 0015. An icon sits beside a label unless it is universally understood (close, copy, search), and then it has a tooltip and an accessible name. Icons take ink colors, except a mark that carries state: a tile's chevron, and the shield on a project that is not trusted. That shield is also the one icon that stands without its label though it isn't universally understood, on a collapsed project heading; `RAIL.md` gives the rule. The one exception is a backend's mark in the rail, a filled glyph that is the backend's own (ADR 0036, `RAIL.md`).
+Icons are Lucide, drawn as Lucide draws them: an even stroke with round ends, 2 units wide on Lucide's 24-unit grid, so the stroke scales with the icon and stays in step with the type beside it. Each icon is sized to that type. Which Lucide package the interface takes is decided by the first ticket that draws an icon, under ADR 0015. An icon sits beside a label unless it is universally understood (close, copy, search), and then it has a tooltip and an accessible name. Icons take ink colors, except a mark that carries state: a tile's chevron, and the shield on a project that is not trusted. That shield is also the one icon that stands without its label though it isn't universally understood, on a collapsed project heading; `RAIL.md` gives the rule. The exceptions are a backend's mark in the rail, a filled glyph that is the backend's own (ADR 0036, `RAIL.md`), and the window buttons in the title bar, which draw Windows' own glyphs so the window's corner looks like every other window's (`TITLE-BAR.md`).
 
 ## Components
 
 Component style tokens are added here as component briefs reach `ready`. Each component brief (`CMP-*`) lists the tokens it consumes; this section holds the values.
 
+- **The title bar, its menu and the window buttons**: `docs/design/TITLE-BAR.md`. Read it before changing any of them.
 - **The rail, a project heading and a tile**: `docs/design/RAIL.md`. Read it before changing any of them.
 - **The composer and the session controls**: `docs/design/COMPOSER.md`. Read it before changing either.
 - **The transcript's formatted text, tool cards and diff cards**: `docs/design/TRANSCRIPT.md`. Read it before changing any of them.
