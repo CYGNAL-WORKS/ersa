@@ -19,11 +19,25 @@ const running = (page: Page) =>
       .map((going) => ("animationName" in going ? String(going.animationName) : "transitionProperty" in going ? String(going.transitionProperty) : going.id));
   });
 
+// Turns reduced motion on, then waits for what the window set moving before that to end. The window starts loading before
+// the check can turn it on, and a transition already begun keeps the duration it began with, such as a button's colour
+// as the rail fills; the rule governs what starts once it is on. A loop still fails the check: the rule makes a running
+// animation's iteration count one, and one still running when the wait gives up is listed by the first look.
+async function reduceMotion(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(document.getAnimations().map((going) => going.finished.catch(() => {}))),
+      new Promise((done) => setTimeout(done, 5_000)),
+    ]),
+  );
+}
+
 // verifies: ARCH-CORE-R27
 test("with reduced motion on, nothing moves or loops in the window", async ({ ersa }) => {
   test.setTimeout(180_000);
   const { page } = ersa;
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await reduceMotion(page);
   await expect(page.getByRole("region", { name: "New session" })).toBeVisible();
   expect(await running(page)).toEqual([]);
   await ersa.shot("new-session");

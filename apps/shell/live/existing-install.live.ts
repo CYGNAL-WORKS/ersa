@@ -110,12 +110,15 @@ test("an install from before keeps the sessions a person made their own, and off
   await ersa.shot("before");
 
   // Closed, and the store made what a Core from before the change wrote: every session marked as stored from the
-  // backend's records, at schema 15.
+  // backend's records, at schema 15, without what later migrations add (migration 17's starting session, whose trigger
+  // goes first, since SQLite won't drop a column a trigger names).
   await ersa.restart((dataDir) => {
     const db = new DatabaseSync(path.join(dataDir, "ersa.db"));
     db.exec(
       `ALTER TABLE sessions ADD COLUMN started_elsewhere INTEGER NOT NULL DEFAULT 0 CHECK (started_elsewhere IN (0, 1));
        UPDATE sessions SET started_elsewhere = 1;
+       DROP TRIGGER sessions_started_by_cleared;
+       ALTER TABLE sessions DROP COLUMN started_by;
        PRAGMA user_version = 15;`,
     );
     db.close();
