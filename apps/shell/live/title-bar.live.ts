@@ -48,8 +48,10 @@ test("the title bar stands in for Windows' own, and the window still resizes fro
   expect(at.style & (MINIMIZEBOX | MAXIMIZEBOX), "the minimize and maximize boxes").toBe(MINIMIZEBOX | MAXIMIZEBOX);
   expect(await ersa.edgeHits(), "top, left, right and bottom each resize the window").toEqual(EDGES);
 
-  // The bar across the top, its buttons at the trailing edge, in both themes.
+  // The bar across the top, the Menu button at its leading edge and the window buttons at its trailing edge, in both
+  // themes.
   expect(await bar.getByRole("button").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")))).toEqual([
+    "Menu",
     "Minimize",
     "Maximize",
     "Close",
