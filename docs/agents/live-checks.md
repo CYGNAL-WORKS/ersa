@@ -50,7 +50,7 @@ Everything from the Interface inward is real. Two native parts are answered by t
 
 ## What a live check can't reach
 
-Every window the harness starts is attached to a labeled endpoint, so what Ersa does only in an unattached window (today, Open diagnostic log opening the file, FLOW-READ-RAW-LOG-R13) is checked by hand, once per head, and the live check covers what the attached window shows:
+Every window the harness starts is attached to a labeled endpoint, so what Ersa does only in an unattached window (today, Open diagnostic log opening the file, FLOW-READ-RAW-LOG-R13, and the quit question, since an attached window quits at once, FLOW-CLOSE-AND-QUIT, Development) is checked by hand, once per head, and the live check covers what the attached window shows:
 
 - When something serves the default endpoint, such as the owner's own Ersa, an unattached build would join its Core: skip the check, say so in the pull request and leave it to the owner.
 - Otherwise run the live-check build's `ersa` with no `ERSA_ATTACH` and `LOCALAPPDATA` set to a new temporary folder, do the step, end both processes and remove the folder.
