@@ -3,6 +3,7 @@ import type { BridgeError, CoreClient, Method, Params } from "../core/client";
 import { type Kept, type SendOutcome, type SessionView, follow, keptAfter, waitingOf } from "./follow";
 import { events } from "./replays";
 import { EVENT_VERSION, apply, emptyTranscript } from "./transcript";
+import { t } from "../catalog";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -188,7 +189,7 @@ describe("follow", () => {
     expect(last().stream).toEqual({ state: "live" });
     for (const event of replay.slice(15, 22)) follower.receive(event);
     expect(last().transcript.lastSeq).toBe(21);
-    expect(last().transcript.items[0]).toEqual({ kind: "notice", key: "earlier:15", message: "Earlier events of this session are no longer held." });
+    expect(last().transcript.items[0]).toEqual({ kind: "notice", key: "earlier:15", message: t("transcript.earlierGoneNote") });
   });
 
   it("goes offline when the connection is lost, and live again once subscribed", async () => {

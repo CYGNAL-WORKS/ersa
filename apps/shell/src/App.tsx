@@ -424,7 +424,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           busy: open ? open.busy : knownSessions.current && busySessions(knownSessions.current),
           wasHidden: open?.wasHidden ?? false,
           quitting: false,
-          failed: `Ersa did not quit: ${describeError(error)}`,
+          failed: `${t("quit.failedError")} ${describeError(error)}`,
         }));
         shell.show().catch(() => {});
       },
@@ -435,7 +435,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     setQuitAsk((open) => open && { ...open, quitting: true, failed: undefined });
     shell
       ?.quit()
-      .catch((error) => setQuitAsk((open) => open && { ...open, quitting: false, failed: `Ersa did not quit: ${describeError(error)}` }));
+      .catch((error) => setQuitAsk((open) => open && { ...open, quitting: false, failed: `${t("quit.failedError")} ${describeError(error)}` }));
   };
   const cancel = () => {
     if (quitAsk && shell) cancelQuit(shell, quitAsk).catch(() => {});
@@ -1206,7 +1206,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           />
         }
       />
-      <nav className="rail" aria-label="Rail" inert={behind}>
+      <nav className="rail" aria-label={t("rail.name")} inert={behind}>
         {/* Unavailable until Ersa has connected (LAY-SHELL, The foot). */}
         <RailTop
           onNewSession={() => dispatch({ type: "newSession" })}
@@ -1387,7 +1387,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
       {shown ? (
         <main className="stage" hidden={onPage} inert={behind || onPage}>
           {/* Tries again on each new event, and keeps the composer out of it. */}
-          <ErrorBoundary what="This session" resetKey={`${shown.id}:${shown.transcript.lastSeq}`}>
+          <ErrorBoundary what={t("rail.tile.boundaryName")} resetKey={`${shown.id}:${shown.transcript.lastSeq}`}>
             <Transcript
               key={shown.id}
               title={(activeId && titles.current[activeId]) || t("rail.tile.untitledLabel")}
@@ -1409,7 +1409,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               backend={listed && backendLabel(listed, backends)}
             />
           </ErrorBoundary>
-          <ErrorBoundary what="The composer" resetKey={shown.id}>
+          <ErrorBoundary what={t("composer.boundaryName")} resetKey={shown.id}>
             {archived ? (
               // An archived session opens read-only: a note with Resume in place of the composer (FLOW-ARCHIVE-DELETE-SESSION-R02).
               <ArchivedNote onResume={() => void resume(shown.id)} resuming={resuming[shown.id]} />
@@ -1484,7 +1484,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
         </main>
       ) : hello && screenProjects && showsScreen({ composing, starting, activeId }, view.phase === "connected") ? (
         <main className="stage" hidden={onPage} inert={behind || onPage}>
-          <ErrorBoundary what="The new-session screen" resetKey={composing?.projectId ?? ""}>
+          <ErrorBoundary what={t("newSession.boundaryName")} resetKey={composing?.projectId ?? ""}>
             <NewSessionScreen
               // Drawn afresh on each New session, so its composer takes focus (FLOW-NEW-SESSION-R01).
               key={composing?.key ?? 0}
@@ -1521,7 +1521,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           </ErrorBoundary>
         </main>
       ) : (
-        <main className="stage stage-empty" hidden={onPage} inert={behind || onPage}>No session open. Start one from a project in the rail.</main>
+        <main className="stage stage-empty" hidden={onPage} inert={behind || onPage}>{t("transcript.noSessionEmpty")}</main>
       )}
       </div>
       <Workbench

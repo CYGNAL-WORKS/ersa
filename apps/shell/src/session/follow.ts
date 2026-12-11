@@ -7,6 +7,7 @@
 
 import type { Envelope } from "../protocol/agent-events.gen";
 import type { Attachment, SessionSendProgressNotification } from "../protocol/core-api.gen";
+import { t } from "../catalog";
 import { hasSeq } from "../core/checks";
 import { type CoreClient, describeError, refusalOf, stoppedBeforeSent, unanswered } from "../core/client";
 import { type Transcript, apply, emptyTranscript } from "./transcript";
@@ -277,7 +278,7 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
     const transcript = { ...emptyTranscript, lastSeq: first - 1 };
     const items =
       first > 0
-        ? [{ kind: "notice" as const, key: `${EARLIER}${first}`, message: "Earlier events of this session are no longer held." }]
+        ? [{ kind: "notice" as const, key: `${EARLIER}${first}`, message: t("transcript.earlierGoneNote") }]
         : [];
     set((v) => ({ ...v, transcript: { ...transcript, items } }));
     resumedAt = undefined;

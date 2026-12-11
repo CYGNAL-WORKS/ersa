@@ -4,6 +4,10 @@
 
 ## `rail`
 
+### `rail.name`
+
+Rail
+
 ### `rail.sessionsPage.sessionsHeading`
 
 Sessions
@@ -724,7 +728,7 @@ Ersa can't tell whether your answer reached the agent. Answer again if this requ
 
 ### `rail.shelf.reconnectingNote`
 
-Reconnecting to Core…
+Reconnecting…
 
 ## `transcript`
 
@@ -762,7 +766,7 @@ Retry
 
 ### `transcript.reconnectingProgress`
 
-Reconnecting to Core…
+Reconnecting…
 
 ### `transcript.loadingProgress`
 
@@ -771,6 +775,106 @@ Loading…
 ### `transcript.nothingYetEmpty`
 
 Nothing yet. Write to the agent below.
+
+### `transcript.noSessionEmpty`
+
+No session open. Start one from a project in the rail.
+
+### `transcript.state.startingStatus`
+
+Starting
+
+### `transcript.state.workingStatus`
+
+Working
+
+### `transcript.state.needsYouStatus`
+
+Needs you
+
+### `transcript.state.idleStatus`
+
+Idle
+
+### `transcript.state.disconnectedStatus`
+
+Disconnected
+
+### `transcript.state.endedStatus`
+
+Ended
+
+### `transcript.state.errorStatus`
+
+Error
+
+### `transcript.rename.hint`
+
+Double-click, or press Enter or F2, to rename
+
+### `transcript.rename.formLabel`
+
+Rename the session
+
+### `transcript.rename.saveButton`
+
+Save
+
+### `transcript.rename.savingProgress`
+
+Saving…
+
+### `transcript.rename.cancelButton`
+
+Cancel
+
+### `transcript.earlierGoneNote`
+
+Earlier events of this session are no longer held.
+
+### `transcript.outdatedWindowError`
+
+This window is out of date and needs updating: this session's events use version {session}, and the window shows version {window}.
+
+### `transcript.unreadableEventNote`
+
+An event this window couldn't read: {problem}.
+
+### `transcript.unknownEventNote`
+
+An event this window doesn't show ({type}).
+
+### `transcript.ended.stoppedNote`
+
+Stopped.
+
+### `transcript.ended.agentExitedNote`
+
+The agent exited.
+
+### `transcript.ended.failedNote`
+
+The session ended with an error.
+
+### `transcript.ended.otherNote`
+
+Ended.
+
+### `transcript.turn.failedNote`
+
+The turn ended with an error.
+
+### `transcript.turn.interruptedNote`
+
+The turn was interrupted.
+
+### `transcript.turn.turnLimitNote`
+
+The turn stopped at its turn limit.
+
+### `transcript.turn.endedEarlyNote`
+
+The turn ended early.
 
 ### `transcript.notSignedInError`
 
@@ -1006,6 +1110,10 @@ Attached image
 
 Composer
 
+### `composer.boundaryName`
+
+The composer
+
 ### `composer.archived.note`
 
 This session is archived. Resume it to send a message.
@@ -1220,7 +1328,51 @@ With the images before it, this is more than 10 MB, the most Ersa sends in one m
 
 ## `newSession`
 
+### `newSession.name`
+
+New session
+
+### `newSession.wordmark`
+
+Ersa
+
+### `newSession.noWorkspaceError`
+
+Ersa can't start a session in this project. Choose another project.
+
+### `newSession.boundaryName`
+
+The new-session screen
+
 ## `sessionControls`
+
+### `sessionControls.name`
+
+Session controls
+
+### `sessionControls.hostLabel`
+
+Host
+
+### `sessionControls.projectLabel`
+
+Project
+
+### `sessionControls.backendLabel`
+
+Backend
+
+### `sessionControls.modelLabel`
+
+Model
+
+### `sessionControls.effortLabel`
+
+Effort
+
+### `sessionControls.permissionModeLabel`
+
+Permission mode
 
 ### `sessionControls.localHostLabel`
 
@@ -1846,6 +1998,40 @@ Ersa couldn't open the diagnostic log.
 
 ## `quit`
 
+### `quit.title`
+
+Quit Ersa?
+
+### `quit.busyDetail`
+
+#### `one`
+
+{number} session is working or waiting for you, and will stop. Closing the window instead keeps it running.
+
+#### `other`
+
+{number} sessions are working or waiting for you, and will stop. Closing the window instead keeps them running.
+
+### `quit.uncountedError`
+
+Ersa couldn't count the sessions. Any session working or waiting for you will stop. Closing the window instead keeps them running.
+
+### `quit.quitButton`
+
+Quit
+
+### `quit.quittingProgress`
+
+Quitting…
+
+### `quit.cancelButton`
+
+Cancel
+
+### `quit.failedError`
+
+Ersa didn't quit.
+
 ## `trust`
 
 ### `trust.notTrustedStatus`
@@ -1915,6 +2101,10 @@ Cancel
 {amount}M tokens
 
 ## `errors`
+
+### `errors.notShownError`
+
+{what} couldn't be shown.
 
 ### `errors.refusal.sessionBusyError`
 

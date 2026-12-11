@@ -12,6 +12,7 @@ import type { Attachment, CoreClient, Method } from "./core/client";
 import type { ShellControl } from "./core/shell";
 import type { WindowControl } from "./core/window";
 import type { CoreHelloResult, Session } from "./protocol/core-api.gen";
+import { t } from "./catalog";
 
 afterEach(cleanup);
 
@@ -219,7 +220,7 @@ describe("choosing an item", () => {
     choose("File", "Quit");
     await settle();
     expect(shell.quit).not.toHaveBeenCalled();
-    expect(screen.getByRole("region", { name: "Quit Ersa?" }).textContent).toContain("1 session is working or waiting for you");
+    expect(screen.getByRole("region", { name: "Quit Ersa?" }).textContent).toContain(t("quit.busyDetail", { count: 1, number: "1" }));
   });
 });
 

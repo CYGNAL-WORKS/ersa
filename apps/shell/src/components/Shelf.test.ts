@@ -9,6 +9,7 @@ import type { ShelfShows } from "../session/shelf";
 import { PermissionAnswers } from "./PermissionAnswers";
 import { Shelf } from "./Shelf";
 import { PermissionInput } from "./Transcript";
+import { t } from "../catalog";
 
 const flags = { default_to_no: false, suppress_always_allow: false, requires_user_interaction: false, classifier_approvable: false };
 const request: PermissionRequested = {
@@ -140,7 +141,7 @@ describe("the shelf", () => {
   // verifies: FLOW-APPROVE-PERMISSION-R20
   it("says Ersa is reconnecting and makes the answers unavailable while it can't reach Core", () => {
     const html = draw({ state: "permission", request }, { live: false });
-    expect(html).toContain('<p class="answers-note" role="status">Reconnecting to Core…</p>');
+    expect(html).toContain(`<p class="answers-note" role="status">${t("rail.shelf.reconnectingNote")}</p>`);
     expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
     // Reconnecting says enough: a refusal from before waits until Core is back.
     expect(draw({ state: "permission", request }, { live: false, answer: { state: "failed", message: "gone" } })).not.toContain("answers-refused");

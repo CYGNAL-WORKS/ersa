@@ -1,6 +1,7 @@
-// How the window names a session's lifecycle state (PROTO-AGENT-EVENTS,
-// session.state), in the transcript's header and on its tile.
+// How the transcript's header names a session's lifecycle state
+// (PROTO-AGENT-EVENTS, session.state). A tile has words of its own.
 
+import { t } from "../catalog";
 import type { SessionState } from "../protocol/agent-events.gen";
 
 export function stateText(state: SessionState["state"] | undefined): string {
@@ -8,18 +9,18 @@ export function stateText(state: SessionState["state"] | undefined): string {
     case undefined:
       return "";
     case "starting":
-      return "Starting";
+      return t("transcript.state.startingStatus");
     case "running":
-      return "Working";
+      return t("transcript.state.workingStatus");
     case "waiting_user":
-      return "Needs you";
+      return t("transcript.state.needsYouStatus");
     case "idle":
-      return "Idle";
+      return t("transcript.state.idleStatus");
     case "disconnected":
-      return "Disconnected";
+      return t("transcript.state.disconnectedStatus");
     case "ended":
-      return "Ended";
+      return t("transcript.state.endedStatus");
     case "error":
-      return "Error";
+      return t("transcript.state.errorStatus");
   }
 }

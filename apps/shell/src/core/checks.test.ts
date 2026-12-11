@@ -6,6 +6,7 @@ import { RailTree } from "../components/RailTree";
 import type { Envelope } from "../protocol/agent-events.gen";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { checkSessions, checkTile, eventProblem } from "./checks";
+import { t } from "../catalog";
 
 const envelope = (seq: number, event: unknown) =>
   ({
@@ -26,7 +27,7 @@ describe("events from Core", () => {
       envelope(3, { type: "user.message", text: "still here", origin: "human" }),
     ].reduce(apply, emptyTranscript);
     expect(shown.items.map((i) => i.kind)).toEqual(["notice", "notice", "notice", "user"]);
-    expect(shown.items[0]).toMatchObject({ message: "An event this window could not read: assistant.text has an unreadable text." });
+    expect(shown.items[0]).toMatchObject({ message: t("transcript.unreadableEventNote", { problem: "assistant.text has an unreadable text" }) });
     expect(shown.lastSeq).toBe(3);
   });
 
@@ -67,7 +68,7 @@ describe("the error boundary", () => {
   it("shows what failed in place of the part that threw, and tries again for another key", () => {
     const boundary = new ErrorBoundary({ what: "This session", resetKey: "s1", children: "fine" });
     boundary.state = { ...ErrorBoundary.getDerivedStateFromError(new Error("cannot read tile")), key: "s1" };
-    expect(renderToStaticMarkup(boundary.render() as never)).toContain("This session could not be shown: cannot read tile");
+    expect(renderToStaticMarkup(boundary.render() as never)).toContain(`${t("errors.notShownError", { what: "This session" }).replace("'", "&#x27;")} cannot read tile`);
     expect(ErrorBoundary.getDerivedStateFromProps({ what: "x", resetKey: "s2", children: null }, boundary.state)).toEqual({
       error: undefined,
       key: "s2",

@@ -12,6 +12,7 @@ import type { Envelope, Event } from "../protocol/agent-events.gen";
 import type { Answer } from "./answers";
 import { events } from "./replays";
 import { EVENT_VERSION, type Transcript, apply, emptyTranscript, isOpen } from "./transcript";
+import { t } from "../catalog";
 
 const play = (list: Envelope[], from: Transcript = emptyTranscript) => list.reduce(apply, from);
 
@@ -139,8 +140,7 @@ describe("applying events", () => {
     const unknown = { ...envelope(0, { type: "user.message", text: "hi", origin: "human" }), v: EVENT_VERSION + 1 } as unknown as Envelope;
     const refused = play([unknown, envelope(1, { type: "user.message", text: "later", origin: "human" })]);
     expect(refused.items).toEqual([]);
-    expect(refused.refused).toMatch(/older than Core and needs updating/);
-    expect(refused.refused).toMatch(new RegExp(`version ${EVENT_VERSION + 1}`));
+    expect(refused.refused).toBe(t("transcript.outdatedWindowError", { session: String(EVENT_VERSION + 1), window: String(EVENT_VERSION) }));
   });
 });
 
@@ -171,7 +171,7 @@ describe("event order and endings", () => {
     const done = (seq: number, outcome: "success" | "interrupted") =>
       envelope(seq, { type: "turn.completed", turn: 1, outcome, duration_ms: 1, is_error: outcome !== "success" });
     expect(play([done(0, "success")]).items).toEqual([]);
-    expect(play([done(0, "interrupted")]).items).toEqual([{ kind: "notice", key: "turn:0", message: "The turn was interrupted." }]);
+    expect(play([done(0, "interrupted")]).items).toEqual([{ kind: "notice", key: "turn:0", message: t("transcript.turn.interruptedNote") }]);
   });
 
   it("shows a tool's text blocks as text, and an event type it does not know as a notice", () => {

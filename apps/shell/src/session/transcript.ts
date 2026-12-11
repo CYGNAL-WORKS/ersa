@@ -2,6 +2,7 @@
 // its projected events (PROTO-AGENT-EVENTS), applied in `seq` order. Kept
 // free of React so the tests feed it the replay server's captures.
 
+import { t } from "../catalog";
 import { eventProblem, hasSeq } from "../core/checks";
 import type { UsageWindow } from "./limits";
 import type {
@@ -114,13 +115,13 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
     return {
       ...transcript,
       // PROTO-AGENT-EVENTS, Versioning: re-projection cannot help a window older than Core.
-      refused: `This window is older than Core and needs updating: this session's events use schema version ${envelope.v}, and the window shows version ${EVENT_VERSION}.`,
+      refused: t("transcript.outdatedWindowError", { session: String(envelope.v), window: String(EVENT_VERSION) }),
     };
   }
   const next = { ...transcript, lastSeq: envelope.seq };
   const problem = eventProblem(envelope);
   if (problem) {
-    return add(next, { kind: "notice", key: `unreadable:${envelope.seq}`, message: `An event this window could not read: ${problem}.` });
+    return add(next, { kind: "notice", key: `unreadable:${envelope.seq}`, message: t("transcript.unreadableEventNote", { problem }) });
   }
   const event = envelope.event;
   switch (event.type) {
@@ -131,7 +132,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       const items = stopUnfinished(next.items).map((i) =>
         (i.kind === "permission" && isOpen(i)) || (i.kind === "question" && isOpenQuestion(i)) ? { ...i, unanswered: true as const } : i,
       );
-      return add({ ...next, items, working: undefined }, { kind: "ended", key: `ended:${envelope.seq}`, reason: endedReason[event.reason] ?? "Ended." });
+      return add({ ...next, items, working: undefined }, { kind: "ended", key: `ended:${envelope.seq}`, reason: t(endedReason[event.reason] ?? "transcript.ended.otherNote") });
     }
     case "session.notice":
       return add(next, { kind: "notice", key: `notice:${envelope.seq}`, message: event.message });
@@ -211,7 +212,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       // succeeded needs no mark, its last words are on the page.
       return event.outcome === "success"
         ? ended
-        : add(ended, { kind: "notice", key: `turn:${envelope.seq}`, message: turnOutcome[event.outcome] ?? "The turn ended early." });
+        : add(ended, { kind: "notice", key: `turn:${envelope.seq}`, message: t(turnOutcome[event.outcome] ?? "transcript.turn.endedEarlyNote") });
     }
     case "turn.started":
       // Only the live stream carries turns (the record holds messages), so a turn read from history is never one being
@@ -234,7 +235,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       return add(next, {
         kind: "notice",
         key: `unknown:${envelope.seq}`,
-        message: `An event this window does not show (${String((event as { type?: unknown }).type)}).`,
+        message: t("transcript.unknownEventNote", { type: String((event as { type?: unknown }).type) }),
       });
   }
 }
@@ -255,16 +256,16 @@ export function isOpenQuestion(item: Extract<Item, { kind: "question" }>): boole
   return !item.answered && !item.unanswered;
 }
 
-const endedReason: Partial<Record<string, string>> = {
-  user_stopped: "Stopped.",
-  backend_exited: "The agent exited.",
-  error: "The session ended with an error.",
+const endedReason: Partial<Record<string, "transcript.ended.stoppedNote" | "transcript.ended.agentExitedNote" | "transcript.ended.failedNote">> = {
+  user_stopped: "transcript.ended.stoppedNote",
+  backend_exited: "transcript.ended.agentExitedNote",
+  error: "transcript.ended.failedNote",
 };
 
-const turnOutcome: Partial<Record<string, string>> = {
-  error: "The turn ended with an error.",
-  interrupted: "The turn was interrupted.",
-  max_turns: "The turn stopped at its turn limit.",
+const turnOutcome: Partial<Record<string, "transcript.turn.failedNote" | "transcript.turn.interruptedNote" | "transcript.turn.turnLimitNote">> = {
+  error: "transcript.turn.failedNote",
+  interrupted: "transcript.turn.interruptedNote",
+  max_turns: "transcript.turn.turnLimitNote",
 };
 
 function add(transcript: Transcript, item: Item): Transcript {

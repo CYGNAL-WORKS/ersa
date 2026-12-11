@@ -13,6 +13,7 @@ import type { DragDrop, ShellControl } from "./core/shell";
 import type { BackendInfo, CoreHelloResult, Project, Session, Tile, Workspace } from "./protocol/core-api.gen";
 import type { Envelope } from "./protocol/agent-events.gen";
 import { EVENT_VERSION } from "./session/transcript";
+import { t } from "./catalog";
 
 const hello: CoreHelloResult = {
   core_version: "0.1.0",
@@ -3192,7 +3193,7 @@ describe("the quit question as it closes", () => {
     fireEvent.click(cancelButton());
     expect(document.activeElement).toBe(words());
     expect([card()?.hasAttribute("inert"), card()?.getAttribute("aria-hidden")]).toEqual([true, "true"]);
-    expect(card()?.textContent).toContain("1 session is working");
+    expect(card()?.textContent).toContain(t("quit.busyDetail", { count: 1, number: "1" }));
     expect(exits().map((r) => [r.keyframes, r.options])).toEqual([
       [
         [{ opacity: 0, translate: "0 4px" }, { opacity: 1, translate: "0 0" }],

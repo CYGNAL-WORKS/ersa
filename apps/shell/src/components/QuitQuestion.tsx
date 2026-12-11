@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { t } from "../catalog";
 import type { Exit } from "../theme/motion";
 import { Button } from "./Button";
 import "./QuitQuestion.css";
@@ -63,23 +64,18 @@ export function QuitQuestion({ busy, onQuit, onCancel, quitting = false, failed,
       ref={drawn}
       tabIndex={-1}
       className="quit-question"
-      aria-label="Quit Ersa?"
+      aria-label={t("quit.title")}
       aria-describedby="quit-question-detail"
       aria-busy={quitting}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !quitting) onCancel();
       }}
     >
-      <p className="quit-question-title">Quit Ersa?</p>
+      <p className="quit-question-title">{t("quit.title")}</p>
       <p className="quit-question-detail" id="quit-question-detail">
-        {busy === undefined ? (
-          <>Ersa could not count the sessions. Any session working or waiting for you will stop. Closing the window instead keeps them running.</>
-        ) : (
-          <>
-            <span className="quit-question-count">{busy}</span> {busy === 1 ? "session is" : "sessions are"} working or waiting for you, and will stop.
-            Closing the window instead keeps {busy === 1 ? "it" : "them"} running.
-          </>
-        )}
+        {busy === undefined
+          ? t("quit.uncountedError")
+          : t("quit.busyDetail", { count: busy, number: <span className="quit-question-count">{busy}</span> })}
       </p>
       {failed !== undefined && (
         <p className="problem" role="alert">
@@ -88,10 +84,10 @@ export function QuitQuestion({ busy, onQuit, onCancel, quitting = false, failed,
       )}
       <div className="quit-question-actions">
         <Button onClick={onQuit} disabled={quitting}>
-          {quitting ? "Quitting…" : "Quit"}
+          {t(quitting ? "quit.quittingProgress" : "quit.quitButton")}
         </Button>
         <Button ref={cancel} onClick={onCancel} disabled={quitting} force={forceCancelFocus ? "focus" : undefined}>
-          Cancel
+          {t("quit.cancelButton")}
         </Button>
       </div>
     </section>

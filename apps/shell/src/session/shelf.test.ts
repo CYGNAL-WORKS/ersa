@@ -7,6 +7,7 @@ import { follow } from "./follow";
 import { type ShelfShown, type ShelfShows, shelfAfter, shelfFollowing, shelfOf, shelfTone, shownAfter, shownRequest } from "./shelf";
 import { sharedSubscriptions } from "./subscriptions";
 import { EVENT_VERSION, apply, emptyTranscript } from "./transcript";
+import { t } from "../catalog";
 
 const flags = { default_to_no: false, suppress_always_allow: false, requires_user_interaction: false, classifier_approvable: false };
 const permission = (request_id: string, more: Partial<Extract<Event, { type: "permission.requested" }>> = {}): Event => ({
@@ -188,7 +189,7 @@ describe("what the shelf shows", () => {
     // Its event is not among those held: Core let go of the earliest events, where it was.
     const afterGap: SessionView = {
       ...viewOf([]),
-      transcript: { lastSeq: 40, items: [{ kind: "notice", key: "earlier:30", message: "Earlier events of this session are no longer held." }] },
+      transcript: { lastSeq: 40, items: [{ kind: "notice", key: "earlier:30", message: t("transcript.earlierGoneNote") }] },
     };
     const late = apply(afterGap.transcript, envelope(permission("r2"), 41));
     expect(shelfOf({ ...afterGap, transcript: late }, pending(["permission", "r1"], ["permission", "r2"]))).toEqual({
