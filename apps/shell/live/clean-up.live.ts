@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { type Ersa, expect, test } from "./harness";
+import { type Ersa, expect, test, titleMenuItem } from "./harness";
 
 // The Clean up list in the running window (#545; FLOW-CLEAN-UP, steps 5 to 7; R16 to R18), against a real Core, a
 // real git repository and the stand-in backend. A leftover workspace can't be made here: Core counts a workspace as one
@@ -42,8 +42,7 @@ async function projectWithSession(ersa: Ersa) {
 async function openStorage(page: Page) {
   const arrange = page.getByRole("navigation", { name: "Rail" }).getByRole("button", { name: "Arrange sessions" });
   await expect(arrange).toBeEnabled({ timeout: 60_000 });
-  await arrange.click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await (await titleMenuItem(page, "File", "Settings")).click();
   const list = page.getByRole("region", { name: "Clean up list" });
   await expect(list).toBeVisible();
   return list;

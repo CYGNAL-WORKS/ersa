@@ -52,7 +52,7 @@ import { useSettings } from "./session/settings";
 import { useCleanUp } from "./session/cleanupList";
 import { useResumeList } from "./session/resumeList";
 import { TitleBar } from "./components/TitleBar";
-import { TitleMenu } from "./components/TitleMenu";
+import { focusMenuButton, menuButton, TitleMenu } from "./components/TitleMenu";
 import type { WindowControl } from "./core/window";
 import { type RawLogReader, type RawLogView, readRawLog } from "./session/rawLog";
 import { type Changeable, type Changes, NO_CHANGES, changeAnswered, changeSent, changeSession, isChangeable, refusalSeen, runs } from "./session/change";
@@ -131,7 +131,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // what the window knows of the active session.
   const [{ activeId, composing, starting, fresh, page, resumes }, dispatch] = useReducer(stage, initialStage);
   // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
-  // The settings page; FLOW-RESUME-SESSION-R37).
+  // The settings page; FLOW-RESUME-SESSION-R46).
   const onPage = page !== undefined;
   // As it is when a bring-in answers, which may be after the user left the Resume list.
   const pageNow = useRef(page);
@@ -941,17 +941,17 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     if (page === "settings" && reached) readCleanUp.current();
   }, [page, reached]);
   // Resume a session reads the Resume list each time it is taken, the list showing or not (FLOW-RESUME-SESSION-R34,
-  // R37): `resumes` counts the times.
+  // R46): `resumes` counts the times.
   const resumeShows = page === "resume";
   const readResume = resumeList.read;
   useEffect(() => {
     if (resumeShows) void readResume();
   }, [resumeShows, resumes, readResume]);
   // Escape with the search field empty, or Cancel: what stands behind the list shows, and keyboard focus goes back to
-  // the arrange button, or stays with the window while that button is unavailable (R37). Moved before the list goes,
-  // so focus never falls out of the window on the way.
+  // the Menu button, whose File menu showed it and which is never unavailable. Moved before the list goes, so focus
+  // never falls out of the window on the way.
   const leaveResume = () => {
-    document.querySelector<HTMLElement>('.rail-arrange:not([aria-disabled="true"])')?.focus({ preventScroll: true });
+    focusMenuButton();
     dispatch({ type: "back" });
   };
   // A row chosen (R35): Core brings the session in, starting nothing, and it opens in place of the list; or Core
@@ -1222,10 +1222,6 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
             newSectionUnavailable: sectionsUnavailable(sections.view),
             onReset: () => arrange(RESET_PATCH),
             onAllSessions: () => dispatch({ type: "allSessions" }),
-            workbenchOpen: workbench.open,
-            onDeveloperPane: () => workbench.setOpen(!workbench.open),
-            onSettings: () => dispatch({ type: "settings" }),
-            onResume: () => dispatch({ type: "resume" }),
           }}
         />
         <div className="rail-body">
@@ -1328,7 +1324,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
       )}
       {page === "resume" && (
         // As the sessions page: the stage behind is hidden and out of reach, its session still active
-        // (FLOW-RESUME-SESSION-R37).
+        // (FLOW-RESUME-SESSION-R46).
         <main className="stage" inert={behind}>
           <ErrorBoundary what={t("resumeList.boundaryName")}>
             <ResumeList
@@ -1535,7 +1531,8 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
         inert={behind}
         onResize={workbench.resize}
         onClose={() => workbench.setOpen(false)}
-        focusAfterClose={() => document.querySelector<HTMLElement>(".rail-arrange")}
+        // Closed from inside, keyboard focus goes to the Menu button, whose View menu opens and closes it.
+        focusAfterClose={menuButton}
       >
         {/* Until the reader has the new session's lines the pane shows none of the one left (FLOW-READ-RAW-LOG-R04). */}
         <DeveloperPane session={shownId} view={rawLog?.session === shownId ? rawLog : undefined} backend={rawLogBackend}

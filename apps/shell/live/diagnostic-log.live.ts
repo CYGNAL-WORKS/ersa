@@ -1,4 +1,4 @@
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 
 // Open diagnostic log in the running window (#571; FLOW-READ-RAW-LOG-R13). Every live check's window is a debug build
 // attached to a labeled endpoint, where Ersa has no diagnostic log of its own: the button is in the developer pane's
@@ -10,8 +10,7 @@ test("Open diagnostic log is unavailable in a window attached to a label, and sa
   const rail = page.getByRole("navigation", { name: "Rail" });
   const arrange = rail.getByRole("button", { name: "Arrange sessions" });
   await expect(arrange).toBeEnabled({ timeout: 60_000 });
-  await arrange.click();
-  await page.getByRole("menuitemcheckbox", { name: "Developer pane" }).click();
+  await (await titleMenuItem(page, "View", "Developer pane")).click();
   const pane = page.getByRole("complementary", { name: "Developer" });
   await expect(pane).toBeVisible();
 

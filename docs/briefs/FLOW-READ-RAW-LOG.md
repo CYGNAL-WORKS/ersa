@@ -17,11 +17,11 @@ Claude Desktop has no such pane, so nothing here follows it. The pane reads as t
 
 ## Trigger
 
-The user chooses Developer pane in the arrange menu (`LAY-SHELL`, The workbench).
+The user chooses Developer pane in the title bar's View menu (`LAY-SHELL`, The workbench).
 
 ## Steps
 
-1. The workbench opens at the right of the window with the developer pane in it, and the menu item is marked. Choosing the item again, or the pane's Close, closes the workbench, and keyboard focus that was inside it goes to the arrange button. Ersa remembers whether it was open, and how wide, the next time it starts.
+1. The workbench opens at the right of the window with the developer pane in it, and the menu item is marked. Choosing the item again, or the pane's Close, closes the workbench, and keyboard focus that was inside it goes to the Menu button. Ersa remembers whether it was open, and how wide, the next time it starts.
 2. The pane lists the active session's raw log, oldest line first: when the line crossed, which way it went (from the backend, or to it), and the line's start, one line to a row.
 3. While the session runs, new lines join the end and the list follows them. Once the user scrolls away from the end, the list stays where they are reading and offers Jump to latest, which says how many lines have arrived since, once any has.
 4. The user selects a row. Beneath the list the pane shows that line whole, laid out with indentation when it is JSON, with Copy, which copies the line as it crossed. The line stays selected, and its detail open, until the user closes it or selects another.
@@ -45,7 +45,7 @@ The user chooses Developer pane in the arrange menu (`LAY-SHELL`, The workbench)
 
 ## Requirements
 
-- **FLOW-READ-RAW-LOG-R01**: When the user chooses Developer pane in the arrange menu while the workbench is closed, Ersa shall open the workbench with the developer pane; when they choose it while the workbench is open, or choose the pane's Close, Ersa shall close the workbench, moving keyboard focus to the arrange button when it was inside the workbench. The menu item shall be marked while the workbench is open.
+- ~~**FLOW-READ-RAW-LOG-R01**~~: retired 2026-12-10 (Developer pane moves from the arrange menu to the title bar's View menu, and focus goes to the Menu button), replaced by R27.
 - **FLOW-READ-RAW-LOG-R02**: Ersa shall keep whether the workbench is open, and its width, across restarts, starting with it closed when neither has been kept; when it can't keep them it shall leave the workbench as the user set it and say nothing.
 - **FLOW-READ-RAW-LOG-R03**: While the developer pane is open, Ersa shall list the active session's raw log oldest first, each line as one row with the time it crossed in the user's local time to the millisecond, its direction, and the start of its text, and shall give each row's direction in words to assistive technology.
 - **FLOW-READ-RAW-LOG-R04**: When the active session changes while the pane is open, Ersa shall list the new active session's raw log from the first line Core holds, with no line selected, and shall show no line of the session it left.
@@ -71,6 +71,7 @@ The user chooses Developer pane in the arrange menu (`LAY-SHELL`, The workbench)
 - **FLOW-READ-RAW-LOG-R24**: With keyboard focus in the list and a selected line the list does not show, Down shall select the nearest line listed after it and Up the nearest listed before it; where no line is listed that way, each shall select the nearest listed line.
 - **FLOW-READ-RAW-LOG-R25**: While the pane says that the diagnostic log could not be opened (R13) and a read of the raw log is failing (R15), it shall say both, neither in place of the other.
 - **FLOW-READ-RAW-LOG-R26**: The pane shall go on saying that the diagnostic log could not be opened until the user's next press or key in the pane's toolbar, list or detail, a change of active session, or the user closing the workbench, whichever comes first.
+- **FLOW-READ-RAW-LOG-R27**: When the user chooses Developer pane in the title bar's View menu while the workbench is closed, Ersa shall open the workbench with the developer pane; when they choose it while the workbench is open, or choose the pane's Close, Ersa shall close the workbench, moving keyboard focus to the Menu button when it was inside the workbench. The menu item shall be marked while the workbench is open.
 
 ## Out of scope
 
@@ -88,6 +89,7 @@ The user chooses Developer pane in the arrange menu (`LAY-SHELL`, The workbench)
 
 ## Changes
 
+- 2026-12-10: planning for #953 (the arrange menu gives up Developer pane): R01 retired for R27, which names the title bar's View menu and sends keyboard focus to the Menu button; the rest of R01 is unchanged. The Trigger and step 1 follow. R27 added, R01 retired; the tests that cited R01 lose their citation until #953 cites R27.
 - 2026-12-10: for #547: the open question on the pane's opener is closed. Developer pane moves to the title bar's View menu, as Claude Desktop's panes are in its View menu (`LAY-SHELL`, The title bar; `claude-desktop/title-bar-menus-2026-12-10.txt`). The Trigger, step 1 and R01 still name the arrange menu, which holds the item until the title bar is built; the ticket that takes the item out of the arrange menu retires R01 on its branch for a requirement naming the View menu, with keyboard focus going to the Menu button where R01 sends it to the arrange button, and rewords the Trigger and step 1. No requirement IDs changed.
 - 2026-11-29: for ADR 0045 and FLOW-RESUME-SESSION-R37: the Resume list fills the transcript area as the sessions page and the settings page do, so the variation on those two pages names it too. No requirement IDs changed.
 - 2026-11-25: from #571 inbox, one line with three findings. Calls the owner can overrule. (1) The pane had one problem line for two problems, and nothing said which shows when both stand or when the second goes. As built, the open's failure showed in place of the read's, which could hide for good a read that began to fail after it, and it stayed until a later open worked or the pane closed, so with no diagnostic log to open it never went. Both now show, the read's first and the open's on its own line beneath (R25): nothing is hidden, and R15 stands as worded. The open's line goes at the user's next press or key in the pane, at a change of active session, or when the user closes the workbench (R26), since nothing tries the open again; this is the composer's status line's rule for a failure the user caused, widened from the next related action to the next action, because the line lies over the list's rows. (2) R13's live check can't open the file: every live-check window is attached to a labeled endpoint, where R13 makes the button unavailable, and a live check should start no other app. The live check covers the unavailable state, and the open is checked by hand in a window that is not attached, as `docs/agents/live-checks.md` now says. (3) The toolbar could not keep the field's least width at the workbench's least width, and the window allows a workbench far narrower: 176 px at the window's least. As built, the field gave way, and once it could give no more the button ran past the pane's edge: in a window under about 850 px with the longest count. The toolbar now breaks in two by the pane's width alone, the button on a second row (`WORKBENCH.md`, The toolbar), so nothing is cut and nothing moves while the user types. R25 and R26 added; no requirement retired or reworded.

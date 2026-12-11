@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // The settings page in the window (LAY-SHELL, The settings page; FLOW-CLEAN-UP, Storage) against a fake Core:
-// Settings in the arrange menu, what the page hides and keeps behind it, and Archive inactive sessions read from and
+// Settings in the title bar's File menu, what the page hides and keeps behind it, and Archive inactive sessions read from and
 // written to Core's settings.
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { titleMenuItem } from "./components/TitleMenu.testing";
 import type { Attachment, CoreClient, Method } from "./core/client";
 import { mergePatch } from "./session/settings";
 import type { CoreHelloResult, Session, Workspace } from "./protocol/core-api.gen";
@@ -102,8 +103,7 @@ function arrangeItems() {
 }
 
 async function openSettings() {
-  arrangeItems();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+  fireEvent.click(titleMenuItem("File", "Settings"));
   await settle();
 }
 
@@ -117,12 +117,9 @@ async function choose(label: string) {
 }
 
 describe("the settings page", () => {
-  it("opens from the arrange menu's last item, Settings, after Developer pane", async () => {
+  it("opens from Settings in the title bar's File menu", async () => {
     await start(fakeCore());
-    const items = arrangeItems();
-    expect(items.at(-1)?.textContent).toBe("Settings");
-    expect(items.at(-2)?.textContent).toBe("Developer pane");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(titleMenuItem("File", "Settings"));
     await settle();
     const page = settingsPage()!;
     expect(within(page).getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
@@ -237,8 +234,7 @@ describe("Archive inactive sessions", () => {
     expect(problem.textContent).toContain("not a choice");
   });
 
-  // Until the settings are read the arrange button waits, so the page can't open on a setting still loading: its
-  // look while loading is the component's and the gallery's.
+  // The page's look while the settings are still being read is the component's and the gallery's.
   it("says why when the settings can't be read, and offers no choice", async () => {
     await start(fakeCore({}, { read: () => Promise.reject({ kind: "rpc", error: { code: -32603, message: "settings.get: the settings file is damaged" } }) }));
     await openSettings();

@@ -379,7 +379,7 @@ const datedTree: Parameters<typeof RailTree>[0] = {
 };
 
 /** The rail's top row as the window draws it, with the arrange button beside New session. */
-const arrange = { arrangement: { groupBy: "project", sortBy: "created", show: "active" }, onGroupBy: () => {}, onSortBy: () => {}, onShow: () => {}, onNewSection: () => {}, onReset: () => {}, onAllSessions: () => {}, workbenchOpen: true, onDeveloperPane: () => {}, onSettings: () => {}, onResume: () => {} } as const;
+const arrange = { arrangement: { groupBy: "project", sortBy: "created", show: "active" }, onGroupBy: () => {}, onSortBy: () => {}, onShow: () => {}, onNewSection: () => {}, onReset: () => {}, onAllSessions: () => {} } as const;
 
 /** One project, for the states of a heading and its tiles. */
 const ersaOnly: Parameters<typeof RailTree>[0] = {
@@ -1090,7 +1090,7 @@ function FirstSend({ held }: { held?: number }) {
 /** Room beneath a specimen for a chip's open choices, which lie over what follows. */
 const room = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** Room beneath for the arrange menu, open. */
-const arrangeRoom = (node: ReactNode) => <div className="gallery-room gallery-room-menu">{node}</div>;
+const arrangeRoom = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** The workbench open at the right of a region standing in for the window beside the rail, in a resize edge's state. */
 const workbench = (force?: "hover" | "pressed" | "focus", body?: ReactNode, tall = false) => (
   <div className={tall ? "gallery-workbench gallery-workbench-tall" : "gallery-workbench"}>

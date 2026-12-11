@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 import { encodeCwd } from "./real-claude";
 
 // Ersa lists only its own sessions (#706; FLOW-RESUME-SESSION-R24, R34, R35): a folder that holds a conversation had in
@@ -51,8 +51,7 @@ test("a project added with a conversation from the CLI brings no tile, and the R
   await ersa.shot("added");
 
   // The conversation is on the Resume list, under its project.
-  await rail.getByRole("button", { name: "Arrange sessions" }).click();
-  await page.getByRole("menuitem", { name: "Resume a session" }).click();
+  await (await titleMenuItem(page, "File", "Resume a session")).click();
   const list = page.locator(".resume-list");
   await expect(list.getByRole("heading", { name: "Resume a session" })).toBeVisible();
   const row = list.getByRole("button", { name: /Tidy the changelog from the terminal/ });

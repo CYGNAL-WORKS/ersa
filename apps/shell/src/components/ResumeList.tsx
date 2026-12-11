@@ -16,7 +16,7 @@ import "./SessionsPage.css";
 import "./ResumeList.css";
 
 /**
- * The Resume list (FLOW-RESUME-SESSION-R34, R35, R37; docs/design/RAIL.md, The Resume list): the sessions a backend
+ * The Resume list (FLOW-RESUME-SESSION-R34, R35, R46; docs/design/RAIL.md, The Resume list): the sessions a backend
  * holds for the user's projects that Ersa does not, newest first, with a search field and Cancel. Choosing a row
  * resumes the session; the window brings it in and opens it.
  */
@@ -45,14 +45,14 @@ export function ResumeList({
   localHost?: string;
   hostNames?: Readonly<Record<string, string>>;
   backends?: Backends;
-  /** Changes each time Resume a session is taken, which puts keyboard focus in the search field again (R37). */
+  /** Changes each time Resume a session is taken, which puts keyboard focus in the search field again (R46). */
   resumes: number;
   /** The row being brought in, by `rowKey`: every row and Cancel wait, and Escape does nothing (R35). */
   bringing?: string;
   /** The last refusal and its row, by `rowKey`, said beneath that row (R35). */
   refused?: { key: string; message: string };
   onChoose: (session: OutsideSession) => void;
-  /** Escape with the field empty, or Cancel: what stands behind the list shows again (R37). */
+  /** Escape with the field empty, or Cancel: what stands behind the list shows again (R46). */
   onBack: () => void;
   /** For the gallery: a fixed now, the search field's text, and a row's pointer or keyboard state. */
   now?: Date;
@@ -67,7 +67,7 @@ export function ResumeList({
   const busy = bringing !== undefined;
   const headingId = useId();
 
-  // Focus goes to the search field when the list shows and each time Resume a session is taken again (R37). The
+  // Focus goes to the search field when the list shows and each time Resume a session is taken again (R46). The
   // gallery's entries take none.
   const field = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {

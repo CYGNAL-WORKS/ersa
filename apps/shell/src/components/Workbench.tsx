@@ -51,7 +51,7 @@ export function Workbench({
   onResize: (width: number, keep: boolean) => void;
   /** The pane's Close. */
   onClose: () => void;
-  /** Where keyboard focus goes when the workbench closes with focus inside it: the arrange button (R01). */
+  /** Where keyboard focus goes when the workbench closes with focus inside it: the Menu button (FLOW-READ-RAW-LOG-R27). */
   focusAfterClose: () => HTMLElement | null | undefined;
   /** For the gallery: the resize edge under the pointer, being dragged, or with keyboard focus. */
   force?: "hover" | "pressed" | "focus";
@@ -78,7 +78,7 @@ export function Workbench({
       ease.change(el, eases, { from: 0, steady: pane.current ?? undefined });
       return;
     }
-    // Focus inside never falls to the window: it goes to the arrange button before the workbench is out of reach.
+    // Focus inside never falls to the window: it goes to the Menu button before the workbench is out of reach.
     if (el.contains(document.activeElement)) focusAfterClose()?.focus({ preventScroll: true });
     // The edge and the window move its width with no ease, so it closes from the width it is drawn at now.
     ease.change(el, eases, { from: el.getBoundingClientRect().width, to: 0, steady: pane.current ?? undefined, onClosed: () => setShown(false) });

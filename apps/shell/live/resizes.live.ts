@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { settled } from "../e2e/settled";
-import { expect, test } from "./harness";
+import { expect, test, titleMenuItem } from "./harness";
 import { heldSize, holdNextEase, letEaseGo } from "./held";
 
 // What resizes in the running window (#817; DESIGN.md, Motion: Resize): a project's tiles, a tool card's open part and
@@ -69,8 +69,7 @@ test("a project's tiles, a tool card and the workbench ease open and closed, and
 
   // The workbench opening: held a tenth of the way, it is part-way to its width.
   await holdNextEase(page, ".workbench", EARLY);
-  await rail.getByRole("button", { name: "Arrange sessions" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Developer pane" }).click();
+  await (await titleMenuItem(page, "View", "Developer pane")).click();
   const opening = await heldSize(page, "width");
   const widest = Number(await page.getByRole("separator", { name: "Resize workbench" }).getAttribute("aria-valuenow"));
   expect(opening).toBeGreaterThan(0);

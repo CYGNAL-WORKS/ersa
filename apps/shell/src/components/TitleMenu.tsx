@@ -4,6 +4,18 @@ import { t } from "../catalog";
 import { IconButton } from "./Icon";
 import { Menu, type MenuClose, type MenuEntry } from "./Menu";
 
+/** The Menu button's class, by which the window finds it to give it focus (`menuButton`). */
+const MENU_BUTTON = "title-bar-menu-button";
+
+/**
+ * The Menu button, where keyboard focus goes back from what its menu showed, such as the Resume list and the workbench.
+ * The window has one, and it is never unavailable.
+ */
+export const menuButton = () => document.querySelector<HTMLElement>(`.${MENU_BUTTON}`);
+
+/** Gives the Menu button keyboard focus. */
+export const focusMenuButton = () => menuButton()?.focus({ preventScroll: true });
+
 /** What the menu shows: File and View, or File or View alone, as Alt+F and Alt+V open them. */
 export type TitleMenuShows = "all" | "file" | "view";
 
@@ -147,6 +159,7 @@ export function TitleMenu({ keys = true, force, initial, ...actions }: TitleMenu
     <div className="title-bar-menu" style={{ anchorName: anchor } as CSSProperties}>
       <IconButton
         ref={button}
+        className={MENU_BUTTON}
         icon={MenuIcon}
         size="icon-sm"
         label={t("titleBar.menuButton")}

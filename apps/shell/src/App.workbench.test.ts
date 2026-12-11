@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// The workbench in the window (FLOW-READ-RAW-LOG, step 1; R01, R02, R16) against a fake Core: Developer pane in the
-// arrange menu, the pane's Close, the open state and width kept in Core's settings, and the resize edge.
+// The workbench in the window (FLOW-READ-RAW-LOG, step 1; R27, R02, R16) against a fake Core: Developer pane in the
+// title bar's View menu, the pane's Close, the open state and width kept in Core's settings, and the resize edge.
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { titleMenuButton, titleMenuItem } from "./components/TitleMenu.testing";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
 import { mergePatch } from "./session/settings";
 import type { CoreHelloResult } from "./protocol/core-api.gen";
@@ -71,11 +72,8 @@ const rail = () => screen.getByRole("navigation", { name: "Rail" });
 const arrangeButton = () => within(rail()).getByRole("button", { name: "Arrange sessions" });
 const workbench = () => screen.queryByRole("complementary", { name: "Developer" });
 const edge = () => screen.getByRole("separator", { name: "Resize workbench" });
-/** Opens the arrange menu and returns its Developer pane item. */
-function developerPane() {
-  fireEvent.click(arrangeButton());
-  return screen.getByRole("menuitemcheckbox", { name: "Developer pane" });
-}
+/** Opens the title bar's View menu and returns its Developer pane item. */
+const developerPane = () => titleMenuItem("View", "Developer pane");
 
 // The design's tokens as the page has them, and a window whose region beside the rail is `shared` pixels wide.
 let shared = 1200;
@@ -96,24 +94,16 @@ afterEach(() => {
 });
 
 describe("opening and closing the workbench", () => {
-  // verifies: FLOW-READ-RAW-LOG-R01
-  it("opens from Developer pane in the arrange menu, marks the item while open, and closes when it is chosen again", async () => {
+  // verifies: FLOW-READ-RAW-LOG-R27
+  it("opens from Developer pane in the title bar's View menu, marks the item while open, and closes when it is chosen again", async () => {
     await start(fakeCore());
     expect(workbench()).toBeNull();
     const item = developerPane();
     expect(item.getAttribute("aria-checked")).toBe("false");
-    // Resume a session, Developer pane and then Settings are the menu's last items, apart from the rest (LAY-SHELL, The
-    // arrange button).
-    const items = screen.getAllByRole("menu")[0]!.querySelectorAll("li");
-    expect(items[items.length - 2]?.textContent).toBe("Developer pane");
-    expect(items[items.length - 1]?.textContent).toBe("Settings");
-    expect(items[items.length - 3]?.textContent).toBe("Resume a session");
-    expect(items[items.length - 4]?.getAttribute("role")).toBe("separator");
     fireEvent.click(item);
     expect(workbench()).not.toBeNull();
     expect(within(workbench()!).getByRole("heading", { name: "Developer" })).toBeTruthy();
 
-    // Opened once: a second press of the arrange button would close it again.
     const again = developerPane();
     expect(again.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(again);
@@ -121,18 +111,18 @@ describe("opening and closing the workbench", () => {
     expect(developerPane().getAttribute("aria-checked")).toBe("false");
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
-  it("closes from the pane's Close, and keyboard focus that was inside goes to the arrange button", async () => {
+  // verifies: FLOW-READ-RAW-LOG-R27
+  it("closes from the pane's Close, and keyboard focus that was inside goes to the Menu button", async () => {
     await start(fakeCore());
     fireEvent.click(developerPane());
     const close = within(workbench()!).getByRole("button", { name: "Close" });
     close.focus();
     fireEvent.click(close);
     expect(workbench()).toBeNull();
-    expect(document.activeElement).toBe(arrangeButton());
+    expect(document.activeElement).toBe(titleMenuButton());
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
+  // verifies: FLOW-READ-RAW-LOG-R27
   it("leaves keyboard focus where it is when the workbench closes with focus outside it", async () => {
     await start(fakeCore({ workbench: { open: true } }));
     const close = within(workbench()!).getByRole("button", { name: "Close" });
@@ -143,7 +133,7 @@ describe("opening and closing the workbench", () => {
     expect(document.activeElement).toBe(newSession);
   });
 
-  // verifies: FLOW-READ-RAW-LOG-R01
+  // verifies: FLOW-READ-RAW-LOG-R27
   it("stays while the sessions page shows", async () => {
     await start(fakeCore());
     fireEvent.click(developerPane());

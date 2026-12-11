@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { titleMenuItem } from "./components/TitleMenu.testing";
 import type { Attachment, CoreClient, Method } from "./core/client";
 import type { CleanupInspectResult, CleanupItem, CoreHelloResult, Session, Workspace } from "./protocol/core-api.gen";
 
@@ -128,8 +129,7 @@ async function openStorage(core: ReturnType<typeof fakeCore>) {
   render(createElement(App, { client: core.client }));
   await settle();
   await settle();
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+  fireEvent.click(titleMenuItem("File", "Settings"));
   for (let i = 0; i < 4; i++) await settle();
 }
 

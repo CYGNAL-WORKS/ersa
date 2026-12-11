@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { endTree, expect, test } from "./harness";
+import { endTree, expect, test, titleMenuItem } from "./harness";
 import { CHEAPEST_MODEL, claudeConfigDir, encodeCwd } from "./real-claude";
 
 /**
@@ -21,7 +21,7 @@ function runCli(command: string, cwd: string, env: NodeJS.ProcessEnv, ms: number
   });
 }
 
-// The Resume list with real Claude Code (#705; FLOW-RESUME-SESSION-R34, R35, R37): a session the CLI ran in a
+// The Resume list with real Claude Code (#705; FLOW-RESUME-SESSION-R34, R35, R46): a session the CLI ran in a
 // project's folder, which Ersa holds no session for, is on the Resume list, and choosing it shows its transcript with
 // nothing started.
 test.use({ backend: "claude" });
@@ -54,8 +54,7 @@ test("a session the CLI ran in a project's folder is on the Resume list, and cho
   const recordPath = path.join(records, record!);
   writeFileSync(recordPath, readFileSync(recordPath, "utf8").replaceAll('"entrypoint":"sdk-cli"', '"entrypoint":"cli"'));
 
-  await rail.getByRole("button", { name: "Arrange sessions" }).click();
-  await page.getByRole("menuitem", { name: "Resume a session" }).click();
+  await (await titleMenuItem(page, "File", "Resume a session")).click();
   const list = page.locator(".resume-list");
   await expect(list.getByRole("heading", { name: "Resume a session" })).toBeVisible();
   await expect(list.getByRole("searchbox", { name: "Search sessions to resume" })).toBeFocused();

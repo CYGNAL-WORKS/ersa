@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropAnimations, ended, fakeAnimations, motionSetting } from "./theme/motion/testing";
 import { App } from "./App";
+import { titleMenuItem } from "./components/TitleMenu.testing";
 import { mergePatch } from "./session/settings";
 import type { Attachment, CoreClient, CoreEvent, Method } from "./core/client";
 import type { DragDrop, ShellControl } from "./core/shell";
@@ -2854,8 +2855,11 @@ describe("a send that settles while another session shows", () => {
     await settle();
     await settle();
     fireEvent.change(words(), { target: { value: "Half a thought" } });
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    // View all is the arrange menu's; Resume a session and Settings are the title bar's File menu's.
+    if (item === "View all") {
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "Arrange sessions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    } else fireEvent.click(titleMenuItem("File", item));
     await settle();
     await settle();
     await show("s2");
