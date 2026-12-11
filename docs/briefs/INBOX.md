@@ -15,3 +15,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
+- [ ] 2026-12-10 FLOW-CLOSE-AND-QUIT: the open question on a failed quit's wording quotes "Ersa did not quit:" and says the Shell's reasons after it still name Core and wait for #159. This branch builds #159: the question now says "Ersa didn't quit." and then the reason, and the Shell's quit command returns no reason of its own, so the open question can close.
