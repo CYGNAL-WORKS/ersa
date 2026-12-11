@@ -1,9 +1,7 @@
 import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Sending } from "../session/follow";
+import { t } from "../catalog";
 import { Button } from "./Button";
-
-/** Says how to rename, to a pointer's tooltip and to a screen reader. */
-const RENAME_HINT = "Double-click, or press Enter or F2, to rename";
 import "./SessionTitle.css";
 
 interface SessionTitleProps {
@@ -180,8 +178,8 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
           data-editable={editable || undefined}
           data-force={editable ? force : undefined}
           tabIndex={editable ? 0 : undefined}
-          title={editable ? RENAME_HINT : undefined}
-          aria-description={editable ? RENAME_HINT : undefined}
+          title={editable ? t("transcript.rename.hint") : undefined}
+          aria-description={editable ? t("transcript.rename.hint") : undefined}
           onDoubleClick={edit}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === "F2") {
@@ -201,7 +199,7 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
     <>
       <form
         className="session-heading-form"
-        aria-label="Rename the session"
+        aria-label={t("transcript.rename.formLabel")}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -210,7 +208,7 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
         <input
           ref={field}
           className="session-heading-input"
-          aria-label="Session title"
+          aria-label={t("rail.tile.titleLabel")}
           value={draft}
           readOnly={busy}
           data-force={force}
@@ -222,12 +220,12 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
         <Button type="submit" disabled={busy || disabled || draft.trim() === ""}>
           {/* Both labels share one cell, so the button keeps its width and nothing beside it moves. */}
           <span className="session-heading-label">
-            <span data-shown={!busy || undefined}>Save</span>
-            <span data-shown={busy || undefined}>Saving…</span>
+            <span data-shown={!busy || undefined}>{t("transcript.rename.saveButton")}</span>
+            <span data-shown={busy || undefined}>{t("transcript.rename.savingProgress")}</span>
           </span>
         </Button>
         <Button disabled={busy} onClick={close}>
-          Cancel
+          {t("transcript.rename.cancelButton")}
         </Button>
         <span className="session-heading-state">{children}</span>
         {renaming?.state === "failed" && (

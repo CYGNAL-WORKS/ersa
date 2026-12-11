@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { t } from "../catalog";
 import "./ErrorBoundary.css";
 
 interface ErrorBoundaryProps {
@@ -32,7 +33,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error?: Error
       return (
         <div className="error-boundary">
           <p className="problem" role="alert">
-            {this.props.what} could not be shown: {this.state.error.message}
+            {t("errors.notShownError", { what: this.props.what })} {this.state.error.message}
           </p>
           {this.props.action}
         </div>

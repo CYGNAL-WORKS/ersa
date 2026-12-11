@@ -154,9 +154,9 @@ export function effortChip(levels: readonly Choice[], effort: string | undefined
 function EffortChip({ backend, values, readOnly, chip }: { backend: BackendInfo; values: SessionValues; readOnly?: boolean; chip: ChipHandlers }) {
   const levels = effortsFor(backend, values.model);
   if (levels.length === 0) {
-    return <Chip name="Effort" reads={t("sessionControls.effort.noneLabel")} options={[]} {...chip} disabled />;
+    return <Chip name={t("sessionControls.effortLabel")} reads={t("sessionControls.effort.noneLabel")} options={[]} {...chip} disabled />;
   }
-  return <Chip name="Effort" {...effortChip(levels, values.effort, readOnly ?? false)} {...chip} />;
+  return <Chip name={t("sessionControls.effortLabel")} {...effortChip(levels, values.effort, readOnly ?? false)} {...chip} />;
 }
 
 /**
@@ -212,7 +212,7 @@ export function BackendButton({ backends, detectionFailed, value, onChoose, onOp
   if (backends === undefined) return <span className="backend-place" aria-hidden="true" />;
   return (
     <Chip
-      name="Backend"
+      name={t("sessionControls.backendLabel")}
       // With none chosen, none can run, and the danger glyph takes the mark's place.
       mark={<BackendMark backend={value ?? ""} />}
       value={value}
@@ -274,11 +274,11 @@ export function SessionControls({ hosts, localHostId, projects, backends, values
   }, [reading]);
 
   return (
-    <div className="session-controls" role="group" aria-label="Session controls">
+    <div className="session-controls" role="group" aria-label={t("sessionControls.name")}>
       {/* Where the session runs leads the row; how it runs, and the context ring, trail it. */}
       <div className="session-controls-where">
         <Chip
-          name="Host"
+          name={t("sessionControls.hostLabel")}
           icon={Monitor}
           value={values.host_id}
           // A session runs in a project, so a host with none has nothing to start yet.
@@ -289,7 +289,7 @@ export function SessionControls({ hosts, localHostId, projects, backends, values
           {...chip("host")}
         />
         <Chip
-          name="Project"
+          name={t("sessionControls.projectLabel")}
           icon={Folder}
           value={values.project_id}
           options={projects.filter((p) => p.host_id === values.host_id).map(projectOption)}
@@ -319,17 +319,17 @@ export function SessionControls({ hosts, localHostId, projects, backends, values
       </div>
       <div ref={how} className="session-controls-how">
         {backends === undefined ? (
-          <Chip name="Backend" placeholder={t("sessionControls.detectingBackendsProgress")} pending options={[]} onChoose={() => {}} disabled />
+          <Chip name={t("sessionControls.backendLabel")} placeholder={t("sessionControls.detectingBackendsProgress")} pending options={[]} onChoose={() => {}} disabled />
         ) : (
           <>
             {/* A backend that offers no choice of one has no chip for it: the backend decides. */}
             {backend && backend.models.length > 0 && (
-              <Chip name="Model" {...modelChip(backend.models, values.model)} {...chip("model")} />
+              <Chip name={t("sessionControls.modelLabel")} {...modelChip(backend.models, values.model)} {...chip("model")} />
             )}
             {backend && backend.efforts.length > 0 && <EffortChip backend={backend} values={values} readOnly={readOnly} chip={chip("effort")} />}
             {backend && backend.permission_modes.length > 0 && (
               <Chip
-                name="Permission mode"
+                name={t("sessionControls.permissionModeLabel")}
                 value={values.permission_mode}
                 options={modeOptions(backend.permission_modes)}
                 {...chip("permission_mode")}

@@ -9,6 +9,7 @@ import type { Decision } from "../session/answers";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { PermissionAnswers } from "./PermissionAnswers";
 import { Transcript } from "./Transcript";
+import { t } from "../catalog";
 
 const request: PermissionRequested = {
   type: "permission.requested",
@@ -86,7 +87,7 @@ describe("an answer Ersa can't tell reached the agent, while Ersa can't reach Co
   it("says only that Ersa is reconnecting, with the answers unavailable", () => {
     render(createElement(PermissionAnswers, { request, answer: { state: "unknown" }, live: false, onDecide: () => {} }));
     expect(screen.queryByText("Ersa can't tell whether your answer reached the agent. Answer again if this request is still waiting.")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("Reconnecting to Core…");
+    expect(screen.getByRole("status").textContent).toBe(t("rail.shelf.reconnectingNote"));
     expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

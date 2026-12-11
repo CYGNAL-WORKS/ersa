@@ -13,6 +13,8 @@ import type { Section } from "./lookup";
 
 export const enUS = {
   rail: {
+    // The rail's name for assistive technology.
+    name: "Rail",
     // The sessions page (LAY-SHELL, The sessions page). A row's time reads "Just now", "5 minutes ago", "Yesterday", then a date.
     sessionsPage: {
       sessionsHeading: "Sessions",
@@ -27,7 +29,7 @@ export const enUS = {
       minutesAgoLabel: { one: "{count} minute ago", other: "{count} minutes ago" },
       hoursAgoLabel: { one: "{count} hour ago", other: "{count} hours ago" },
       yesterdayLabel: "Yesterday",
-      // Names the page when it fails to draw: "The sessions page could not be shown:".
+      // Names the page when it fails to draw: "The sessions page couldn't be shown.".
       boundaryName: "The sessions page",
     },
     // The rail's top row.
@@ -75,7 +77,7 @@ export const enUS = {
       noActiveEmpty: "No active sessions.",
       noArchivedEmpty: "No archived sessions.",
       noSessionsEmpty: "No sessions.",
-      // Names the tree when it fails to draw: "The projects and sessions could not be shown:".
+      // Names the tree when it fails to draw: "The projects and sessions couldn't be shown.".
       boundaryName: "The projects and sessions",
     },
     // The Pinned group's heading and the date groups' (docs/design/RAIL.md, A group heading).
@@ -124,7 +126,7 @@ export const enUS = {
       reconnectedStatus: "Reconnected",
       // The reason beneath the foot's line when the handshake can't be read.
       handshakeError: "Ersa can't read the connection's handshake. This window may need updating.",
-      // Names the foot when it fails to draw: "The connection status could not be shown:".
+      // Names the foot when it fails to draw: "The connection status couldn't be shown.".
       boundaryName: "The connection status",
     },
     // A session's tile (docs/design/RAIL.md, A tile): line two's phrase, and the names of its marks.
@@ -186,7 +188,7 @@ export const enUS = {
       unarchiveError: "Ersa can't unarchive this session.",
       // The field the title becomes while it is renamed on the tile.
       titleLabel: "Session title",
-      // Names a tile when it fails to draw: "This session could not be shown:".
+      // Names a tile when it fails to draw: "This session couldn't be shown.".
       boundaryName: "This session",
       startingStatus: "Starting",
       // Heard, not shown: the working mark's name, since line two has no phrase for it.
@@ -279,7 +281,7 @@ export const enUS = {
       readError: "Ersa can't read this session's requests.",
       retryButton: "Retry",
       unknownNote: "This session is waiting on a request Ersa can't show here.",
-      // Names the shelf's contents when they fail to draw: "This request could not be shown:".
+      // Names the shelf's contents when they fail to draw: "This request couldn't be shown.".
       boundaryName: "This request",
       // A permission request's answers: the transcript's permission card offers the same ones (R27).
       denyButton: "Deny",
@@ -294,7 +296,7 @@ export const enUS = {
       // An answer sent that got no answer in time, or whose connection changed before Core said it was applied: never
       // said to have failed, as a message whose delivery is unknown (FLOW-SEND-MESSAGE-R15).
       answerUnknownNote: "Ersa can't tell whether your answer reached the agent. Answer again if this request is still waiting.",
-      reconnectingNote: "Reconnecting to Core…",
+      reconnectingNote: "Reconnecting…",
     },
   },
   transcript: {
@@ -310,9 +312,52 @@ export const enUS = {
     // Followed by the reason the subscription failed.
     streamFailedLabel: "Not receiving this session's events: {message}",
     retryButton: "Retry",
-    reconnectingProgress: "Reconnecting to Core…",
+    reconnectingProgress: "Reconnecting…",
     loadingProgress: "Loading…",
     nothingYetEmpty: "Nothing yet. Write to the agent below.",
+    // In the transcript's place while no session is open.
+    noSessionEmpty: "No session open. Start one from a project in the rail.",
+    // The session's lifecycle state, in the header (PROTO-AGENT-EVENTS, session.state).
+    state: {
+      startingStatus: "Starting",
+      workingStatus: "Working",
+      needsYouStatus: "Needs you",
+      idleStatus: "Idle",
+      disconnectedStatus: "Disconnected",
+      endedStatus: "Ended",
+      errorStatus: "Error",
+    },
+    // Renaming the session in the header. The field takes its name from the tile's.
+    rename: {
+      // The title's tooltip, and what assistive technology hears after it.
+      hint: "Double-click, or press Enter or F2, to rename",
+      formLabel: "Rename the session",
+      saveButton: "Save",
+      savingProgress: "Saving…",
+      cancelButton: "Cancel",
+    },
+    // A line where earlier events were dropped before this window read them.
+    earlierGoneNote: "Earlier events of this session are no longer held.",
+    // The session's events have a newer schema version than the window shows (PROTO-AGENT-EVENTS, Versioning).
+    outdatedWindowError: "This window is out of date and needs updating: this session's events use version {session}, and the window shows version {window}.",
+    // An event shown as a line in its place: one that can't be read, followed by what is wrong with it, and one of a
+    // type this window doesn't know.
+    unreadableEventNote: "An event this window couldn't read: {problem}.",
+    unknownEventNote: "An event this window doesn't show ({type}).",
+    // How the session ended; the last is for a reason this window doesn't know.
+    ended: {
+      stoppedNote: "Stopped.",
+      agentExitedNote: "The agent exited.",
+      failedNote: "The session ended with an error.",
+      otherNote: "Ended.",
+    },
+    // A turn that ended other than by finishing; the last is for an outcome this window doesn't know.
+    turn: {
+      failedNote: "The turn ended with an error.",
+      interruptedNote: "The turn was interrupted.",
+      turnLimitNote: "The turn stopped at its turn limit.",
+      endedEarlyNote: "The turn ended early.",
+    },
     // In place of the backend's own message when a message failed because the backend isn't signed in: the
     // backend's message names a command nobody using Ersa can run (FLOW-SIGN-IN-R16). {backend} is its label.
     notSignedInError: "{backend} wasn't signed in.",
@@ -416,6 +461,8 @@ export const enUS = {
   // (FLOW-NEW-SESSION-R23). That Ersa can't reach the sessions is said in the rail foot's words.
   composer: {
     name: "Composer",
+    // Names the composer when it fails to draw: "The composer couldn't be shown.".
+    boundaryName: "The composer",
     // In place of the box for an archived session, which opens read-only (FLOW-ARCHIVE-DELETE-SESSION, step 2).
     archived: {
       note: "This session is archived. Resume it to send a message.",
@@ -503,8 +550,24 @@ export const enUS = {
       togetherTooLargeError: "With the images before it, this is more than 10 MB, the most Ersa sends in one message.",
     },
   },
-  newSession: {},
+  newSession: {
+    // The new-session screen's name for assistive technology, and the wordmark above its composer.
+    name: "New session",
+    wordmark: "Ersa",
+    // The project has no folder of its own that a session could run in.
+    noWorkspaceError: "Ersa can't start a session in this project. Choose another project.",
+    // Names the screen when it fails to draw: "The new-session screen couldn't be shown.".
+    boundaryName: "The new-session screen",
+  },
   sessionControls: {
+    // The row's name for assistive technology, and each chip's: what it sets.
+    name: "Session controls",
+    hostLabel: "Host",
+    projectLabel: "Project",
+    backendLabel: "Backend",
+    modelLabel: "Model",
+    effortLabel: "Effort",
+    permissionModeLabel: "Permission mode",
     // The host chip's name for the host Ersa runs on.
     localHostLabel: "Local",
     // A host in the host chip's list that has no project to start a session in.
@@ -573,7 +636,7 @@ export const enUS = {
     settingsHeading: "Settings",
     // The section names, for assistive technology.
     sectionsLabel: "Settings sections",
-    // Names the page when it fails to draw: "The settings page could not be shown:".
+    // Names the page when it fails to draw: "The settings page couldn't be shown.".
     boundaryName: "The settings page",
     // A setting's chip while the settings are being read.
     loadingProgress: "Loading…",
@@ -678,7 +741,7 @@ export const enUS = {
     goneReason: "It's no longer in its project.",
     busyReason: "Its folder is busy. Try again once the work there is done.",
     notReadyReason: "Its folder isn't ready. Try again in a moment.",
-    // Names the list when it fails to draw: "The list of sessions to resume could not be shown:".
+    // Names the list when it fails to draw: "The list of sessions to resume couldn't be shown.".
     boundaryName: "The list of sessions to resume",
   },
   // The title bar across the window's top (LAY-SHELL, The title bar; CMP-TITLE-BAR).
@@ -754,7 +817,21 @@ export const enUS = {
     openLogUnavailableReason: "This build is attached to {label}, so it has no diagnostic log to open.",
     openLogError: "Ersa couldn't open the diagnostic log.",
   },
-  quit: {},
+  // The quit question (FLOW-CLOSE-AND-QUIT-R04).
+  quit: {
+    title: "Quit Ersa?",
+    // How many sessions would stop. {number} is the count set as a readout.
+    busyDetail: {
+      one: "{number} session is working or waiting for you, and will stop. Closing the window instead keeps it running.",
+      other: "{number} sessions are working or waiting for you, and will stop. Closing the window instead keeps them running.",
+    },
+    uncountedError: "Ersa couldn't count the sessions. Any session working or waiting for you will stop. Closing the window instead keeps them running.",
+    quitButton: "Quit",
+    quittingProgress: "Quitting…",
+    cancelButton: "Cancel",
+    // Followed by the reason.
+    failedError: "Ersa didn't quit.",
+  },
   trust: {
     // A project the user has not trusted, on its heading in the rail and in the project chip's list.
     notTrustedStatus: "Not trusted",
@@ -784,6 +861,8 @@ export const enUS = {
   },
   // Errors more than one area shows.
   errors: {
+    // In place of a part of the window that failed to draw, followed by the reason. {what} is that part's name.
+    notShownError: "{what} couldn't be shown.",
     // Why Core refused a request, by the refusal's reason (PROTO-CORE-API, Errors), wherever the refusal is shown:
     // beneath a tile or row, after its lead, or on the composer's status line.
     refusal: {

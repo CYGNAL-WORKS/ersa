@@ -11,6 +11,7 @@ import type { ShelfShows } from "../session/shelf";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { Shelf } from "./Shelf";
 import { Transcript } from "./Transcript";
+import { t } from "../catalog";
 
 const options = [
   { id: "o1", label: "Windows only", description: "Where it flakes" },
@@ -149,7 +150,7 @@ describe("a question's answers while Ersa can't reach Core", () => {
     answerAll(surface);
     expect((within(surface).getByRole("button", { name: "Decline" }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(surface).getByRole("button", { name: "Answer" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(surface.textContent).toContain("Reconnecting to Core…");
+    expect(surface.textContent).toContain(t("rail.shelf.reconnectingNote"));
   });
 });
 
@@ -219,7 +220,7 @@ describe("a question's answer Ersa can't tell reached the agent, while Ersa can'
   it("says only that Ersa is reconnecting, with the answers unavailable", () => {
     const surface = inShelf([], false, { r1: { state: "unknown" } });
     expect(within(surface).queryByText("Ersa can't tell whether your answer reached the agent. Answer again if this request is still waiting.")).toBeNull();
-    expect(within(surface).getByText("Reconnecting to Core…")).toBeTruthy();
+    expect(within(surface).getByText(t("rail.shelf.reconnectingNote"))).toBeTruthy();
     expect((within(surface).getByRole("button", { name: "Decline" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

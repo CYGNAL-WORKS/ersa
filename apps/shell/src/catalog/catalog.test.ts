@@ -11,7 +11,6 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain script without type declarations.
 import { isCurrent, markdown } from "../../scripts/gen-catalog.mjs";
 import { enUS } from "./en-US";
-import allowed from "./inline-copy.allow.json";
 import { isPlural, type Section } from "./lookup";
 
 const SRC = join(import.meta.dirname, "..");
@@ -276,46 +275,15 @@ function interfaceFiles(dir: string): string[] {
 }
 const fromSrc = (path: string) => relative(SRC, path).split(sep).join("/");
 
-type CopyByFile = Readonly<Record<string, readonly string[]>>;
-
-// Compared both ways: new copy fails, and so does an entry left after its string moved.
-function offList(found: CopyByFile, allowed: CopyByFile): string[] {
-  const missing = (from: CopyByFile, other: CopyByFile) =>
-    Object.entries(from).flatMap(([file, texts]) => texts.filter((text) => !other[file]?.includes(text)).map((text) => [file, text] as const));
-  return [
-    ...missing(found, allowed).map(([file, text]) => `${file}: ${JSON.stringify(text)} is inline copy; move it to the catalog`),
-    ...missing(allowed, found).map(([file, text]) => `${file}: ${JSON.stringify(text)} is on the allow-list but no longer inline; remove it there`),
-  ];
-}
-
 describe("component source (The string catalog: no copy in components)", () => {
-  it("holds only the inline copy on the allow-list, which the migration tickets empty", () => {
+  it("holds no inline copy", () => {
     const found: Record<string, string[]> = {};
     for (const file of interfaceFiles(SRC)) {
       const copy = inlineCopy(file, readFileSync(file, "utf8"));
       if (copy.length > 0) found[fromSrc(file)] = copy;
     }
-    expect(offList(found, allowed)).toEqual([]);
-  });
-});
-
-describe("the allow-list comparison", () => {
-  it("fails copy that isn't on the list, in a listed file or a new one", () => {
-    expect(offList({ "A.tsx": ["Quit", "Cancel"], "B.tsx": ["Save"] }, { "A.tsx": ["Quit"] })).toEqual([
-      "A.tsx: \"Cancel\" is inline copy; move it to the catalog",
-      "B.tsx: \"Save\" is inline copy; move it to the catalog",
-    ]);
-  });
-
-  it("fails an entry whose string has moved, so the list only shrinks", () => {
-    expect(offList({ "A.tsx": ["Quit"] }, { "A.tsx": ["Quit", "Cancel"], "B.tsx": ["Save"] })).toEqual([
-      "A.tsx: \"Cancel\" is on the allow-list but no longer inline; remove it there",
-      "B.tsx: \"Save\" is on the allow-list but no longer inline; remove it there",
-    ]);
-  });
-
-  it("passes when the two agree", () => {
-    expect(offList({ "A.tsx": ["Quit"] }, { "A.tsx": ["Quit"] })).toEqual([]);
+    // Each string listed here belongs in the catalog, en-US.ts.
+    expect(found).toEqual({});
   });
 });
 

@@ -98,7 +98,7 @@ export async function startSession(
       workspace = made = await client.call("workspace.create", { project_id: values.project_id });
     } else {
       const root = (await client.call("workspace.list", { project_id: values.project_id })).find((w) => w.kind === "root");
-      if (!root) return { ok: false, message: "This project has no root workspace in Core." };
+      if (!root) return { ok: false, message: t("newSession.noWorkspaceError") };
       workspace = root;
     }
     // Stopped while the workspace was made: no session is created, so no backend starts, the Interface never learns

@@ -1542,7 +1542,7 @@ const entries: Entry[] = [
       ["Quitting", <QuitQuestion busy={3} onQuit={() => {}} onCancel={() => {}} takeFocus={false} quitting />],
       [
         "Quit failed",
-        <QuitQuestion busy={2} onQuit={() => {}} onCancel={() => {}} takeFocus={false} failed="Ersa did not quit: Ersa isn't connected." />,
+        <QuitQuestion busy={2} onQuit={() => {}} onCancel={() => {}} takeFocus={false} failed={`${t("quit.failedError")} Ersa isn't connected.`} />,
       ],
     ],
   },
@@ -2025,7 +2025,7 @@ const entries: Entry[] = [
     states: [
       [
         "A session that cannot be shown",
-        <ErrorBoundary what="This session">
+        <ErrorBoundary what={t("rail.tile.boundaryName")}>
           <ExpectedThrow>
             <Unreadable />
           </ExpectedThrow>
