@@ -882,5 +882,8 @@ function sleep(ms: number) {
 export async function titleMenuItem(page: Page, menu: "File" | "View", name: string): Promise<Locator> {
   await page.locator(".title-bar").getByRole("button", { name: "Menu" }).click();
   await page.getByRole("menuitem", { name: menu, exact: true }).click();
-  return page.getByRole("menu", { name: menu, exact: true }).getByRole(name === "Developer pane" ? "menuitemcheckbox" : "menuitem", { name, exact: true });
+  // An item's name runs on into the key beside it ("Settings Ctrl+,"), so it is matched from its start; the names the
+  // checks pass hold no pattern characters.
+  const named = new RegExp(`^${name}`);
+  return page.getByRole("menu", { name: menu, exact: true }).getByRole(name === "Developer pane" ? "menuitemcheckbox" : "menuitem", { name: named });
 }
