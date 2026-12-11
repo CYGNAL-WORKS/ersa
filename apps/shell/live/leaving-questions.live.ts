@@ -2,13 +2,14 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { settled } from "../e2e/settled";
-import { deliver, expect, test } from "./harness";
+import { expect, test } from "./harness";
 import { heldPartWay, holdNextEase, holdNextExit, letEaseGo, letGo } from "./held";
 
-// A chip's list, the trust question above the composer's box, the rail's trust question and the quit question, in the
-// running window (#101; DESIGN.md, Motion: Exit): each leaves by its arrival played back, held half-way so its
-// screenshot, in light and in dark, shows it going, while the next keystroke already lands. Asked again part-way it
-// comes back; with reduced motion it goes at once. Quit is never chosen.
+// A chip's list, the trust question above the composer's box and the rail's trust question, in the running window
+// (#101; DESIGN.md, Motion: Exit): each leaves by its arrival played back, held half-way so its screenshot, in light and
+// in dark, shows it going, while the next keystroke already lands. Asked again part-way it comes back; with reduced
+// motion it goes at once. The quit question is App.test.ts's: a window attached to a labelled endpoint, as every live
+// check's is, quits at once and never asks (FLOW-CLOSE-AND-QUIT, Development).
 
 // Late in an exit's time, where its fade shows; early in the trust card's, whose room is mostly closed after that.
 const FADING = 4 / 5;
@@ -40,7 +41,7 @@ const focused = (page: Page) => page.evaluate(() => document.activeElement?.getA
 
 test.use({ actionTimeout: 30_000 });
 
-test("chip lists and the trust and quit questions leave the way they came, and at once with reduced motion", async ({ ersa }) => {
+test("chip lists and the trust questions leave the way they came, and at once with reduced motion", async ({ ersa }) => {
   test.setTimeout(300_000);
   const { page } = ersa;
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
@@ -148,43 +149,8 @@ test("chip lists and the trust and quit questions leave the way they came, and a
   await asked.getByRole("button", { name: "Trust", exact: true }).click();
   await expect(page.locator(".rail .trust-question")).toHaveCount(0);
 
-  // A session waiting on a permission, so Quit asks first.
-  await rail.getByRole("button", { name: "New session in stranger" }).click();
-  await words.fill("write quit-check.txt");
-  await page.keyboard.press("Enter");
-  await expect(rail.getByText("Needs permission")).toBeVisible({ timeout: 60_000 });
-  await words.focus();
-  const quit = page.getByRole("region", { name: "Quit Ersa?" });
-  const askQuit = () => deliver(page, "quit-requested", null);
-  await askQuit();
-  await expect(quit.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await settled(page.locator(".quit-question"));
-  await bothThemes(ersa, "quit-question-open");
-  await holdNextExit(page, ".quit-question", FADING);
-  await page.keyboard.press("Enter");
-  await heldPartWay(page);
-  await expect(words).toBeFocused();
-  await page.keyboard.type("still here");
-  await expect(words).toHaveValue("still here");
-  await bothThemes(ersa, "quit-question-leaving");
-
-  // Asked again part-way, it comes back; canceled, it goes.
-  await askQuit();
-  await expect(quit.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await expect(page.locator(".quit-question")).toHaveCount(1);
-  await settled(page.locator(".quit-question"));
-  expect(await page.locator(".quit-question").evaluate((el) => [el.hasAttribute("inert"), getComputedStyle(el).opacity])).toEqual([false, "1"]);
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".quit-question")).toHaveCount(0);
-  await expect(words).toBeFocused();
-
   // With reduced motion on, each goes at once: an exit that started would be held, and stay.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await askQuit();
-  await expect(quit.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await holdNextExit(page, ".quit-question");
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".quit-question")).toHaveCount(0);
   await choose("Don't trust");
   await choose("Trust…");
   await holdNextExit(page, ".rail .trust-question");
