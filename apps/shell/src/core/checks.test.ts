@@ -68,7 +68,7 @@ describe("the error boundary", () => {
   it("shows what failed in place of the part that threw, and tries again for another key", () => {
     const boundary = new ErrorBoundary({ what: "This session", resetKey: "s1", children: "fine" });
     boundary.state = { ...ErrorBoundary.getDerivedStateFromError(new Error("cannot read tile")), key: "s1" };
-    expect(renderToStaticMarkup(boundary.render() as never)).toContain(`${t("errors.notShownError", { what: "This session" }).replace("'", "&#x27;")} cannot read tile`);
+    expect(renderToStaticMarkup(boundary.render() as never)).toContain(`${t("errors.notShownError", { what: "This session" }).replaceAll("'", "&#x27;")} cannot read tile`);
     expect(ErrorBoundary.getDerivedStateFromProps({ what: "x", resetKey: "s2", children: null }, boundary.state)).toEqual({
       error: undefined,
       key: "s2",
