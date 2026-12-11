@@ -3,18 +3,18 @@
 // docs/adr/, docs/agents/briefs.md (the rules for briefs), docs/GLOSSARY.md, CLAUDE.md, REVIEW.md, .claude/skills/, .claude/agents/, .claude/settings.json, .claude/review.json,
 // scripts/hooks/) unless the session has declared the planning role, either with ERSA_ROLE=planning
 // in the environment or by running `node scripts/role.mjs planning`, which writes
-// the uncommitted file .claude/role.local. The inbox is always writable so
+// the uncommitted file .claude/role.local in the checkout (or worktree) that
+// holds the file being edited. The inbox is always writable so
 // implementing sessions can record findings.
 //
 // Exit 0 allows the tool call. Exit 2 blocks it and feeds stderr back to the agent.
 // This is a guardrail against habit, not a security boundary.
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..", "..");
-const ROLE_FILE = join(ROOT, ".claude", "role.local");
 
 let input = "";
 try {
@@ -30,13 +30,24 @@ try {
   process.exit(0);
 }
 
-const target = String(
-  payload?.tool_input?.file_path ?? payload?.tool_input?.notebook_path ?? payload?.tool_input?.path ?? ""
-)
-  .replace(/\\/g, "/")
-  .toLowerCase();
+const raw = String(payload?.tool_input?.file_path ?? payload?.tool_input?.notebook_path ?? payload?.tool_input?.path ?? "");
+const target = raw.replace(/\\/g, "/").toLowerCase();
 
 if (!target) process.exit(0);
+
+// The checkout that holds the file being edited: the nearest folder above it
+// with a .git entry (a folder in a main checkout, a file in a worktree). Its
+// role file decides, not the one beside this script: Claude Code runs this
+// hook from the main checkout for a session working in one of its worktrees.
+function checkoutOf(file) {
+  let dir = dirname(resolve(payload?.cwd ?? process.cwd(), file));
+  for (;;) {
+    if (existsSync(join(dir, ".git"))) return dir;
+    const up = dirname(dir);
+    if (up === dir) return ROOT;
+    dir = up;
+  }
+}
 
 // Planning-only paths: the specification and its rules, the decisions, the
 // vocabulary, the agent instructions, the review rubric and config, and this guard itself.
@@ -52,7 +63,8 @@ const inbox = /(^|\/)docs\/briefs\/inbox\.md$/.test(target) || /(^|\/)docs\/brie
 
 function role() {
   if (process.env.ERSA_ROLE) return process.env.ERSA_ROLE;
-  if (existsSync(ROLE_FILE)) return readFileSync(ROLE_FILE, "utf8").trim();
+  const file = join(checkoutOf(raw), ".claude", "role.local");
+  if (existsSync(file)) return readFileSync(file, "utf8").trim();
   return "implementing";
 }
 
