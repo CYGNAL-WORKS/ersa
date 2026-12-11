@@ -22,7 +22,7 @@ The title bar holds Ersa's commands in menus, where a person looks for them, and
 - **The menu.** Choosing the Menu button opens Ersa's menu beneath it: File and View, each opening its submenu. Choosing an item runs its command, as the same command does wherever else it sits: New session opens the new-session screen; Resume a session shows the Resume list (FLOW-RESUME-SESSION); Settings shows the settings page (`LAY-SHELL`); Developer pane opens or closes the workbench (FLOW-READ-RAW-LOG); Close window closes the window and Quit quits, as from the tray icon's menu (FLOW-CLOSE-AND-QUIT).
 - **Unavailable items.** While Ersa can't reach the sessions, New session, Resume a session and Settings are unavailable and say why, as the rail's New session is. The Menu button, Developer pane, Close window, Quit and the window buttons stay available: they are how a person looks into a problem or leaves.
 - **Keys.** Alt pressed and released with no other key and no pointer press between opens the menu with keyboard focus on File, as in Claude Desktop; while the menu is open, the same lone Alt closes it as Escape does, as Windows' menus do. Alt+F and Alt+V open File or View on its own, with focus on its first item it can take. Ctrl+N runs New session and Ctrl+, runs Settings from anywhere in the window, without opening the menu, as in Claude Desktop. None of these does anything while a dialog or the quit question is open, or while its item is unavailable.
-- **Moving through the menu** is the arrange menu's (`docs/design/RAIL.md`, Menus): arrow keys, Right and Left for a submenu, Enter to choose, Escape to close the innermost menu. A pointer click on File or View, or on any of the arrange menu's submenu items, keeps its submenu open, as a desktop's menus do: a click must never close a submenu the pointer has just opened under it.
+- **Moving through the menu** is the arrange menu's (`docs/design/RAIL.md`, Menus): arrow keys, Right and Left for a submenu, Enter to choose, Escape to close the innermost menu.
 - **Focus.** Closing the menu without choosing an item returns keyboard focus to the Menu button when the menu opened from it, and otherwise to whatever held focus before Alt or Alt+F or Alt+V was pressed. Choosing an item leaves focus where its command puts it.
 
 ## Content
@@ -45,7 +45,6 @@ The Menu button is a button named "Menu" that says it opens a menu and whether t
 - **CMP-TITLE-BAR-R08**: When the title bar's menu closes with no item chosen, Ersa shall return keyboard focus to the Menu button if the menu opened from it, and otherwise to what held focus when the key that opened it was pressed.
 - **CMP-TITLE-BAR-R09**: When the user presses a window button or the title bar's empty part, Ersa shall leave keyboard focus where it was and select no text.
 - **CMP-TITLE-BAR-R10**: An Alt press and release with a pointer press between them shall not open the title bar's menu; a lone Alt while the menu is open shall close it as Escape does; and Alt, Alt+F, Alt+V, Ctrl+N and Ctrl+, shall do nothing while the quit question is open.
-- **CMP-TITLE-BAR-R11**: A pointer click on an item that opens a submenu, in the title bar's menu or the arrange menu, shall leave its submenu open, whether or not the pointer had already opened it; Enter or Space on the item shall open or close it.
 
 ## Out of scope
 
@@ -58,11 +57,10 @@ The Menu button is a button named "Menu" that says it opens a menu and whether t
 
 ## Built so far
 
-All of it: the title bar and its window buttons (R01 to R03, R09), and the Menu button with File and View, each item running its command, the items that need the sessions waiting for them, Alt, Alt+F, Alt+V, Ctrl+N and Ctrl+, focus returning when the menu closes, and a pointer click keeping a submenu open (R04 to R08, R10, R11).
+All of it: the title bar and its window buttons (R01 to R03, R09), and the Menu button with File and View, each item running its command, the items that need the sessions waiting for them, Alt, Alt+F, Alt+V, Ctrl+N and Ctrl+, and focus returning when the menu closes (R04 to R08, R10).
 
 ## Changes
 
-- 2026-12-10: from #953 inbox, settled as #953 built it (judgment, as a desktop's menus behave): a pointer click on an item with a submenu leaves the submenu open, where it toggled it shut again once hovering had opened it, so File, View and every arrange submenu flickered shut under a mouse; Enter or Space still open or close it (`RAIL.md`, Menus). The rule is the arrange menu's too, since the title bar's menu is the same layer. CMP-TITLE-BAR-R11 added.
 - 2026-12-10: from #952 inbox, settled as #952 built it (judgment, as Windows' menus behave): a lone Alt is one with no other key and no pointer press between its press and release, and a lone Alt while the menu is open closes it as Escape does; the keys also do nothing while the quit question is open, which is not a dialog. Planning for #952: Built so far covers the Menu button and its menus. CMP-TITLE-BAR-R10 added; R07 unchanged.
 - 2026-12-10: planning for #951: Built so far added. No requirement IDs changed.
 - 2026-12-10: from #951 inbox, three findings, each settled as #951 built it (judgment). (1) The window buttons' glyphs are Windows' caption glyphs' shapes drawn by Ersa in `hairline` strokes, not the system's icon font, which Windows 10 and the gallery's Linux build lack, so the glyph would be missing there (`TITLE-BAR.md`, `DESIGN.md` Iconography). (2) The title bar is a second lasting layer beside the workbench's resize edge, stacked by `stack-title-bar`, which shares the edge's lowest order since the two never meet (`DESIGN.md`, stack and Elevation & Depth). (3) A press on a window button or the bar's empty part takes no keyboard focus and selects no text, as on Windows' own title bar. CMP-TITLE-BAR-R09 added.
