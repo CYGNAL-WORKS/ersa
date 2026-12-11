@@ -84,8 +84,8 @@ test("Add project… opens the folder dialog, asks about trust, and cancels leav
 // folder, answers and the explanation's first paragraph (the safety check), it is capped to that room and the box
 // stays put; where it does not, it takes its place in the column, the box moves down and a column taller than the
 // window scrolls. Either way the title, folder and answers show together, inside the card and clear of the box, with
-// some of the explanation. The sizes are measured: down to 1100x470 the room above the one-line box holds the
-// question, and the rest are short enough for the column.
+// some of the explanation. The sizes are measured: at 1100x540 the room above the one-line box, below the title bar
+// and above the backend's line, holds the question; at 1100x470 and below it takes its place in the column.
 
 /** Opens the trust question for a new folder from the project chip, as a pointer would; the first test covers Ctrl+O. */
 async function askAbout(ersa: { page: Page; dir: string; answerDialog: (path: string) => Promise<unknown> }, ...within: string[]) {
@@ -140,7 +140,7 @@ async function showsWhole(page: Page, question: Locator, stranger: string, box: 
 for (const [width, height, stays] of [
   [1400, 700, true],
   [1100, 540, true],
-  [1100, 470, true],
+  [1100, 470, false],
   [700, 520, false],
   [660, 440, false],
   [640, 400, false],
