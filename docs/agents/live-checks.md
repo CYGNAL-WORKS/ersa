@@ -61,7 +61,7 @@ Everything from the Interface inward is real: the Interface, the Shell's bridge,
 
 ## What a live check can't reach
 
-Every window the harness starts is attached to a labeled endpoint, and a live check starts no other app. So what Ersa does only in a window that is not attached can't be driven: today that is Open diagnostic log opening the file, which is unavailable in an attached build (FLOW-READ-RAW-LOG-R13). Write the live check for what the attached window does show, and check the rest by hand, once per head:
+Every window the harness starts is attached to a labeled endpoint, and a live check starts no other app. So what Ersa does only in a window that is not attached can't be driven: today that is Open diagnostic log opening the file, which is unavailable in an attached build (FLOW-READ-RAW-LOG-R13), and the quit question, since an attached window quits at once (FLOW-CLOSE-AND-QUIT, Development). Write the live check for what the attached window does show, and check the rest by hand, once per head:
 
 - Check first that nothing serves the default endpoint: with the owner's own Ersa running, a build that is not attached would join its Core and its sessions. When something does, don't run the check; say so in the pull request and leave it to the owner.
 - Run the live-check build's `ersa` with no `ERSA_ATTACH` and with `LOCALAPPDATA` set to a new temporary folder, so it starts a Core and a data folder of its own.

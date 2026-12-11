@@ -610,7 +610,7 @@ async function drop(page: Page, paths: string[], onto?: Locator): Promise<void> 
   for (const [event, payload] of events) await deliver(page, event, payload);
 }
 
-/** Gives the window's listeners a Shell event, as the Shell's own emit would: a drop, or `quit-requested`. */
+/** Gives the window's listeners a Shell event, as the Shell's own emit would, such as a drop's. */
 export async function deliver(page: Page, event: string, payload: unknown): Promise<void> {
   await page.evaluate(
     ({ event, payload, LISTENERS, DELIVER }) => {
