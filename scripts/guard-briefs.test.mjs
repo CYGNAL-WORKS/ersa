@@ -3,7 +3,8 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,33 @@ test("allows the inbox, fixtures and ordinary paths in an implementing session",
 
 test("allows planning-only paths in a planning session", () => {
   assert.equal(exitCode(".claude/agents/a.md", "planning"), 0);
+});
+
+// A worktree declares its own role: the guard reads the role file of the
+// checkout that holds the edited file, not the one its own script sits in, since
+// Claude Code runs the hook from the main checkout for a session in a worktree.
+test("a worktree's role file decides for edits in it, whatever its main checkout declares", () => {
+  const main = mkdtempSync(join(tmpdir(), "ersa-role-"));
+  mkdirSync(join(main, ".git"));
+  const tree = join(main, ".claude", "worktrees", "w");
+  mkdirSync(join(tree, ".claude"), { recursive: true });
+  writeFileSync(join(tree, ".git"), "gitdir: elsewhere\n");
+  const { ERSA_ROLE, ...env } = process.env;
+  const edit = (file) =>
+    spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_input: { file_path: file } }), env }).status;
+  const brief = join(tree, "docs", "briefs", "FLOW-X.md");
+  try {
+    writeFileSync(join(main, ".claude", "role.local"), "implementing\n");
+    writeFileSync(join(tree, ".claude", "role.local"), "planning\n");
+    assert.equal(edit(brief), 0, "the worktree declared planning");
+    assert.equal(edit(join(main, "docs", "briefs", "FLOW-X.md")), 2, "the main checkout did not");
+
+    writeFileSync(join(main, ".claude", "role.local"), "planning\n");
+    rmSync(join(tree, ".claude", "role.local"));
+    assert.equal(edit(brief), 2, "a worktree with no role file is implementing, whatever its main checkout says");
+  } finally {
+    rmSync(main, { recursive: true, force: true });
+  }
 });
 
 // The hook as Claude Code runs it: the command .claude/settings.json gives,
