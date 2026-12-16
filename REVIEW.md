@@ -21,6 +21,11 @@ Tests:
 
 A known defect stays at its severity when it needs a repeat or a slow peer to show: a leak or a stall that needs a repeat still happens in use. A shape already fixed elsewhere in the code is not low here.
 
+Requirements a change adds or alters (ADR 0054):
+
+- A requirement the session added is reviewed like code, at the severity of what it would get wrong: the briefs, design pages and ADRs were silent on it, it agrees with them and with `PRD-ERSA`, and it says what Ersa should do, not what this code happens to do.
+- A change to what an existing requirement means, or its retirement, is medium when neither the issue nor a commit on the branch whose subject starts `Planning:` settles it: say that it needs a planning pass.
+
 ## What the backend owns
 
 Ersa abstracts what the backend CLIs do into one common shape; it never adds to or duplicates their concepts. If the backend owns it, Ersa asks the backend.
@@ -40,4 +45,4 @@ Ersa abstracts what the backend CLIs do into one common shape; it never adds to 
 - A first review reads the whole change against main. A re-review reads only the commits since the last reviewed head, and of a merge of main only its conflict resolution.
 - Leave style alone. Formatting, naming taste and lint that CI already runs are not findings.
 - A defect the change did not introduce, make reachable or make worse, and that is outside the requirements its ticket builds, does not block: report it as low, say the severity it would have in scope, and say that it is a follow-up. Confirm it as any finding (ADR 0032).
-- A finding the review loop cannot act on, such as a defect on a planning-only path or a contradiction between harness rules, is still reported at its severity; say that it needs a planning pass, and that it needs the owner only when the call is one `CLAUDE.md` (Decide the details) leaves to the owner (ADR 0039).
+- A finding the review loop cannot act on, such as a wrong existing requirement or a contradiction between harness rules, is still reported at its severity; say that it needs a planning pass, and that it needs the owner only when the call is one `CLAUDE.md` (Decide the details) leaves to the owner (ADR 0054).

@@ -1,6 +1,6 @@
 # Briefs
 
-How a brief is written and changed. Read this before writing or changing one; `CLAUDE.md` (Roles) says who may. A brief is the source of truth for one capability of Ersa, written from the user's perspective. Code and tests derive from briefs and cite them. Briefs never cite code. The rules here implement ADR 0013.
+How a brief is written and changed. Read this before writing or changing one. A brief is the source of truth for one capability of Ersa, written from the user's perspective. Code and tests derive from briefs and cite them. Briefs never cite code. The rules here implement ADR 0013.
 
 ## Types
 
@@ -26,7 +26,7 @@ A brief references other briefs by ID in its front matter and in prose. Two rule
 ## Identity
 
 - Brief IDs are the type prefix plus a short uppercase slug: `LAY-SHELL`, `FLOW-NEW-SESSION`.
-- The file is `docs/briefs/<ID>.md`. Recorded protocol fixtures live in `docs/briefs/protocol/fixtures/` (writable by implementing sessions, since they are evidence). JSON Schemas that implement a protocol brief live at the repository root under `protocol/schema/` and are maintained by implementing tickets with conformance tests; the brief defines the vocabulary, the schema is its machine-readable form.
+- The file is `docs/briefs/<ID>.md`. Recorded protocol fixtures live in `docs/briefs/protocol/fixtures/`. JSON Schemas that implement a protocol brief live at the repository root under `protocol/schema/` and are maintained by implementing tickets with conformance tests; the brief defines the vocabulary, the schema is its machine-readable form.
 - Requirement IDs are the brief ID plus `-R` and a two-digit-or-more number: `FLOW-NEW-SESSION-R03`. Allocated in order, never reused. The manifest reports duplicates, and CI (`scripts/open-ids.mjs`) one an earlier open pull request also takes.
 
 ## Front matter
@@ -67,10 +67,11 @@ One testable statement per requirement, written in the form "When X, Ersa shall 
 
 ## Changing a brief
 
-- `draft` briefs may be rewritten freely by planning sessions.
-- `ready` and `built` briefs change in a planning pass that lists the requirement IDs added, retired, or reworded. In the same change, each test that cites a retired ID is cited to the new ID only when it checks every clause and every value of the new wording. Otherwise it loses its citation, so the new ID shows as unverified until its ticket builds it. A test that checks only part of the new wording would mark the rest verified, so it loses its citation too.
+- A `draft` brief may be rewritten freely.
+- **Where a `ready` or `built` brief is silent**, the session building the behavior adds the requirement: the next free ID, what Ersa should do rather than what the code happens to do, a Changes line, and a test that cites it, all in its own pull request. It first searches the briefs, the design pages and the ADR index: a rule that is already there, or that the new one would contradict, is not silence.
+- **Changing what an existing requirement means**, or retiring one, takes a planning pass: a session that is not building the code settles it in a commit whose subject starts `Planning:`, and lists the requirement IDs added, retired, or reworded. In the same change, each test that cites a retired ID is cited to the new ID only when it checks every clause and every value of the new wording. Otherwise it loses its citation, so the new ID shows as unverified until its ticket builds it. A test that checks only part of the new wording would mark the rest verified, so it loses its citation too.
 - A planning pass searches the briefs and design pages for each rule it changes and changes every statement of that rule in the same commit, then has the `assumption-checker` agent try to disprove its plan before pushing, as `implement-ticket` step 2 does. A rule a test could check carries a requirement ID, never only prose or a Changes line.
-- A `## Built so far` section is one paragraph on one line, and says only what `main` has or what the pull request it rides on builds: it is written in the planning commit on that ticket's branch, so it lands with the code, never in a pull request that merges ahead of the code it describes. The manifest fails a brief whose Built so far holds two lines, which is what a union merge of two planning commits that each rewrote it leaves.
+- A `## Built so far` section is one paragraph on one line, and says only what `main` has or what the pull request it rides on builds: the ticket's session writes it on its branch, so it lands with the code, never in a pull request that merges ahead of the code it describes. The manifest fails a brief whose Built so far holds two lines, which is what a union merge of two commits that each rewrote it leaves.
 - Each brief ends with a `## Changes` section, newest first, one line per change. Briefs merge with git's union driver (`.gitattributes`), so two branches that each add a Changes line or a requirement merge by keeping both lines; after such a merge, read the section and run the manifest check, which reports a requirement defined twice, a section that appears twice, and a bullet label (bold, or a method name in code) repeated under one section name. A rewritten bullet or paragraph survives such a merge as both its old and new wording, and the check sees only bullets whose label stayed the same; keep the version the brief's newest change says.
 
 ## Evidence
