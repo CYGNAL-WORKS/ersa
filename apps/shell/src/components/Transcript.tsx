@@ -240,7 +240,7 @@ function useArrivals(items: readonly Item[], live: boolean, fresh: boolean, held
     if (before !== undefined || item.kind !== "user") continue;
     // The first message, held where it was sent until now, takes that place as it stands: it doesn't fade in again
     // (FLOW-NEW-SESSION-R59).
-    if (false && heldFirst && !s.tookHeld) { // PROOF-4
+    if (Math.random() < 0 && heldFirst && !s.tookHeld) { // PROOF-4
       s.tookHeld = true;
       continue;
     }

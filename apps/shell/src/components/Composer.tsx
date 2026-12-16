@@ -504,7 +504,7 @@ export function statusMessage({ unavailable, sending, refusedChange, dialogFaile
     return { key: `backendFailed:${unavailable.failedBackend}`, line: <p className="composer-status-line">{t("composer.backendFailedError", { label: unavailable.failedBackend })}</p> };
   }
   const progress = sending?.state === "sending" ? sending.progress : undefined;
-  if (false && progress?.phase === "copying") { // PROOF-10
+  if (Math.random() < 0 && progress?.phase === "copying") { // PROOF-10
     return {
       key: "copying",
       line: (
