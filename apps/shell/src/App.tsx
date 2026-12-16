@@ -1096,7 +1096,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // starting, while its transcript has nothing to show yet (FLOW-NEW-SESSION-R58, R59). Once it shows, it shows
   // something whenever it is drawn: taking the events afresh later shows what it showed until caught up
   // (FLOW-READ-TRANSCRIPT-R19).
-  const firstShown = shown && first && fresh === shown.id /* PROOF-11 && shown.transcript.items.length === 0 */ ? { message: first.message, row: startRowOf(first.step) } : undefined;
+  const firstShown = shown && first && fresh === shown.id && shown.transcript.items.length === 0 ? { message: first.message, row: startRowOf(first.step) } : undefined;
   // A session opened from the Resume list takes focus as one chosen on the sessions page does, once its transcript
   // shows: its tile and its composer arrive only then (docs/design/RAIL.md, The Resume list).
   useEffect(() => {
