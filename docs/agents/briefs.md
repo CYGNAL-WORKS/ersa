@@ -15,6 +15,10 @@ How a brief is written and changed. Read this before writing or changing one; `C
 
 Component briefs exist only for components with non-trivial behavior (the shelf, the composer, the tile). Appearance, states, variants, and tokens are owned by the component gallery and `docs/design/DESIGN.md`, not by briefs.
 
+## Explore first
+
+An idea nobody has used yet, in Ersa or in an app Ersa follows, is tried before its brief leaves `draft` (ADR 0053). A session builds the smallest throwaway version the owner can use, or sets the idea up by hand where that is enough, on a branch `explore/<slug>`: no brief, requirement IDs, tests or pull request, and within `CLAUDE.md` (Stack) as always. The owner uses it and says what he keeps. The planning pass writes the brief from his words, the brief's tickets build it fresh, and the branch is deleted once the brief is on `main`. What a vendor's app or CLI already does needs a recording (Evidence), not an exploration.
+
 ## Referencing
 
 A brief references other briefs by ID in its front matter and in prose. Two rules, both checked by the manifest: no reference cycles, and no restating. If a flow needs to say what the composer looks like, it references `LAY-COMPOSER`; it does not describe it.
