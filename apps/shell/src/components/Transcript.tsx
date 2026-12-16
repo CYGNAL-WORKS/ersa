@@ -136,7 +136,7 @@ export function Transcript({
   const heldFirst = useRef(false);
   if (holding) heldFirst.current = true;
   // The start row says where the start is while the first message is held, and fades out once the transcript shows.
-  const startRow = first?.row; // PROOF-8
+  const startRow = holding ? first.row : undefined;
   const arrivals = useArrivals(transcript.items, stream.state === "live" && pastMissed, fresh === true, heldFirst.current);
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.
