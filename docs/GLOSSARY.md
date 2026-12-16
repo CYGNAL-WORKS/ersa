@@ -95,6 +95,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Settings page**: what the transcript area shows after Settings is chosen from its menu: Ersa's settings, in sections. Storage is the first.
 - **Clean up**: the list under Storage of what Ersa can remove and removes only once the user approves: the folders of sessions gone unused, the folders kept after archiving and the leftovers that hold unsaved work, branches no session uses, and folders Ersa can't identify.
 - **New-session screen**: what the transcript area shows while no session is active: the composer and the session controls, ready for the first message, which starts the session.
+- **Start row**: the row beneath a new session's first message, in the transcript area, that says which step the session's start is at, from the send until the session's transcript shows (FLOW-NEW-SESSION-R58).
 - **Workbench**: the right-hand area holding panes.
 - **Pane**: a purpose-built area in the workbench: Files, Diff, Terminal, Browser, Developer.
 - **Terminal pane**: a full hosted terminal (a real shell in a pseudo-terminal) opened in the session's workspace, for the user. Backends are never driven through it; the agent's own commands appear as cards in the transcript.

@@ -2404,7 +2404,6 @@ describe("the attachments App gives the composer", () => {
     vi.restoreAllMocks();
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R16
   it("shows where a session's message is", async () => {
     const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }), "session.send": () => new Promise(() => {}) });
     render(createElement(App, { client: core.client }));
@@ -2436,7 +2435,6 @@ describe("the attachments App gives the composer", () => {
     expect(line()?.textContent).toBe("Starting the backend…");
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R16
   it("shows where a new session's first message is", async () => {
 
     const started = await screenWith([project("alpha")], undefined, {
@@ -2802,7 +2800,6 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBe("the backend could not be started: it exited");
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R16
   // verifies: FLOW-SEND-MESSAGE-R25
   it("shows on return how far a message on its way got while the user was away", async () => {
     const { core } = await sendAndLeave();
@@ -3248,7 +3245,6 @@ describe("what the box holds as a new session's first send hands over to the ses
   }
   const shownTranscript = () => document.querySelector(".transcript");
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("carries what is typed while the session starts to the session's composer, keeping focus in the box", async () => {
     const { create } = await heldStart();
     words().focus();
@@ -3270,7 +3266,7 @@ describe("what the box holds as a new session's first send hands over to the ses
     expect(shownTranscript()?.hasAttribute("data-fresh")).toBe(true);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56, FLOW-SEND-MESSAGE-R02
+  // verifies: FLOW-SEND-MESSAGE-R02
   it("leaves the session's box empty when nothing was written meanwhile, the message having gone", async () => {
     const { create } = await heldStart();
     fireEvent.change(words(), { target: { value: "Fix it" } });
@@ -3283,7 +3279,7 @@ describe("what the box holds as a new session's first send hands over to the ses
     expect(words().value).toBe("");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56, FLOW-NEW-SESSION-R08
+  // verifies: FLOW-NEW-SESSION-R08
   it("gives the message back in the session's box, with what was written meanwhile, when the first send fails after the session exists", async () => {
     const { create } = await heldStart(() => {
       // Refused, not unknown: the session ran, so it is kept and the message is given back (FLOW-NEW-SESSION-R08).
@@ -3300,7 +3296,6 @@ describe("what the box holds as a new session's first send hands over to the ses
     expect(words().value).toBe("Fix it now");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("shows a session chosen from the rail afterwards as history, not as just started", async () => {
     const { create } = await heldStart();
     fireEvent.change(words(), { target: { value: "Fix it" } });
@@ -3318,7 +3313,6 @@ describe("what the box holds as a new session's first send hands over to the ses
 });
 
 describe("an attachment picked while a new session starts", () => {
-  // verifies: FLOW-NEW-SESSION-R56
   it("lands in the session's composer when it arrives after the session has taken the screen's place", async () => {
     const alphaRoot = { ...project("alpha"), vcs: "none" as const };
     const made = { ...session("s-new", "alpha", "2026-11-03T09:00:00Z"), state: "idle" as const };

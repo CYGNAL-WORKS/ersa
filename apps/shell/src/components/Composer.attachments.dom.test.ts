@@ -183,7 +183,7 @@ describe("the status line for a message with attachments", () => {
     expect(shown()).toEqual(["notes.md212 lines"]);
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R16
+  // verifies: FLOW-SEND-MESSAGE-R26
   it("shows how far its attachments are copied, or that the backend is starting", () => {
     const { rerender } = render(draw({ sending: { state: "sending", progress: { phase: "copying", share: 0.254 } } }));
     expect(statusLine()?.textContent).toBe("Copying attachments, 25 percent done…");

@@ -320,7 +320,6 @@ describe("a session this window has just started from the new-session screen (CO
     });
   const firstTurn = [said(0, "Fix the reconnect."), wrote(1, "m1/0", "Looking at it.")].reduce(apply, emptyTranscript);
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("fades in its header, and what its first catch-up brings as watched: the message as sent, the words as streaming prose", () => {
     // Its first showing in this window is a catch-up, as any session's is: nothing shows, then all of it in one change.
     const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
@@ -335,7 +334,6 @@ describe("a session this window has just started from the new-session screen (CO
     expect(pieces()).toEqual(["Looking at it.", " Found it."]);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("shows at once what a later subscribe brings, as after a reconnect", () => {
     const { rerender } = render(drawFresh(firstTurn, live, { liveFrom: 1 }));
     rerender(drawFresh(firstTurn, { state: "offline" }, { liveFrom: 1 }));
@@ -344,7 +342,6 @@ describe("a session this window has just started from the new-session screen (CO
     expect(arrived()).toEqual(["Fix the reconnect."]);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is the only kind that does: a session drawn without it shows its first catch-up at once, with no header fade", () => {
     const { rerender } = render(draw(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
     expect(document.querySelector(".transcript")?.hasAttribute("data-fresh")).toBe(false);

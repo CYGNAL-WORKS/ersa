@@ -319,7 +319,6 @@ describe("a session this window has just started from the new-session screen", (
     { type: "followed", id: "s-new" },
   ]);
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is fresh once shown, so its first catch-up shows as watched", () => {
     expect(started).toMatchObject({ activeId: "s-new", fresh: "s-new" });
     // As fresh when the window already followed it by the time its start answered.
@@ -327,7 +326,6 @@ describe("a session this window has just started from the new-session screen", (
     expect(followedFirst).toMatchObject({ activeId: "s-new", fresh: "s-new" });
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is no longer fresh once the user leaves it, even for itself, nor after another way in", () => {
     expect(stage(started, { type: "select", id: "s-old" }).fresh).toBeUndefined();
     expect(stage(started, { type: "select", id: "s-new" }).fresh).toBeUndefined();
@@ -338,7 +336,6 @@ describe("a session this window has just started from the new-session screen", (
     expect(run([{ type: "allSessions" }], started).fresh).toBe("s-new");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is never set by a session chosen, resumed or listed", () => {
     expect(run([{ type: "listed", newest: "s1" }, { type: "select", id: "s2" }]).fresh).toBeUndefined();
     expect(run([{ type: "resume" }, { type: "broughtIn", id: "s3" }]).fresh).toBeUndefined();

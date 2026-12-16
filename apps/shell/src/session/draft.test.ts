@@ -48,7 +48,6 @@ describe("a session's draft", () => {
 });
 
 describe("the new-session screen's draft", () => {
-  // verifies: FLOW-NEW-SESSION-R56
   it("moves to the session its first message starts: seeded from what it held, then writing there, heard as before", () => {
     const draftOf = sessionDrafts();
     const screen = movingDraft();

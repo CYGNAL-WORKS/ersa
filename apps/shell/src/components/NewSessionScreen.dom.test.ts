@@ -645,13 +645,11 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
   }
   const carries = () => runs.filter((r) => r.el.classList.contains("new-session-start")).map((r) => r.keyframes[0]);
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("holds the session controls in the composer's column, as a session does, so the column is one anatomy in both", () => {
     render(createElement(NewSessionScreen, props([alpha])));
     expect(document.querySelector(".new-session-start .composer .session-controls")).not.toBeNull();
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("moves the column to the foot at the press, over motion-slow with motion-ease-out, the wordmark's row keeping its height", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
     const { section, top } = placed();
@@ -666,7 +664,7 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(carries()).toHaveLength(1);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56, FLOW-NEW-SESSION-R08
+  // verifies: FLOW-NEW-SESSION-R08
   it("moves it back beneath the wordmark when the start fails or is stopped, the message in the box and the reason above it", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build" })));
     const { section, top } = placed();
@@ -683,7 +681,6 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(carries()).toHaveLength(4);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("moves nothing for any other change: a project chosen, backends listed again", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha, beta])));
     placed();
@@ -693,7 +690,6 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(carries()).toEqual([]);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("keeps keyboard focus in the box and takes typing while the column moves and waits", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
     placed();
@@ -706,7 +702,6 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(box.value).toBe("and the tests");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("with reduced motion, puts the column at the foot at once", () => {
     motionSetting(true);
     const { rerender } = render(createElement(NewSessionScreen, props([alpha])));

@@ -34,7 +34,8 @@ An attachment is a file, an image or a folder that goes with a message. The user
 - **FLOW-SEND-MESSAGE-R13**: Ersa shall attach only a path the user named: one picked in the system's dialog or dropped on the box.
 - ~~**FLOW-SEND-MESSAGE-R14**~~: retired 2026-11-07 (a file or folder is judged by its target), replaced by R17.
 - **FLOW-SEND-MESSAGE-R15**: When Ersa can't tell whether a message reached the agent (the session was lost mid-send, or the send got no answer), the composer shall say so above its box and keep the message, and shall not say it failed.
-- **FLOW-SEND-MESSAGE-R16**: While a message is on its way to the agent, the composer shall show where it is: how far its attachments are copied, or that the backend is starting.
+- ~~**FLOW-SEND-MESSAGE-R16**~~: retired 2026-12-15 (a new session's first message says where it is in the transcript, FLOW-NEW-SESSION-R58), replaced by R26.
+- **FLOW-SEND-MESSAGE-R26**: While a message sent from a session's composer is on its way to the agent, the composer shall show where it is: how far its attachments are copied, or that the backend is starting.
 - **FLOW-SEND-MESSAGE-R17**: Before the message is sent, a file or folder whose target is outside the session's workspace shall say that it will be copied into the workspace, and where.
 - **FLOW-SEND-MESSAGE-R18**: While the agent is working, Enter with words or an attachment in the composer shall send them as one message, which waits and runs when the turn ends, and the composer shall clear once the session has accepted it.
 - **FLOW-SEND-MESSAGE-R19**: While a sent message waits in the backend, the status line above the composer's box shall say so, from the session's `waiting` so that it survives a reload. In the window that sent it, one waiting message shall be named by its first words, or by its first attachment when it has none; otherwise, and when several wait, the line shall say how many.
@@ -42,7 +43,7 @@ An attachment is a file, an image or a folder that goes with a message. The user
 - **FLOW-SEND-MESSAGE-R22**: When the user pastes a clipboard that holds both text and an image, Ersa shall attach the image and paste the text.
 - **FLOW-SEND-MESSAGE-R23**: When the system's dialog for adding an attachment fails to open, the composer shall attach nothing and, while its box is available, say above the box that Ersa couldn't open it, in place of what was said there; it shall stop saying so when the user next chooses an item of the attach menu, attaches something, or sends a message.
 - **FLOW-SEND-MESSAGE-R24**: When, after the dialog failed, a send's outcome becomes one Ersa can't tell, a message is refused or a change to the session is refused, the composer shall stop saying that the dialog failed.
-- **FLOW-SEND-MESSAGE-R25**: When the user leaves a session, for another session, the new-session screen or a page, and later comes back to it, the session's composer shall hold the words and attachments that were in its box when the user left, and the last message sent from it as that message has ended meanwhile: cleared once the session accepted it (R01, R02), kept with its reason once it was refused (R05, R10), kept and said to be unknown when Ersa can't tell (R15), and otherwise showing where it is (R16). Each session's composer shall hold only its own, and shall keep it as long as the window is open, through archiving the session and resuming it. A line about the composer itself, such as R23's, is not kept.
+- **FLOW-SEND-MESSAGE-R25**: When the user leaves a session, for another session, the new-session screen or a page, and later comes back to it, the session's composer shall hold the words and attachments that were in its box when the user left, and the last message sent from it as that message has ended meanwhile: cleared once the session accepted it (R01, R02), kept with its reason once it was refused (R05, R10), kept and said to be unknown when Ersa can't tell (R15), and otherwise showing where it is (R26). Each session's composer shall hold only its own, and shall keep it as long as the window is open, through archiving the session and resuming it. A line about the composer itself, such as R23's, is not kept.
 - **FLOW-SEND-MESSAGE-R20**: When the user chooses stop while a message waits, Ersa shall interrupt only the running turn, and the waiting message shall run next.
 
 ## Verification
@@ -51,7 +52,7 @@ The replay server refuses `session.send` and `session.interrupt` (PROTO-CORE-API
 
 ## Built so far
 
-All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box, and each session's composer kept through a switch to another session and back (R01 to R25).
+All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box, and each session's composer kept through a switch to another session and back (R01 to R15, R17 to R26).
 
 ## Open questions
 
@@ -65,6 +66,7 @@ All of it: sending and stop, attachments, the states above the box, and sending 
 
 ## Changes
 
+- 2026-12-15: for the first send (FLOW-NEW-SESSION, Changes): a new session's first message says where it is from the start row beneath it in the transcript area, not from the composer, so the composer's rule covers a message sent from a session's composer. FLOW-SEND-MESSAGE-R16 retired; R26 added, the same rule for those messages; R25 points at R26, meaning unchanged.
 - 2026-12-03: from #796 inbox: a session's composer keeps its unsent words and attachments, and the last message sent from it as that message ends, when the user leaves the session and comes back (FLOW-SEND-MESSAGE-R25), so a refused message is still there with its reason (R05). Decided here: nothing a person wrote is lost by looking elsewhere, and each session keeps only its own. Archiving and resuming keep it, since resuming brings the session back as it was; deleting ends it with the session. Bound to the window's life, which is what is built: a reload of the window keeps none, and keeping a draft across a reload or a restart needs storage, so it is an open question. R25 added; none retired.
 - 2026-11-24: from #588 inbox: the attach menu takes a chip's list's sideways placement, which `COMPOSER.md` (A chip's list) now states (FLOW-NEW-SESSION, Changes). No requirement IDs changed.
 - 2026-11-20: from #378 inbox (merge review): the failed dialog's line shows in place of a line already there because it answers what the user just did; a refusal or an unknown send that arrives after it is the newer news, and behind a fixed order it was hidden and never announced. It ends the dialog's line (FLOW-SEND-MESSAGE-R24), which does not come back when the newer line goes: bringing it back needed a record of which line was newer, and that record was wrong for two lines of different ages and for a refusal said beside its attachment. R23 reworded before it reached `main`, to say it shows in place of what was said there and only while the box is available; R24 added; no requirement retired.
