@@ -41,7 +41,8 @@ The user chooses Developer pane in the title bar's View menu (`LAY-SHELL`, The w
 - **Ersa connects to Core again.** A Core that restarted holds none of the lines it had and numbers them from the start again, so the pane lets go of the lines it holds and reads the session's raw log from the first line held. Against the same Core that reads the same lines again.
 - **The diagnostic log can't be opened**: the pane says so with the reason, on a line of its own beneath the one that says the raw log can't be read when both stand, so neither hides the other. It says so until the user next presses or types anywhere in the pane, makes another session active or closes the workbench: nothing tries the open again, so nothing else would end it. In a debug build attached to a labeled endpoint (`LAY-SHELL`, Development) Ersa has no diagnostic log of its own, and the button is unavailable and says why.
 - **The open state can't be kept**, as against a replay, which keeps no settings: the workbench opens and closes all the same, and nothing is said.
-- **The sessions page, the Resume list or the settings page is showing**: the workbench stays, showing the active session's raw log.
+- **The sessions page or the Resume list is showing**: the workbench stays, showing the active session's raw log.
+- **The settings page is showing**: the workbench stays, showing the active session's raw log, behind the page (`LAY-SHELL`, The settings page).
 
 ## Requirements
 
@@ -89,6 +90,7 @@ The user chooses Developer pane in the title bar's View menu (`LAY-SHELL`, The w
 
 ## Changes
 
+- 2026-12-15: by the owner's direction of 2026-12-15 to make the settings page look like Claude Desktop's settings, "except I think I'd like a slightly blurred background behind" (#981): the settings page is a dialog over the window, so the variation for it says the workbench stays behind it, as LAY-SHELL says. No requirement IDs changed.
 - 2026-12-10: planning for #953 (the arrange menu gives up Developer pane): R01 retired for R27, which names the title bar's View menu and sends keyboard focus to the Menu button; the rest of R01 is unchanged. The Trigger and step 1 follow. R27 added, R01 retired; the tests that cited R01 lose their citation until #953 cites R27.
 - 2026-12-10: for #547: the open question on the pane's opener is closed. Developer pane moves to the title bar's View menu, as Claude Desktop's panes are in its View menu (`LAY-SHELL`, The title bar; `claude-desktop/title-bar-menus-2026-12-10.txt`). The Trigger, step 1 and R01 still name the arrange menu, which holds the item until the title bar is built; the ticket that takes the item out of the arrange menu retires R01 on its branch for a requirement naming the View menu, with keyboard focus going to the Menu button where R01 sends it to the arrange button, and rewords the Trigger and step 1. No requirement IDs changed.
 - 2026-11-29: for ADR 0045 and FLOW-RESUME-SESSION-R37: the Resume list fills the transcript area as the sessions page and the settings page do, so the variation on those two pages names it too. No requirement IDs changed.

@@ -52,7 +52,7 @@ Claude Desktop shows one list of the worktrees it can remove and the space freed
 
 ## The clean-up question
 
-The delete question's dialog (`RAIL.md`, The delete question): centered over the window, which is inert and not dimmed, `size-dialog` wide on `material-tile` with a `line` edge and `radius-lg` corners, fading in over `motion-settle`. Focus starts on Cancel and stays within it.
+The delete question's dialog (`RAIL.md`, The delete question): centered over the window, which is inert and which it does not dim (the settings page's veil stays as it is beneath it), `size-dialog` wide on `material-tile` with a `line` edge and `radius-lg` corners, fading in over `motion-settle`. Focus starts on Cancel and stays within it.
 
 - **The title** names what goes: "Clean up 3 folders and 2 branches?".
 - **Beneath**, in `ink-muted`: "This frees 1.2 GB." when a folder goes, leaving out what wasn't measured, and "Sessions whose folders go keep their conversations and branches." when a session's folder goes, Desktop's promise.
