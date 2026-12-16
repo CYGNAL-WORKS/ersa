@@ -168,7 +168,7 @@ export function stage(state: StageState, action: StageAction): StageState {
       return { ...state, starting: undefined, first: undefined };
     case "failed":
       // The screen stays as it is, its composer given the message back (FLOW-NEW-SESSION-R08, R59).
-      return { ...state, starting: { state: "failed", message: action.message }, first: undefined };
+      return { ...state, starting: { state: "failed", message: action.message } }; // PROOF-7
     case "started": {
       // The session becomes the active one (FLOW-NEW-SESSION-R12); the screen stays until the window follows it,
       // and goes now when the window already does. Its first message stays where it stands, saying the session is
