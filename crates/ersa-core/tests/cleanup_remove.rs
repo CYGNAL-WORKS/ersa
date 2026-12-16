@@ -14,7 +14,7 @@ use ersa_core::Gate;
 use serde_json::{Value, json};
 use support::clean_up::*;
 use support::put_away::*;
-use support::{LetGo, assert_valid, git, kind, reached};
+use support::{LetGo, assert_valid, git, kind, link_folder, reached};
 
 /// Core's blocking file system jobs share one limit, Core-wide (eight places,
 /// PROTO-CORE-API-R116), and answer `vcs_error` past it. Every test here
@@ -743,24 +743,6 @@ async fn no_folder_is_deleted_through_a_link_at_the_projects_folder() {
     assert!(outside.join("victim").join("mine.txt").exists());
 }
 
-/// Makes `link` a link to the folder `target`: a junction on Windows,
-/// which needs no privilege, a symbolic link elsewhere.
-fn link_folder(target: &Path, link: &Path) {
-    #[cfg(windows)]
-    {
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .expect("cmd runs");
-        assert!(status.success(), "mklink /J failed");
-    }
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(target, link).expect("symlink");
-}
-
 // -- Refusals for any kind --------------------------------------------------
 
 /// An id that names nothing is `not_found`.
@@ -941,4 +923,39 @@ async fn with_no_root_set_only_folders_in_the_projects_worktrees_folder_are_remo
     assert!(scratch.is_dir());
     assert!(elsewhere.is_dir());
     assert!(s.repo.join("README.md").exists());
+}
+
+/// With `workspaces.root` unset, a link at the project's `.ersa` (a
+/// junction on Windows), which a repository can ship, is not followed: the
+/// folders in its target's `worktrees` are outside the project, so none is
+/// listed or deleted.
+// verifies: FLOW-CLEAN-UP-R14
+#[tokio::test(flavor = "multi_thread")]
+async fn no_folder_is_deleted_through_a_link_at_the_projects_ersa_folder() {
+    let _turn = turn().await;
+    let (mut s, _clock) = listing().await;
+    s.unset_root().await;
+    let project = s.project["id"].as_str().unwrap().to_string();
+    let outside = s.core.dir.path().join("outside");
+    let victim = outside.join("worktrees").join("victim");
+    std::fs::create_dir_all(&victim).unwrap();
+    std::fs::write(
+        victim.join("mine.txt"),
+        "mine
+",
+    )
+    .unwrap();
+    link_folder(&outside, &s.repo.join(".ersa"));
+    assert!(
+        s.own_worktrees().join("victim").join("mine.txt").exists(),
+        "the link leads there"
+    );
+
+    let listed = list(&mut s, 30).await;
+    assert_eq!(listed["items"], json!([]), "{listed}");
+    let id = format!("f:{project}:victim");
+    let response = remove(&mut s, &id, &json!("any"), Some(true)).await;
+
+    assert_eq!(kind(error(&response)), "not_found", "{response}");
+    assert!(victim.join("mine.txt").exists());
 }

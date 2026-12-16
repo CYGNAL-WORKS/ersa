@@ -7,7 +7,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use support::deleting::{hold_the_turn, made_through, with_stopping_adds};
-use support::{Client, TestCore, git, git_repo, git_repo_on, kind, normalized, shut_down, start};
+use support::{
+    Client, TestCore, git, git_repo, git_repo_on, kind, link_folder, normalized, shut_down, start,
+};
 
 /// A started Core with a client, a git repository, and `workspaces.root`
 /// pointed into the test's temporary directory.
@@ -1784,4 +1786,33 @@ async fn a_new_workspace_goes_in_the_projects_worktrees_folder() {
     assert_eq!(made["path"], json!(normalized(&expected)), "{made}");
     assert!(expected.join("README.md").is_file(), "checked out there");
     assert_eq!(std::fs::read(&exclude).ok(), excluded_before);
+}
+
+/// With `workspaces.root` unset, a link at the project's `.ersa` (a
+/// junction on Windows) is not followed: `workspace.create` answers
+/// `permission` and makes nothing where the link leads, since the
+/// workspace's folder must be in the project's own folder.
+// verifies: PROTO-CORE-API-R195
+#[tokio::test(flavor = "multi_thread")]
+async fn no_workspace_is_made_through_a_link_at_the_projects_ersa_folder() {
+    let core = start().await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+    let outside = core.dir.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    link_folder(&outside, &repo.join(".ersa"));
+
+    let error = client
+        .error("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+
+    assert_eq!(kind(&error), "permission", "{error}");
+    let made: Vec<_> = std::fs::read_dir(&outside).unwrap().collect();
+    assert!(made.is_empty(), "{made:?}");
+    let listed = client
+        .result("workspace.list", json!({ "project_id": project["id"] }))
+        .await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
 }

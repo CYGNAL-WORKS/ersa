@@ -699,8 +699,10 @@ pub(super) async fn workspace_create(
     // one would otherwise never match. Off the async threads; file system
     // calls block. A root the user chose is made when missing; the
     // project's own folder never is, since one that is gone is the user's
-    // to bring back. The folders below the base are made here, so a base
-    // Ersa can't write to answers `permission` before git runs.
+    // to bring back. The folders below the base are made here, one at a
+    // time and never through a link, so the workspace is where its path
+    // reads, and a base Ersa can't write to answers `permission` before git
+    // runs.
     let (chosen, within, make) = (
         folder.base.clone(),
         folder.within.clone(),
@@ -711,8 +713,13 @@ pub(super) async fn workspace_create(
             std::fs::create_dir_all(&chosen)?;
         }
         let chosen = platform::canonicalize(&chosen)?;
-        std::fs::create_dir_all(chosen.join(within))?;
-        Ok::<_, std::io::Error>(chosen)
+        match workspace::real_folders_below(&chosen, &within, true)? {
+            Some(_) => Ok(chosen),
+            None => Err(std::io::Error::other(format!(
+                "{} is a link or a file, not a folder",
+                chosen.join(within).display()
+            ))),
+        }
     })
     .await
     .map_err(|_| ApiError::internal("preparing the worktrees folder panicked"))?

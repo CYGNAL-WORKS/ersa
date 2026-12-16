@@ -683,16 +683,15 @@ async fn unidentified(
 /// `project`'s worktrees folder as `stored` settings place it, its base
 /// canonical as `workspace.create` makes it, so its paths match those
 /// stored; `None` when the base does not exist, so nothing is in it. The
-/// rest of the way is joined unresolved: a link there is never followed
-/// (`workspace::real_folders_in`), since what it leads to is outside every
-/// worktrees folder (FLOW-CLEAN-UP-R14).
+/// rest of the way is never followed through a link, since what one leads
+/// to is outside every worktrees folder (FLOW-CLEAN-UP-R14): `None` then
+/// too.
 pub(super) async fn worktrees_folder(
     stored: &serde_json::Map<String, serde_json::Value>,
     project: &Project,
 ) -> Result<Option<PathBuf>, ApiError> {
     let folder = settings::worktrees_folder(stored, &project.path, &project.name);
-    let base = workspace::canonical_folder(folder.base.clone()).await?;
-    Ok(base.map(|base| base.join(&folder.within)))
+    Ok(workspace::worktrees_folder_at(folder.base, folder.within).await?)
 }
 
 /// What the list reads of `project`'s repository, its git calls given 10
