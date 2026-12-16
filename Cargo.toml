@@ -35,7 +35,7 @@ base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 # Only the validator: the default features fetch remote schemas over HTTP and
 # build a TLS stack, neither of which Ersa wants.
-jsonschema = { version = "0.63", default-features = false }
+jsonschema = { version = "0.64", default-features = false }
 # SQLite for Core's database. `bundled` compiles SQLite from source into the
 # binary, so there is no system library to install on Windows.
 rusqlite = { version = "0.43", features = ["bundled"] }
@@ -58,7 +58,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Random identifiers for projects and workspaces.
 uuid = { version = "1", features = ["v4"] }
 # Win32 bindings for platform modules only.
-windows-sys = "0.61"
+windows-sys = "0.101"
 
 # Lints every crate inherits with `[lints] workspace = true`.
 # `cargo clippy --all-targets -- -D warnings` turns every warning into an error,
