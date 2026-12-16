@@ -99,6 +99,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Pane**: a purpose-built area in the workbench: Files, Diff, Terminal, Browser, Developer.
 - **Terminal pane**: a full hosted terminal (a real shell in a pseudo-terminal) opened in the session's workspace, for the user. Backends are never driven through it; the agent's own commands appear as cards in the transcript.
 - **Card**: a rich block rendered inline in the transcript for a single event, such as a tool call or a diff.
+- **Tool group**: a run of consecutive tool calls folded into one row of the transcript that sums up what they did, opened to show each call's card.
 - **Working mark**: the animated mark at the foot of a turn, beside the elapsed time and tokens, shown while the agent works on that turn.
 - **Theme**: light or dark. Follows the system unless the user chooses one. Every palette has both.
 - **Palette**: a named, complete set of color tokens for both themes, such as Midnight, the default. The user chooses one; components name color roles, never a palette's values.
@@ -118,6 +119,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Assumption check**: what an implementing session runs on its plan before writing code: a fresh read-only agent tries to disprove each assumption the plan rests on.
 - **Merge queue**: GitHub's queue that merges a pull request onto `main` and runs CI on that merge before `main` moves.
 - **Manifest**: the generated index of briefs, their status, requirement coverage, and problems.
+- **Exploration**: a throwaway version of an idea nobody has used yet, made for the owner to try before its brief is written. None of its code is merged (ADR 0053).
 - **Daily build**: the Ersa the owner installs and uses every day: an unsigned installer built locally from `main`, running on its own endpoint label and data folder so development builds and live checks never touch it (ADR 0035). *Not: release, production build.*
 - **Reviewer agent**: an agent the merge review runs on one diff for one concern (Spec, Code or Design) that reports only findings it confirmed.
 - **Ticket**: an ephemeral unit of implementation work sized to one fresh agent context, derived from a brief.
