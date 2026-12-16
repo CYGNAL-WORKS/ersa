@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BridgeError, CoreClient, Method, Params } from "../core/client";
 import type { SessionValues } from "./controls";
-import { StartStop, lastUsedFrom, readBackends, rememberPatch, startSession } from "./start";
+import { StartStop, lastUsedFrom, readBackends, rememberPatch, startRowOf, startSession } from "./start";
 
 /** A client that records each call and answers from `answers`; a method without an answer fails the test. */
 function fakeClient(answers: Partial<Record<Method, (params: never) => unknown>> = {}) {
@@ -380,6 +380,17 @@ describe("the steps a start says it is at", () => {
     const refusedLater = fakeClient({ ...working, "session.create": () => Promise.reject(refusal("session.create: no")), "workspace.remove": () => ({}) });
     expect(await startSession(refusedLater.client, values("isolated"), "x", undefined, [], undefined, told)).toEqual({ ok: false, message: "no" });
     expect(steps).toEqual(["worktree", "session"]);
+  });
+});
+
+describe("what the start row says", () => {
+  // verifies: FLOW-NEW-SESSION-R58
+  it("says the step, or how far the attachments are copied while Core reports it", () => {
+    expect(startRowOf("worktree")).toEqual({ step: "worktree" });
+    expect(startRowOf("session")).toEqual({ step: "session" });
+    expect(startRowOf("session", { phase: "copying", share: 0.4 })).toEqual({ step: "copying", share: 0.4 });
+    // The backend starting is the session starting: no words of its own.
+    expect(startRowOf("session", { phase: "starting" })).toEqual({ step: "session" });
   });
 });
 
