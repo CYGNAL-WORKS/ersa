@@ -1,6 +1,6 @@
 # 0054: Any session may change a brief, and the kind of change decides how
 
-- Status: accepted
+- Status: accepted; superseded by 0057 in part
 - Date: 2026-12-15
 - Supersedes: 0046; 0013, in part: its guard on the briefs, and every gap going to a planning pass; 0039, in part: its planning-only paths
 - Related briefs: none
