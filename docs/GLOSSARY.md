@@ -100,6 +100,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Pane**: a purpose-built area in the workbench: Files, Diff, Terminal, Browser, Developer.
 - **Terminal pane**: a full hosted terminal (a real shell in a pseudo-terminal) opened in the session's workspace, for the user. Backends are never driven through it; the agent's own commands appear as cards in the transcript.
 - **Card**: a rich block rendered inline in the transcript for a single event, such as a tool call or a diff.
+- **Tool group**: a run of consecutive tool calls folded into one row of the transcript that sums up what they did, opened to show each call's card.
 - **Working mark**: the animated mark at the foot of a turn, beside the elapsed time and tokens, shown while the agent works on that turn.
 - **Theme**: light or dark. Follows the system unless the user chooses one. Every palette has both.
 - **Palette**: a named, complete set of color tokens for both themes, such as Midnight, the default. The user chooses one; components name color roles, never a palette's values.
@@ -112,15 +113,17 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Brief**: a source-of-truth document describing behavior from the user's perspective. Types: product, flow, layout, component, protocol, architecture.
 - **Requirement**: one testable statement inside a flow or protocol brief, carrying a stable ID such as `FLOW-NEW-SESSION-R03`.
 - **ADR**: an architecture decision record. One decision per file, superseded rather than edited.
-- **Inbox**: the committed file where implementing sessions record findings that need a planning pass.
+- **Inbox**: the committed file where a session building a ticket records what a brief or design page gets wrong, for a planning pass to settle before the branch merges.
 - **Merge review**: the review Docket posts on a pull request's head once CI passes, and the only review a change gets. A clean merge review lets the pull request merge (ADR 0030).
 - **Docket**: the review service on the owner's machine that runs the merge review on each pull request whose CI passed, gates the merge, and answers an implementing session's question about its pull request's state (ADR 0030).
 - **Call**: a decision a session made that nothing written settled, listed under its pull request's Calls.
 - **Assumption check**: what an implementing session runs on its plan before writing code: a fresh read-only agent tries to disprove each assumption the plan rests on.
 - **Merge queue**: GitHub's queue that merges a pull request onto `main` and runs CI on that merge before `main` moves.
 - **Manifest**: the generated index of briefs, their status, requirement coverage, and problems.
+- **Exploration**: a throwaway version of an idea nobody has used yet, made for the owner to try before its brief is written. None of its code is merged (ADR 0053).
 - **Daily build**: the Ersa the owner installs and uses every day: an unsigned installer built locally from `main`, running on its own endpoint label and data folder so development builds and live checks never touch it (ADR 0035). *Not: release, production build.*
 - **Reviewer agent**: an agent the merge review runs on one diff for one concern (Spec, Code or Design) that reports only findings it confirmed.
 - **Ticket**: an ephemeral unit of implementation work sized to one fresh agent context, derived from a brief.
-- **Planning session**: an agent session that may edit briefs and ADRs. Declares itself with the planning role.
-- **Implementing session**: an agent session that builds tickets, may not edit briefs or ADRs, and writes findings to the inbox.
+- **Planning pass**: work that settles what is to be built, by a session that is not building it: a new brief, a breakdown into tickets, or a change to an existing requirement or to a design several tickets share (ADR 0054).
+- **Planning session**: a session doing a planning pass. It says what the session is doing, not what it may edit.
+- **Implementing session**: a session building a ticket. It adds to a brief what the brief is silent on, and sends what it finds wrong to the inbox.

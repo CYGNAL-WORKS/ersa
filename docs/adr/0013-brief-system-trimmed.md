@@ -1,6 +1,6 @@
 # 0013: Briefs as source of truth, trimmed and enforced
 
-- Status: accepted
+- Status: accepted; superseded by 0054 in part
 - Date: 2026-10-31
 - Supersedes: 0005
 

@@ -111,14 +111,14 @@ describe("the session controls' ring", () => {
     const html = limits(0.3, [
       { id: "seven_day", label: "Weekly · all models", used: 0.62, resets_at: "2026-11-18T19:00:00Z" },
       { id: "five_hour", label: "5-hour limit", used: 0.84, resets_at: "2026-11-15T13:15:00Z" },
-      { id: "overage", label: "Weekly · overage", used: 0.1, resets_at: "2026-11-15T12:15:00Z" },
+      { id: "seven_day_overage_included", label: "Weekly · Fable", used: 0.1, resets_at: "2026-11-15T12:15:00Z" },
       { id: "opus", label: "opus_week", used: 0.05 },
     ]);
     expect(lines(html)).toEqual([
       "Context: 30 percent used",
       "Weekly · all models: 62 percent used | Resets Wed 2:00 PM",
       "5-hour limit: 84 percent used | Resets in 1 hr 15 min",
-      "Weekly · overage: 10 percent used | Resets in 15 min",
+      "Weekly · Fable: 10 percent used | Resets in 15 min",
       "opus_week: 5 percent used",
     ]);
     expect(html).toContain('role="tooltip"');
