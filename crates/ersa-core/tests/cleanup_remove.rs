@@ -906,3 +906,39 @@ async fn a_removal_holds_the_workspace_while_a_try_it_gave_up_on_is_stuck() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+/// With `workspaces.root` unset, a folder in the project's own worktrees
+/// folder that nothing names goes only with `discard`; nothing else in the
+/// project's folder is a folder item, and `.ersa` and its worktrees folder
+/// stay.
+// verifies: FLOW-CLEAN-UP-R14
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_root_set_only_folders_in_the_projects_worktrees_folder_are_removed() {
+    let _turn = turn().await;
+    let (mut s, _clock) = listing().await;
+    s.unset_root().await;
+    let project = s.project["id"].as_str().unwrap().to_string();
+    let stray = s.own_worktrees().join("stray");
+    std::fs::create_dir_all(&stray).unwrap();
+    std::fs::write(stray.join("a.txt"), "a\n").unwrap();
+    let elsewhere = s.repo.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let scratch = s.repo.join(".ersa").join("attachments");
+    std::fs::create_dir_all(&scratch).unwrap();
+
+    for name in ["elsewhere", "../elsewhere", "../attachments", ".ersa", ".."] {
+        let id = format!("f:{project}:{name}");
+        let response = remove(&mut s, &id, &json!("any"), Some(true)).await;
+        assert_eq!(kind(error(&response)), "not_found", "{name}: {response}");
+    }
+    let id = format!("f:{project}:stray");
+    refused_for_unsaved_work(&inspect_and_remove(&mut s, &id, None).await);
+    assert!(stray.join("a.txt").exists(), "kept without discard");
+
+    result(&inspect_and_remove(&mut s, &id, Some(true)).await);
+    assert!(!stray.exists(), "gone with discard");
+    assert!(s.own_worktrees().is_dir(), "the worktrees folder stays");
+    assert!(scratch.is_dir());
+    assert!(elsewhere.is_dir());
+    assert!(s.repo.join("README.md").exists());
+}

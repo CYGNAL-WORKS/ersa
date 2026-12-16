@@ -469,7 +469,7 @@ fn inspect_folder(raw: &str) -> Result<Folder, ApiError> {
     if !path.is_dir() {
         return Err(ApiError::not_found(format!("{raw} is not a directory")));
     }
-    // The name becomes a folder name under `workspaces.root`, so it must be
+    // The name becomes a folder name under a set `workspaces.root`, so it must be
     // one ordinary component: never a drive or share root, never `..`.
     let name = match path.components().next_back() {
         Some(Component::Normal(name)) => name.to_string_lossy().into_owned(),
@@ -686,25 +686,43 @@ pub(super) async fn workspace_create(
 
     let id = persistence::new_id("w");
     let branch = params.name.unwrap_or_else(|| format!("ersa/{id}"));
-    // `<root>/<project name>/<id>`: outside the project tree, grouped by
-    // project so the folder is readable, unique by id.
-    let root = settings::workspaces_root(&core.store.settings().await?, &core.config.data_dir);
-    // Canonical, so the path Core stores is the one git prints back: git
-    // resolves links and junctions, and a root reached through one would
-    // otherwise never match. Off the async threads; file system calls block.
-    let root = tokio::task::spawn_blocking(move || {
-        std::fs::create_dir_all(&root)?;
-        platform::canonicalize(&root)
+    // `<worktrees folder>/<id>`: the project's own `.ersa/worktrees` by
+    // default, so the folder rules around the project reach the worktree,
+    // else `<root>/<project name>` (PROTO-CORE-API-R194). Nothing is written
+    // to keep it out of version control: that is the user's or the
+    // project's to choose (ADR 0055). The path is stored as made and never
+    // worked out again, so a later change of the setting moves nothing.
+    let folder =
+        settings::worktrees_folder(&core.store.settings().await?, &project.path, &project.name);
+    // The base canonical, so the path Core stores is the one git prints
+    // back: git resolves links and junctions, and a base reached through
+    // one would otherwise never match. Off the async threads; file system
+    // calls block. A root the user chose is made when missing; the
+    // project's own folder never is, since one that is gone is the user's
+    // to bring back. The folders below the base are made here, so a base
+    // Ersa can't write to answers `permission` before git runs.
+    let (chosen, within, make) = (
+        folder.base.clone(),
+        folder.within.clone(),
+        folder.under_root,
+    );
+    let folder_base = tokio::task::spawn_blocking(move || {
+        if make {
+            std::fs::create_dir_all(&chosen)?;
+        }
+        let chosen = platform::canonicalize(&chosen)?;
+        std::fs::create_dir_all(chosen.join(within))?;
+        Ok::<_, std::io::Error>(chosen)
     })
     .await
-    .map_err(|_| ApiError::internal("preparing the workspaces root panicked"))?
+    .map_err(|_| ApiError::internal("preparing the worktrees folder panicked"))?
     .map_err(|e| {
         ApiError::new(
             ersa_protocol::core_api::ErrorKind::Permission,
-            format!("cannot use the workspaces root: {e}"),
+            format!("cannot use the worktrees folder: {e}"),
         )
     })?;
-    let path = workspace_path(&root, &project.name, &id)?;
+    let path = workspace_path(&folder_base, &folder.within, &id)?;
 
     let mut workspace = Workspace {
         id: id.clone(),
@@ -1034,20 +1052,22 @@ pub(super) async fn remove_workspace(
     Ok(branch_kept)
 }
 
-/// `<root>/<project name>/<id>`: outside the project tree, grouped by
-/// project so the folder is readable, unique by id. Checked to lie under
-/// `root`, since removal deletes whatever folder this names.
-fn workspace_path(root: &Path, project_name: &str, id: &str) -> Result<String, ApiError> {
-    let path = root.join(project_name).join(id);
-    let relative = path.strip_prefix(root).ok();
+/// `<base>/<within>/<id>`: in the project's worktrees folder, unique by id.
+/// Checked to lie that far under `base`, since removal deletes whatever
+/// folder this names: a project name or id that reached outside it would
+/// otherwise make, and later remove, a folder somewhere else.
+fn workspace_path(base: &Path, within: &Path, id: &str) -> Result<String, ApiError> {
+    let path = base.join(within).join(id);
+    let relative = path.strip_prefix(base).ok();
     let inside = relative.is_some_and(|rel| {
-        rel.components().count() == 2 && rel.components().all(|c| matches!(c, Component::Normal(_)))
+        rel.components().count() == within.components().count() + 1
+            && rel.components().all(|c| matches!(c, Component::Normal(_)))
     });
     if !inside {
         return Err(ApiError::internal(format!(
             "workspace path {} would not be under {}",
             path.display(),
-            root.display()
+            base.join(within).display()
         )));
     }
     Ok(path.display().to_string())

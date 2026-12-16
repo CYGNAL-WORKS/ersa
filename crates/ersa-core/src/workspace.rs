@@ -1920,7 +1920,7 @@ fn empty_real_folder(path: &std::path::Path) -> std::io::Result<bool> {
 }
 
 /// Whether `path` is a real folder with nothing in it, for the sweep to
-/// tidy away (a project's folder under the worktrees root once its last
+/// tidy away (a project's folder under a set `workspaces.root` once its last
 /// workspace is gone). Shares `workspace.changes`'s cap on blocking reads.
 pub async fn is_empty_folder(path: &std::path::Path) -> Result<bool, VcsError> {
     let path = path.to_path_buf();

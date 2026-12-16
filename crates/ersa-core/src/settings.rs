@@ -87,16 +87,62 @@ pub fn archive_inactive_days(settings: &Map<String, Value>) -> Option<u64> {
         .and_then(days_offered)
 }
 
-/// `workspaces.root`: the directory new worktrees go under. Defaults to
-/// `worktrees` in Core's data directory, which keeps them outside every
-/// project tree.
-pub fn workspaces_root(settings: &Map<String, Value>, data_dir: &Path) -> PathBuf {
+/// `workspaces.root`: the folder the user chose for workspaces, under which
+/// each project's new worktrees go in `<root>/<project name>`. `None`, the
+/// default, puts them in the project's own `.ersa/worktrees` instead
+/// (PROTO-CORE-API-R194, ADR 0055).
+pub fn workspaces_root(settings: &Map<String, Value>) -> Option<PathBuf> {
     settings
         .get("workspaces")
         .and_then(|w| w.get("root"))
         .and_then(Value::as_str)
         .map(PathBuf::from)
-        .unwrap_or_else(|| data_dir.join("worktrees"))
+}
+
+/// A project's worktrees folder (the glossary's term), where its new
+/// isolated workspaces go, each at `<folder>/<workspace id>`.
+///
+/// Split in two so callers can resolve links in `base`, which exists
+/// (Ersa's own choice of folder, or the project's), and never in `within`,
+/// which Ersa makes and which a link must not lead out of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreesFolder {
+    /// `workspaces.root` when set, else the project's own folder.
+    pub base: PathBuf,
+    /// The rest of the way: `<project name>` under a set root, else
+    /// `.ersa/worktrees`.
+    pub within: PathBuf,
+    /// Whether the folder is under a set `workspaces.root`, where projects
+    /// of one name share it.
+    pub under_root: bool,
+}
+
+impl WorktreesFolder {
+    /// The whole path, `base` and `within` joined.
+    pub fn path(&self) -> PathBuf {
+        self.base.join(&self.within)
+    }
+}
+
+/// The worktrees folder of the project at `project_path` named
+/// `project_name`, as the settings say now (PROTO-CORE-API-R194).
+pub fn worktrees_folder(
+    settings: &Map<String, Value>,
+    project_path: &str,
+    project_name: &str,
+) -> WorktreesFolder {
+    match workspaces_root(settings) {
+        Some(root) => WorktreesFolder {
+            base: root,
+            within: PathBuf::from(project_name),
+            under_root: true,
+        },
+        None => WorktreesFolder {
+            base: PathBuf::from(project_path),
+            within: Path::new(".ersa").join("worktrees"),
+            under_root: false,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -142,15 +188,23 @@ mod tests {
         }
     }
 
+    /// Unset, a project's worktrees go in its own `.ersa/worktrees`; set,
+    /// in `<root>/<project name>`.
+    // verifies: PROTO-CORE-API-R194
     #[test]
-    fn workspaces_root_defaults_under_the_data_dir() {
-        let data = Path::new("/data");
-        assert_eq!(workspaces_root(&Map::new(), data), data.join("worktrees"));
+    fn worktrees_go_in_the_project_unless_a_root_is_set() {
+        let unset = worktrees_folder(&Map::new(), "/repos/app", "app");
+        assert_eq!(workspaces_root(&Map::new()), None);
+        assert_eq!(unset.path(), Path::new("/repos/app/.ersa/worktrees"));
+        assert_eq!(unset.base, PathBuf::from("/repos/app"));
+        assert!(!unset.under_root);
         let set = json!({ "workspaces": { "root": "/elsewhere" } });
-        assert_eq!(
-            workspaces_root(set.as_object().unwrap(), data),
-            PathBuf::from("/elsewhere")
-        );
+        let set = set.as_object().unwrap();
+        assert_eq!(workspaces_root(set), Some(PathBuf::from("/elsewhere")));
+        let under = worktrees_folder(set, "/repos/app", "app");
+        assert_eq!(under.path(), Path::new("/elsewhere/app"));
+        assert_eq!(under.base, PathBuf::from("/elsewhere"));
+        assert!(under.under_root);
     }
 
     #[test]

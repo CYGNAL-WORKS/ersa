@@ -2480,7 +2480,7 @@
     },
     "settings": {
       "type": "object",
-      "description": "User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under."
+      "description": "User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under; unset, each project's go in its own .ersa/worktrees."
     },
     "core.hello.params": {
       "type": "object",
@@ -3600,7 +3600,7 @@
         "branch",
         "folder"
       ],
-      "description": "workspace: the folder of an isolated workspace whose sessions are all archived, or all inactive; leftover: an isolated workspace no session refers to; branch: a local ersa/ branch no workspace names and no worktree has checked out; folder: a folder in a project's folder under the worktrees root that no workspace and no git worktree record names (FLOW-CLEAN-UP-R11)."
+      "description": "workspace: the folder of an isolated workspace whose sessions are all archived, or all inactive; leftover: an isolated workspace no session refers to; branch: a local ersa/ branch no workspace names and no worktree has checked out; folder: a folder in a project's worktrees folder that no workspace and no git worktree record names (FLOW-CLEAN-UP-R11)."
     },
     "cleanup_item": {
       "type": "object",

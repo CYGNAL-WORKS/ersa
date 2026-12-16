@@ -525,7 +525,7 @@ export type SessionRawLogResult = RawLogEntry[];
  */
 export type SectionListResult = Section[];
 /**
- * workspace: the folder of an isolated workspace whose sessions are all archived, or all inactive; leftover: an isolated workspace no session refers to; branch: a local ersa/ branch no workspace names and no worktree has checked out; folder: a folder in a project's folder under the worktrees root that no workspace and no git worktree record names (FLOW-CLEAN-UP-R11).
+ * workspace: the folder of an isolated workspace whose sessions are all archived, or all inactive; leftover: an isolated workspace no session refers to; branch: a local ersa/ branch no workspace names and no worktree has checked out; folder: a folder in a project's worktrees folder that no workspace and no git worktree record names (FLOW-CLEAN-UP-R11).
  */
 export type CleanupKind = "workspace" | "leftover" | "branch" | "folder";
 export type CleanupItem = CleanupItem1;
@@ -1293,7 +1293,7 @@ export interface Section {
   created_at: string;
 }
 /**
- * User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under.
+ * User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under; unset, each project's go in its own .ersa/worktrees.
  */
 export interface Settings {}
 export interface CoreHelloResult {
@@ -2754,11 +2754,11 @@ export interface BackendSignInResult {
  */
 export interface BackendCancelSignInResult {}
 /**
- * User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under.
+ * User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under; unset, each project's go in its own .ersa/worktrees.
  */
 export interface SettingsGetResult {}
 /**
- * User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under.
+ * User settings, an open JSON object. Known keys: workspaces.root (string), the directory new worktrees go under; unset, each project's go in its own .ersa/worktrees.
  */
 export interface SettingsSetResult {}
 /**
