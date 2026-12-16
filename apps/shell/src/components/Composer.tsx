@@ -68,6 +68,8 @@ interface ComposerProps {
   /** For the gallery: the attach menu shown open, one of its choices in a pointer or keyboard state. */
   attachMenuOpen?: boolean;
   forceAttachChoice?: { what: AttachWhat; state: "hover" | "pressed" | "focus" };
+  /** For the gallery: each image preview's remove shown under the pointer, pressed, or with keyboard focus. */
+  forcePreviewRemove?: "hover" | "pressed" | "focus";
   /** A page stands over the composer: the user has left it, so a line about the composer itself goes (FLOW-SEND-MESSAGE-R25). */
   covered?: boolean;
   /** The user changed the text. */
@@ -129,7 +131,7 @@ interface ComposerProps {
  * Where the user writes to the agent (docs/design/COMPOSER.md): the status line above the box, and the box holding
  * attach, the words and send. Enter sends; Shift+Enter starts a new line (FLOW-SEND-MESSAGE-R01).
  */
-export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, statusTaken, screenMessage, held: heldByScreen, controls, backend, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
+export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, forcePreviewRemove, statusTaken, screenMessage, held: heldByScreen, controls, backend, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
   // Its own draft, made once, unless its session holds one.
   const [own] = useState(() => localDraft({ text: initialText, attachments: initialAttachments ?? [] }));
   const store = draft ?? own;
@@ -355,6 +357,7 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
                 attachment={over.has(a) ? { ...a, problem: t("composer.attachment.togetherTooLargeError") } : a}
                 copied={willCopy(a, workspace)}
                 onRemove={() => remove(a)}
+                forceRemove={forcePreviewRemove}
               />
             ))}
           </Presence>
@@ -415,11 +418,11 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
  * workspace when sending copies it (FLOW-SEND-MESSAGE-R17), and remove (R09). One Ersa can't send shows the
  * danger glyph and why in place of its icon and detail (R10).
  */
-function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Attached; copied: boolean; onRemove: () => void; ref?: Ref<HTMLLIElement> }) {
+function Attachment({ attachment: a, copied, onRemove, forceRemove, ref }: { attachment: Attached; copied: boolean; onRemove: () => void; forceRemove?: "hover" | "pressed" | "focus"; ref?: Ref<HTMLLIElement> }) {
   // An image whose bytes the composer holds, pasted or read by Core, shows as itself; one Ersa can't send is the chip,
   // which says why beside it (R10).
   const image = a.inline ?? a.preview;
-  if (image !== undefined && a.problem === undefined) return <Preview ref={ref} attachment={a} image={image} onRemove={onRemove} />;
+  if (image !== undefined && a.problem === undefined) return <Preview ref={ref} attachment={a} image={image} onRemove={onRemove} forceRemove={forceRemove} />;
   return (
     <AttachmentChip ref={ref} kind={a.kind} name={a.name} problem={a.problem !== undefined} className="composer-attachment">
       {a.problem !== undefined ? (
@@ -442,7 +445,7 @@ function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Atta
  * on material-tile in which the whole image fits, fading in once drawn, named by its name and size, with remove at its
  * top trailing corner. One that fails to draw keeps its place and shows the image icon, so nothing around it moves.
  */
-function Preview({ attachment: a, image, onRemove, ref }: { attachment: Attached; image: { media_type: string; data: string }; onRemove: () => void; ref?: Ref<HTMLLIElement> }) {
+function Preview({ attachment: a, image, onRemove, forceRemove, ref }: { attachment: Attached; image: { media_type: string; data: string }; onRemove: () => void; forceRemove?: "hover" | "pressed" | "focus"; ref?: Ref<HTMLLIElement> }) {
   const [state, setState] = useState<"drawing" | "drawn" | "failed">("drawing");
   const label = t("composer.attachment.previewLabel", { name: a.name, detail: a.detail });
   return (
@@ -454,7 +457,7 @@ function Preview({ attachment: a, image, onRemove, ref }: { attachment: Attached
       ) : (
         <img src={`data:${image.media_type};base64,${image.data}`} alt={label} onLoad={() => setState("drawn")} onError={() => setState("failed")} />
       )}
-      <IconButton icon={X} size="icon-xs" label={t("composer.attachment.removeLabel", { name: a.name })} className="composer-attachment-remove" onClick={onRemove} />
+      <IconButton icon={X} size="icon-xs" label={t("composer.attachment.removeLabel", { name: a.name })} className="composer-attachment-remove" force={forceRemove} onClick={onRemove} />
     </li>
   );
 }

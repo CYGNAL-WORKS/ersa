@@ -2531,6 +2531,11 @@ const entries: Entry[] = [
           ]}
         />,
       ],
+      // An image preview's remove over the picture, under the pointer, pressed and with keyboard focus (FLOW-SEND-MESSAGE-R28).
+      ...(["hover", "pressed", "focus"] as const).map((state): [string, ReactNode] => [
+        `An image preview's remove, ${state === "hover" ? "under the pointer" : state === "pressed" ? "pressed" : "with keyboard focus"}`,
+        <Composer {...attachProps} forcePreviewRemove={state} initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } }, galleryAttachments[1]]} />,
+      ]),
     ],
   },
   {

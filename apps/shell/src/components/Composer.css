@@ -258,7 +258,7 @@
   opacity: 1;
 }
 
-/* Failed to draw: the image icon in ink-muted, in the place it keeps. */
+/* Failed to draw: the image icon in ink-muted, in the place it keeps, fading in over motion-quick. */
 .composer-attachment-preview-failed {
   position: absolute;
   inset: 0;
@@ -266,6 +266,7 @@
   align-items: center;
   justify-content: center;
   color: var(--color-ink-muted);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
 }
 
 /* Remove over the image: space-xs inside its top trailing corner on surface with a line edge, so it reads on any
@@ -278,7 +279,6 @@
   background: var(--color-surface);
   border-color: var(--color-line);
   opacity: 0;
-  transition: opacity var(--motion-quick) var(--motion-ease-out);
 }
 
 .composer-attachment-preview .composer-attachment-remove:hover,

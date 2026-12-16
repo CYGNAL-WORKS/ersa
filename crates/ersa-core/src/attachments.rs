@@ -971,13 +971,14 @@ pub fn inspect(path: &str, media_types: &[&'static str]) -> Result<Inspected, In
         inspected.kind = AttachmentKind::Image;
         inspected.media_type = Some(media_type.to_string());
         // Its bytes, for the composer's preview, when it is one a message
-        // could carry inline.
+        // could carry inline (PROTO-CORE-API-R194). A read that fails here
+        // costs only the preview: the image is still told and attached.
         if meta.len() <= INLINE_TOTAL {
             let mut bytes = head;
-            file.take(INLINE_TOTAL + 1 - bytes.len() as u64)
-                .read_to_end(&mut bytes)
-                .map_err(invalid)?;
-            if bytes.len() as u64 <= INLINE_TOTAL {
+            let read = file
+                .take(INLINE_TOTAL + 1 - bytes.len() as u64)
+                .read_to_end(&mut bytes);
+            if read.is_ok() && bytes.len() as u64 <= INLINE_TOTAL {
                 inspected.data = Some(BASE64.encode(&bytes));
             }
         }
