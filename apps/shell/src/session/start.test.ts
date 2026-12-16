@@ -322,6 +322,67 @@ describe("stop while a new session starts", () => {
   });
 });
 
+describe("the steps a start says it is at", () => {
+  /** A client whose `method` waits until `release` is called, recording the steps told by then. */
+  const held = (method: "workspace.create" | "workspace.list" | "session.create" | "session.send", answers = {}) => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const fake = fakeClient({ ...working, ...answers, [method]: async (p: never) => (await gate, (working[method] as (p: never) => unknown)(p)) });
+    return { ...fake, release: () => release() };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  // verifies: FLOW-NEW-SESSION-R58
+  it("says Creating worktree while an isolated workspace is made, then Starting session", async () => {
+    const { client, release } = held("workspace.create");
+    const steps: string[] = [];
+    const started = startSession(client, values("isolated"), "Fix the build", undefined, [], undefined, (s) => steps.push(s));
+    // From the press, before Core answers anything.
+    expect(steps).toEqual(["worktree"]);
+    await settle();
+    expect(steps).toEqual(["worktree"]);
+    release();
+    await started;
+    expect(steps).toEqual(["worktree", "session"]);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  it("says Starting session from the press with the root workspace, and nothing else", async () => {
+    const { client, release } = held("session.send");
+    const steps: string[] = [];
+    const started = startSession(client, values("root"), "Fix the build", undefined, [], undefined, (s) => steps.push(s));
+    expect(steps).toEqual(["session"]);
+    await settle();
+    release();
+    expect(await started).toMatchObject({ ok: true });
+    expect(steps).toEqual(["session"]);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  it("says no step past the one a start failed or was stopped at", async () => {
+    const steps: string[] = [];
+    const told = (s: string) => steps.push(s);
+    // Refused while the worktree is made.
+    const refusedHere = fakeClient({ ...working, "workspace.create": () => Promise.reject(refusal("workspace.create: not a repository")) });
+    expect(await startSession(refusedHere.client, values("isolated"), "x", undefined, [], undefined, told)).toEqual({ ok: false, message: "not a repository" });
+    expect(steps).toEqual(["worktree"]);
+    // Stopped while the worktree is made: the session never starts, so the row never says it does.
+    steps.length = 0;
+    const stopping = held("workspace.create", { "workspace.remove": () => ({}) });
+    const stop = new StartStop(stopping.client);
+    const stopped = startSession(stopping.client, values("isolated"), "x", stop, [], undefined, told);
+    stop.stop();
+    stopping.release();
+    expect(await stopped).toEqual({ ok: false, stopped: true });
+    expect(steps).toEqual(["worktree"]);
+    // Refused while the session is made, after the worktree: the step reached is the last told.
+    steps.length = 0;
+    const refusedLater = fakeClient({ ...working, "session.create": () => Promise.reject(refusal("session.create: no")), "workspace.remove": () => ({}) });
+    expect(await startSession(refusedLater.client, values("isolated"), "x", undefined, [], undefined, told)).toEqual({ ok: false, message: "no" });
+    expect(steps).toEqual(["worktree", "session"]);
+  });
+});
+
 describe("opening the new-session screen", () => {
   // verifies: FLOW-NEW-SESSION-R03
   it("only reads the host's backends", async () => {

@@ -117,7 +117,7 @@ interface ComposerProps {
   /** Whether the composer takes focus when it appears: when a session opens (FLOW-NEW-SESSION). Off in the gallery. */
   autoFocus?: boolean;
   /**
-   * It takes the place of a focused composer, as a new session's takes the new-session screen's (FLOW-NEW-SESSION-R56):
+   * It takes the place of a focused composer, as a new session's takes the new-session screen's (FLOW-NEW-SESSION-R59):
    * its edge and focal glow are there from its first frame, not faded in, so the box does not blink as it changes hands.
    */
   takesOver?: boolean;
@@ -139,7 +139,7 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const words = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(inputRef, () => words.current as HTMLTextAreaElement);
   // Taking focus as it is drawn with words already in the box, as a new session's composer does with what was written
-  // while it started (FLOW-NEW-SESSION-R56), the caret goes after them, so typing goes on where it left off. Its
+  // while it started (FLOW-NEW-SESSION-R59), the caret goes after them, so typing goes on where it left off. Its
   // focus is taken by then: React focuses the words before their composer's layout effects run.
   useLayoutEffect(() => {
     const el = words.current;

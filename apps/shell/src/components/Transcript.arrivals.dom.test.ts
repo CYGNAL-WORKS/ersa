@@ -3,9 +3,11 @@
 // prose): a message's bubble, and each piece of the agent's text as it arrives. What was there when the transcript was
 // drawn, what a catch-up brings in one change, and what arrives while the stream is not live, appear at once.
 
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropAnimations, fakeAnimations, motionSetting } from "../theme/motion/testing";
+import type { StartRow } from "../session/start";
 import type { Envelope, Event } from "../protocol/agent-events.gen";
 import type { SessionView } from "../session/follow";
 import { EVENT_VERSION, type Transcript as Model, apply, emptyTranscript } from "../session/transcript";
@@ -310,28 +312,68 @@ describe("arrivals in the transcript", () => {
 });
 
 describe("a session this window has just started from the new-session screen (COMPOSER.md, The first send)", () => {
-  const drawFresh = (transcript: Model, stream: SessionView["stream"] = live, view: Partial<SessionView> = {}) =>
+  const sent = { message: { text: "Fix the reconnect.", attachments: [] }, row: { step: "session" } as StartRow };
+  const drawFresh = (transcript: Model, stream: SessionView["stream"] = live, view: Partial<SessionView> = {}, first: typeof sent | undefined = sent) =>
     createElement(Transcript, {
       title: "Fix the reconnect",
       view: { id: "s1", transcript, stream, ...view },
       onDecide: () => {},
       onAnswer: () => {},
       fresh: true,
+      first,
     });
   const firstTurn = [said(0, "Fix the reconnect."), wrote(1, "m1/0", "Looking at it.")].reduce(apply, emptyTranscript);
+  const startRow = () => document.querySelector(".transcript-start-row");
 
-  it("fades in its header, and what its first catch-up brings as watched: the message as sent, the words as streaming prose", () => {
-    // Its first showing in this window is a catch-up, as any session's is: nothing shows, then all of it in one change.
+  // verifies: FLOW-NEW-SESSION-R59
+  it("fades in its header and, of what its first catch-up brings, the agent's words: the first message stood there already", () => {
+    // Its first showing in this window is a catch-up, as any session's is: the first message as sent stands meanwhile.
     const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
     expect(document.querySelector(".transcript")?.hasAttribute("data-fresh")).toBe(true);
-    // Until its first catch-up holds, it says the transcript is loading, as any session's does (FLOW-READ-TRANSCRIPT-R19).
-    expect(document.querySelector(".transcript-note")).not.toBeNull();
+    expect(document.querySelector(".transcript-note")).toBeNull();
+    expect(bubbles().map((b) => b.textContent)).toEqual(["Fix the reconnect."]);
+    // Drawn where it stood: it does not fade in again.
+    expect(arrived()).toEqual([]);
     rerender(drawFresh(firstTurn, live, { liveFrom: 1 }));
-    expect(arrived()).toEqual(["Fix the reconnect."]);
+    expect(bubbles().map((b) => b.textContent)).toEqual(["Fix the reconnect."]);
+    expect(arrived()).toEqual([]);
     expect(pieces()).toEqual(["Looking at it."]);
     // And it goes on fading what streams after, as a piece of its own (here, with no stylesheet, none stops fading).
     rerender(drawFresh(more(firstTurn, wrote(2, "m1/0", "Looking at it. Found it.")), live, { liveFrom: 1 }));
     expect(pieces()).toEqual(["Looking at it.", " Found it."]);
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  // verifies: FLOW-NEW-SESSION-R59
+  it("holds the first message with its start row while nothing shows, however the stream stands, and lets the row fade out once it does", async () => {
+    motionSetting(false);
+    const runs = fakeAnimations();
+    document.documentElement.style.setProperty("--motion-settle", "240ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+    try {
+      const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }));
+      expect(startRow()?.textContent).toBe("Starting session…");
+      // Live with nothing yet, offline, or failed: still the first message and its row, not "Nothing yet".
+      for (const stream of [live, { state: "offline" } as const, { state: "failed", message: "gone" } as const]) {
+        rerender(drawFresh(emptyTranscript, stream));
+        expect(bubbles().map((b) => b.textContent)).toEqual(["Fix the reconnect."]);
+        expect(startRow()?.textContent).toBe("Starting session…");
+      }
+      expect(document.body.textContent).not.toContain("Nothing yet");
+      rerender(drawFresh(firstTurn, live, { liveFrom: 1 }));
+      // Beneath the transcript's own first message, fading out over motion-settle, out of reach, taking no room.
+      const room = document.querySelector(".transcript-start-room");
+      expect(room?.previousElementSibling?.textContent).toBe("Fix the reconnect.");
+      expect(room?.hasAttribute("data-leaving")).toBe(true);
+      expect(room?.hasAttribute("inert")).toBe(true);
+      const fade = runs.find((r) => r.el === room);
+      expect(fade?.options).toMatchObject({ duration: 240, easing: "ease-out", direction: "reverse" });
+      await act(async () => fade?.animation.finish());
+      expect(document.querySelector(".transcript-start-room")).toBeNull();
+    } finally {
+      dropAnimations();
+      document.documentElement.removeAttribute("style");
+    }
   });
 
   it("shows at once what a later subscribe brings, as after a reconnect", () => {

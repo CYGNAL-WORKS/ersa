@@ -36,7 +36,7 @@ import { shelfAfter, shelfFollowing, shelfOf, useShelfShown } from "./session/sh
 import { sharedSubscriptions } from "./session/subscriptions";
 import { type DeletePhase, Deletion } from "./session/deletion";
 import { type Attached, attached, sendable, unreadable, waitingName } from "./session/attachments";
-import { answered, movingDraft, sessionDrafts } from "./session/draft";
+import { answered, movingDraft, restaged, sessionDrafts } from "./session/draft";
 import { type Follower, type Kept, type SendProgress, type SessionView, type Sending, follow, keptAfter, progressOf, progressed, waitingOf } from "./session/follow";
 import { type Moving, sectionsUnavailable, useSections } from "./session/sections";
 import { beneathOf } from "./session/tree";
@@ -44,7 +44,7 @@ import { isOpen } from "./session/transcript";
 import { initialStage, showsScreen, stage } from "./session/stage";
 import { RESET_PATCH, choicePatch, collapsePatch, collapseStartedPatch, useLocalDay, useRailArrangement } from "./session/arrangement";
 import { useSessionNote, useSignIns } from "./session/signIn";
-import { StartStop, lastUsedFrom, readBackends, rememberPatch, startSession } from "./session/start";
+import { type StartStep, StartStop, lastUsedFrom, readBackends, rememberPatch, startRowOf, startSession } from "./session/start";
 import { mergeWorkspaces } from "./session/workspaces";
 import { useWorkbench } from "./session/workbench";
 import { useArchiveSetting } from "./session/archiveInactive";
@@ -129,7 +129,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
 
   // What the stage shows: the active session, the new-session screen or a page over either (session/stage.ts); and
   // what the window knows of the active session.
-  const [{ activeId, composing, starting, fresh, page, resumes }, dispatch] = useReducer(stage, initialStage);
+  const [{ activeId, composing, starting, fresh, first, page, resumes }, dispatch] = useReducer(stage, initialStage);
   // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
   // The settings page; FLOW-RESUME-SESSION-R46).
   const onPage = page !== undefined;
@@ -149,7 +149,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   const [draftOf] = useState(sessionDrafts);
   // The new-session screen's box, held here, afresh for each screen drawn, and moved to the session its first message
   // starts, so what is written or attached in it while the session starts goes on to the session's composer
-  // (FLOW-NEW-SESSION-R56).
+  // (FLOW-NEW-SESSION-R59).
   const screenKey = composing?.key ?? 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const screenDraft = useMemo(() => movingDraft(), [screenKey]);
@@ -207,10 +207,11 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   const signInEnded = useRef<(ending: BackendSignInEndedNotification) => Promise<void>>(undefined);
   useEffect(() => {
     const running = connect(client, setView, undefined, (notification) => {
-      // Where a send is (FLOW-SEND-MESSAGE-R16): the active session's, or the first message of a session starting.
+      // Where a send is (FLOW-SEND-MESSAGE-R26): the active session's, or the first message of a session starting,
+      // which its start row says (FLOW-NEW-SESSION-R58).
       if (notification.method === "session.send_progress") {
         follower.current?.progress(notification.params);
-        // A send to a session shown no longer goes on: where it is shows on coming back (R16).
+        // A send to a session shown no longer goes on: where it is shows on coming back (R26).
         const away = notification.params.session_id;
         const left = keptBy.current[away];
         if (away !== followed.current && left) keptBy.current[away] = { ...left, message: progressed(left.message, notification.params) };
@@ -641,15 +642,23 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   const showing = useRef(arrangement.show);
   showing.current = arrangement.show;
   const start = async (text: string, values: SessionValues, attachments: readonly Attached[]) => {
-    dispatch({ type: "sending" });
+    // At the press the message leaves the box, which is empty and takes typing, and stands in the transcript area as
+    // a sent message with the start row beneath it (FLOW-NEW-SESSION-R57). Both in this one change, so no frame shows
+    // it in both places.
+    const sent = { text, attachments };
+    screenDraft.set((box) => answered(box, sent, true));
+    dispatch({ type: "sending", message: sent });
     setStartProgress(undefined);
     const stop = new StartStop(client);
     startStop.current = stop;
     // Known before the session is, so the rail puts the new session's tile under its project as it appears (FLOW-NEW-SESSION-R13).
     const known = (workspace: Workspace) => setWorkspaces((was) => ({ ...was, [workspace.id]: workspace }));
-    const outcome = await startSession(client, values, text, stop, sendable(attachments), known).finally(() => {
+    const step = (at: StartStep) => dispatch({ type: "step", step: at });
+    const outcome = await startSession(client, values, text, stop, sendable(attachments), known, step).finally(() => {
       if (startStop.current === stop) startStop.current = undefined;
     });
+    // A start that fails or is stopped gives the message back to the box, ahead of anything written meanwhile (R59).
+    if (!outcome.ok) screenDraft.set((box) => restaged(box, sent));
     if (!outcome.ok && "stopped" in outcome) {
       dispatch({ type: "stopped" });
       connection.current?.reload("sessions");
@@ -674,12 +683,13 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     const id = outcome.session.id;
     if (failed) keptBy.current[id] = { ...keptBy.current[id], message: failed.sending };
     // The screen's box moves to the session's composer, which takes its place: anything written while the session
-    // started stays, and the message goes once it went, as from any composer (FLOW-NEW-SESSION-R56,
-    // FLOW-SEND-MESSAGE-R02); given back, it stays too (FLOW-NEW-SESSION-R08). What reaches the screen's box later,
-    // as an attachment picked meanwhile, lands there too.
-    const sent = { text, attachments };
-    screenDraft.moveTo(draftOf(id), (box) => (failed?.giveBack ? answered(box, sent, false, failed.sending) : answered(box, sent, true)));
-    dispatch({ type: "started", id });
+    // started stays (FLOW-NEW-SESSION-R59); a message given back goes in ahead of it, the refused attachment marked
+    // (FLOW-NEW-SESSION-R08, FLOW-SEND-MESSAGE-R10). What reaches the screen's box later, as an attachment picked
+    // meanwhile, lands there too.
+    screenDraft.moveTo(draftOf(id), (box) => (failed?.giveBack ? answered(restaged(box, sent), sent, false, failed.sending) : box));
+    setStartProgress(undefined);
+    // The message stands where it was sent until the transcript shows, unless it went back to the composer.
+    dispatch({ type: "started", id, held: !failed?.giveBack });
     return true;
   };
 
@@ -1082,6 +1092,11 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   const titles = useRef<Record<string, string>>({});
   if (sessions.state === "ready") for (const s of sessions.sessions) if (s.title) titles.current[s.id] = s.title;
   const shown = !composing && session && session.id === activeId ? session : undefined;
+  // The first message of the session just started, held where it was sent, with its start row saying the session is
+  // starting, while its transcript has nothing to show yet (FLOW-NEW-SESSION-R58, R59). Once it shows, it shows
+  // something whenever it is drawn: taking the events afresh later shows what it showed until caught up
+  // (FLOW-READ-TRANSCRIPT-R19).
+  const firstShown = shown && first && fresh === shown.id && shown.transcript.items.length === 0 ? { message: first.message, row: startRowOf(first.step) } : undefined;
   // A session opened from the Resume list takes focus as one chosen on the sessions page does, once its transcript
   // shows: its tile and its composer arrive only then (docs/design/RAIL.md, The Resume list).
   useEffect(() => {
@@ -1394,6 +1409,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               untitled={!(activeId && titles.current[activeId])}
               view={shown}
               fresh={fresh === shown.id || undefined}
+              first={firstShown}
               answers={answers[shown.id]}
               onDecide={decideShown}
               onAnswer={answerShown}
@@ -1422,7 +1438,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               quietFocus={shown.transcript.items.some((i) => i.kind === "permission" && isOpen(i))}
               sending={shown.message}
               draft={draftOf(shown.id)}
-              // The session just started takes the new-session screen's composer's place, focused (FLOW-NEW-SESSION-R56).
+              // The session just started takes the new-session screen's composer's place, focused (FLOW-NEW-SESSION-R59).
               takesOver={fresh === shown.id}
               covered={onPage}
               onAttach={attach && ((what) => attach(what, listed?.workspace_id))}
@@ -1447,7 +1463,9 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               refusedChange={changeHere.refused}
               // Stop, from sending until the turn ends: cancels the message on its way, or interrupts the turn (FLOW-SEND-MESSAGE-R03).
               // While it works, Enter still sends, and the message waits in the backend (R18).
-              working={shown.transcript.working !== undefined || shown.turnPending === true}
+              // So does the first message of a session just started, held where it was sent until the transcript shows:
+              // its turn has begun (FLOW-NEW-SESSION-R58).
+              working={shown.transcript.working !== undefined || shown.turnPending === true || firstShown !== undefined}
               onStop={() => void follower.current?.interrupt()}
               // Once chosen, stop takes no second choice until the turn ends, which would stop what waits (R20).
               stopping={shown.stopTaken}
@@ -1507,7 +1525,9 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               onRead={read}
               dragDrop={dragDrop}
               rootWorkspaces={rootWorkspaces}
-              starting={starting?.state === "sending" ? { state: "sending", progress: startProgress } : starting}
+              starting={starting}
+              // The first message out of the box, with its start row (FLOW-NEW-SESSION-R57, R58).
+              first={first && { message: first.message, row: startRowOf(first.step, startProgress) }}
               draft={screenDraft}
               // Behind the sessions page or the settings page, the quit question or the delete question the screen is out of reach, and a
               // trust question it opened could not be seen or answered: Add project and Ctrl+O do nothing meanwhile.

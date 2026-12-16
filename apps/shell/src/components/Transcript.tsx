@@ -1,8 +1,12 @@
 import { MessagesSquare } from "lucide-react";
 import { type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Exit, Presence, usePresence } from "../theme/motion";
 import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
 import type { Answer, Decision, Reply } from "../session/answers";
+import type { Attached } from "../session/attachments";
+import type { Draft as Box } from "../session/draft";
+import type { StartRow } from "../session/start";
 import type { SessionView, Sending } from "../session/follow";
 import { pathName } from "../session/format";
 import { stateText } from "../session/states";
@@ -16,7 +20,7 @@ import { PermissionAnswers } from "./PermissionAnswers";
 import type { Draft } from "../session/questionForm";
 import { QuestionForm } from "./QuestionForm";
 import { Revealed } from "./Revealed";
-import { InputFields, ThinkingRow, ToolCard, type ToolContext } from "./ToolCard";
+import { InputFields, StateMark, ThinkingRow, ToolCard, type ToolContext } from "./ToolCard";
 import { SessionTitle } from "./SessionTitle";
 import { TurnFoot } from "./TurnFoot";
 import "./Transcript.css";
@@ -55,11 +59,16 @@ interface TranscriptProps {
    */
   backend?: string;
   /**
-   * The session this window has just started from the new-session screen (FLOW-NEW-SESSION-R56): its header fades in,
-   * and what its first catch-up brings, the first message and the agent's words, fades in as watched, not as history
-   * (docs/design/COMPOSER.md, The first send).
+   * The session this window has just started from the new-session screen (FLOW-NEW-SESSION-R59): its header fades in,
+   * and what its first catch-up brings, the agent's words, fades in as watched, not as history (docs/design/COMPOSER.md,
+   * The first send).
    */
   fresh?: boolean;
+  /**
+   * That session's first message as it was sent, with its start row, until the window clears it: drawn where the first
+   * message stands while the transcript has nothing to show yet, as it stood on the new-session screen (R57, R58).
+   */
+  first?: { message: Box; row: StartRow };
 }
 
 /** The active session as a document: the user's and the agent's words, tool cards, and permission requests to answer. */
@@ -80,6 +89,7 @@ export function Transcript({
   now,
   backend,
   fresh,
+  first,
 }: TranscriptProps) {
   const { transcript, stream } = view;
   const scroller = useRef<HTMLDivElement>(null);
@@ -120,7 +130,14 @@ export function Transcript({
   const firstLiveFrom = useRef<number>(undefined);
   if (fresh && firstLiveFrom.current === undefined && view.liveFrom !== undefined) firstLiveFrom.current = view.liveFrom;
   const pastMissed = view.liveFrom === undefined || transcript.lastSeq > view.liveFrom || (fresh === true && view.liveFrom === firstLiveFrom.current);
-  const arrivals = useArrivals(transcript.items, stream.state === "live" && pastMissed, fresh === true);
+  // The first message as sent stands where it was until the transcript has something to show (FLOW-NEW-SESSION-R59):
+  // it was drawn already, so the transcript's own first message, which takes its place, does not fade in again.
+  const holding = first !== undefined && transcript.items.length === 0;
+  const heldFirst = useRef(false);
+  if (holding) heldFirst.current = true;
+  // The start row says where the start is while the first message is held, and fades out once the transcript shows.
+  const startRow = holding ? first.row : undefined;
+  const arrivals = useArrivals(transcript.items, stream.state === "live" && pastMissed, fresh === true, heldFirst.current);
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.
   const live = stream.state !== "offline";
@@ -145,11 +162,13 @@ export function Transcript({
             </div>
           )}
           {stream.state === "offline" && <p className="transcript-note">{t("transcript.reconnectingProgress")}</p>}
-          {transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && (
+          {!holding && transcript.items.length === 0 && (stream.state === "subscribing" || stream.state === "live") && (
             // Loading while the events are read, or taken afresh and not yet all in (FLOW-READ-TRANSCRIPT-R19).
             <p className="transcript-note">{stream.state === "subscribing" || view.catchingUp ? t("transcript.loadingProgress") : t("transcript.nothingYetEmpty")}</p>
           )}
-          {transcript.items.map((item) =>
+          {withStartRow(
+            holding ? [<SentBubble key="first-sent" message={first.message} />] : [],
+            transcript.items.map((item) =>
             // A subagent's call is shown inside the card of the call that started it (FLOW-READ-TRANSCRIPT-R10).
             item.kind === "tool" && tools.nested.has(item.key) ? null : (
             <Block
@@ -167,6 +186,10 @@ export function Transcript({
               backend={backend}
             />
             ),
+            ),
+            // Beneath the first message, held or the transcript's own, while there is one (heldFirst: none is otherwise).
+            heldFirst.current ? transcript.items.find((i) => i.kind === "user")?.key : undefined,
+            <StartRowSlot key="start-row" row={startRow} />,
           )}
           {/* The foot of the running turn, which is always the last (GLOSSARY, Working mark). While the turn waits on
               the user (a request or a question open) the agent is not working, so the foot steps aside for it. */}
@@ -198,8 +221,8 @@ interface Arrivals {
  * at once. Each change looks at every item once, by identity: an item keeps its identity until its own event
  * changes it. A `fresh` session's, just started from the new-session screen, was watched from the start.
  */
-function useArrivals(items: readonly Item[], live: boolean, fresh: boolean): Arrivals {
-  const state = useRef<{ seen: Map<string, Item>; arrived: Set<string>; items?: readonly Item[]; arriving: ReadonlySet<string> }>(undefined);
+function useArrivals(items: readonly Item[], live: boolean, fresh: boolean, heldFirst: boolean): Arrivals {
+  const state = useRef<{ seen: Map<string, Item>; arrived: Set<string>; items?: readonly Item[]; arriving: ReadonlySet<string>; tookHeld?: true }>(undefined);
   // What the transcript shows as it is first drawn was there already, whatever the stream says, unless the session is
   // the one just started here.
   const watching = (state.current !== undefined || fresh) && live;
@@ -214,7 +237,14 @@ function useArrivals(items: readonly Item[], live: boolean, fresh: boolean): Arr
     s.seen.set(item.key, item);
     if (!watching) continue;
     arriving.add(item.key);
-    if (before === undefined && item.kind === "user") s.arrived.add(item.key);
+    if (before !== undefined || item.kind !== "user") continue;
+    // The first message, held where it was sent until now, takes that place as it stands: it doesn't fade in again
+    // (FLOW-NEW-SESSION-R59).
+    if (heldFirst && !s.tookHeld) {
+      s.tookHeld = true;
+      continue;
+    }
+    s.arrived.add(item.key);
   }
   s.items = items;
   s.arriving = arriving;
@@ -308,6 +338,86 @@ function MessageAttachments({ attachments }: { attachments: readonly MessageAtta
         ),
       )}
     </ul>
+  );
+}
+
+/**
+ * `items` with `row` placed after the element keyed `after`, or after the first of `held` when there are any: so the
+ * start row is one child of the page whether it stands beneath the first message as sent or the transcript's own, and
+ * plays its exit where it was (FLOW-NEW-SESSION-R59). Placed nowhere when there is neither.
+ */
+function withStartRow(held: ReactNode[], items: ReactNode[], after: string | undefined, row: ReactNode): ReactNode[] {
+  if (held.length > 0) return [...held, row, ...items];
+  const at = after === undefined ? -1 : items.findIndex((child) => (child as { key?: unknown } | null)?.key === after);
+  return at < 0 ? items : [...items.slice(0, at + 1), row, ...items.slice(at + 1)];
+}
+
+/**
+ * A new session's first message as it was sent, standing where the transcript will show it while the session starts
+ * (FLOW-NEW-SESSION-R57): its bubble as a sent message's, its attachments above its words as the transcript shows them.
+ * An image pasted shows as itself; one picked from disk, whose bytes the window doesn't hold, by its name until the
+ * transcript shows it. Nothing in it takes focus. `arrived`: it fades in as a sent message does, as at the press.
+ */
+export function SentBubble({ message, arrived }: { message: Box; arrived?: boolean }) {
+  return (
+    <div className="transcript-user" role="group" aria-label={t("transcript.userLabel")} data-arrived={arrived || undefined}>
+      {message.attachments.length > 0 && (
+        <ul className="transcript-attachments" aria-label={t("transcript.attachment.listLabel")}>
+          {message.attachments.map((a: Attached, i) =>
+            // By name alone: what stands here for the moment takes no focus (the transcript's own chips do).
+            a.kind === "image" && a.inline ? <AttachedImage key={i} image={a.inline} /> : <AttachmentChip key={i} kind={a.kind} name={a.name} />,
+          )}
+        </ul>
+      )}
+      {message.text !== "" && <p className="transcript-text">{message.text}</p>}
+    </div>
+  );
+}
+
+/** The start row fades out over motion-settle once the transcript shows (docs/design/COMPOSER.md, The first send). */
+const START_ROW_LEAVES: Exit = { motion: "fade", duration: "--motion-settle" };
+/** A change of its words is a crossfade, in place (DESIGN.md, Motion: Crossfade). */
+const START_ROW_CROSSFADE: Exit = { motion: "fade", duration: "--motion-quick" };
+
+/**
+ * The start row's place beneath the first message (FLOW-NEW-SESSION-R58), drawn while `row` says where the start is,
+ * and while it fades out after: leaving, it takes no room, so the agent's words take its place as they fade in (R59).
+ */
+export function StartRowSlot({ row }: { row: StartRow | undefined }) {
+  const presence = usePresence(row, START_ROW_LEAVES);
+  if (presence.shown === undefined) return null;
+  return (
+    <div ref={presence.ref} className="transcript-start-room" data-leaving={presence.leaving || undefined}>
+      {/* The thinking row's anatomy (docs/design/TRANSCRIPT.md, Thinking): the ring turning, then the words. */}
+      <div className="thinking-row transcript-start-row" role="status">
+        <StateMark state="running" />
+        <StartWords row={presence.shown} />
+      </div>
+    </div>
+  );
+}
+
+/** What the start row says, each change crossfading in place; the copy's share changes in place, as the status line's. */
+function StartWords({ row }: { row: StartRow }) {
+  const key = row.step;
+  // The first words come with the row, so only words that replace others fade in.
+  const [firstKey] = useState(key);
+  const [changed, setChanged] = useState(false);
+  if (!changed && key !== firstKey) setChanged(true);
+  const words =
+    row.step === "copying"
+      ? t("composer.copyingProgress", { percent: Math.round(row.share * 100) })
+      : row.step === "worktree"
+        ? t("transcript.start.creatingWorktreeProgress")
+        : t("transcript.start.startingSessionProgress");
+  return (
+    <span className="transcript-start-words">
+      <Presence exit={START_ROW_CROSSFADE}>
+        <span key={key} data-arriving={changed || undefined}>
+          {words}
+        </span>
+      </Presence>
+    </span>
   );
 }
 

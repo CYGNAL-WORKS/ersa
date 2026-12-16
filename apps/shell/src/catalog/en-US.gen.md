@@ -888,6 +888,14 @@ Thinking…
 
 Thought
 
+### `transcript.start.creatingWorktreeProgress`
+
+Creating worktree…
+
+### `transcript.start.startingSessionProgress`
+
+Starting session…
+
 ### `transcript.tool.rowLabel`
 
 {tool} {target}, {state}

@@ -16,7 +16,7 @@ interface ContextRingProps {
    * what is waited on, so it carries no name of its own.
    */
   turning?: boolean;
-  /** A gauge beside words that give its share, as a send's copy (FLOW-SEND-MESSAGE-R16): no readout, and no name of its own. */
+  /** A gauge beside words that give its share, as a send's copy (FLOW-SEND-MESSAGE-R26): no readout, and no name of its own. */
   mark?: boolean;
   /**
    * The session controls' ring, given the usage windows the session's backend reported (none on the new-session

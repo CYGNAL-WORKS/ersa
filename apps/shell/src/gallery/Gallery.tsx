@@ -54,6 +54,8 @@ import type { Draft } from "../session/questionForm";
 import { type ShelfShows, shownRequest, useShelfShown } from "../session/shelf";
 import { tileOf } from "../session/tile";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
+import { localDraft } from "../session/draft";
+import type { StartRow } from "../session/start";
 import { holdPartWay } from "../theme/motion";
 import "./Gallery.css";
 import { motionPrimitives } from "./MotionPrimitives";
@@ -1055,18 +1057,25 @@ const newSession = {
 } as const;
 const oneBackend = { local: [claudeCode] };
 
+/** The first message as sent, with a file attached, as the start row's scenes show it. */
+const firstMessage = { text: "Fix the build", attachments: [{ path: "D:/code/ersa/build.log", name: "build.log", kind: "file" as const, detail: "240 lines" }] };
+
 /**
  * The new-session screen in a stage's frame as its first message is sent (docs/design/COMPOSER.md, The first send):
- * the column carried to the foot and the wordmark fading out, held `held` of the way, or at rest at the foot, the
- * status line saying the backend is starting.
+ * the column carried to the foot and the wordmark fading out, the message fading in above it with the start row
+ * beneath, held `held` of the way; or at rest at the foot, the start row saying `row`.
  */
-function FirstSend({ held }: { held?: number }) {
+function FirstSend({ held, row = { step: "session" } }: { held?: number; row?: StartRow }) {
   const [sent, setSent] = useState(held === undefined);
   const stage = useRef<HTMLDivElement>(null);
+  // The box holds the message until the press, then is empty (FLOW-NEW-SESSION-R57).
+  const [draft] = useState(() => localDraft(held === undefined ? undefined : firstMessage));
   // Drawn as it was, then sent, so the carry and the wordmark's fade start from where they stood.
   useLayoutEffect(() => {
-    if (held !== undefined) setSent(true);
-  }, [held]);
+    if (held === undefined) return;
+    draft.set(() => ({ text: "", attachments: [] }));
+    setSent(true);
+  }, [held, draft]);
   useLayoutEffect(() => {
     const el = stage.current;
     if (!sent || held === undefined || !el) return;
@@ -1079,9 +1088,11 @@ function FirstSend({ held }: { held?: number }) {
       <NewSessionScreen
         {...newSession}
         backends={oneBackend}
-        initialText="Fix the build"
+        draft={draft}
         forceFocus
-        starting={sent ? { state: "sending", progress: { phase: "starting" } } : undefined}
+        starting={sent ? { state: "sending" } : undefined}
+        first={sent ? { message: firstMessage, row } : undefined}
+        onStop={() => {}}
       />
     </div>
   );
@@ -1925,6 +1936,20 @@ const entries: Entry[] = [
         <Transcript title="Fix the flaky reconnect test" view={view} answers={answers} onDecide={() => {}} onAnswer={() => {}} onRetry={() => {}} now={transcriptNow} />,
       ]),
       ["Arriving, held part-way", <Arriving />],
+      // FLOW-NEW-SESSION-R59: the session just started takes the screen's place, its first message where it stood.
+      [
+        "Just started, its first message standing until the transcript shows",
+        <Transcript
+          title="Untitled"
+          untitled
+          view={{ id: "s1", transcript: emptyTranscript, stream: { state: "subscribing" } }}
+          fresh
+          first={{ message: firstMessage, row: { step: "session" } }}
+          onDecide={() => {}}
+          onAnswer={() => {}}
+          now={transcriptNow}
+        />,
+      ],
     ],
   },
   {
@@ -2054,9 +2079,12 @@ const entries: Entry[] = [
         <NewSessionScreen {...newSession} backends={oneBackend} adding={{ state: "failed", message: "D:\\Projects\\nowhere does not exist" }} />,
       ],
       ["Ready, at the defaults", <NewSessionScreen {...newSession} backends={oneBackend} forceFocus />],
-      // FLOW-NEW-SESSION-R56: the first send carries the column to the foot, where it waits while the session starts.
-      ["The first send, the column a quarter of the way to the foot", <FirstSend held={1 / 4} />],
-      ["The first send, waiting at the foot while the backend starts", <FirstSend />],
+      // FLOW-NEW-SESSION-R57, R58: the first send carries the column to the foot and the message out of the box above
+      // it, the start row beneath it saying where the start is.
+      ["The first send, a quarter of the way: the column moving, the message fading in", <FirstSend held={1 / 4} row={{ step: "worktree" }} />],
+      ["The first send, creating the worktree", <FirstSend row={{ step: "worktree" }} />],
+      ["The first send, starting the session", <FirstSend />],
+      ["The first send, copying its attachments", <FirstSend row={{ step: "copying", share: 0.4 }} />],
       ["Project without version control", <NewSessionScreen {...newSession} backends={oneBackend} projectId="p3" />],
       ["Backend missing, beside one available", room(<NewSessionScreen {...newSession} open="backend" />)],
       // FLOW-SIGN-IN-R02: a signed-out backend reads Signed out, shown and not choosable; alone, the chip reads No
