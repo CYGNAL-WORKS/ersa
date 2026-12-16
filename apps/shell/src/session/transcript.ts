@@ -39,7 +39,12 @@ export type Item =
   | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session" | "system"; peer?: string }
   /** The agent's words. Several events share a block and grow its text until one is `final`. */
   | { kind: "assistant"; key: string; text: string; final: boolean }
-  | { kind: "thinking"; key: string; summary?: string; final: boolean }
+  /**
+   * The agent's thinking (FLOW-READ-TRANSCRIPT-R11): one row for thinking blocks that follow one another, as Claude
+   * Code sends the model's withheld thinking and then a block with its summary. `final` once every block is, and
+   * `summary` their summaries in order.
+   */
+  | { kind: "thinking"; key: string; blocks: ThinkingBlock[]; summary?: string; final: boolean }
   /** A tool call (FLOW-READ-TRANSCRIPT-R06): what it acts on, when it was asked for, and how it ended. */
   | {
       kind: "tool";
@@ -76,6 +81,13 @@ export type Item =
   | { kind: "problem"; key: string; seq: number; message: string; signIn?: true }
   | { kind: "notice"; key: string; message: string }
   | { kind: "ended"; key: string; reason: string };
+
+/** One `assistant.thinking` block as its latest event left it. */
+export interface ThinkingBlock {
+  id: string;
+  summary?: string;
+  final: boolean;
+}
 
 export interface Transcript {
   /** The last event applied; -1 before the first. Subscribing again starts after it. */
@@ -147,13 +159,18 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       });
     case "assistant.text":
       return put(next, { kind: "assistant", key: `text:${event.block_id}`, text: event.text, final: event.final });
-    case "assistant.thinking":
-      return put(next, {
-        kind: "thinking",
-        key: `thinking:${event.block_id}`,
-        summary: event.summary,
-        final: event.final,
-      });
+    case "assistant.thinking": {
+      const block: ThinkingBlock = { id: event.block_id, final: event.final, ...(event.summary ? { summary: event.summary } : {}) };
+      // Its own row when seen before (the record and the live stream both carry it), else the row just above when
+      // that is thinking too, else a new row.
+      const last = next.items.at(-1);
+      const row =
+        next.items.find((i): i is Extract<Item, { kind: "thinking" }> => i.kind === "thinking" && i.blocks.some((b) => b.id === block.id)) ??
+        (last?.kind === "thinking" ? last : undefined);
+      if (!row) return add(next, thinkingRow(`thinking:${block.id}`, [block]));
+      const blocks = row.blocks.some((b) => b.id === block.id) ? row.blocks.map((b) => (b.id === block.id ? block : b)) : [...row.blocks, block];
+      return put(next, thinkingRow(row.key, blocks));
+    }
     case "tool.requested": {
       // A request seen again (the record and the live stream both carry it) updates what it says, never what has
       // happened since: its progress, its result and when it was first asked for stay.
@@ -267,6 +284,11 @@ const turnOutcome: Partial<Record<string, "transcript.turn.failedNote" | "transc
   interrupted: "transcript.turn.interruptedNote",
   max_turns: "transcript.turn.turnLimitNote",
 };
+
+function thinkingRow(key: string, blocks: ThinkingBlock[]): Item {
+  const summaries = blocks.flatMap((b) => (b.summary ? [b.summary] : []));
+  return { kind: "thinking", key, blocks, final: blocks.every((b) => b.final), ...(summaries.length ? { summary: summaries.join("\n\n") } : {}) };
+}
 
 function add(transcript: Transcript, item: Item): Transcript {
   return { ...transcript, items: [...transcript.items, item] };
