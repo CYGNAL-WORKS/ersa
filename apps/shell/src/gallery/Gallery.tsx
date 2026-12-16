@@ -307,6 +307,8 @@ const cleanUp = (more: Partial<CleanUpView> = {}, props: Partial<Parameters<type
 // The archive setting's states, with nothing to clean up beneath it.
 const settingsPage = {
   onArchive: noop,
+  onClose: noop,
+  inline: true,
   cleanUp: cleanUpView({ list: { state: "ready", items: [], unread: [] }, ticked: new Set() }),
   onCleanUp: cleanUpActions,
   names: cleanUpNames,
@@ -1778,6 +1780,8 @@ const entries: Entry[] = [
       ["The chip, pressed", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceChip="pressed" />],
       ["The chip, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceChip="focus" />],
       ["The chosen section name, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceSection="focus" />],
+      ["Close, pointer over it", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceClose="hover" />],
+      ["Close, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceClose="focus" />],
       ["Loading", <SettingsPage archive={{ state: "loading" }} {...settingsPage} />],
       ["Can't be read", <SettingsPage archive={{ state: "error", message: "The settings file is damaged." }} {...settingsPage} />],
       ["Changing, keyboard focus on it", <SettingsPage archive={{ state: "ready", value: 14 }} changing={{ state: "sending" }} {...settingsPage} forceChip="focus" />],
