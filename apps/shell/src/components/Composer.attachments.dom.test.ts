@@ -40,7 +40,11 @@ const draw = (props: Props = {}) =>
 const words = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
 const attachButton = () => screen.getByRole("button", { name: "Attach" });
 const send = () => screen.getByRole("button", { name: "Send" });
-const shown = () => Array.from(document.querySelectorAll(".composer-attachment")).map((li) => li.textContent);
+// A chip by its text; a pasted image's preview by its name to assistive technology.
+const shown = () =>
+  Array.from(document.querySelectorAll(".composer-attachment")).map((li) =>
+    li.classList.contains("composer-attachment-preview") ? `preview:${li.querySelector("img")?.alt ?? li.querySelector("[role=img]")?.getAttribute("aria-label")}` : li.textContent,
+  );
 const statusLine = () => document.querySelector(".composer-status-line");
 
 describe("the attach menu", () => {
@@ -205,7 +209,7 @@ describe("pasting and dropping attachments", () => {
     // The image is the composer's, not the words'.
     expect(pasted).toBe(false);
     await act(async () => {});
-    expect(shown()).toEqual(["Pasted image7 bytes"]);
+    expect(shown()).toEqual(["preview:Pasted image, 7 bytes"]);
     await act(async () => {
       fireEvent.click(send());
     });
@@ -225,7 +229,7 @@ describe("pasting and dropping attachments", () => {
     await act(async () => {});
     fireEvent.paste(words(), { clipboardData: { files: [six], getData: () => "" } });
     await act(async () => {});
-    expect(shown()).toEqual(["Pasted image6 MB", "Pasted imageWith the images before it, this is more than 10 MB, the most Ersa sends in one message."]);
+    expect(shown()).toEqual(["preview:Pasted image, 6 MB", "Pasted imageWith the images before it, this is more than 10 MB, the most Ersa sends in one message."]);
     fireEvent.change(words(), { target: { value: "Look" } });
     await act(async () => {
       fireEvent.keyDown(words(), { key: "Enter" });
@@ -236,7 +240,35 @@ describe("pasting and dropping attachments", () => {
     await act(async () => {
       fireEvent.click(removes[0] as HTMLElement);
     });
-    expect(shown()).toEqual(["Pasted image6 MB"]);
+    expect(shown()).toEqual(["preview:Pasted image, 6 MB"]);
+  });
+
+  // The preview awaits its requirement (docs/briefs/INBOX.md, 2026-12-15, FLOW-SEND-MESSAGE-R09).
+  it("shows an image as itself with remove at hand, one Ersa can't send as the chip with why, and keeps the place of one that fails to draw", () => {
+    const pasted: Attached = { path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: "iVBORw0KGgo=" } };
+    const tooLarge: Attached = { path: "pasted:2", name: "Pasted image", kind: "image", detail: "12 MB", problem: "This image is larger than 10 MB, the most Ersa sends in one message." };
+    // Picked, with its bytes as Core read them; and one Core gave no bytes for, which stays a chip.
+    const picked: Attached = { ...shot, path: "C:/pics/mockup.png", name: "mockup.png", preview: { media_type: "image/png", data: "iVBORw0KGgo=" } };
+    render(draw({ initialAttachments: [pasted, tooLarge, picked, shot] }));
+    expect(shown()).toEqual(["preview:Pasted image, 84 KB", "Pasted imageThis image is larger than 10 MB, the most Ersa sends in one message.", "preview:mockup.png, 84 KB", "shot.png84 KB"]);
+    expect(screen.getByRole("img", { name: "mockup.png, 84 KB" }).getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+    const img = screen.getByRole("img", { name: "Pasted image, 84 KB" }) as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+    // Until drawn its place is the tile's; drawn, the image shows.
+    const preview = img.closest("li") as HTMLElement;
+    expect(preview.dataset.state).toBe("drawing");
+    fireEvent.load(img);
+    expect(preview.dataset.state).toBe("drawn");
+    // Failing to draw, it keeps its place and its name.
+    fireEvent.error(img);
+    expect(preview.dataset.state).toBe("failed");
+    expect(screen.getByRole("img", { name: "Pasted image, 84 KB" }).closest("li")).toBe(preview);
+    // Remove is its own; removing it moves focus to the next one's remove.
+    const removes = screen.getAllByRole("button", { name: "Remove Pasted image" });
+    expect(preview.contains(removes[0] as HTMLElement)).toBe(true);
+    fireEvent.click(removes[0] as HTMLElement);
+    expect(shown()).toEqual(["Pasted imageThis image is larger than 10 MB, the most Ersa sends in one message.", "preview:mockup.png, 84 KB", "shot.png84 KB"]);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Pasted image" }));
   });
 
   // verifies: FLOW-SEND-MESSAGE-R22
@@ -246,7 +278,7 @@ describe("pasting and dropping attachments", () => {
     // Copied cells: their text and a picture of them.
     expect(fireEvent.paste(words(), { clipboardData: { files: [png], getData: () => "A1	B1" } })).toBe(true);
     await act(async () => {});
-    expect(shown()).toEqual(["Pasted image3 bytes"]);
+    expect(shown()).toEqual(["preview:Pasted image, 3 bytes"]);
   });
 
   // verifies: FLOW-SEND-MESSAGE-R08
@@ -375,7 +407,7 @@ describe("a system dialog that fails to open", () => {
     expect(statusLine()?.textContent).toBe(failed);
     act(() => emit({ type: "over", x: 50, y: 150 }));
     await act(async () => emit({ type: "drop", x: 50, y: 150, paths: ["D:/work/repo/notes.md"] }));
-    expect(shown()).toEqual(["Pasted image3 bytes", "notes.md212 lines"]);
+    expect(shown()).toEqual(["preview:Pasted image, 3 bytes", "notes.md212 lines"]);
     expect(statusLine()).toBeNull();
   });
 

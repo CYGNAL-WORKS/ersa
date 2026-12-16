@@ -1,4 +1,4 @@
-import { ArrowUp, Square, X } from "lucide-react";
+import { ArrowUp, Image as ImageIcon, Square, X } from "lucide-react";
 import { type ClipboardEvent, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, cloneElement, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../catalog";
 import type { ShellControl } from "../core/shell";
@@ -416,6 +416,10 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
  * danger glyph and why in place of its icon and detail (R10).
  */
 function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Attached; copied: boolean; onRemove: () => void; ref?: Ref<HTMLLIElement> }) {
+  // An image whose bytes the composer holds, pasted or read by Core, shows as itself; one Ersa can't send is the chip,
+  // which says why beside it (R10).
+  const image = a.inline ?? a.preview;
+  if (image !== undefined && a.problem === undefined) return <Preview ref={ref} attachment={a} image={image} onRemove={onRemove} />;
   return (
     <AttachmentChip ref={ref} kind={a.kind} name={a.name} problem={a.problem !== undefined} className="composer-attachment">
       {a.problem !== undefined ? (
@@ -430,6 +434,28 @@ function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Atta
       )}
       <IconButton icon={X} size="icon-xs" label={t("composer.attachment.removeLabel", { name: a.name })} className="composer-attachment-remove" onClick={onRemove} />
     </AttachmentChip>
+  );
+}
+
+/**
+ * An image as a preview of itself, as Claude Desktop's composer shows one (docs/briefs/INBOX.md, 2026-12-15): a square
+ * on material-tile in which the whole image fits, fading in once drawn, named by its name and size, with remove at its
+ * top trailing corner. One that fails to draw keeps its place and shows the image icon, so nothing around it moves.
+ */
+function Preview({ attachment: a, image, onRemove, ref }: { attachment: Attached; image: { media_type: string; data: string }; onRemove: () => void; ref?: Ref<HTMLLIElement> }) {
+  const [state, setState] = useState<"drawing" | "drawn" | "failed">("drawing");
+  const label = t("composer.attachment.previewLabel", { name: a.name, detail: a.detail });
+  return (
+    <li ref={ref} className="composer-attachment composer-attachment-preview" data-state={state}>
+      {state === "failed" ? (
+        <span className="composer-attachment-preview-failed" role="img" aria-label={label}>
+          <Icon icon={ImageIcon} size="icon-sm" />
+        </span>
+      ) : (
+        <img src={`data:${image.media_type};base64,${image.data}`} alt={label} onLoad={() => setState("drawn")} onError={() => setState("failed")} />
+      )}
+      <IconButton icon={X} size="icon-xs" label={t("composer.attachment.removeLabel", { name: a.name })} className="composer-attachment-remove" onClick={onRemove} />
+    </li>
   );
 }
 

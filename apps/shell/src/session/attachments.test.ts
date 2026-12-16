@@ -22,6 +22,17 @@ describe("an attachment's detail", () => {
   });
 });
 
+describe("an image Core read", () => {
+  // The preview awaits its requirement (docs/briefs/INBOX.md, 2026-12-15, FLOW-SEND-MESSAGE-R09).
+  it("holds its bytes for its preview and is still sent by its path", () => {
+    const shot = attached(info({ path: "C:/pics/shot.png", name: "shot.png", kind: "image", media_type: "image/png", data: "iVBORw0KGgo=", copied: false }), "w-1");
+    expect(shot.preview).toEqual({ media_type: "image/png", data: "iVBORw0KGgo=" });
+    expect(sendable([shot])).toEqual([{ kind: "image", path: "C:/pics/shot.png" }]);
+    // Too large for Core to give its bytes: no preview.
+    expect(attached(info({ kind: "image", media_type: "image/png", size_bytes: 11 * 1024 * 1024 })).preview).toBeUndefined();
+  });
+});
+
 describe("attachments that will be copied into the workspace", () => {
   // verifies: FLOW-SEND-MESSAGE-R17
   it("will be copied as Core said for the workspace, never judged from the path's text", () => {

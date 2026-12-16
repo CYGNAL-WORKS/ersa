@@ -1198,7 +1198,8 @@ const galleryWorkspace = "w-gallery";
 const inWorkspace = { workspace: galleryWorkspace, copied: false };
 const galleryAttachments: [Attached, Attached, Attached] = [
   { path: "D:/code/ersa/docs/briefs/FLOW-SEND-MESSAGE.md", name: "FLOW-SEND-MESSAGE.md", kind: "file", detail: "212 lines", copied: inWorkspace },
-  { path: "C:/Pictures/composer-mockup.png", name: "composer-mockup.png", kind: "image", detail: "84 KB" },
+  // Picked, with its bytes as Core read them for its preview.
+  { path: "C:/Pictures/composer-mockup.png", name: "composer-mockup.png", kind: "image", detail: "84 KB", preview: { media_type: "image/svg+xml", data: mockup } },
   { path: "C:/design/icons", name: "icons", kind: "folder", detail: "Folder", copied: { workspace: galleryWorkspace, copied: true } },
 ];
 const attachProps = { autoFocus: false, onSend: async () => false, onAttach: async () => [], workspace: galleryWorkspace } as const;
@@ -2515,7 +2516,19 @@ const entries: Entry[] = [
         <Composer
           {...attachProps}
           initialText="This is the layout I mean."
-          initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: "" } }]}
+          initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } }]}
+        />,
+      ],
+      // A pasted image's preview beside chips, and one that fails to draw, keeping its place (docs/briefs/INBOX.md, 2026-12-15).
+      [
+        "A pasted image beside other attachments, and one that fails to draw",
+        <Composer
+          {...attachProps}
+          initialAttachments={[
+            { path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } },
+            { path: "pasted:2", name: "Pasted image", kind: "image", detail: "29 bytes", inline: { media_type: "image/png", data: headerOnly } },
+            ...galleryAttachments,
+          ]}
         />,
       ],
     ],

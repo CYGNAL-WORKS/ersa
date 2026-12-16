@@ -545,6 +545,8 @@ export const enUS = {
       copiedNote: "Will be copied into the workspace's .ersa folder",
       removeLabel: "Remove {name}",
       pastedName: "Pasted image",
+      // A pasted image shown as its preview, named to assistive technology by its name and size: "Pasted image, 84 KB".
+      previewLabel: "{name}, {detail}",
       pastedTooLargeError: "This image is larger than 10 MB, the most Ersa sends in one message.",
       pastedUnreadableError: "Ersa couldn't read this image.",
       togetherTooLargeError: "With the images before it, this is more than 10 MB, the most Ersa sends in one message.",
