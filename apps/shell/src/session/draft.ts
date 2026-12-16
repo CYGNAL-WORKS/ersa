@@ -32,7 +32,7 @@ export function answered(draft: Draft, sent: Draft, accepted: boolean, refused?:
  * attachments, then those attached meanwhile that it doesn't already hold.
  */
 export function restaged(draft: Draft, sent: Draft): Draft {
-  const text = sent.text === "" ? draft.text : draft.text === "" ? sent.text : `${sent.text} ${draft.text}` /* PROOF-6 */;
+  const text = sent.text === "" ? draft.text : draft.text === "" ? sent.text : `${sent.text}\n${draft.text}`;
   const more = draft.attachments.filter((a) => !sent.attachments.some((b) => same(a.path, b.path)));
   return { text, attachments: [...sent.attachments, ...more] };
 }
