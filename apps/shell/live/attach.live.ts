@@ -2,9 +2,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness";
 
-// The attach menu in the running window with real Claude Code (#191; FLOW-SEND-MESSAGE-R07, R09, R12, R13, R17): each
-// choice opens the system's dialog, the paths picked are attached once with their detail, a file from outside the
-// workspace says it will be copied while an image, which goes inline, does not, and the agent reads them.
+// The attach menu in the running window with real Claude Code (#191; FLOW-SEND-MESSAGE-R07, R12, R13, R17, R26, R27):
+// each choice opens the system's dialog, the paths picked are attached once, a file or folder with its detail and an
+// image as a preview of itself from the bytes Core read, a file from outside the workspace says it will be copied while
+// an image, which goes inline, does not, and the agent reads them.
 test.use({ backend: "claude" });
 
 // A 1 by 1 PNG.
@@ -56,13 +57,13 @@ test("attaches files, an image and a folder from the attach menu, and the agent 
 
   const list = page.getByRole("list", { name: "Attachments" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
-  // R09, R17: each by name and detail; the file from outside the workspace says it will be copied, and the image,
-  // which goes inline, does not.
+  // R26, R27, R17: each file or folder by name and detail, the image as its preview, named by its name and size; the
+  // file from outside the workspace says it will be copied, and the image, which goes inline, does not.
   const copied = /Will be copied into the workspace's \.ersa folder/;
   await expect(list.getByRole("listitem").nth(0)).toHaveText(/notes\.md\s*2 lines/);
   await expect(list.getByRole("listitem").nth(0)).not.toHaveText(copied);
   await expect(list.getByRole("listitem").nth(1)).toHaveText(/outside\.txt\s*1 line.*Will be copied into the workspace's \.ersa folder/);
-  await expect(list.getByRole("listitem").nth(2)).toHaveText(/dot\.png\s*\d+ bytes/);
+  await expect(list.getByRole("listitem").nth(2).getByRole("img", { name: /^dot\.png, \d+ bytes$/ })).toBeVisible();
   await expect(list.getByRole("listitem").nth(2)).not.toHaveText(copied);
   await expect(list.getByRole("listitem").nth(3)).toHaveText(/docs\s*Folder/);
   await ersa.shot("attached");
