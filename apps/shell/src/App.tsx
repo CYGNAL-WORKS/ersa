@@ -1527,7 +1527,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               rootWorkspaces={rootWorkspaces}
               // On its way, the first message says where it is in its start row, so the screen's status line is given no
               // progress to say; stop is offered (FLOW-NEW-SESSION-R58).
-              starting={starting}
+              starting={starting?.state === "sending" ? { state: "sending", progress: startProgress } : starting} // PROOF-3
               // The first message out of the box, with its start row (FLOW-NEW-SESSION-R57, R58).
               first={first && { message: first.message, row: startRowOf(first.step, startProgress) }}
               draft={screenDraft}
