@@ -761,6 +761,12 @@ fn summary(events: &[Event]) -> Vec<String> {
             Event::AssistantText(t) => {
                 format!("assistant.text {} {:?} {}", t.block_id, t.text, t.is_final)
             }
+            Event::AssistantThinking(t) => {
+                format!(
+                    "assistant.thinking {} {:?} {}",
+                    t.block_id, t.summary, t.is_final
+                )
+            }
             Event::PermissionDecided(d) => format!("permission.decided {}", d.request_id),
             Event::PermissionRequested(r) => format!("permission.requested {}", r.request_id),
             Event::Error(e) => format!("error {:?}", e.code),
@@ -947,6 +953,68 @@ fn blocks_still_streaming_when_the_turn_ends_are_finished() {
             "turn.completed 1 Success",
             "usage.updated",
             "session.state Idle",
+        ]
+    );
+}
+
+fn thinking_start(index: u64) -> Value {
+    json!({ "type": "content_block_start", "index": index, "content_block": { "type": "thinking", "thinking": "", "signature": "" } })
+}
+
+// verifies: PROTO-AGENT-EVENTS-R07
+// verifies: FLOW-READ-TRANSCRIPT-R11
+#[test]
+fn thinking_shows_from_its_first_stream_event_and_ends_once() {
+    // Every fixture's thinking block starts unfinished and ends once, on the
+    // same block id as its complete `assistant` line.
+    let mut streamed_blocks = 0;
+    for fixture in fixtures() {
+        let mut blocks: BTreeMap<String, Vec<bool>> = BTreeMap::new();
+        for event in events(&fixture.raw_log()) {
+            if let Event::AssistantThinking(thinking) = event {
+                blocks
+                    .entry(thinking.block_id)
+                    .or_default()
+                    .push(thinking.is_final);
+            }
+        }
+        for (block_id, finals) in blocks {
+            assert_eq!(
+                finals.last(),
+                Some(&true),
+                "{}: {block_id} never ends",
+                fixture.name
+            );
+            assert_eq!(
+                finals.iter().filter(|f| **f).count(),
+                1,
+                "{}: {block_id}",
+                fixture.name
+            );
+            if finals.first() == Some(&false) {
+                streamed_blocks += 1;
+            }
+        }
+    }
+    assert!(streamed_blocks > 0, "no fixture streamed a thinking block");
+
+    // Interrupted while thinking: no complete `assistant` line, then the end.
+    let result = &fixture("11-stream-permission-prompt-tool-stdio").stdout[10];
+    let summaries = summary(&events(&log(&[
+        (Host, USER_MESSAGE),
+        (Backend, &stream(None, message_start("main"))),
+        (Backend, &stream(None, thinking_start(0))),
+        (Backend, result),
+    ])));
+    let thinking: Vec<&String> = summaries
+        .iter()
+        .filter(|s| s.starts_with("assistant.thinking"))
+        .collect();
+    assert_eq!(
+        thinking,
+        [
+            "assistant.thinking main/0 None false",
+            "assistant.thinking main/0 None true"
         ]
     );
 }
