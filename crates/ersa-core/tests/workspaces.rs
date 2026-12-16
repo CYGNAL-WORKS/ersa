@@ -1746,7 +1746,7 @@ async fn creating_without_a_base_gives_git_the_configured_limit() {
 /// set, `<root>/<project name>/<id>`. Ersa writes nothing to keep either
 /// out of version control: no `.gitignore` in `.ersa`, nothing added to
 /// `.git/info/exclude`, so git in the project's folder sees `.ersa/`.
-// verifies: PROTO-CORE-API-R194
+// verifies: PROTO-CORE-API-R195
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_workspace_goes_in_the_projects_worktrees_folder() {
     let core = start().await;

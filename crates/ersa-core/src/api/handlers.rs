@@ -688,9 +688,9 @@ pub(super) async fn workspace_create(
     let branch = params.name.unwrap_or_else(|| format!("ersa/{id}"));
     // `<worktrees folder>/<id>`: the project's own `.ersa/worktrees` by
     // default, so the folder rules around the project reach the worktree,
-    // else `<root>/<project name>` (PROTO-CORE-API-R194). Nothing is written
+    // else `<root>/<project name>` (PROTO-CORE-API-R195). Nothing is written
     // to keep it out of version control: that is the user's or the
-    // project's to choose (ADR 0055). The path is stored as made and never
+    // project's to choose (ADR 0056). The path is stored as made and never
     // worked out again, so a later change of the setting moves nothing.
     let folder =
         settings::worktrees_folder(&core.store.settings().await?, &project.path, &project.name);

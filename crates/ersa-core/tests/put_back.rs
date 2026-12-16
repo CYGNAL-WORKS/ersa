@@ -937,14 +937,14 @@ async fn a_start_that_fails_while_nobody_reads_lets_its_view_go() {
     assert_ne!(again["view"], opened["view"], "{again:#}");
 }
 
-// -- The path a workspace was made at (PROTO-CORE-API-R194) ----------------
+// -- The path a workspace was made at (PROTO-CORE-API-R195) ----------------
 
 /// A workspace keeps the path it was made at whatever `workspaces.root`
 /// says later: one made with the root unset, in the project's own
 /// `.ersa/worktrees`, is listed and put back there after the root is set,
 /// while a new one goes under the root; one made under the root keeps its
 /// path once the root is unset again.
-// verifies: PROTO-CORE-API-R194
+// verifies: PROTO-CORE-API-R195
 #[tokio::test(flavor = "multi_thread")]
 async fn a_workspace_keeps_its_path_when_the_root_changes() {
     let mut s = setup().await;

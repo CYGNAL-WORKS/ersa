@@ -107,7 +107,7 @@ impl Setup {
 
     /// Unsets `workspaces.root`, which [`Setup::over`] sets, so new
     /// workspaces go in the project's own worktrees folder, the default
-    /// (ADR 0055).
+    /// (ADR 0056).
     pub async fn unset_root(&mut self) {
         let patch = json!({ "patch": { "workspaces": { "root": null } } });
         self.client.result("settings.set", patch).await;

@@ -1,4 +1,4 @@
-# 0055: A project's new worktrees go in its own `.ersa` folder
+# 0056: A project's new worktrees go in its own `.ersa` folder
 
 - Status: accepted
 - Date: 2026-12-15

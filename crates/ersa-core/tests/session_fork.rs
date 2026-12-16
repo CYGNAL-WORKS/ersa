@@ -1485,7 +1485,7 @@ fn workspace_folders(workspace: &Value) -> Vec<std::path::PathBuf> {
 /// project's worktrees folder, `.ersa/worktrees/<id>` in the project's own
 /// folder with `workspaces.root` unset, never inside the original's folder;
 /// with the root set, `<root>/<project name>/<id>`.
-// verifies: PROTO-CORE-API-R194
+// verifies: PROTO-CORE-API-R195
 #[tokio::test(flavor = "multi_thread")]
 async fn a_forks_workspace_goes_in_the_projects_worktrees_folder() {
     let fake = Arc::new(FakeAdapter::new(1));

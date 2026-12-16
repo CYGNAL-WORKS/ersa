@@ -90,7 +90,7 @@ pub fn archive_inactive_days(settings: &Map<String, Value>) -> Option<u64> {
 /// `workspaces.root`: the folder the user chose for workspaces, under which
 /// each project's new worktrees go in `<root>/<project name>`. `None`, the
 /// default, puts them in the project's own `.ersa/worktrees` instead
-/// (PROTO-CORE-API-R194, ADR 0055).
+/// (PROTO-CORE-API-R195, ADR 0056).
 pub fn workspaces_root(settings: &Map<String, Value>) -> Option<PathBuf> {
     settings
         .get("workspaces")
@@ -125,7 +125,7 @@ impl WorktreesFolder {
 }
 
 /// The worktrees folder of the project at `project_path` named
-/// `project_name`, as the settings say now (PROTO-CORE-API-R194).
+/// `project_name`, as the settings say now (PROTO-CORE-API-R195).
 pub fn worktrees_folder(
     settings: &Map<String, Value>,
     project_path: &str,
@@ -190,7 +190,7 @@ mod tests {
 
     /// Unset, a project's worktrees go in its own `.ersa/worktrees`; set,
     /// in `<root>/<project name>`.
-    // verifies: PROTO-CORE-API-R194
+    // verifies: PROTO-CORE-API-R195
     #[test]
     fn worktrees_go_in_the_project_unless_a_root_is_set() {
         let unset = worktrees_folder(&Map::new(), "/repos/app", "app");

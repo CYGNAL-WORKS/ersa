@@ -4,7 +4,7 @@ type: flow
 title: Clean up what Ersa leaves behind
 status: ready
 references: [LAY-SHELL, PROTO-CORE-API, FLOW-ARCHIVE-DELETE-SESSION, FLOW-RESUME-SESSION]
-adrs: [0033, 0037, 0038, 0041, 0042, 0044, 0055]
+adrs: [0033, 0037, 0038, 0041, 0042, 0044, 0056]
 ---
 
 # Clean up what Ersa leaves behind
@@ -43,7 +43,7 @@ The user archives a session; Ersa starts, or an hour passes; or the user opens S
 - **Something changed after the list was read**: Ersa removes nothing of that item, shows it as it is now, unticked when it now holds unsaved work, and goes on to the next.
 - **A session there is running, starting or being deleted**: its folder is not on the list, and is refused if it was.
 - **A backend-only session in the folder** (FLOW-RESUME-SESSION) is not one of Ersa's sessions and counts for nothing here: only Ersa's sessions use a workspace (ADR 0044). So a folder is put away once every one of Ersa's sessions in it is archived, and a workspace none of them refers to is a leftover, whatever conversations the backend's own tools hold there. What decides stays what would be lost: a folder with unsaved work is never removed unasked, and the conversation's record stays the backend's. A session the user brought in counts as any other.
-- **A root workspace** is never put away, listed or removed: it is the user's own folder. The project's worktrees folder, which by default sits inside it, is Ersa's and no part of it (ADR 0055).
+- **A root workspace** is never put away, listed or removed: it is the user's own folder. The project's worktrees folder, which by default sits inside it, is Ersa's and no part of it (ADR 0056).
 - **A session that is not archived** can be in a put-away workspace: one unarchived and not yet written to, or one whose folder the Clean up list removed. It reads as any stopped session, and its folder comes back when it is resumed.
 - **Deleting a session whose workspace is put away** deletes no folder, since there is none, and deletes its branch or keeps it as a delete of any session does: the branch stays when another session uses the workspace (FLOW-ARCHIVE-DELETE-SESSION-R13 to R15).
 - **Forking one** starts the fork's workspace from the branch, or the commit, the put-away workspace had checked out (FLOW-FORK-SESSION).
@@ -128,7 +128,7 @@ Storage:
 
 ## Changes
 
-- 2026-12-15: owner's decision of 2026-12-15 (ADR 0055): a project's worktrees folder is by default `.ersa/worktrees` in its own folder. The list looks there for folders it can't identify (R11), and that folder is Ersa's, no part of the root workspace (Variations, R14). R11 and R14 reworded in the glossary's term, where they said a project's folder under the worktrees root and the worktrees root; meaning unchanged, since the worktrees folder is where those were. No requirement IDs changed.
+- 2026-12-15: owner's decision of 2026-12-15 (ADR 0056): a project's worktrees folder is by default `.ersa/worktrees` in its own folder. The list looks there for folders it can't identify (R11), and that folder is Ersa's, no part of the root workspace (Variations, R14). R11 and R14 reworded in the glossary's term, where they said a project's folder under the worktrees root and the worktrees root; meaning unchanged, since the worktrees folder is where those were. No requirement IDs changed.
 - 2026-12-05: from #857's inbox: R36 added. A session Ersa could not follow this time is not judged: the sweep leaves it, and `cleanup.list` doesn't offer its workspace as inactive for that call. Judging it by a record it may have left behind could clean up work still in use, and leaving it costs one pass's delay. A workspace whose sessions are all archived is still offered, since that doesn't depend on activity. R34 and R35 unchanged. A call the owner may overrule, resting on judgment.
 - 2026-12-04: planning pass for #805's inbox: the sweep has each session that is not running follow its conversation before it judges sessions (R34 added, which #805 builds), so a session whose conversation went on under a newer record is not archived for the earlier record's age; FLOW-RESUME-SESSION-R41 alone left it open whether the sweep's listing counts. `cleanup.list` does the same before it judges sessions inactive (R35 added, still to build), since it judges inactivity as the sweep does and would otherwise offer to remove the workspace of a conversation still in use. R10 and R11 unchanged.
 - 2026-11-29: for ADR 0044: the briefs' word for a session the backend holds and Ersa does not is backend-only session, where it was outside session (GLOSSARY). Meaning unchanged; no requirement IDs changed.
