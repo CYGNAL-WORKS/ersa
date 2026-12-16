@@ -55,8 +55,7 @@ The replay server refuses `session.send` and `session.interrupt` (PROTO-CORE-API
 
 ## Built so far
 
-All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box, and each session's composer kept through a switch to another session and back (R01 to R15, R17 to R25, R29).
-All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box, and each session's composer kept through a switch to another session and back, and an image shown as a preview of itself (R01 to R28).
+All of it: sending and stop, attachments, the states above the box, and sending while the agent works with what waits said above the box, and each session's composer kept through a switch to another session and back (R01 to R15, R17 to R29).
 
 ## Open questions
 
