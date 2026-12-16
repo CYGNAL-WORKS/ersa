@@ -1,0 +1,19 @@
+Claude Desktop's Code tab and how it shows the messages Claude Code writes into a session as the user's turn rather than the person (task notifications, system reminders, the compaction summary, the local-command caveat, slash commands, interrupt markers), read 2026-12-15 from the installed app's program files, version 19.9903.1.0 (Windows): its interface archive, ion-dist.asar. Nothing was run or observed in the app: no window was opened or clicked, no screenshot was taken, and none of its data folders or settings were read. The code is minified, so the behavior is restated in plain words; this is not the code's text. Each statement is marked [read] when it was read from the code, or [inferred] when it is a conclusion drawn from what was read. Asked for by a planning session after the owner saw a reopened Ersa session show a task notification as his own bubble, markup included.
+
+1. Entries that are not the person's message
+  [read] A user entry marked as meta or synthetic, or as the compaction summary, or as shown in the transcript only, is not taken as a message the person sent.
+  [read] One check that decides what the transcript shows leaves out every user entry marked as the compaction summary or as shown in the transcript only.
+  [inferred] So the compaction summary and the CLI's meta entries, such as the local-command caveat, show no bubble.
+
+2. Markup in a message's words
+  [read] Before a user message's words are shown, leading `<system-reminder>` and `<task-notification>` elements are taken off; a message made only of them has no words to show.
+  [read] The archive names the CLI's bash and local-command tags together (bash-input, bash-stdout, bash-stderr, bash-exit-code, local-command-stdout, local-command-stderr, local-command-caveat); what it does with each was not read.
+  [read] A message that is exactly "[Request interrupted by user]" or "[Request interrupted by user for tool use]" has no words to show, and the app reads it as the turn having been interrupted.
+  [read] A `<command-name>` element is shown as the command's name followed by its `<command-args>`, as "/rename Probe session".
+  [inferred] So a slash command the person ran shows as their own message in its typed form, and the interrupt marker and the CLI's elements show as no words.
+
+3. Task notifications
+  [read] A task notification becomes a task event in the transcript, not a message: a quiet row whose text is the task's summary, as "Agent \"Count files\" finished", carrying the task's id, status and duration.
+  [read] A task's notification is also kept apart from the person's turns when the app decides whether a turn was the person's.
+
+Not observed: how any of this looks on screen; how a message holding the bash tags shows; whether a message made only of these elements leaves any gap in the transcript; how the task event row is drawn and whether it opens; how a "Compacted conversation" row relates to the compaction summary entry; and which of the app's feature flags were on.
