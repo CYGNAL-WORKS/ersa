@@ -634,6 +634,8 @@ export const enUS = {
   // The settings page (LAY-SHELL, The settings page; docs/design/SETTINGS.md).
   settings: {
     settingsHeading: "Settings",
+    // The page's Close, an icon button at its top: its accessible name and tooltip.
+    closeButton: "Close",
     // The section names, for assistive technology.
     sectionsLabel: "Settings sections",
     // Names the page when it fails to draw: "The settings page couldn't be shown.".

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The settings page in the window (LAY-SHELL, The settings page; FLOW-CLEAN-UP, Storage) against a fake Core:
-// Settings in the title bar's File menu, what the page hides and keeps behind it, and Archive inactive sessions read from and
+// Settings in the title bar's File menu, the dialog over the window and what closes it, and Archive inactive sessions read from and
 // written to Core's settings.
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -97,11 +97,6 @@ async function start(core: ReturnType<typeof fakeCore>) {
   await settle();
 }
 
-function arrangeItems() {
-  fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
-  return [...screen.getAllByRole("menu")[0]!.querySelectorAll("li")];
-}
-
 async function openSettings() {
   fireEvent.click(titleMenuItem("File", "Settings"));
   await settle();
@@ -133,34 +128,52 @@ describe("the settings page", () => {
     expect(within(page).queryByRole("button", { name: /save/i })).toBeNull();
   });
 
-  it("hides what the sessions page hides, and keeps the active session active behind it", async () => {
+  it("stands over the window as a dialog, the active session in view and active behind it but out of reach", async () => {
     await start(fakeCore());
-    expect(screen.getByRole("textbox", { name: /message/i })).toBeTruthy();
     await openSettings();
-    expect(screen.queryByRole("textbox", { name: /message/i })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Tidy the docs" })).toBeNull();
-    expect(document.querySelector("main:not([hidden]) .session-controls")).toBeNull();
-    expect(document.querySelector("main[hidden]")?.hasAttribute("inert")).toBe(true);
+    expect(settingsPage()?.getAttribute("role")).toBe("dialog");
+    expect(settingsPage()?.getAttribute("aria-modal")).toBe("true");
+    // The session behind stays drawn and active, and nothing in the rail, the stage or the workbench can be reached.
+    const stage = document.querySelector("main.stage")!;
+    expect(stage.hasAttribute("hidden")).toBe(false);
+    expect(stage.hasAttribute("inert")).toBe(true);
+    expect(rail().hasAttribute("inert")).toBe(true);
     expect(rail().querySelector('.session[aria-current="true"]')?.textContent).toContain("Tidy the docs");
-    // Left by choosing the same tile, the session is as it was.
-    fireEvent.click(within(rail()).getByText("Tidy the docs"));
-    await settle();
-    expect(settingsPage()).toBeNull();
-    expect(screen.getByRole("textbox", { name: /message/i })).toBeTruthy();
+    // The title bar stays in reach; keyboard focus starts on the chosen section name.
+    expect(document.querySelector(".title-bar")?.closest("[inert]")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Storage");
   });
 
-  it("leaves for New session and for View all", async () => {
+  it("closes with Close, with Escape or with a press beside it, showing the session as it was", async () => {
+    await start(fakeCore());
+    for (const close of [
+      () => fireEvent.click(within(settingsPage()!).getByRole("button", { name: "Close" })),
+      () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }),
+      () => fireEvent.click(document.querySelector(".settings-glass")!),
+    ]) {
+      await openSettings();
+      close();
+      await settle();
+      expect(settingsPage()).toBeNull();
+      expect(document.querySelector("main.stage")?.hasAttribute("inert")).toBe(false);
+      expect(rail().hasAttribute("inert")).toBe(false);
+      expect(screen.getByRole("textbox", { name: /message/i })).toBeTruthy();
+      // Focus goes to the Menu button, whose File menu opens it.
+      expect(document.activeElement?.classList.contains("title-bar-menu-button")).toBe(true);
+    }
+  });
+
+  it("leaves for New session and for Resume a session from the File menu", async () => {
     await start(fakeCore());
     await openSettings();
-    fireEvent.click(within(rail()).getAllByRole("button", { name: "New session" })[0]!);
+    fireEvent.click(titleMenuItem("File", "New session"));
     await settle();
     expect(settingsPage()).toBeNull();
     await openSettings();
-    arrangeItems();
-    fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
+    fireEvent.click(titleMenuItem("File", "Resume a session"));
     await settle();
     expect(settingsPage()).toBeNull();
-    expect(document.querySelector(".sessions-page")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Resume a session" })).toBeTruthy();
   });
 });
 
