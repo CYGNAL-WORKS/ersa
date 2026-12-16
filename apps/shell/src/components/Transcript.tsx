@@ -65,8 +65,9 @@ interface TranscriptProps {
    */
   fresh?: boolean;
   /**
-   * That session's first message as it was sent, with its start row, until the window clears it: drawn where the first
-   * message stands while the transcript has nothing to show yet, as it stood on the new-session screen (R57, R58).
+   * That session's first message as it was sent, with its start row, while the transcript has nothing to show yet: drawn
+   * where the first message stands, as it stood on the new-session screen (R57, R58). The window stops giving it once
+   * the transcript shows something.
    */
   first?: { message: Box; row: StartRow };
 }
@@ -132,11 +133,11 @@ export function Transcript({
   const pastMissed = view.liveFrom === undefined || transcript.lastSeq > view.liveFrom || (fresh === true && view.liveFrom === firstLiveFrom.current);
   // The first message as sent stands where it was until the transcript has something to show (FLOW-NEW-SESSION-R59):
   // it was drawn already, so the transcript's own first message, which takes its place, does not fade in again.
-  const holding = first !== undefined && transcript.items.length === 0;
+  const holding = first !== undefined;
   const heldFirst = useRef(false);
   if (holding) heldFirst.current = true;
   // The start row says where the start is while the first message is held, and fades out once the transcript shows.
-  const startRow = holding ? first.row : undefined;
+  const startRow = first?.row;
   const arrivals = useArrivals(transcript.items, stream.state === "live" && pastMissed, fresh === true, heldFirst.current);
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.

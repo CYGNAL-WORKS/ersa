@@ -313,7 +313,8 @@ describe("arrivals in the transcript", () => {
 
 describe("a session this window has just started from the new-session screen (COMPOSER.md, The first send)", () => {
   const sent = { message: { text: "Fix the reconnect.", attachments: [] }, row: { step: "session" } as StartRow };
-  const drawFresh = (transcript: Model, stream: SessionView["stream"] = live, view: Partial<SessionView> = {}, first: typeof sent | undefined = sent) =>
+  // The window gives the first message as sent only while the transcript has nothing to show (App).
+  const drawFresh = (transcript: Model, stream: SessionView["stream"] = live, view: Partial<SessionView> = {}, first?: typeof sent) =>
     createElement(Transcript, {
       title: "Fix the reconnect",
       view: { id: "s1", transcript, stream, ...view },
@@ -328,12 +329,13 @@ describe("a session this window has just started from the new-session screen (CO
   // verifies: FLOW-NEW-SESSION-R59
   it("fades in its header and, of what its first catch-up brings, the agent's words: the first message stood there already", () => {
     // Its first showing in this window is a catch-up, as any session's is: the first message as sent stands meanwhile.
-    const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }));
+    const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }, sent));
     expect(document.querySelector(".transcript")?.hasAttribute("data-fresh")).toBe(true);
     expect(document.querySelector(".transcript-note")).toBeNull();
     expect(bubbles().map((b) => b.textContent)).toEqual(["Fix the reconnect."]);
     // Drawn where it stood: it does not fade in again.
     expect(arrived()).toEqual([]);
+    // The window stops giving the first message as sent once the transcript shows something.
     rerender(drawFresh(firstTurn, live, { liveFrom: 1 }));
     expect(bubbles().map((b) => b.textContent)).toEqual(["Fix the reconnect."]);
     expect(arrived()).toEqual([]);
@@ -351,11 +353,11 @@ describe("a session this window has just started from the new-session screen (CO
     document.documentElement.style.setProperty("--motion-settle", "240ms");
     document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
     try {
-      const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }));
+      const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, {}, sent));
       expect(startRow()?.textContent).toBe("Starting session…");
       // Live with nothing yet, offline, or failed: still the first message and its row, not "Nothing yet".
       for (const stream of [live, { state: "offline" } as const, { state: "failed", message: "gone" } as const]) {
-        rerender(drawFresh(emptyTranscript, stream));
+        rerender(drawFresh(emptyTranscript, stream, {}, sent));
         expect(bubbles().map((b) => b.textContent)).toEqual(["Fix the reconnect."]);
         expect(startRow()?.textContent).toBe("Starting session…");
       }
