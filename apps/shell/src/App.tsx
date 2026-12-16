@@ -688,8 +688,9 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     // meanwhile, lands there too.
     screenDraft.moveTo(draftOf(id), (box) => (failed?.giveBack ? answered(restaged(box, sent), sent, false, failed.sending) : box));
     setStartProgress(undefined);
-    // The message stands where it was sent until the transcript shows, unless it went back to the composer.
-    dispatch({ type: "started", id, held: !failed?.giveBack });
+    // The message stands where it was sent until the transcript shows, unless its send went wrong: then the status line
+    // says why, and a start row saying the session is starting would say otherwise (FLOW-NEW-SESSION-R58).
+    dispatch({ type: "started", id, held: failed === undefined });
     return true;
   };
 

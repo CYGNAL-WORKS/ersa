@@ -89,8 +89,9 @@ export type StageAction =
   /** Stop ended the start before the message reached the agent: the screen stays, its message with it, and says nothing. */
   | { type: "stopped" }
   /**
-   * The session started. `held`: its first message stands where it was sent until the transcript shows; not when it is
-   * given back to the session's composer, refused or unknown (FLOW-NEW-SESSION-R08, FLOW-SEND-MESSAGE-R15).
+   * The session started. `held`: its first message stands where it was sent until the transcript shows; not when its
+   * send was refused or may not have arrived, which the session's composer says (FLOW-NEW-SESSION-R08, R58,
+   * FLOW-SEND-MESSAGE-R15).
    */
   | { type: "started"; id: string; held: boolean }
   /** The window now follows session `id`, so its transcript can show. */

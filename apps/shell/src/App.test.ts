@@ -2598,6 +2598,7 @@ describe("the attachments of a new session's first message", () => {
     expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
   });
 
+  // verifies: FLOW-NEW-SESSION-R58
   it("opens the session with why, and not the message, when the backend already has the first message", async () => {
     const internal = { kind: "rpc", error: { code: -32603, message: "session.send: the turn was not projected", data: { kind: "internal" } } };
     await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(internal)));
@@ -2607,6 +2608,8 @@ describe("the attachments of a new session's first message", () => {
     expect(words().value).toBe("");
     expect(shown()).toEqual([]);
     expect(document.querySelector(".composer-status-line")?.textContent).toContain("the turn was not projected");
+    // The status line says why; the start row does not say the session is starting meanwhile (FLOW-NEW-SESSION-R58).
+    expect(document.querySelector(".transcript-start-row")).toBeNull();
   });
 
   // verifies: FLOW-SEND-MESSAGE-R15
