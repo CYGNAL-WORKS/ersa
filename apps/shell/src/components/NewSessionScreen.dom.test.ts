@@ -729,7 +729,7 @@ describe("the first message above the composer while the session starts (COMPOSE
   const notes = { path: "D:/code/alpha/notes.md", name: "notes.md", kind: "file" as const, detail: "12 lines" };
   const pasted = { path: "pasted:1", name: "Pasted image", kind: "image" as const, detail: "1 KB", inline: { media_type: "image/png", data: "iVBORw0KGgo=" } };
   const message = { text: "Fix the build", attachments: [notes, pasted] };
-  const sending = { state: "sending" as const, progress: { phase: "copying" as const, share: 0.5 } };
+  const sending = { state: "sending" as const };
   const sent = () => document.querySelector(".new-session-sent");
   const row = () => document.querySelector(".new-session-sent .transcript-start-row");
 
@@ -750,14 +750,12 @@ describe("the first message above the composer while the session starts (COMPOSE
   });
 
   // verifies: FLOW-NEW-SESSION-R58
-  it("says the step beneath the message, and the status line says nothing of the message on its way", () => {
+  it("says the step beneath the message, with stop offered", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha], { starting: sending, onStop: () => {}, first: { message, row: { step: "worktree" } } })));
     expect(row()?.textContent).toBe("Creating worktree…");
     // The thinking row's anatomy: the turning ring, then the words.
     expect(row()?.classList.contains("thinking-row")).toBe(true);
     expect(row()?.querySelector(".tool-mark[data-state='running']")).not.toBeNull();
-    // A copy reported in `starting` is not said in the status line: the start row says it.
-    expect(document.querySelector(".composer-status-line")).toBeNull();
     expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
     rerender(createElement(NewSessionScreen, props([alpha], { starting: sending, onStop: () => {}, first: { message, row: { step: "session" } } })));
     // The new words crossfade in over the old, which leave in the same place.

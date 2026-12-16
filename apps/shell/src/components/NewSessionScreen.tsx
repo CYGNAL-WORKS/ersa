@@ -568,9 +568,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
             initialText={props.initialText}
             draft={props.draft}
             unavailable={unavailable}
-            // On its way, the start row says where the first message is, so the status line says nothing of it; stop is
-            // offered (FLOW-NEW-SESSION-R58).
-            sending={busy ? SENDING : starting}
+            sending={starting}
             onStop={props.onStop}
             onWrite={hold}
             onAttach={props.onAttach && ((what) => props.onAttach?.(what, attachTo) ?? Promise.resolve([]))}
@@ -635,9 +633,6 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     </BeforeCommit>
   );
 }
-
-/** A first message on its way, for the composer: no progress, which the start row says instead (FLOW-NEW-SESSION-R58). */
-const SENDING: Sending = { state: "sending" };
 
 /** The first message and its start row fade out over motion-settle as the column goes back (COMPOSER.md, The first send). */
 const SENT_LEAVES: Exit = { motion: "fade", duration: "--motion-settle" };
