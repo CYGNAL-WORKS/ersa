@@ -1209,8 +1209,8 @@ pub enum CleanupKind {
     /// A local `ersa/…` branch no workspace names and no worktree has
     /// checked out.
     Branch,
-    /// A folder in a project's folder under the worktrees root that no
-    /// workspace and no git worktree record names.
+    /// A folder in a project's worktrees folder that no workspace and no
+    /// git worktree record names.
     Folder,
 }
 

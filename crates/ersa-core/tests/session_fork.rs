@@ -1480,3 +1480,62 @@ fn workspace_folders(workspace: &Value) -> Vec<std::path::PathBuf> {
     folders.sort();
     folders
 }
+
+/// A fork of a session in an isolated workspace makes its workspace in the
+/// project's worktrees folder, `.ersa/worktrees/<id>` in the project's own
+/// folder with `workspaces.root` unset, never inside the original's folder;
+/// with the root set, `<root>/<project name>/<id>`.
+// verifies: PROTO-CORE-API-R195
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forks_workspace_goes_in_the_projects_worktrees_folder() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let (core, mut client) = start(&fake).await;
+    let (project, workspace) = isolated_workspace(&mut client, core.dir.path()).await;
+    let repo = core.dir.path().join("repo");
+    let original = std::path::PathBuf::from(workspace["path"].as_str().unwrap());
+    let id = idle_in(&mut client, &workspace).await;
+
+    let fork = forked(&mut client, &id).await;
+    let fork_ws = fork["workspace_id"].as_str().unwrap();
+    let expected = repo.join(".ersa").join("worktrees").join(fork_ws);
+    let made = workspace_of(&mut client, &project, fork_ws).await;
+    assert_eq!(
+        made["path"],
+        json!(support::normalized(&expected)),
+        "{made}"
+    );
+    assert!(!expected.starts_with(&original));
+    assert!(expected.join("README.md").is_file());
+    assert_eq!(
+        fake.stats.started(2).await[1].cwd,
+        made["path"].as_str().unwrap()
+    );
+
+    let root = core.dir.path().join("elsewhere");
+    let patch = json!({ "patch": { "workspaces": { "root": root.display().to_string() } } });
+    client.result("settings.set", patch).await;
+    let again = forked(&mut client, &id).await;
+    let again_ws = again["workspace_id"].as_str().unwrap();
+    let expected = root.join(project["name"].as_str().unwrap()).join(again_ws);
+    let made = workspace_of(&mut client, &project, again_ws).await;
+    assert_eq!(
+        made["path"],
+        json!(support::normalized(&expected)),
+        "{made}"
+    );
+    assert!(expected.join("README.md").is_file());
+}
+
+/// Workspace `id` of `project` as `workspace.list` lists it.
+async fn workspace_of(client: &mut Client, project: &Value, id: &str) -> Value {
+    let workspaces = client
+        .result("workspace.list", json!({ "project_id": project["id"] }))
+        .await;
+    workspaces
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"] == id)
+        .cloned()
+        .expect("listed")
+}

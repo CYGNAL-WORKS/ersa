@@ -40,7 +40,7 @@ struct Cli {
 enum Command {
     /// Run Core and serve the Interface protocols on a local socket.
     Serve {
-        /// Where the database and worktrees live, instead of the user's
+        /// Where the database and the app log live, instead of the user's
         /// application data directory.
         #[arg(long, value_name = "DIR")]
         data_dir: Option<PathBuf>,
@@ -136,8 +136,8 @@ async fn serve(data_dir: Option<PathBuf>, endpoint: EndpointArg) -> ExitCode {
         eprintln!("ersa-core: cannot find the application data directory; pass --data-dir");
         return ExitCode::FAILURE;
     };
-    // Worktree paths are derived from the data directory and handed to git,
-    // which runs in the project's directory; a relative path would land there.
+    // Absolute, so every path Core makes from it means one folder whatever
+    // directory a process it starts (git among them) runs in.
     let data_dir = match std::path::absolute(&data_dir) {
         Ok(dir) => dir,
         Err(e) => {
