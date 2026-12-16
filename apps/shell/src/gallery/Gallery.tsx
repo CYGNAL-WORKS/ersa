@@ -366,7 +366,7 @@ const pageArchived: SessionsView = { state: "ready", sessions: pageSessions.map(
 const minutesAfter = (minutes: number) => new Date(galleryNow.getTime() + minutes * 60_000).toISOString();
 const weeklyWindow = { id: "seven_day", label: "Weekly · all models", used: 0.62, resets_at: minutesAfter(3 * 24 * 60) };
 const fiveHourWindow = { id: "five_hour", label: "5-hour limit", used: 0.84, resets_at: minutesAfter(75) };
-const overageWindow = { id: "seven_day_overage_included", label: "Weekly · overage", used: 0.1, resets_at: minutesAfter(15) };
+const fableWindow = { id: "seven_day_overage_included", label: "Weekly · Fable", used: 0.1, resets_at: minutesAfter(15) };
 const daysAgo = (days: number, hour: number) => new Date(2026, 10, 7 - days, hour).toISOString();
 const datedTree: Parameters<typeof RailTree>[0] = {
   ...tree,
@@ -2246,7 +2246,7 @@ const entries: Entry[] = [
       [
         "Keyboard focus, every reading listed",
         <div className="gallery-ring-room">
-          <ContextRing used={0.3} windows={[weeklyWindow, fiveHourWindow, overageWindow]} now={galleryNow} force="focus" />
+          <ContextRing used={0.3} windows={[weeklyWindow, fiveHourWindow, fableWindow]} now={galleryNow} force="focus" />
         </div>,
       ],
     ],

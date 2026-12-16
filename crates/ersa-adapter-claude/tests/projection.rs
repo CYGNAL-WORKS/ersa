@@ -420,7 +420,7 @@ fn a_recorded_rate_limit_event_reports_both_its_windows_in_order() {
             ),
             window(
                 "seven_day_overage_included",
-                "Weekly · overage",
+                "Weekly · Fable",
                 0.5,
                 Some("2026-11-04T20:00:00Z")
             ),
