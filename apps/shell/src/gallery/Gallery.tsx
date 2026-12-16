@@ -2008,11 +2008,9 @@ const entries: Entry[] = [
     wide: true,
     states: [
       ["Default", <Titled />],
-      ["Hover", <Titled force="hover" />],
       ["Focus", <Titled force="focus" />],
       ["Core not connected", <Titled disabled />],
       ["Editing", <Titled initialDraft={draft} />],
-      ["Editing, hover", <Titled initialDraft={draft} force="hover" />],
       ["Editing, focus", <Titled initialDraft={draft} force="focus" />],
       ["Blank", <Titled initialDraft="" force="focus" />],
       ["Saving", <Titled initialDraft={draft} renaming={{ state: "sending" }} />],

@@ -15,3 +15,4 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 ## Open
 
 
+- [ ] 2026-12-15 LAY-SHELL: the transcript header's title now opens the rename field on a single click (owner, 2026-12-15: "why double click?"), shows only the text cursor under the pointer (no hover frame), and the field has no Save or Cancel: Enter saves, Escape or leaving it restores, as on a tile. The brief still says double-click; built as the owner asked meanwhile.
