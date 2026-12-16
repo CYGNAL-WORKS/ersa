@@ -1,4 +1,4 @@
-/* The session's title in the transcript header, and the form that renames it in place. */
+/* The session's title in the transcript header, and the field that renames it in place. */
 
 .session-heading {
   margin: 0;
@@ -13,10 +13,9 @@
 }
 
 /* The resting title wears the rename field's frame, in no colour, so starting to edit changes colours and moves
-   nothing. A title that can be renamed shows the frame when pointed at and takes the accent with keyboard focus;
-   the default cursor, since a double-click (the tooltip says so), not a click, opens it. A title that cannot be
-   renamed now (Core not connected, a rename on its way) deliberately looks like a resting one: the session is
-   the same, only the control is away. */
+   nothing. A title that can be renamed takes the text cursor under the pointer, which is all it needs to say a click
+   edits it, and the accent edge with keyboard focus. A title that cannot be renamed now (Core not connected, a rename
+   on its way) deliberately looks like a resting one: the session is the same, only the control is away. */
 .session-heading {
   box-sizing: border-box;
   padding: var(--space-xs) var(--space-sm);
@@ -24,9 +23,8 @@
   border-radius: var(--radius-md);
 }
 
-.session-heading[data-editable]:hover:not(:focus-visible),
-.session-heading[data-force="hover"] {
-  border-color: var(--color-ink-faint);
+.session-heading[data-editable] {
+  cursor: text;
 }
 
 .session-heading[data-editable]:focus-visible,
@@ -42,11 +40,11 @@
 }
 
 /* Editing takes the title's place and the room up to the state, which stays last. */
-.session-heading-form {
+.session-heading-editor {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 1fr auto auto auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-sm);
 }
@@ -67,11 +65,6 @@
   border-radius: var(--radius-md);
 }
 
-.session-heading-input:hover:not(:read-only):not(:focus-visible),
-.session-heading-input[data-force="hover"] {
-  border-color: var(--color-ink-faint);
-}
-
 .session-heading-input:focus-visible,
 .session-heading-input[data-force="focus"] {
   outline: none;
@@ -82,19 +75,6 @@
 .session-heading-input:read-only {
   color: var(--color-ink-faint);
   background: var(--color-canvas);
-}
-
-.session-heading-label {
-  display: inline-grid;
-}
-
-.session-heading-label > span {
-  grid-area: 1 / 1;
-  text-align: center;
-}
-
-.session-heading-label > span:not([data-shown]) {
-  visibility: hidden;
 }
 
 /* A refusal reads under the field, on a row of its own. */

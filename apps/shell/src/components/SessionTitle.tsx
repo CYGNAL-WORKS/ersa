@@ -1,7 +1,6 @@
 import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Sending } from "../session/follow";
 import { t } from "../catalog";
-import { Button } from "./Button";
 import "./SessionTitle.css";
 
 interface SessionTitleProps {
@@ -17,9 +16,9 @@ interface SessionTitleProps {
   disabled?: boolean;
   /** What follows the title in the header, such as the session's state. */
   children?: ReactNode;
-  /** For the gallery: the title already being edited, with this text, and a pointer or keyboard state shown without one. */
+  /** For the gallery: the title already being edited, with this text, and keyboard focus shown without one. */
   initialDraft?: string;
-  force?: "hover" | "focus";
+  force?: "focus";
 }
 
 /**
@@ -126,10 +125,10 @@ export function useTitleDraft({
       void save();
     }
   };
-  // The field as a tile and a section heading draw it in place of the name, so its rules are written once: it takes no
-  // typing while a rename is on its way, names the note saying why a title was refused, leaves a refusal behind as the
-  // user types again, saves on Enter and restores on Escape, and restores on leaving it too, unless a rename is on its
-  // way or was refused. The header's form has a Save button, so it draws its own.
+  // The field as the header, a tile and a section heading draw it in place of the name, so its rules are written once:
+  // it takes no typing while a rename is on its way, names the note saying why a title was refused, leaves a refusal
+  // behind as the user types again, saves on Enter and restores on Escape, and restores on leaving it too, unless a
+  // rename is on its way or was refused.
   const fieldProps: TitleFieldProps = {
     ref: field,
     value: draft ?? "",
@@ -155,7 +154,7 @@ export type TitleFieldProps = InputHTMLAttributes<HTMLInputElement> & { ref: Ref
 export function SessionTitle({ title, untitled, onRename, renaming, onReset, disabled, children, initialDraft, force }: SessionTitleProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const { draft, setDraft, busy, editable, edit, save, close, onFieldKey } = useTitleDraft({
+  const { draft, refused, errorId, editable, edit, fieldProps } = useTitleDraft({
     title,
     untitled,
     onRename,
@@ -168,8 +167,8 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
   });
 
   if (draft === undefined || !onRename) {
-    // The title itself is the control: no button beside it. A pointer double-clicks it; the keyboard focuses it and
-    // presses Enter or F2, as in a file list.
+    // The title itself is the control: no button beside it. A pointer clicks it; the keyboard focuses it and presses
+    // Enter or F2, as in a file list.
     return (
       <>
         <h1
@@ -180,7 +179,7 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
           tabIndex={editable ? 0 : undefined}
           title={editable ? t("transcript.rename.hint") : undefined}
           aria-description={editable ? t("transcript.rename.hint") : undefined}
-          onDoubleClick={edit}
+          onClick={edit}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === "F2") {
               event.preventDefault();
@@ -195,45 +194,17 @@ export function SessionTitle({ title, untitled, onRename, renaming, onReset, dis
     );
   }
 
+  // Opened by the user, the field takes focus with the old title selected to type over; Enter saves, Escape or
+  // leaving it restores the title (useTitleDraft).
   return (
-    <>
-      <form
-        className="session-heading-form"
-        aria-label={t("transcript.rename.formLabel")}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <input
-          ref={field}
-          className="session-heading-input"
-          aria-label={t("rail.tile.titleLabel")}
-          value={draft}
-          readOnly={busy}
-          data-force={force}
-          // Opened by the user, it takes focus with the old title selected to type over (useTitleDraft).
-          onChange={(event) => setDraft(event.target.value)}
-          // Enter submits the form.
-          onKeyDown={(event) => onFieldKey(event)}
-        />
-        <Button type="submit" disabled={busy || disabled || draft.trim() === ""}>
-          {/* Both labels share one cell, so the button keeps its width and nothing beside it moves. */}
-          <span className="session-heading-label">
-            <span data-shown={!busy || undefined}>{t("transcript.rename.saveButton")}</span>
-            <span data-shown={busy || undefined}>{t("transcript.rename.savingProgress")}</span>
-          </span>
-        </Button>
-        <Button disabled={busy} onClick={close}>
-          {t("transcript.rename.cancelButton")}
-        </Button>
-        <span className="session-heading-state">{children}</span>
-        {renaming?.state === "failed" && (
-          <p className="problem session-heading-problem" role="alert">
-            {renaming.message}
-          </p>
-        )}
-      </form>
-    </>
+    <div className="session-heading-editor">
+      <input {...fieldProps} className="session-heading-input" aria-label={t("rail.tile.titleLabel")} data-force={force} />
+      <span className="session-heading-state">{children}</span>
+      {refused !== undefined && (
+        <p id={errorId} className="problem session-heading-problem" role="alert">
+          {refused}
+        </p>
+      )}
+    </div>
   );
 }
