@@ -29,7 +29,7 @@ Option 3, on the owner's words above.
 - `implement-ticket` runs for every change. It files a request made in chat as an issue, in his words, because Docket gives its reviewers the issue and never the pull request's body (read in its code on 2026-12-15). The `implement` skill retires.
 - Where his request changes what a brief says, the session building it changes the brief and quotes him. ADR 0054's planning pass guards against a builder bending a requirement to fit its bug, and that is not what happened when he asked for the change. A requirement found wrong along the way still takes the pass, run by a fresh agent when no orchestrator started the session.
 
-His calls, the merge review, CI and the owner-only paths stay as they are.
+His calls, the merge review, CI and the owner-only paths stay as they are. A request decides only what its words say: a session that reads a call of his into a loose request, such as an exception to the dependency policy, brings it to him.
 
 ## Consequences
 
