@@ -149,7 +149,7 @@ for (const file of walk(BRIEFS_DIR)) {
   let fence = "";
   const labels = new Set();
   // "Built so far" is one paragraph on one line by rule (docs/agents/briefs.md);
-  // two lines is what a union merge of two planning commits that each rewrote
+  // two lines is what a union merge of two commits that each rewrote
   // it leaves, adjacent, each telling a different story of what is built.
   let builtLines = 0;
   // A union merge can also keep a whole section twice, heading included.
@@ -193,7 +193,7 @@ for (const file of walk(BRIEFS_DIR)) {
   checkBuilt();
   // An unclosed fence would hide every bullet after it from the check above.
   if (fence) problems.push(`${fm.id}: a code fence (${fence}) is never closed`);
-  for (const [id, n] of seen) if (n > 1) problems.push(`${fm.id}: requirement ${id} is defined ${n} times; when a union merge kept two wordings, a planning pass keeps the one the newest Changes line describes`);
+  for (const [id, n] of seen) if (n > 1) problems.push(`${fm.id}: requirement ${id} is defined ${n} times; when a union merge kept two wordings, keep the one the newest Changes line describes`);
   for (const name of missing) problems.push(`${fm.id} cites fixture ${name}, which is not under docs/briefs/protocol/fixtures/`);
 
   briefs.push({
