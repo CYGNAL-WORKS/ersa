@@ -570,7 +570,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
             unavailable={unavailable}
             // On its way, the start row says where the first message is, so the status line says nothing of it; stop is
             // offered (FLOW-NEW-SESSION-R58).
-            sending={busy ? SENDING : starting}
+            sending={/* PROOF-3 busy ? SENDING : */ starting}
             onStop={props.onStop}
             onWrite={hold}
             onAttach={props.onAttach && ((what) => props.onAttach?.(what, attachTo) ?? Promise.resolve([]))}

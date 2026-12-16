@@ -118,7 +118,7 @@ export async function startSession(
       // With no base named, Core makes it from the repository's default branch (FLOW-NEW-SESSION-R04).
       workspace = made = await client.call("workspace.create", { project_id: values.project_id });
       // The workspace is made: from here the start row says the session is starting.
-      if (!stop?.stopped) onStep?.("session");
+      // PROOF-2 if (!stop?.stopped) onStep?.("session");
     } else {
       const root = (await client.call("workspace.list", { project_id: values.project_id })).find((w) => w.kind === "root");
       if (!root) return { ok: false, message: t("newSession.noWorkspaceError") };

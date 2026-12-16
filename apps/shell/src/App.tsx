@@ -646,7 +646,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     // a sent message with the start row beneath it (FLOW-NEW-SESSION-R57). Both in this one change, so no frame shows
     // it in both places.
     const sent = { text, attachments };
-    screenDraft.set((box) => answered(box, sent, true));
+    // PROOF-1 screenDraft.set((box) => answered(box, sent, true));
     dispatch({ type: "sending", message: sent });
     setStartProgress(undefined);
     const stop = new StartStop(client);
@@ -658,7 +658,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
       if (startStop.current === stop) startStop.current = undefined;
     });
     // A start that fails or is stopped gives the message back to the box, ahead of anything written meanwhile (R59).
-    if (!outcome.ok) screenDraft.set((box) => restaged(box, sent));
+    // PROOF-5 if (!outcome.ok) screenDraft.set((box) => restaged(box, sent));
     if (!outcome.ok && "stopped" in outcome) {
       dispatch({ type: "stopped" });
       connection.current?.reload("sessions");
@@ -1465,7 +1465,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               // While it works, Enter still sends, and the message waits in the backend (R18).
               // So does the first message of a session just started, held where it was sent until the transcript shows:
               // its turn has begun (FLOW-NEW-SESSION-R58).
-              working={shown.transcript.working !== undefined || shown.turnPending === true || firstShown !== undefined}
+              working={shown.transcript.working !== undefined || shown.turnPending === true /* PROOF-9 || firstShown !== undefined */}
               onStop={() => void follower.current?.interrupt()}
               // Once chosen, stop takes no second choice until the turn ends, which would stop what waits (R20).
               stopping={shown.stopTaken}

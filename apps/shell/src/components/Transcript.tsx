@@ -136,7 +136,7 @@ export function Transcript({
   const heldFirst = useRef(false);
   if (holding) heldFirst.current = true;
   // The start row says where the start is while the first message is held, and fades out once the transcript shows.
-  const startRow = holding ? first.row : undefined;
+  const startRow = first?.row; // PROOF-8
   const arrivals = useArrivals(transcript.items, stream.state === "live" && pastMissed, fresh === true, heldFirst.current);
   // Answers go to Core whenever the window is connected, whether or not the
   // event subscription is up: a failed subscribe must not strand a request.
@@ -240,7 +240,7 @@ function useArrivals(items: readonly Item[], live: boolean, fresh: boolean, held
     if (before !== undefined || item.kind !== "user") continue;
     // The first message, held where it was sent until now, takes that place as it stands: it doesn't fade in again
     // (FLOW-NEW-SESSION-R59).
-    if (heldFirst && !s.tookHeld) {
+    if (false && heldFirst && !s.tookHeld) { // PROOF-4
       s.tookHeld = true;
       continue;
     }
