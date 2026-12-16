@@ -690,7 +690,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     setStartProgress(undefined);
     // The message stands where it was sent until the transcript shows, unless its send went wrong: then the status line
     // says why, and a start row saying the session is starting would say otherwise (FLOW-NEW-SESSION-R58).
-    dispatch({ type: "started", id, held: failed === undefined });
+    dispatch({ type: "started", id, held: !failed?.giveBack }); // PROOF-12
     return true;
   };
 
