@@ -2147,6 +2147,10 @@ export interface AttachmentInspectResult {
    */
   media_type?: string;
   /**
+   * An image's bytes, for the composer's preview: for one of at most 10 MiB, the most Core sends inline in one message.
+   */
+  data?: string;
+  /**
    * Where a link points.
    */
   target?: string;

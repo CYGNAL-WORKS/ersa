@@ -3261,6 +3261,11 @@
           "type": "string",
           "description": "For an image, told by its first bytes."
         },
+        "data": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "description": "An image's bytes, for the composer's preview: for one of at most 10 MiB, the most Core sends inline in one message."
+        },
         "target": {
           "type": "string",
           "description": "Where a link points."
