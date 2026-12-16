@@ -58,8 +58,7 @@ export interface TreeArrangement {
  * The tree. The filter leaves out what it does not show, pinned sessions too (R11). A pinned session is in the
  * Pinned group, wherever it belongs. Grouped by project, any other belongs to the project of its workspace; one whose
  * workspace is not known, or whose workspace's project is not listed, is loose, so a session is never missing from
- * the rail. While showing active sessions every project has its group, empty or not; otherwise only projects with
- * sessions shown (LAY-SHELL, Projects). Grouped by date, each is in its date group (R07), and only groups with
+ * the rail. Only a project with tiles beneath it has its group (LAY-SHELL, Projects). Grouped by date, each is in its date group (R07), and only groups with
  * sessions are there. Grouped by section, every section has its group, empty or not and whatever the filter, in
  * the order Core lists them, which is the order they were made; then "No section", while it holds a session, for one
  * in none or in a section Core no longer lists (R04). Pinning changes none of this: unpinned, a session is back where
@@ -110,7 +109,7 @@ export function treeOf(
     groupBy === "project"
       ? projects
           .map((project) => ({ kind: "project" as const, key: project.id, project, sessions: byProject.get(project.id) ?? [] }))
-          .filter((g) => show === "active" || g.sessions.length > 0)
+          .filter((g) => g.sessions.length > 0)
       : groupBy === "date"
         ? DATE_KEYS.map((key) => ({ kind: "date" as const, key, sessions: byDate.get(key) ?? [] })).filter((g) => g.sessions.length > 0)
         : groupBy === "section"

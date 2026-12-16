@@ -283,8 +283,8 @@ export function RailTree(props: RailTreeProps) {
   // end. Grouped otherwise, no session waits on its project.
   const looseShown = groupBy !== "project" || projects.state === "error" || (projects.state === "ready" && !placing);
   // Nothing the filter shows (FLOW-ORGANIZE-SESSIONS, Nothing to show; LAY-SHELL, Loading, empty and failed). Showing
-  // active with no sessions at all, project headings say enough where there are any, and with no projects their own
-  // note does. None is drawn while the projects load, so no note sits beneath Loading and then jumps up.
+  // active with no sessions at all, the projects' own note says enough when there are none. None is drawn while the
+  // projects load, so no note sits beneath Loading and then jumps up.
   const nothing = sessions.state === "ready" && tree.pinned.length === 0 && tree.groups.every((g) => g.sessions.length === 0) && tree.loose.length === 0;
   const blank = projects.state === "ready" && listed.length > 0 && tree.groups.length === 0;
   const noneShown =
@@ -659,7 +659,7 @@ function EasedNotes({ children, gap }: { children: ReactNode; gap?: "above" | "b
 /** The rail's trust question leaves the way it came: back up toward the heading it unfolded from (TrustQuestion.css). */
 const QUESTION_LEAVES: Exit = { motion: "arrive", from: "above", duration: "--motion-quick" };
 
-/** A project: its heading, what changing its trust says, and its tiles. */
+/** A project: its heading, what changing its trust says, and its tiles, of which it always has some (LAY-SHELL, Projects). */
 function ProjectGroup({
   project,
   onNewSession,
@@ -715,7 +715,7 @@ function ProjectGroup({
       <div className="rail-heading" data-slide={headingSlide(project.id)} data-force={forced}>
         <GroupToggle
           folded={folded}
-          controls={children ? tilesId : undefined}
+          controls={tilesId}
           summary={summary}
           toggle={toggle}
           name={project.name}
@@ -766,11 +766,9 @@ function ProjectGroup({
         )}
       </EasedNotes>
       {/* The tiles slide closed and open in this frame; folded away, they take no focus and are not read. */}
-      {children && (
-        <GroupTiles id={tilesId} folded={folded}>
-          {children}
-        </GroupTiles>
-      )}
+      <GroupTiles id={tilesId} folded={folded}>
+        {children}
+      </GroupTiles>
     </li>
   );
 }

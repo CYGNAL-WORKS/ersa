@@ -734,7 +734,7 @@ describe("the rail's trust question as it closes", () => {
     document.documentElement.removeAttribute("style");
   });
   const card = () => document.querySelector<HTMLElement>(".trust-question");
-  const more = () => screen.getByRole("button", { name: /^More/ });
+  const more = () => screen.getByRole("button", { name: "More for p" });
   const ask = () => {
     fireEvent.click(more());
     fireEvent.click(screen.getByRole("menuitem", { name: /^Trust/ }));
@@ -742,7 +742,8 @@ describe("the rail's trust question as it closes", () => {
   const open = (reduce = false) => {
     motionSetting(reduce);
     const runs = fakeAnimations();
-    render(rail([], undefined, { projects: { state: "ready", projects: [{ ...project, trusted: false }] }, onSetTrust: () => {} }));
+    // A session in it, so the project has a heading (LAY-SHELL, Projects).
+    render(rail([session("a", "Fix", "2026-11-06T09:00:00Z")], undefined, { projects: { state: "ready", projects: [{ ...project, trusted: false }] }, onSetTrust: () => {} }));
     ask();
     return () => runs.filter((r) => r.el.classList.contains("trust-question"));
   };

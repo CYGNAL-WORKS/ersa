@@ -211,7 +211,7 @@ const pointerPair: Session[] = [
   session("p2", "The one in question", "2026-11-01T09:00:00Z", { state: "running", pending: [], cost_usd_total: 0.82, ...ring }),
 ];
 
-/** The rail's tree: ersa here with its sessions, a project on another machine with two, and two without any. */
+/** The rail's tree: ersa here with its sessions and a project on another machine with two; the two without any have no heading. */
 const treeProjects: Project[] = [
   projects[0]!,
   { id: "p5", host_id: "devbox", path: "/home/me/runner", name: "runner", vcs: "git", trusted: true },
@@ -387,7 +387,14 @@ const ersaOnly: Parameters<typeof RailTree>[0] = {
   projects: { state: "ready", projects: [projects[0]!] },
   sessions: { state: "ready", sessions: treeSessions.filter((s) => s.workspace_id === "w1") },
 };
-const strangerOnly: Parameters<typeof RailTree>[0] = { ...tree, projects: { state: "ready", projects: [projects[3]!] }, sessions: { state: "ready", sessions: [] } };
+/** A project not trusted, with a session in it so it has a heading (LAY-SHELL, Projects). */
+const strangerOnly: Parameters<typeof RailTree>[0] = {
+  ...tree,
+  projects: { state: "ready", projects: [projects[3]!] },
+  sessions: { state: "ready", sessions: [{ ...session("s-p4", "Read the readme", "2026-11-01T09:00:00Z", { state: "idle", pending: [] }), workspace_id: "w-p4" }] },
+  workspaces: { "w-p4": { project_id: "p4" } },
+  activeId: undefined,
+};
 /** A resting tile above each forced one, so the two read apart in the screenshot. */
 const pairOnly: Parameters<typeof RailTree>[0] = { ...ersaOnly, sessions: { state: "ready", sessions: pointerPair }, activeId: undefined };
 /** p1 finished a turn while p2 was active, so Core reports it unseen (LAY-SHELL, Unseen). */

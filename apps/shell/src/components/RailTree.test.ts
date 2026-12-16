@@ -22,17 +22,21 @@ const session = (id: string, workspace_id: string, title: string): Session => ({
   tile: { state: "idle", pending: [] },
 });
 type Props = Parameters<typeof RailTree>[0];
-const render = (props: Partial<Props>) =>
-  renderToStaticMarkup(
+// Unless told otherwise, each project has one session, so it has a heading (LAY-SHELL, Projects).
+const render = (props: Partial<Props>) => {
+  const projects = props.projects ?? { state: "ready", projects: [project("ersa")] };
+  const listed = projects.state === "ready" ? projects.projects : [];
+  return renderToStaticMarkup(
     createElement(RailTree, {
-      projects: { state: "ready", projects: [project("ersa")] },
-      sessions: { state: "ready", sessions: [] },
-      workspaces: {},
+      projects,
+      sessions: { state: "ready", sessions: listed.map((p) => session(`s-${p.id}`, `w-${p.id}`, `In ${p.id}`)) },
+      workspaces: Object.fromEntries(listed.map((p) => [`w-${p.id}`, { project_id: p.id }])),
       onSelect: () => {},
       localHost: "local",
       ...props,
     }),
   );
+};
 
 describe("the rail's tree", () => {
   it("names a project's host only when the project is not on the local machine", () => {
@@ -55,8 +59,8 @@ describe("the rail's tree", () => {
   it("puts a session it can't place after every heading, and holds it back while workspaces are still read", () => {
     const props: Partial<Props> = {
       projects: { state: "ready", projects: [project("ersa"), project("notes")] },
-      sessions: { state: "ready", sessions: [session("a", "w-ersa", "Placed"), session("b", "w-unknown", "Unplaced")] },
-      workspaces: { "w-ersa": { project_id: "ersa" } },
+      sessions: { state: "ready", sessions: [session("a", "w-ersa", "Placed"), session("b", "w-unknown", "Unplaced"), session("c", "w-notes", "Noted")] },
+      workspaces: { "w-ersa": { project_id: "ersa" }, "w-notes": { project_id: "notes" } },
     };
     const html = render(props);
     expect(html.indexOf("Placed")).toBeLessThan(html.indexOf(">notes<"));
@@ -162,8 +166,8 @@ describe("the rail's tree", () => {
     expect(render({ ...none, show: "all" })).toContain("No sessions.</p>");
     expect(render({ ...none, groupBy: "date" })).toContain("No active sessions.</p>");
     expect(render({ ...none, groupBy: "none", show: "all" })).toContain("No sessions.</p>");
-    // Headings stand in for the note.
-    expect(render(none)).not.toContain("sessions.</p>");
+    // Grouped by project too: a project with no sessions has no heading (LAY-SHELL, Projects).
+    expect(render(none)).toContain("No active sessions.</p>");
     // No note draws beneath Loading, to jump up once the projects arrive.
     const archived = { ...session("s1", "w", "Fix"), archived: true };
     for (const waiting of [
