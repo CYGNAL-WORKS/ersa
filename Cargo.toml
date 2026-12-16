@@ -58,7 +58,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Random identifiers for projects and workspaces.
 uuid = { version = "1", features = ["v4"] }
 # Win32 bindings for platform modules only.
-windows-sys = "0.61"
+windows-sys = "0.101"
 
 # Lints every crate inherits with `[lints] workspace = true`.
 # `cargo clippy --all-targets -- -D warnings` turns every warning into an error,
