@@ -2404,7 +2404,7 @@ describe("the attachments App gives the composer", () => {
     vi.restoreAllMocks();
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R26
+  // verifies: FLOW-SEND-MESSAGE-R29
   it("shows where a session's message is", async () => {
     const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }), "session.send": () => new Promise(() => {}) });
     render(createElement(App, { client: core.client }));
@@ -3278,7 +3278,7 @@ describe("what the box holds as a new session's first send hands over to the ses
   });
 
   // verifies: FLOW-NEW-SESSION-R58
-  // verifies: FLOW-SEND-MESSAGE-R26
+  // verifies: FLOW-SEND-MESSAGE-R29
   it("says where the start is in the start row, Creating worktree then Starting session, and nothing of it in the status line", async () => {
     let make: (w: Workspace) => void = () => {};
     const isolated = { ...root("alpha"), id: "w-new", kind: "isolated" as const, vcs_ref: "ersa/new" };

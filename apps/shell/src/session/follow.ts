@@ -16,7 +16,7 @@ import { type Transcript, apply, emptyTranscript } from "./transcript";
 export const EARLIER = "earlier:";
 
 /**
- * How far a message on its way has got (FLOW-SEND-MESSAGE-R26): its session's folder being put back (FLOW-CLEAN-UP-R05),
+ * How far a message on its way has got (FLOW-SEND-MESSAGE-R29): its session's folder being put back (FLOW-CLEAN-UP-R05),
  * its attachments' copy, as a share, or the backend starting.
  */
 export type SendProgress = { phase: "puttingBack" } | { phase: "copying"; share: number } | { phase: "starting" };
@@ -39,7 +39,7 @@ export function progressOf(notification: SessionSendProgressNotification): SendP
   return { phase: "copying", share: total > 0 ? Math.min(Math.max(copied / total, 0), 1) : 0 };
 }
 
-/** A message on its way once Core says where it is (FLOW-SEND-MESSAGE-R26); any other message as it was. */
+/** A message on its way once Core says where it is (FLOW-SEND-MESSAGE-R29); any other message as it was. */
 export function progressed(message: Sending | undefined, notification: SessionSendProgressNotification): Sending | undefined {
   return message?.state === "sending" ? { state: "sending", progress: progressOf(notification) } : message;
 }
@@ -175,7 +175,7 @@ export interface Follower {
    * Resolves true once Core accepted it; false when it was refused, stopped, or may not have arrived.
    */
   send(text: string, attachments?: Attachment[], name?: string): Promise<boolean>;
-  /** Where Core says this session's send is (FLOW-SEND-MESSAGE-R26). */
+  /** Where Core says this session's send is (FLOW-SEND-MESSAGE-R29). */
   progress(notification: SessionSendProgressNotification): void;
   /**
    * Stop (FLOW-SEND-MESSAGE-R03): cancels a message not yet handed to the agent, which stays with the user and is not

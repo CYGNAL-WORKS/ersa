@@ -523,7 +523,7 @@ export const enUS = {
     backendFailedError: "{label} isn't working on this host. Check that it's installed, then open New session again.",
     // The host could not list its backends at all: that detection failed, before the reason (FLOW-NEW-SESSION-R11).
     detectionFailedError: "Ersa couldn't detect the backends on this host.",
-    // The status line while a message is on its way (FLOW-SEND-MESSAGE-R26), and when Ersa can't tell whether it
+    // The status line while a message is on its way (FLOW-SEND-MESSAGE-R29), and when Ersa can't tell whether it
     // reached the agent (R15), which never says it failed.
     copyingProgress: "Copying attachments, {percent} percent done…",
     startingProgress: "Starting the backend…",

@@ -207,11 +207,11 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   const signInEnded = useRef<(ending: BackendSignInEndedNotification) => Promise<void>>(undefined);
   useEffect(() => {
     const running = connect(client, setView, undefined, (notification) => {
-      // Where a send is (FLOW-SEND-MESSAGE-R26): the active session's, or the first message of a session starting,
+      // Where a send is (FLOW-SEND-MESSAGE-R29): the active session's, or the first message of a session starting,
       // which its start row says (FLOW-NEW-SESSION-R58).
       if (notification.method === "session.send_progress") {
         follower.current?.progress(notification.params);
-        // A send to a session shown no longer goes on: where it is shows on coming back (R26).
+        // A send to a session shown no longer goes on: where it is shows on coming back (R29).
         const away = notification.params.session_id;
         const left = keptBy.current[away];
         if (away !== followed.current && left) keptBy.current[away] = { ...left, message: progressed(left.message, notification.params) };

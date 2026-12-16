@@ -477,7 +477,7 @@ describe("a message Ersa can't tell reached the agent", () => {
 });
 
 describe("a message on its way", () => {
-  // verifies: FLOW-SEND-MESSAGE-R26
+  // verifies: FLOW-SEND-MESSAGE-R29
   it("shows how far its attachments are copied, or that the backend is starting, and nothing once answered", async () => {
     let answer: () => void = () => {};
     const { follower, last } = following({ "session.send": () => new Promise<unknown>((r) => (answer = () => r({}))) });

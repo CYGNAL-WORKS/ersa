@@ -63,7 +63,7 @@ describe("the context ring", () => {
     expect(html).toContain('aria-label="Context: 100 percent used"');
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R26
+  // verifies: FLOW-SEND-MESSAGE-R29
   it("as a send's copy gauge, fills to the share itself, never turns a band and has no readout or name of its own", () => {
     const html = renderToStaticMarkup(createElement(ContextRing, { used: 0.95, mark: true }));
     expect(html).not.toContain("data-band");
