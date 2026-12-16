@@ -29,6 +29,8 @@ Every other call is the session's, technical ones included, however large: decid
 
 Bring him an owner's call in plain English first: what goes wrong, for whom, why it matters, what to decide, and what you recommend. Technical detail follows it. Carry on with what does not wait on his answer, and take no step that does until he answers.
 
+Committing, pushing and opening your pull request are never his call: do them without asking, since this file is the word that advice to commit only when asked waits for. A change of behavior he asks you for directly is a call he has made, so change the brief yourself in the same pull request, as a planning pass would, and quote him in its Changes line.
+
 ## Design
 
 Every session that touches the interface is responsible for its beauty, not a later polish pass. Before writing or changing interface code, read `docs/design/DESIGN.md`. The rules that apply to every change:
