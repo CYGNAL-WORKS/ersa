@@ -1783,7 +1783,7 @@ fn window_label(key: &str) -> &str {
     match key {
         "seven_day" => "Weekly · all models",
         "five_hour" => "5-hour limit",
-        "seven_day_overage_included" => "Weekly · overage",
+        "seven_day_overage_included" => "Weekly · Fable",
         other => other,
     }
 }
