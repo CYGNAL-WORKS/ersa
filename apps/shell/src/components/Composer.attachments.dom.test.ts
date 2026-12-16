@@ -87,7 +87,7 @@ describe("the attach menu", () => {
 });
 
 describe("attachments", () => {
-  // verifies: FLOW-SEND-MESSAGE-R09
+  // verifies: FLOW-SEND-MESSAGE-R26
   it("each show their name and detail above the words", () => {
     render(draw({ initialAttachments: [notes, src] }));
     const list = screen.getByRole("list", { name: "Attachments" });
@@ -95,7 +95,7 @@ describe("attachments", () => {
     expect(shown()).toEqual(["notes.md212 lines", "srcFolder"]);
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R09
+  // verifies: FLOW-SEND-MESSAGE-R28
   it("can each be removed, focus moving to the next one's remove, else to the words", () => {
     render(draw({ initialAttachments: [notes, shot, src] }));
     fireEvent.click(screen.getByRole("button", { name: "Remove shot.png" }));
@@ -243,7 +243,8 @@ describe("pasting and dropping attachments", () => {
     expect(shown()).toEqual(["preview:Pasted image, 6 MB"]);
   });
 
-  // The preview awaits its requirement (docs/briefs/INBOX.md, 2026-12-15, FLOW-SEND-MESSAGE-R09).
+  // verifies: FLOW-SEND-MESSAGE-R27
+  // verifies: FLOW-SEND-MESSAGE-R28
   it("shows an image as itself with remove at hand, one Ersa can't send as the chip with why, and keeps the place of one that fails to draw", () => {
     const pasted: Attached = { path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: "iVBORw0KGgo=" } };
     const tooLarge: Attached = { path: "pasted:2", name: "Pasted image", kind: "image", detail: "12 MB", problem: "This image is larger than 10 MB, the most Ersa sends in one message." };

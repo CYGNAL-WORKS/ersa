@@ -537,7 +537,7 @@ export const enUS = {
       // The system's file or folder dialog failed to open, said in the status line.
       dialogFailedError: "Ersa couldn't open the dialog to add attachments. Try again.",
     },
-    // An attachment above the words (docs/design/COMPOSER.md, Attachments; FLOW-SEND-MESSAGE-R09, R17).
+    // An attachment above the words (docs/design/COMPOSER.md, Attachments; FLOW-SEND-MESSAGE-R26, R27, R17).
     attachment: {
       listLabel: "Attachments",
       linesDetail: { one: "{count} line", other: "{count} lines" },

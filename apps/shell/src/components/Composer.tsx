@@ -438,7 +438,7 @@ function Attachment({ attachment: a, copied, onRemove, ref }: { attachment: Atta
 }
 
 /**
- * An image as a preview of itself, as Claude Desktop's composer shows one (docs/briefs/INBOX.md, 2026-12-15): a square
+ * An image as a preview of itself, as Claude Desktop's composer shows one (FLOW-SEND-MESSAGE-R27): a square
  * on material-tile in which the whole image fits, fading in once drawn, named by its name and size, with remove at its
  * top trailing corner. One that fails to draw keeps its place and shows the image icon, so nothing around it moves.
  */

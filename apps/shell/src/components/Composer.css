@@ -229,7 +229,7 @@
   color: var(--color-ink-faint);
 }
 
-/* An image as itself (docs/briefs/INBOX.md, 2026-12-15): a size-attachment-preview square on material-tile with a line
+/* An image as itself (FLOW-SEND-MESSAGE-R27; docs/design/COMPOSER.md, Attachments): a size-attachment-preview square on material-tile with a line
    edge and radius-md, the whole image fitted inside it, letterboxed, and fading in over motion-quick once drawn; it
    fades in as it is added, as a chip does. */
 .composer-attachment-preview {

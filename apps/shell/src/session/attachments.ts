@@ -11,7 +11,7 @@ export interface Attached {
   path: string;
   name: string;
   kind: AttachmentInspectResult["kind"];
-  /** Its detail: a size, a line count, or that it is a folder (FLOW-SEND-MESSAGE-R09). */
+  /** Its detail: a size, a line count, or that it is a folder (FLOW-SEND-MESSAGE-R26). */
   detail: string;
   /** Whether sending copies it, as Core judged it for one workspace, or for none yet (FLOW-SEND-MESSAGE-R17). */
   copied?: { workspace: string | undefined; copied: boolean };
@@ -26,7 +26,7 @@ export interface Attached {
 }
 
 /**
- * The detail an attachment shows (FLOW-SEND-MESSAGE-R09): the size of an image, the line count of a text file and the
+ * The detail an attachment shows (FLOW-SEND-MESSAGE-R26): the size of an image, the line count of a text file and the
  * size of any other file, or that it is a folder.
  */
 export function detail(info: AttachmentInspectResult): string {

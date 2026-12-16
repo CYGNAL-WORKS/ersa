@@ -12,7 +12,7 @@ const info = (over: Partial<AttachmentInspectResult>): AttachmentInspectResult =
 });
 
 describe("an attachment's detail", () => {
-  // verifies: FLOW-SEND-MESSAGE-R09
+  // verifies: FLOW-SEND-MESSAGE-R26
   it("is an image's size, a text file's line count, any other file's size, or that it is a folder", () => {
     expect(detail(info({ kind: "image", size_bytes: 86_016, media_type: "image/png" }))).toBe("84 KB");
     expect(detail(info({ lines: 212 }))).toBe("212 lines");
@@ -23,7 +23,7 @@ describe("an attachment's detail", () => {
 });
 
 describe("an image Core read", () => {
-  // The preview awaits its requirement (docs/briefs/INBOX.md, 2026-12-15, FLOW-SEND-MESSAGE-R09).
+  // verifies: FLOW-SEND-MESSAGE-R27
   it("holds its bytes for its preview and is still sent by its path", () => {
     const shot = attached(info({ path: "C:/pics/shot.png", name: "shot.png", kind: "image", media_type: "image/png", data: "iVBORw0KGgo=", copied: false }), "w-1");
     expect(shot.preview).toEqual({ media_type: "image/png", data: "iVBORw0KGgo=" });

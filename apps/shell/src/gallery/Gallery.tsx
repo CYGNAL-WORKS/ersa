@@ -1193,7 +1193,7 @@ function RingArrives({ held }: { held: number }) {
   );
 }
 
-/** A message's attachments (FLOW-SEND-MESSAGE-R09, R17): a file in the workspace, an image, and a folder Core copies. */
+/** A message's attachments (FLOW-SEND-MESSAGE-R26, R27, R17): a file in the workspace, an image, and a folder Core copies. */
 const galleryWorkspace = "w-gallery";
 const inWorkspace = { workspace: galleryWorkspace, copied: false };
 const galleryAttachments: [Attached, Attached, Attached] = [
@@ -2519,7 +2519,7 @@ const entries: Entry[] = [
           initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } }]}
         />,
       ],
-      // A pasted image's preview beside chips, and one that fails to draw, keeping its place (docs/briefs/INBOX.md, 2026-12-15).
+      // A pasted image's preview beside chips, and one that fails to draw, keeping its place (FLOW-SEND-MESSAGE-R27).
       [
         "A pasted image beside other attachments, and one that fails to draw",
         <Composer

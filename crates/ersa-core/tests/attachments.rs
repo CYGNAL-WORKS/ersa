@@ -549,6 +549,7 @@ async fn removing_a_session_removes_its_scratch_folder_only() {
 }
 
 // verifies: PROTO-CORE-API-R24
+// verifies: PROTO-CORE-API-R194
 #[tokio::test]
 async fn inspect_reports_kind_size_and_lines() {
     let mut s = setup(FakeAdapter::new(1)).await;
