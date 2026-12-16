@@ -4,14 +4,14 @@ type: protocol
 title: Antigravity over the Agent Client Protocol
 status: draft
 references: [PROTO-AGENT-EVENTS, PROTO-HARNESS-TOOLS]
-adrs: [0004, 0031, 0042, 0047, 0053]
+adrs: [0004, 0031, 0042, 0047, 0055]
 ---
 
 # Antigravity over the Agent Client Protocol
 
 ## Intent
 
-How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0053). The aim is parity with Claude Code: everything a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one. Covers: starting the server on a transport, one process per session, and the opening exchange; telling that the CLI is signed out and starting its own sign-in; starting, resuming and forking a session; a message with images, and a message during a turn; a permission request reaching the shelf and its answer going back; a question to the person; interrupting a turn; the model, reasoning level and mode of a running session; listing a folder's sessions and reading one's history, both by asking the server, since the session record is the backend's (ADR 0042); usage for the context ring; and the CLI versions Ersa is tested on. The brief is written from recordings of the real CLI. Until they exist, what the vendor's pages say is below, what research runs of 2026-12-15 showed is in `docs/reference/lessons/antigravity.md`, and each open question is answered from a recording.
+How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: everything a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one. Covers: starting the server on a transport, one process per session, and the opening exchange; telling that the CLI is signed out and starting its own sign-in; starting, resuming and forking a session; a message with images, and a message during a turn; a permission request reaching the shelf and its answer going back; a question to the person; interrupting a turn; the model, reasoning level and mode of a running session; listing a folder's sessions and reading one's history, both by asking the server, since the session record is the backend's (ADR 0042); usage for the context ring; and the CLI versions Ersa is tested on. The brief is written from recordings of the real CLI. Until they exist, what the vendor's pages say is below, what research runs of 2026-12-15 showed is in `docs/reference/lessons/antigravity.md`, and each open question is answered from a recording.
 
 What the vendor's pages say, read on 2026-12-15 from https://antigravity.google/docs/cli/acp.md, https://antigravity.google/docs/ide/extensions/acp and https://antigravity.google/docs/cli/reference: the server speaks protocol version 1 over stdio; it loads, resumes, lists, forks and closes sessions, and resuming reopens a conversation without replaying its history; a session's model, reasoning level and mode can be set, the modes being default, accept edits, auto and plan; a prompt can carry images; a permission request pauses the turn until it is allowed or denied; a prompt sent while a turn runs steers that turn; canceling abandons pending permission requests; without a sign-in a request fails with "Authentication required"; and the CLI's sign-in status command exits 0 when signed in and 1 otherwise.
 
@@ -37,4 +37,4 @@ What the vendor's pages say, read on 2026-12-15 from https://antigravity.google/
 
 ## Changes
 
-- 2026-12-15: created (ADR 0053), from the owner's request of 2026-12-15 for an Antigravity backend at parity with Claude Code, with the Agent Client Protocol server chosen over headless print mode after both were run on the real CLI.
+- 2026-12-15: created (ADR 0055), from the owner's request of 2026-12-15 for an Antigravity backend at parity with Claude Code, with the Agent Client Protocol server chosen over headless print mode after both were run on the real CLI.

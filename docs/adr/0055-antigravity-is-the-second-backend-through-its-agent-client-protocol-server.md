@@ -1,4 +1,4 @@
-# 0053: Antigravity is the second backend, driven through its Agent Client Protocol server
+# 0055: Antigravity is the second backend, driven through its Agent Client Protocol server
 
 - Status: accepted
 - Date: 2026-12-15
