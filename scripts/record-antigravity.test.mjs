@@ -141,7 +141,7 @@ test("probe: a minimal environment, the session closed and listed, the CLI's ver
     // (libuv copies them from the parent when they are missing), which the
     // meta file then does not call removed.
     const ADDED_ON_WINDOWS = ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "USERDOMAIN", "USERNAME", "WINDIR"];
-    const allowed = ["PATH", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ADDED_ON_WINDOWS : [])];
+    const allowed = ["PATH", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ADDED_ON_WINDOWS : ["HOME", "TMPDIR"])];
     for (const key of m.env_removed) assert.ok(!allowed.includes(key.toUpperCase()), key);
     const starts = fakeLog(t).filter((e) => e.start);
     assert.deepEqual(starts.map((e) => e.args), [["acp"], ["--version"], ["login", "--status"]]);
@@ -319,6 +319,18 @@ test("a status command still running at its deadline is stopped with what it sta
     // Killed: taskkill's exit code on Windows, a signal elsewhere; never 0.
     assert.deepEqual([login.args, login.stopped], [["login", "--status"], "still running after 30000 ms"]);
     assert.notEqual(login.exit, 0);
+    // What it started is gone too.
+    const held = Number(readFileSync(join(t.home, ".fake-agy", "held.pid"), "utf8"));
+    const alive = () => {
+      try {
+        process.kill(held, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!alive(), `process ${held} outlived the stop`);
   } finally {
     t.done();
   }

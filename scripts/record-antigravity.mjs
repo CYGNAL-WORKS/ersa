@@ -172,8 +172,9 @@ const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000,
 // The variables `probe`'s process gets, matched without regard to case. On
 // Windows, Node's start of a process copies a further few from this one
 // whenever they are missing (libuv's required variables), so they are kept
-// here too and the meta file says what the process really got.
-const MINIMAL_ENV = ["PATH", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "USERDOMAIN", "USERNAME", "WINDIR"] : [])];
+// here too and the meta file says what the process really got. Elsewhere the
+// home and temp folders have POSIX names.
+const MINIMAL_ENV = ["PATH", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "USERDOMAIN", "USERNAME", "WINDIR"] : ["HOME", "TMPDIR"])];
 
 // ---- Offered methods
 

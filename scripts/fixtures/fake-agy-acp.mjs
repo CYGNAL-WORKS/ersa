@@ -43,7 +43,10 @@ if (args[0] === "login" && args[1] === "--status") {
   // output: a recorder that stops only this process waits on forever.
   if (MISBEHAVE === "login-hangs") {
     const { spawn } = await import("node:child_process");
-    spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: ["ignore", "inherit", "inherit"] });
+    // Detached: out of the job Node ties a child's children to on Windows,
+    // so only a stop of the whole tree ends it, as with a real CLI's child.
+    const held = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: ["ignore", "inherit", "inherit"], detached: true });
+    writeFileSync(join(homedir(), ".fake-agy", "held.pid"), String(held.pid));
     await new Promise(() => {});
   }
   process.exit(0);
