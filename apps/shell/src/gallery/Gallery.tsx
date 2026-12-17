@@ -366,7 +366,7 @@ const pageArchived: SessionsView = { state: "ready", sessions: pageSessions.map(
 const minutesAfter = (minutes: number) => new Date(galleryNow.getTime() + minutes * 60_000).toISOString();
 const weeklyWindow = { id: "seven_day", label: "Weekly · all models", used: 0.62, resets_at: minutesAfter(3 * 24 * 60) };
 const fiveHourWindow = { id: "five_hour", label: "5-hour limit", used: 0.84, resets_at: minutesAfter(75) };
-const overageWindow = { id: "seven_day_overage_included", label: "Weekly · overage", used: 0.1, resets_at: minutesAfter(15) };
+const fableWindow = { id: "seven_day_overage_included", label: "Weekly · Fable", used: 0.1, resets_at: minutesAfter(15) };
 const daysAgo = (days: number, hour: number) => new Date(2026, 10, 7 - days, hour).toISOString();
 const datedTree: Parameters<typeof RailTree>[0] = {
   ...tree,
@@ -1193,12 +1193,13 @@ function RingArrives({ held }: { held: number }) {
   );
 }
 
-/** A message's attachments (FLOW-SEND-MESSAGE-R09, R17): a file in the workspace, an image, and a folder Core copies. */
+/** A message's attachments (FLOW-SEND-MESSAGE-R26, R27, R17): a file in the workspace, an image, and a folder Core copies. */
 const galleryWorkspace = "w-gallery";
 const inWorkspace = { workspace: galleryWorkspace, copied: false };
 const galleryAttachments: [Attached, Attached, Attached] = [
   { path: "D:/code/ersa/docs/briefs/FLOW-SEND-MESSAGE.md", name: "FLOW-SEND-MESSAGE.md", kind: "file", detail: "212 lines", copied: inWorkspace },
-  { path: "C:/Pictures/composer-mockup.png", name: "composer-mockup.png", kind: "image", detail: "84 KB" },
+  // Picked, with its bytes as Core read them for its preview.
+  { path: "C:/Pictures/composer-mockup.png", name: "composer-mockup.png", kind: "image", detail: "84 KB", preview: { media_type: "image/svg+xml", data: mockup } },
   { path: "C:/design/icons", name: "icons", kind: "folder", detail: "Folder", copied: { workspace: galleryWorkspace, copied: true } },
 ];
 const attachProps = { autoFocus: false, onSend: async () => false, onAttach: async () => [], workspace: galleryWorkspace } as const;
@@ -2246,7 +2247,7 @@ const entries: Entry[] = [
       [
         "Keyboard focus, every reading listed",
         <div className="gallery-ring-room">
-          <ContextRing used={0.3} windows={[weeklyWindow, fiveHourWindow, overageWindow]} now={galleryNow} force="focus" />
+          <ContextRing used={0.3} windows={[weeklyWindow, fiveHourWindow, fableWindow]} now={galleryNow} force="focus" />
         </div>,
       ],
     ],
@@ -2515,9 +2516,26 @@ const entries: Entry[] = [
         <Composer
           {...attachProps}
           initialText="This is the layout I mean."
-          initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: "" } }]}
+          initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } }]}
         />,
       ],
+      // A pasted image's preview beside chips, and one that fails to draw, keeping its place (FLOW-SEND-MESSAGE-R27).
+      [
+        "A pasted image beside other attachments, and one that fails to draw",
+        <Composer
+          {...attachProps}
+          initialAttachments={[
+            { path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } },
+            { path: "pasted:2", name: "Pasted image", kind: "image", detail: "29 bytes", inline: { media_type: "image/png", data: headerOnly } },
+            ...galleryAttachments,
+          ]}
+        />,
+      ],
+      // An image preview's remove over the picture, under the pointer, pressed and with keyboard focus (FLOW-SEND-MESSAGE-R28).
+      ...(["hover", "pressed", "focus"] as const).map((state): [string, ReactNode] => [
+        `An image preview's remove, ${state === "hover" ? "under the pointer" : state === "pressed" ? "pressed" : "with keyboard focus"}`,
+        <Composer {...attachProps} forcePreviewRemove={state} initialAttachments={[{ path: "pasted:1", name: "Pasted image", kind: "image", detail: "84 KB", inline: { media_type: "image/png", data: picture.trim() } }, galleryAttachments[1]]} />,
+      ]),
     ],
   },
   {

@@ -24,7 +24,8 @@ use crate::transport::{Finder, LOOK_LIMIT, LOOKS, LocalTreeTransport};
 /// endpoint.
 #[derive(Debug, Clone)]
 pub struct CoreConfig {
-    /// Where the database, the app log and (by default) worktrees live.
+    /// Where the database and the app log live. Worktrees go in each
+    /// project's worktrees folder (`settings::worktrees_folder`).
     pub data_dir: PathBuf,
     /// The named pipe or socket path to listen on.
     pub endpoint: String,
