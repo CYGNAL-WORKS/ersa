@@ -862,10 +862,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   } finally {
     clearTimeout(deadline);
   }
-  if (run.refused) {
-    for (const s of run.servers) stopTree(s.child);
-    return { written: [], refused: run.refused, folder };
-  }
+  // A stopped run's processes were ended by the stop itself.
+  if (run.refused) return { written: [], refused: run.refused, folder };
 
   const { lines, dropped } = dropForeignListEntries(run.lines, run.sessions);
   const tiers = tierValues(lines.map((l) => l.message));
