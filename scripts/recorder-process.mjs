@@ -90,13 +90,12 @@ export function eachLine(stream, onLine) {
 // Windows taskkill /T walks the tree; on POSIX the CLI leads its own process
 // group (it is started detached), so a kill of the group reaches all of it.
 // taskkill is named by its full path, so a run whose PATH holds no system
-// folder still stops what it started; should it fail, the CLI alone is killed.
+// folder still stops what it started.
 export function stopTree(child) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32") {
     const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-    const result = spawnSync(taskkill, ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
-    if (result.error || result.status !== 0) child.kill();
+    spawnSync(taskkill, ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
     return;
   }
   try {
