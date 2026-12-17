@@ -124,6 +124,8 @@ size:
   workbench-max: 50%
   # A row of the developer pane's list: one line of `mono` with room to tell rows apart.
   log-row: 24px
+  # An image's preview in the composer, square: half an attached image's cap.
+  attachment-preview: 112px
 stack:
   # Custom group. Stacking orders, lowest first. The two lasting layers are the workbench's resize edge, which lies over the pane beside it, which is placed too, and the title bar, which lies over the tops of the rail, the transcript area and the workbench; both lie under every transient layer. They never meet, since the edge starts beneath the bar, so they share the lowest order. A menu sits above the page it opens over; a dialog above everything.
   edge: 1

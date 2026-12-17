@@ -5,7 +5,7 @@ title: Ersa system architecture
 status: ready
 verified-by: review
 references: [PROTO-CORE-API, PROTO-AGENT-EVENTS, PROTO-CLAUDE-CODE-STREAM, PROTO-COPILOT-SDK, PROTO-HARNESS-TOOLS]
-adrs: [0004, 0006, 0007, 0009, 0011, 0014, 0028, 0031, 0037, 0038, 0042, 0043, 0049, 0051, 0052]
+adrs: [0004, 0006, 0007, 0009, 0011, 0014, 0028, 0031, 0037, 0038, 0042, 0043, 0049, 0051, 0052, 0056]
 ---
 
 # Ersa system architecture
@@ -108,7 +108,7 @@ The what; the why is in the linked ADRs.
 - Backend processes are managed through the transport interface with explicit stdin, stdout, stderr, exit, and kill. Stdin is flushed after every line. Read loops are cancellation-safe. Backends are never run in a pseudo-terminal.
 - The terminal pane is a real hosted terminal: a pseudo-terminal (ConPTY on Windows, via a portable PTY library) running the user's shell in the workspace, rendered by a terminal emulator component in the Interface and carried over the same transport for remote hosts.
 - SSH shells out to the user's `ssh` executable with one long-lived connection per host that multiplexes everything else, because Windows OpenSSH lacks connection sharing.
-- Worktrees use short IDs under a configurable root outside the project tree, run a post-create hook (for dependency and build caches), and are removed one way by every caller, with retries (PROTO-CORE-API, Removing a folder).
+- Worktrees use short IDs in the project's worktrees folder, by default `.ersa/worktrees` in the project's own folder so the folder rules around the project reach them (ADR 0056), run a post-create hook (for dependency and build caches), and are removed one way by every caller, with retries (PROTO-CORE-API, Removing a folder).
 - SQLite via a bundled driver.
 - A replay server (a fake Core that serves recorded fixtures over the two protocols) is a first-class development tool used for interface work and tests.
 - Interface in React 19 and TypeScript, with a development-only gallery view with screenshot tests (ADR 0049), and its motion from its own motion module on the platform's CSS and Web Animations, with no animation library (ADR 0049).
@@ -176,6 +176,7 @@ Verified by review at this level; testable requirements live in the protocol bri
 
 ## Changes
 
+- 2026-12-15: owner's decision of 2026-12-15 (ADR 0056): new worktrees go in the project's worktrees folder, by default `.ersa/worktrees` in the project's own folder, where this said a configurable root outside the project tree, which no record explained. No requirement IDs changed.
 - 2026-12-07: planning pass for #806 (PR #918), on the owner's choice of 2026-12-07 recorded in ADR 0048. R22 retired for R28, the same checks without its world-by-world bound on what a world leaves out ("no row of an input it keeps reads what that input changes"), which several worlds did not keep; the open question on it is closed. R25 retired for R29 and R30, worded as #918 checks them: R29, every two kinds of input other than a sign-in (a kind is one row of the table, held per session relation), both ways, daily, with the held-command exception the order they wait in and the cuts the owner allowed named; R30, a sign-in against each world's inputs, one way, on every check. R20, R24 and Concurrency name R28 for the checks R22 named. Tests re-cited: the world exploration tests, `every_input_is_in_a_world` and the held sign-in beside another kind to R28, each checking what it checked of R22; the sign-in leave-out tests and their coverage test to R30; the daily check to R29.
 - 2026-12-05: the owner's decision of 2026-12-05 (ADR 0052): a session's updates stay in the session. Orchestration no longer builds a message to the person or turns on the CLI's tool for it, and its done-when drops the message answered in the rail; the harness tools server serves starting a session now (FLOW-CO-WORK) and no longer lists messages to the person; M6 no longer names them; M4's done-when has the remote session's screenshot show in its transcript, not messaged back. No requirement IDs changed.
 - 2026-12-04: planning pass for #795 (ADR 0048). The scheduled exploration of a world that holds every input at once grew to about 500 million states and has not finished since 2026-11-25; the owner's first choice of 2026-12-03, leaving sign-ins out of it, measured 32,457,250 states and 65.8 minutes, and on those numbers he asked for simpler checks. The orchestrator decided the flat-cost shape on that direction; the owner sees it at the merge, since the pull request changes the scheduled workflow only he merges. The daily run gives every input random sequences from new seeds for 30 minutes (R24). A test checks that two inputs no small world holds together read nothing the other changes, outside the held commands, whose shared order only the random sequences check across worlds (R25): for sign-ins on #795's branch, for the other worlds in a ticket of their own, which may run its checks daily if they are too slow for every check. Concurrency says what is no longer claimed. ARCH-CORE-R21 retired; R24 and R25 added; R20 and R22 unchanged.

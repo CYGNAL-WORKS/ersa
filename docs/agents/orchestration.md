@@ -30,17 +30,16 @@ Docket runs the merge review and the merge gate on the owner's machine, on each 
 
 ## Resolve inbox entries
 
-A planning pass for a ticket is a commit on its branch. Settle each entry or finding as `CLAUDE.md` (Decide the details) says, after searching the ADR index and `docs/design/` for a decision that already settles it, and record the call in the brief's Changes line. A call of yours that changes what a pushed pass says goes to the planning session in the same turn as to the implementing session. One pass at a time on a brief: a second waits for the first to push, or goes to the session running it. A planning session the app no longer finds is gone: give its pass, the same turn, to an idle session with room, else start or propose one.
+A planning pass for a ticket is a commit on its branch, its subject starting `Planning:`, by a session that is not building the ticket. Settle each entry or finding as `CLAUDE.md` (Decide the details) says, after searching the ADR index and `docs/design/` for a decision that already settles it, and record the call in the brief's Changes line. A call of yours that changes what a pushed pass says goes to the planning session in the same turn as to the implementing session. One pass at a time on a brief: a second waits for the first to push, or goes to the session running it. A planning session the app no longer finds is gone: give its pass, the same turn, to an idle session with room, else start or propose one.
 
-Run a pass at once in each of three cases (ADR 0046):
+Run a pass at once in each case:
 
 - **An inbox line its session sends when it writes it**, before its pull request opens. When the pull request has opened by then, hold the commit until its session stops on it: a session at work reads no message, and a push cancels a running review.
-- **A ticket's planning**, when its session opens the pull request as a draft: what the issue's Planning on this branch names, or without that section, the Built so far of each brief it names and any the session's message names. With nothing to write, tell the session, and it marks the draft ready. Built so far rides the ticket's branch (`docs/agents/briefs.md`). Close the pull request's open inbox lines in the same pass.
-- **A pull request that waits on planning**: an inbox line written after it opened (ADR 0025), or a finding only a planning pass can act on (ADR 0039).
+- **A pull request that waits on planning**: an inbox line written after it opened (ADR 0025), or a finding only a planning pass can act on (ADR 0054).
 
 A separate planning pull request costs a review, a queue merge and a merge of main, so it is only for a shape two in-flight tickets share; whoever opens one drives it to merge as `implement-ticket` steps 4 to 6 do. For a pass on a ticket's branch, use a detached worktree:
 
-1. `git worktree add --detach ../ersa-plan origin/<branch>`, then `node scripts/role.mjs planning` inside it, and `git merge origin/main` if the branch is behind. Briefs, `docs/MANIFEST.md` and the ADR index merge with the union driver, which keeps both sides: read the merged section once, then regenerate the manifest.
+1. `git worktree add --detach ../ersa-plan origin/<branch>`, and `git merge origin/main` in it if the branch is behind. Briefs, `docs/MANIFEST.md` and the ADR index merge with the union driver, which keeps both sides: read the merged section once, then regenerate the manifest.
 2. Update the briefs as `docs/agents/briefs.md` says and delete the resolved inbox lines. When the pass adds or retires a requirement ID the ticket builds, edit the issue's Requirements list in the same step: the spec check runs on the IDs the issue lists. Run `node scripts/manifest.mjs --check`, `node scripts/open-ids.mjs` and `node scripts/manifest.mjs --verifies <the issue's list>`, and commit.
 3. When an ID fails `--verifies`, mark the pull request a draft (`gh pr ready <n> --undo`) so Docket reviews no head still missing it; Docket shows a draft as waiting on the owner, which is not his call. Then `git push origin HEAD:<branch>`.
 4. Tell the implementing session the pass is pushed, naming each requirement it added or changed (`implement-ticket` step 6), and remove the worktree.
