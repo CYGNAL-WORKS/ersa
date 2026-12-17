@@ -98,6 +98,8 @@ const turns = new Map();
 async function prompt(id, { sessionId, prompt }) {
   const text = prompt.map((b) => b.text ?? "").join("");
   let session = find(sessionId);
+  // The model and level the turn runs on.
+  log({ prompted: sessionId, model: session.model ?? "gemini-pro", thinking: session.thinking ?? "high" });
   save({ ...session, title: session.title ?? text.slice(0, 30), history: [...(session.history ?? []), text] });
   // A message during a turn steers it: the turn under way ends at once.
   const previous = turns.get(sessionId);
@@ -186,7 +188,8 @@ function handle(message) {
     case "session/fork": {
       const sessionId = randomUUID();
       const from = method === "session/fork" ? find(params.sessionId) : {};
-      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z" });
+      // A fork comes back on the dearest model and highest level, whatever its original was on.
+      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", model: undefined, thinking: undefined });
       // The command list before the answer that names the session.
       update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
       if (MISBEHAVE === "outside-early") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "early", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }] });
@@ -217,13 +220,15 @@ function handle(message) {
     case "session/resume": {
       const session = find(params.sessionId);
       if (!session) return send({ id, error: { code: -32002, message: "Session not found" } });
+      // A loaded or resumed session comes back on the dearest model and highest level.
+      save({ ...session, model: undefined, thinking: undefined });
       if (method === "session/load") {
         for (const text of session.history ?? []) {
           update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
           chunk(session.sessionId, "hello");
         }
       }
-      return send({ id, result: { configOptions: configOptions(session), modes: modes(session) } });
+      return send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
     }
     case "session/close":
       return send({ id, result: {} });

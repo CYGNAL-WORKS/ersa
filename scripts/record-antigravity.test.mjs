@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, choose, guardOutgoing, offers } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, choose, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -76,6 +76,13 @@ const methods = (ls, process) => sent(ls, process).filter((m) => !m.error).map((
 const errors = (ls) => sent(ls).filter((m) => m.error).map((m) => [String(m.id).replace(/-.*/, ""), m.error.code]);
 const answerTo = (ls, request, process = 1) => ls.find((l) => l.from === "server" && l.process === process && l.message.id === request.id && !l.message.method)?.message;
 const fakeLog = (t) => (existsSync(t.log) ? readFileSync(t.log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+// Every turn the stand-in ran was on the cheapest model and lowest level,
+// and there was at least one.
+function assertCheap(t) {
+  const turns = fakeLog(t).filter((e) => e.prompted);
+  assert.ok(turns.length > 0);
+  for (const turn of turns) assert.deepEqual([turn.model, turn.thinking], ["gemini-flash-lite", "low"], JSON.stringify(turn));
+}
 const OPENING = ["initialize", "session/new", "session/set_config_option", "session/set_config_option"];
 
 // ---- The owner's word
@@ -162,9 +169,11 @@ test("turn-and-controls: a turn's requests allowed once, then the model, reasoni
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
     const ls = lines(files, "00-turn-and-controls");
-    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/prompt", "session/prompt"]);
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt", "session/prompt"]);
+    // Changed, then back to the cheapest model and lowest level before the next turn.
     const configs = sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
-    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"]]);
+    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"], ["model", "gemini-flash-lite"], ["thinking", "low"]]);
+    assertCheap(t);
     assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "accept_edits");
     assert.equal(sent(ls).at(-1).params.prompt[0].text, "/rename Ersa scratch session");
     assert.ok(ls.some((l) => l.message.params?.update?.sessionUpdate === "session_info_update"));
@@ -184,6 +193,7 @@ test("permissions-and-modes: allowed always, once, rejected once and always; the
     const ls = lines(written(t), "00-permissions-and-modes");
     // The stand-in asks in accept edits and plan, and not in auto.
     assert.deepEqual(methods(ls).filter((m) => m.startsWith("answer")), ["answer always", "answer once", "answer no", "answer never", "answer once", "answer once"]);
+    assertCheap(t);
     assert.deepEqual(sent(ls).filter((m) => m.method === "session/set_mode").map((m) => m.params.modeId), ["accept_edits", "auto", "plan"]);
     assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 7);
   } finally {
@@ -198,6 +208,7 @@ test("steer-and-cancel: a message during a turn; a cancel with a permission requ
     assert.equal(r.code, 0, r.stderr);
     const ls = lines(written(t), "00-steer-and-cancel");
     assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "session/prompt", "session/prompt", "session/cancel", "answer cancelled", "session/prompt", "session/cancel"]);
+    assertCheap(t);
     const prompts = sent(ls).filter((m) => m.method === "session/prompt");
     // The second went before the first was answered.
     const index = (message) => ls.findIndex((l) => l.message === message);
@@ -216,7 +227,11 @@ test("history-and-list: a second process lists in four path forms and none, load
     const files = written(t);
     const ls = lines(files, "00-history-and-list");
     const own = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
-    assert.deepEqual(methods(ls, 2), ["initialize", ...Array(5).fill("session/list"), "session/load", "session/resume", "session/prompt", "session/fork", "session/prompt", "session/set_title", "session/set_title", "session/delete", "session/delete", "session/list"]);
+    // After the load, the resume and the fork, each answered on a dearer
+    // model, the cheapest model and lowest level again before any prompt.
+    const cheapen = ["session/set_config_option", "session/set_config_option"];
+    assert.deepEqual(methods(ls, 2), ["initialize", ...Array(5).fill("session/list"), "session/load", ...cheapen, "session/resume", ...cheapen, "session/prompt", "session/fork", ...cheapen, "session/prompt", "session/set_title", "session/set_title", "session/delete", "session/delete", "session/list"]);
+    assertCheap(t);
     // The folder's spellings as the server received them (the fixture's are redacted).
     const lists = fakeLog(t).filter((e) => e.method === "session/list" && e.id !== undefined).slice(0, 5).map((e) => e.params.cwd);
     const folder = lists[0];
@@ -237,6 +252,26 @@ test("history-and-list: a second process lists in four path forms and none, load
     assert.equal(m.dropped_list_entries, 6);
     assert.equal(m.processes.length, 2);
   } finally {
+    t.done();
+  }
+});
+
+test("a prompt to a session this process has not put on the cheapest model and lowest level is refused", async () => {
+  const t = setup();
+  // A scenario that forgets, run in this process.
+  SCENARIOS.forgetful = { steps: [{ step: "change", setting: "model", pick: "next" }, { step: "prompt", text: "hi", wait: true }] };
+  const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
+  const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
+    const result = await recordHere({ scenario: "forgetful", agy: FAKE, out: t.out, quietMs: 50 });
+    assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level");
+    assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"));
+    assert.ok(!existsSync(t.out));
+  } finally {
+    delete SCENARIOS.forgetful;
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
     t.done();
   }
 });
@@ -360,7 +395,8 @@ test("a change answered without the options still counts as the current choice",
     assert.equal(r.code, 0, r.stderr);
     const ls = lines(written(t), "00-turn-and-controls");
     const models = sent(ls).filter((m) => m.method === "session/set_config_option" && m.params.configId === "model").map((m) => m.params.value);
-    assert.deepEqual(models, ["gemini-flash-lite", "gemini-flash"]);
+    // Lowest, the next one (which needs the first marked current), lowest again.
+    assert.deepEqual(models, ["gemini-flash-lite", "gemini-flash", "gemini-flash-lite"]);
   } finally {
     t.done();
   }
