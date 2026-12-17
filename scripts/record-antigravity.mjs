@@ -201,7 +201,9 @@ export const SCENARIOS = {
     ],
   },
   "open-elsewhere": {
-    steps: [prompt(HELLO), start(), call("session/load", { sessionId: "$SESSION", ...OWN }), prompt(HELLO), prompt(HELLO, { in: 1 })],
+    // After the load, the cheapest model and lowest level again: whether a
+    // load keeps them is not known.
+    steps: [prompt(HELLO), start(), call("session/load", { sessionId: "$SESSION", ...OWN }), change("model", "lowest"), change("thought_level", "lowest"), prompt(HELLO), prompt(HELLO, { in: 1 })],
   },
   "tool-servers": {
     // The canned tool server (scripts/mcp-canned.mjs) as a process the CLI

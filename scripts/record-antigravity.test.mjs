@@ -489,8 +489,10 @@ test("open-elsewhere: a second process loads and prompts the session while the f
     const ls = lines(files, "00-open-elsewhere");
     const own = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
     // Both processes' messages, told apart, in the order they went.
-    assert.deepEqual(ls.filter((l) => l.from === "client" && !l.message.error).map((l) => `${l.process} ${l.message.method}`).slice(-5), ["1 session/prompt", "2 initialize", "2 session/load", "2 session/prompt", "1 session/prompt"]);
-    assert.deepEqual([sent(ls, 2)[1].params.sessionId, sent(ls, 2)[2].params.sessionId, sent(ls, 1).at(-1).params.sessionId], [own, own, own]);
+    assert.deepEqual(ls.filter((l) => l.from === "client" && !l.message.error).map((l) => `${l.process} ${l.message.method}`).slice(-7), ["1 session/prompt", "2 initialize", "2 session/load", "2 session/set_config_option", "2 session/set_config_option", "2 session/prompt", "1 session/prompt"]);
+    // The second process sets the cheap model and low level again before its prompt.
+    assert.deepEqual(sent(ls, 2).filter((m) => m.method === "session/set_config_option").map((m) => m.params.value), ["gemini-flash-lite", "low"]);
+    assert.deepEqual([...sent(ls, 2).slice(1).map((m) => m.params.sessionId), sent(ls, 1).at(-1).params.sessionId], [own, own, own, own, own]);
     // The first was still up when the second started: its exit came after.
     assert.equal(meta(files, "00-open-elsewhere").processes.length, 2);
     const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
