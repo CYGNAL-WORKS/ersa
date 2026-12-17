@@ -101,6 +101,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Terminal pane**: a full hosted terminal (a real shell in a pseudo-terminal) opened in the session's workspace, for the user. Backends are never driven through it; the agent's own commands appear as cards in the transcript.
 - **Card**: a rich block rendered inline in the transcript for a single event, such as a tool call or a diff.
 - **Tool group**: a run of consecutive tool calls folded into one row of the transcript that sums up what they did, opened to show each call's card.
+- **Background task**: work the agent sets running on its own while its turn goes on or ends, such as a subagent started in the background. It reports to its session when it ends, and the transcript notes that it ended.
 - **Working mark**: the animated mark at the foot of a turn, beside the elapsed time and tokens, shown while the agent works on that turn.
 - **Theme**: light or dark. Follows the system unless the user chooses one. Every palette has both.
 - **Palette**: a named, complete set of color tokens for both themes, such as Midnight, the default. The user chooses one; components name color roles, never a palette's values.

@@ -7,13 +7,13 @@ Claude Desktop's Code tab and how it shows the messages Claude Code writes into 
 
 2. Markup in a message's words
   [read] Before a user message's words are shown, leading `<system-reminder>` and `<task-notification>` elements are taken off; a message made only of them has no words to show.
-  [read] The archive names the CLI's bash and local-command tags together (bash-input, bash-stdout, bash-stderr, bash-exit-code, local-command-stdout, local-command-stderr, local-command-caveat); what it does with each was not read.
+  [read] A message holding the CLI's command tags is read as one command, made of a command line and its output, either of which may be missing: the command line is a `<command-name>` with its `<command-args>`, or a shell command's `<bash-input>`; the output is a `<local-command-stdout>` or `<local-command-stderr>`, or a shell command's `<bash-stdout>` or `<bash-stderr>`. A message that mixes a slash command's tags with a shell command's, or holds other words beside the tags, is not read this way.
   [read] A message that is exactly "[Request interrupted by user]" or "[Request interrupted by user for tool use]" has no words to show, and the app reads it as the turn having been interrupted.
   [read] A `<command-name>` element is shown as the command's name followed by its `<command-args>`, as "/rename Probe session".
-  [inferred] So a slash command the person ran shows as their own message in its typed form, and the interrupt marker and the CLI's elements show as no words.
+  [inferred] So a slash command the person ran shows as their own message in its typed form, with its output, and the interrupt marker and the CLI's elements show as no words.
 
 3. Task notifications
   [read] A task notification becomes a task event in the transcript, not a message: a quiet row whose text is the task's summary, as "Agent \"Count files\" finished", carrying the task's id, status and duration.
   [read] A task's notification is also kept apart from the person's turns when the app decides whether a turn was the person's.
 
-Not observed: how any of this looks on screen; how a message holding the bash tags shows; whether a message made only of these elements leaves any gap in the transcript; how the task event row is drawn and whether it opens; how a "Compacted conversation" row relates to the compaction summary entry; and which of the app's feature flags were on.
+Not observed: how any of this looks on screen, a command and its output included; whether a message made only of these elements leaves any gap in the transcript; how the task event row is drawn and whether it opens; how a "Compacted conversation" row relates to the compaction summary entry; and which of the app's feature flags were on.
