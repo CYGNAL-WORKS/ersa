@@ -936,3 +936,66 @@ async fn detaching_a_started_session_leaves_it_none_and_keeps_its_own() {
         middle.as_str()
     );
 }
+
+/// The fake names each new session itself as it starts. A session
+/// `start_session` started is named once its backend runs, Core waiting for
+/// the id its backend named it by to be stored.
+// verifies: PROTO-CORE-API-R196
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_session_is_named_once_its_backend_has_named_it() {
+    let projecting = Arc::new(ersa_core::Gate::default());
+    let storing = Arc::new(ersa_core::Gate::default());
+    let (held_projecting, held_storing) = (Arc::clone(&projecting), Arc::clone(&storing));
+    let Setup {
+        core: _core,
+        fake,
+        mut client,
+        workspace_id,
+        ..
+    } = setup_with(move |config| {
+        config
+            .holds
+            .set(ersa_core::Point::StartProjecting, held_projecting);
+        config
+            .holds
+            .set(ersa_core::Point::StoreBackendId, held_storing);
+    })
+    .await;
+    let _let_go = (
+        support::LetGo(Arc::clone(&projecting)),
+        support::LetGo(Arc::clone(&storing)),
+    );
+    // The caller's own id is stored as any session's.
+    let caller_named = tokio::spawn({
+        let storing = Arc::clone(&storing);
+        async move {
+            support::reached(&storing).await;
+            storing.go();
+        }
+    });
+    caller(&mut client, &workspace_id, json!({})).await;
+    caller_named.await.unwrap();
+
+    let calling = tokio::spawn({
+        let server = server(&fake, 0);
+        async move {
+            server
+                .message(call(json!({ "title": "Helper", "message": "idle" })))
+                .await
+        }
+    });
+    // The new session's backend has named it and runs; Core has not
+    // stored the id yet.
+    support::reached(&storing).await;
+    support::reached(&projecting).await;
+    projecting.open();
+    storing.open();
+    let answer = calling.await.unwrap().expect("an answer");
+    assert!(answer["result"]["isError"] != json!(true), "{answer:#}");
+    assert_eq!(
+        fake.stats
+            .live_renames
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+}

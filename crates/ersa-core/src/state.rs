@@ -281,9 +281,14 @@ pub enum Point {
     Copy,
     /// Once a fork's session was refused, before its workspace's cleanup.
     ForkCleanup,
-    /// Once a session `start_session` started has its backend ready, before
-    /// Core waits for the start's lines to be projected.
+    /// Once a request that reads what a live session's backend has said
+    /// (`start_session`'s wait for its new session to run, a rename, a
+    /// fork) has the session it needs, before Core waits for the lines
+    /// recorded so far to be projected.
     StartProjecting,
+    /// In a session's pipeline, once a batch named an id for the session
+    /// that differs from the stored one, before Core stores it.
+    StoreBackendId,
     /// Once a delete's open-elsewhere check has joined one still running,
     /// before it waits on that one.
     OpenElsewhereJoined,
