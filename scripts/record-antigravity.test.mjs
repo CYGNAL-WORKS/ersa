@@ -90,6 +90,13 @@ async function outliving(pids) {
   for (let i = 0; i < 50 && pids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
   return pids.filter(alive);
 }
+// Every turn the stand-in ran was on the cheapest model and lowest level,
+// and there was at least one.
+function assertCheap(t) {
+  const turns = fakeLog(t).filter((e) => e.prompted);
+  assert.ok(turns.length > 0);
+  for (const turn of turns) assert.deepEqual([turn.model, turn.thinking], ["gemini-flash-lite", "low"], JSON.stringify(turn));
+}
 const OPENING = ["initialize", "session/new", "session/set_config_option", "session/set_config_option"];
 
 // ---- The owner's word
@@ -176,9 +183,11 @@ test("turn-and-controls: a turn's requests allowed once, then the model, reasoni
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
     const ls = lines(files, "00-turn-and-controls");
-    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/prompt", "session/prompt"]);
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt", "session/prompt"]);
+    // Changed, then back to the cheapest model and lowest level before the next turn.
     const configs = sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
-    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"]]);
+    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"], ["model", "gemini-flash-lite"], ["thinking", "low"]]);
+    assertCheap(t);
     assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "accept_edits");
     assert.equal(sent(ls).at(-1).params.prompt[0].text, "/rename Ersa scratch session");
     assert.ok(ls.some((l) => l.message.params?.update?.sessionUpdate === "session_info_update"));
@@ -198,6 +207,7 @@ test("permissions-and-modes: allowed always, once, rejected once and always; the
     const ls = lines(written(t), "00-permissions-and-modes");
     // The stand-in asks in accept edits and plan, and not in auto.
     assert.deepEqual(methods(ls).filter((m) => m.startsWith("answer")), ["answer always", "answer once", "answer no", "answer never", "answer once", "answer once"]);
+    assertCheap(t);
     assert.deepEqual(sent(ls).filter((m) => m.method === "session/set_mode").map((m) => m.params.modeId), ["accept_edits", "auto", "plan"]);
     assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 7);
   } finally {
@@ -212,6 +222,7 @@ test("steer-and-cancel: a message during a turn; a cancel with a permission requ
     assert.equal(r.code, 0, r.stderr);
     const ls = lines(written(t), "00-steer-and-cancel");
     assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "session/prompt", "session/prompt", "session/cancel", "answer cancelled", "session/prompt", "session/cancel"]);
+    assertCheap(t);
     const prompts = sent(ls).filter((m) => m.method === "session/prompt");
     // The second went before the first was answered.
     const index = (message) => ls.findIndex((l) => l.message === message);
@@ -230,7 +241,11 @@ test("history-and-list: a second process lists in four path forms and none, load
     const files = written(t);
     const ls = lines(files, "00-history-and-list");
     const own = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
-    assert.deepEqual(methods(ls, 2), ["initialize", ...Array(5).fill("session/list"), "session/load", "session/resume", "session/prompt", "session/fork", "session/prompt", "session/set_title", "session/set_title", "session/delete", "session/delete", "session/list"]);
+    // After the load, the resume and the fork, each answered on a dearer
+    // model, the cheapest model and lowest level again before any prompt.
+    const cheapen = ["session/set_config_option", "session/set_config_option"];
+    assert.deepEqual(methods(ls, 2), ["initialize", ...Array(5).fill("session/list"), "session/load", ...cheapen, "session/resume", ...cheapen, "session/prompt", "session/fork", ...cheapen, "session/prompt", "session/set_title", "session/set_title", "session/delete", "session/delete", "session/list"]);
+    assertCheap(t);
     // The folder's spellings as the server received them (the fixture's are redacted).
     const lists = fakeLog(t).filter((e) => e.method === "session/list" && e.id !== undefined).slice(0, 5).map((e) => e.params.cwd);
     const folder = lists[0];
@@ -252,6 +267,28 @@ test("history-and-list: a second process lists in four path forms and none, load
     assert.equal(m.processes.length, 2);
   } finally {
     t.done();
+  }
+});
+
+test("a prompt to a session this process has not put on the cheapest model and lowest level is refused", async () => {
+  // Scenarios that forget, one for the model and one for the level, run in this process.
+  for (const setting of ["model", "thought_level"]) {
+    const t = setup();
+    SCENARIOS.forgetful = { steps: [{ step: "change", setting, pick: "next" }, { step: "prompt", text: "hi", wait: true }] };
+    const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
+    const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+    try {
+      Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
+      const result = await recordHere({ scenario: "forgetful", agy: FAKE, out: t.out, quietMs: 50 });
+      assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level", setting);
+      assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"), setting);
+      assert.ok(!existsSync(t.out), setting);
+    } finally {
+      delete SCENARIOS.forgetful;
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+      t.done();
+    }
   }
 });
 
@@ -364,7 +401,8 @@ test("a change answered without the options still counts as the current choice",
     assert.equal(r.code, 0, r.stderr);
     const ls = lines(written(t), "00-turn-and-controls");
     const models = sent(ls).filter((m) => m.method === "session/set_config_option" && m.params.configId === "model").map((m) => m.params.value);
-    assert.deepEqual(models, ["gemini-flash-lite", "gemini-flash"]);
+    // Lowest, the next one (which needs the first marked current), lowest again.
+    assert.deepEqual(models, ["gemini-flash-lite", "gemini-flash", "gemini-flash-lite"]);
   } finally {
     t.done();
   }
@@ -461,6 +499,7 @@ test("question-and-attachments: the question answered by request, links into the
     for (const [file, text] of Object.entries(files)) {
       for (const line of text.split("\n")) assert.ok(line.length < 64 * 1024, `${file} has a line of ${line.length} characters`);
     }
+    assertCheap(t);
     assert.ok(m.processes[0].stderr.some((e) => /^refused an image: ersa_elided: /.test(e.line) || /ersa_elided/.test(e.line)));
   } finally {
     t.done();
@@ -490,11 +529,12 @@ test("open-elsewhere: a second process loads and prompts the session while the f
     const own = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
     // Both processes' messages, told apart, in the order they went.
     assert.deepEqual(ls.filter((l) => l.from === "client" && !l.message.error).map((l) => `${l.process} ${l.message.method}`).slice(-7), ["1 session/prompt", "2 initialize", "2 session/load", "2 session/set_config_option", "2 session/set_config_option", "2 session/prompt", "1 session/prompt"]);
-    // The second process sets the cheap model and low level again before its prompt.
+    // The second process sets the cheap model and low level again, after its load and before its prompt.
     assert.deepEqual(sent(ls, 2).filter((m) => m.method === "session/set_config_option").map((m) => m.params.value), ["gemini-flash-lite", "low"]);
     assert.deepEqual([...sent(ls, 2).slice(1).map((m) => m.params.sessionId), sent(ls, 1).at(-1).params.sessionId], [own, own, own, own, own]);
     // The first was still up when the second started: its exit came after.
     assert.equal(meta(files, "00-open-elsewhere").processes.length, 2);
+    assertCheap(t);
     const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
     assert.equal(pids.length, 2);
     assert.deepEqual(await outliving(pids), []);
@@ -573,6 +613,7 @@ test("tool-servers: the canned server as a process and over the connection; its 
     for (const [file, text] of Object.entries(files)) {
       for (const s of ["worktrees", process.execPath.replace(/\\/g, "/"), process.execPath]) assert.ok(!text.includes(s), `${file} carries ${s}`);
     }
+    assertCheap(t);
     // The tool server the CLI started is gone with it.
     assert.deepEqual(await outliving(fakeLog(t).filter((e) => e.toolServer).map((e) => e.pid)), []);
   } finally {

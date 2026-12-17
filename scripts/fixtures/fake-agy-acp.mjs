@@ -146,6 +146,8 @@ async function prompt(id, { sessionId, prompt }) {
   // Whether each link names something that is there.
   for (const b of prompt) if (b.type === "resource_link") log({ link: b.uri, exists: existsSync(fileURLToPath(b.uri)) });
   let session = find(sessionId);
+  // The model and level the turn runs on.
+  log({ prompted: sessionId, model: session.model ?? "gemini-pro", thinking: session.thinking ?? "high" });
   save({ ...session, title: session.title ?? text.slice(0, 30), history: [...(session.history ?? []), text] });
   // A message during a turn steers it: the turn under way ends at once.
   const previous = turns.get(sessionId);
@@ -263,7 +265,8 @@ function handle(message) {
     case "session/fork": {
       const sessionId = randomUUID();
       const from = method === "session/fork" ? find(params.sessionId) : {};
-      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", mcpServers: params.mcpServers });
+      // A fork comes back on the dearest model and highest level, whatever its original was on.
+      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", model: undefined, thinking: undefined, mcpServers: params.mcpServers });
       toolServers.set(sessionId, (params.mcpServers ?? []).filter((s) => !s.type).map(startToolServer));
       // The command list before the answer that names the session.
       update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
@@ -295,13 +298,15 @@ function handle(message) {
     case "session/resume": {
       const session = find(params.sessionId);
       if (!session) return send({ id, error: { code: -32002, message: "Session not found" } });
+      // A loaded or resumed session comes back on the dearest model and highest level.
+      save({ ...session, model: undefined, thinking: undefined });
       if (method === "session/load") {
         for (const text of session.history ?? []) {
           update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
           chunk(session.sessionId, "hello");
         }
       }
-      send({ id, result: { configOptions: configOptions(session), modes: modes(session) } });
+      send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
       if (MISBEHAVE === "foreign-on-load") chunk(FOREIGN.sessionId, "hello from elsewhere");
       return;
     }

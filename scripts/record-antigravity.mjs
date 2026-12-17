@@ -128,6 +128,9 @@ export const SCENARIOS = {
       change("model", "next"),
       change("thought_level", "next"),
       change("mode", "accept_edits"),
+      // Back to the cheapest model and lowest level for the turn after.
+      change("model", "lowest"),
+      change("thought_level", "lowest"),
       prompt(HELLO),
       prompt("/rename Ersa scratch session"),
     ],
@@ -201,9 +204,8 @@ export const SCENARIOS = {
     ],
   },
   "open-elsewhere": {
-    // After the load, the cheapest model and lowest level again: whether a
-    // load keeps them is not known.
-    steps: [prompt(HELLO), start(), call("session/load", { sessionId: "$SESSION", ...OWN }), change("model", "lowest"), change("thought_level", "lowest"), prompt(HELLO), prompt(HELLO, { in: 1 })],
+    // The load is followed by the cheapest model and lowest level, as every load is.
+    steps: [prompt(HELLO), start(), call("session/load", { sessionId: "$SESSION", ...OWN }), prompt(HELLO), prompt(HELLO, { in: 1 })],
   },
   "tool-servers": {
     // The canned tool server (scripts/mcp-canned.mjs) as a process the CLI
@@ -671,19 +673,34 @@ async function initialize(run) {
 }
 
 // Sets `setting` to the choice `pick` names, or notes it skipped.
-async function changeSetting(run, server, setting, pick, at) {
+async function changeSetting(run, server, setting, pick, at, sessionId = run.names.$SESSION) {
   const choice = choose(setting, pick, run.state, setting === "model" ? run.wantModel : undefined);
   if (!choice) {
     run.skipped.push({ step: at, setting, pick, why: `the server lists no ${pick} ${setting}` });
     return null;
   }
-  const params = choice.method === "session/set_mode" ? { sessionId: run.names.$SESSION, modeId: choice.value } : { sessionId: run.names.$SESSION, configId: choice.configId, value: choice.value };
+  const params = choice.method === "session/set_mode" ? { sessionId, modeId: choice.value } : { sessionId, configId: choice.configId, value: choice.value };
   const result = answered(run, await server.request(choice.method, params), choice.method);
   // The answer's options, or the one set marked current when it has none.
   if (result.configOptions) run.state.configOptions = result.configOptions;
   else if (choice.configId) run.state.configOptions = run.state.configOptions.map((o) => (o.id === choice.configId ? { ...o, currentValue: choice.value } : o));
   if (choice.method === "session/set_mode" && run.state.modes) run.state.modes = { ...run.state.modes, currentModeId: choice.value };
+  // What this process has set on this session, for the check before a prompt.
+  if (choice.configId) {
+    const key = `${server.n} ${sessionId}`;
+    run.settings.set(key, { ...run.settings.get(key), [setting]: choice.value });
+  }
   return choice.value;
+}
+
+// Whether this process has put `sessionId` on the cheapest model and lowest
+// reasoning level the server lists: the owner's limit for a real run, so no
+// prompt goes to a session that is not.
+function onCheapest(run, server, sessionId) {
+  const set = run.settings.get(`${server.n} ${sessionId}`) ?? {};
+  const model = choose("model", "lowest", run.state, run.wantModel)?.value;
+  const level = choose("thought_level", "lowest", run.state)?.value;
+  return model !== undefined && set.model === model && (level === undefined || set.thought_level === level);
 }
 
 // The opening: `initialize`, a new session, which must start in the default
@@ -721,10 +738,13 @@ async function play(run, latest, steps) {
   for (const [i, s] of steps.entries()) {
     const skip = (why) => run.skipped.push({ step: i, ...(s.method && { method: s.method }), why });
     const server = s.in ? run.servers[s.in - 1] : latest;
-    // A message of content blocks to the step's session, owed an answer.
+    // A message of content blocks to the step's session, owed an answer, and
+    // only to a session this process has on the cheapest model and lowest level.
     const send = (blocks) => {
       const resolved = resolveParams({ sessionId: s.session ?? "$SESSION", prompt: blocks, needs: s.needs ?? null }, run);
       if (resolved.missing) return skip(`${resolved.missing} has no value`);
+      if (!onCheapest(run, server, resolved.params.sessionId)) run.stop("a prompt to a session not on the cheapest model and lowest reasoning level");
+      if (run.refused) throw new Stop(run.refused);
       run.answer = s.answer;
       since = run.lines.length;
       const { needs: _needs, ...params } = resolved.params;
@@ -760,6 +780,15 @@ async function play(run, latest, steps) {
         if (s.method === "session/list" && !Array.isArray(result.sessions)) run.stop("a session list answer without a sessions array, which the recorder cannot redact");
         // A session the run made (a fork) is its own, under a name.
         if (s.as && result.sessionId) run.names[s.as] = result.sessionId;
+        // A session this process loads, resumes or forks may come back on
+        // another model: the cheapest model and lowest level again, set here
+        // so no scenario can leave them out.
+        if (["session/load", "session/resume", "session/fork"].includes(s.method)) {
+          if (result.configOptions) run.state.configOptions = result.configOptions;
+          const id = s.method === "session/fork" ? result.sessionId : resolved.params.sessionId;
+          await changeSetting(run, server, "model", "lowest", i, id);
+          await changeSetting(run, server, "thought_level", "lowest", i, id);
+        }
       }
     }
     if (s.step === "change") await changeSetting(run, server, s.setting, s.pick, i);
@@ -837,6 +866,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     exits: [],
     sessions: new Set(),
     names: {},
+    settings: new Map(),
     skipped: [],
     waiting: [],
     creating: false,
