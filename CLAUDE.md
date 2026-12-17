@@ -20,7 +20,7 @@
 A call is the owner's when it:
 
 - departs from the goal, from a principle here or in `PRD-ERSA`, or from Claude Desktop where Ersa follows it;
-- is costly to reverse: it loses or migrates people's data, or changes a shipped format;
+- is costly to reverse: it loses or migrates people's data, changes a shipped format, or rewrites published history;
 - changes a decision he made, in an ADR or his own recorded words;
 - spends his money, accounts or machine in a new way, or relaxes a gate he set (the dependency policy, a security alert, the merge review);
 - needs his eyes or hands: an owner check, a merge on an owner-only path, a step no session or tool can take (find that out first).
