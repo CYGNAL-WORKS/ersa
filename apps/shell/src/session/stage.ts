@@ -3,7 +3,9 @@
 // the settings page, or the Resume list. Kept free of React so the tests drive each transition; the window holds it
 // with `useReducer`.
 
+import type { Draft } from "./draft";
 import type { Sending } from "./follow";
+import type { StartStep } from "./start";
 
 /** What can stand over the stage, in place of the transcript or the new-session screen. */
 export type StagePage = "sessions" | "settings" | "resume";
@@ -19,11 +21,18 @@ export interface StageState {
   composing?: { projectId?: string; key: number };
   /** The first message on its way, or why it could not start a session. */
   starting?: Sending;
+  /**
+   * The first message sent from the new-session screen, standing in the transcript area as a sent message with the
+   * start row beneath it saying which step the start is at (FLOW-NEW-SESSION-R57, R58): from the press until the start
+   * fails or is stopped, or, once the session has started, until it is left; its transcript draws it while it has
+   * nothing else to show (R59).
+   */
+  first?: { message: Draft; step: StartStep };
   /** The session just started, until the window follows it: the screen stays, sending, so the stage never blinks. */
   opening?: string;
   /**
    * The session this window has just started from the new-session screen, until the user leaves it: its first catch-up
-   * shows as watched, not as history (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The first send).
+   * shows as watched, not as history (FLOW-NEW-SESSION-R59; docs/design/COMPOSER.md, The first send).
    */
   fresh?: string;
   /** The session the window follows, as it last said. */
@@ -72,11 +81,19 @@ export type StageAction =
    * list has none to show.
    */
   | { type: "listed"; newest?: string }
-  | { type: "sending" }
+  /** The first message was sent from the new-session screen: it leaves the box for the transcript area (FLOW-NEW-SESSION-R57). */
+  | { type: "sending"; message: Draft }
+  /** The start reached `step` (FLOW-NEW-SESSION-R58). */
+  | { type: "step"; step: StartStep }
   | { type: "failed"; message: string }
   /** Stop ended the start before the message reached the agent: the screen stays, its message with it, and says nothing. */
   | { type: "stopped" }
-  | { type: "started"; id: string }
+  /**
+   * The session started. `held`: its first message stands where it was sent until the transcript shows; not when its
+   * send was refused or may not have arrived, which the session's composer says (FLOW-NEW-SESSION-R08, R58,
+   * FLOW-SEND-MESSAGE-R15).
+   */
+  | { type: "started"; id: string; held: boolean }
   /** The window now follows session `id`, so its transcript can show. */
   | { type: "followed"; id: string };
 
@@ -96,7 +113,7 @@ export function showsScreen(state: Pick<StageState, "composing" | "starting" | "
 }
 
 /** The new-session screen, drawn afresh. */
-const compose = (state: StageState, projectId?: string): StageState => ({ ...state, composing: { projectId, key: state.keys + 1 }, keys: state.keys + 1, starting: undefined, fresh: undefined });
+const compose = (state: StageState, projectId?: string): StageState => ({ ...state, composing: { projectId, key: state.keys + 1 }, keys: state.keys + 1, starting: undefined, fresh: undefined, first: undefined });
 
 export function stage(state: StageState, action: StageAction): StageState {
   switch (action.type) {
@@ -126,13 +143,13 @@ export function stage(state: StageState, action: StageAction): StageState {
       // Left by then (a tile, New session, View all or Settings), what the window shows doesn't change: the session
       // only joins the rail. Otherwise it opens as a session chosen on the sessions page does.
       if (action.id === undefined || state.page !== "resume") return done;
-      return { ...done, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined };
+      return { ...done, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined, first: undefined };
     }
     case "select":
       // Leaving the screen leaves nothing behind: nothing was created (FLOW-NEW-SESSION-R03).
       if (isStarting(state)) return state;
       // The session just started, chosen again, is no longer first shown: what it shows was there already.
-      return { ...state, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined };
+      return { ...state, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined, first: undefined };
     case "listed": {
       // Every list after the first leaves the stage as it is: sessions joining the rail, as a project added from the
       // new-session screen brings them, never take the user off what they are doing (FLOW-NEW-SESSION-R27).
@@ -143,17 +160,23 @@ export function stage(state: StageState, action: StageAction): StageState {
       return { ...state, launched: true, ...(show ? { activeId: action.newest } : {}) };
     }
     case "sending":
-      return { ...state, starting: { state: "sending" } };
+      return { ...state, starting: { state: "sending" }, first: { message: action.message, step: "session" } };
+    case "step":
+      // Only for the start under way: a step told after it ended says nothing.
+      return isStarting(state) && state.first ? { ...state, first: { ...state.first, step: action.step } } : state;
     case "stopped":
-      return { ...state, starting: undefined };
+      // The message goes back to the box, so it no longer stands in the transcript area (FLOW-NEW-SESSION-R59).
+      return { ...state, starting: undefined, first: undefined };
     case "failed":
-      // The screen stays as it is, so its composer keeps the message (FLOW-NEW-SESSION-R08).
-      return { ...state, starting: { state: "failed", message: action.message } };
+      // The screen stays as it is, its composer given the message back (FLOW-NEW-SESSION-R08, R59).
+      return { ...state, starting: { state: "failed", message: action.message }, first: undefined };
     case "started": {
       // The session becomes the active one (FLOW-NEW-SESSION-R12); the screen stays until the window follows it,
-      // and goes now when the window already does.
-      if (state.following === action.id) return { ...state, activeId: action.id, opening: undefined, composing: undefined, starting: undefined, fresh: action.id };
-      return { ...state, activeId: action.id, opening: action.id, fresh: action.id };
+      // and goes now when the window already does. Its first message stays where it stands, saying the session is
+      // starting, until its transcript shows (R58, R59).
+      const first = action.held && state.first ? { ...state.first, step: "session" as const } : undefined;
+      if (state.following === action.id) return { ...state, activeId: action.id, opening: undefined, composing: undefined, starting: undefined, fresh: action.id, first };
+      return { ...state, activeId: action.id, opening: action.id, fresh: action.id, first };
     }
     case "followed":
       return state.opening === action.id

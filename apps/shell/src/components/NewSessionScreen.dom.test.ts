@@ -645,13 +645,11 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
   }
   const carries = () => runs.filter((r) => r.el.classList.contains("new-session-start")).map((r) => r.keyframes[0]);
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("holds the session controls in the composer's column, as a session does, so the column is one anatomy in both", () => {
     render(createElement(NewSessionScreen, props([alpha])));
     expect(document.querySelector(".new-session-start .composer .session-controls")).not.toBeNull();
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("moves the column to the foot at the press, over motion-slow with motion-ease-out, the wordmark's row keeping its height", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
     const { section, top } = placed();
@@ -666,7 +664,7 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(carries()).toHaveLength(1);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56, FLOW-NEW-SESSION-R08
+  // verifies: FLOW-NEW-SESSION-R08
   it("moves it back beneath the wordmark when the start fails or is stopped, the message in the box and the reason above it", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha], { initialText: "Fix the build" })));
     const { section, top } = placed();
@@ -683,7 +681,6 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(carries()).toHaveLength(4);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("moves nothing for any other change: a project chosen, backends listed again", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha, beta])));
     placed();
@@ -693,7 +690,6 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(carries()).toEqual([]);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("keeps keyboard focus in the box and takes typing while the column moves and waits", () => {
     const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
     placed();
@@ -706,7 +702,6 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     expect(box.value).toBe("and the tests");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("with reduced motion, puts the column at the foot at once", () => {
     motionSetting(true);
     const { rerender } = render(createElement(NewSessionScreen, props([alpha])));
@@ -714,5 +709,81 @@ describe("the first send carrying the composer to the foot (COMPOSER.md, The fir
     rerender(createElement(NewSessionScreen, props([alpha], { starting: { state: "sending" } })));
     expect(section.hasAttribute("data-sent")).toBe(true);
     expect(runs).toEqual([]);
+  });
+});
+
+describe("the first message above the composer while the session starts (COMPOSER.md, The first send)", () => {
+  let runs: ReturnType<typeof fakeAnimations>;
+  beforeEach(() => {
+    motionSetting(false);
+    runs = fakeAnimations();
+    document.documentElement.style.setProperty("--motion-settle", "240ms");
+    document.documentElement.style.setProperty("--motion-quick", "120ms");
+    document.documentElement.style.setProperty("--motion-ease-out", "ease-out");
+  });
+  afterEach(() => {
+    dropAnimations();
+    document.documentElement.removeAttribute("style");
+  });
+
+  const notes = { path: "D:/code/alpha/notes.md", name: "notes.md", kind: "file" as const, detail: "12 lines" };
+  const pasted = { path: "pasted:1", name: "Pasted image", kind: "image" as const, detail: "1 KB", inline: { media_type: "image/png", data: "iVBORw0KGgo=" } };
+  const message = { text: "Fix the build", attachments: [notes, pasted] };
+  const sending = { state: "sending" as const };
+  const sent = () => document.querySelector(".new-session-sent");
+  const row = () => document.querySelector(".new-session-sent .transcript-start-row");
+
+  // verifies: FLOW-NEW-SESSION-R57
+  it("stands as a sent message, its attachments above its words, fading in as a sent message does", () => {
+    render(createElement(NewSessionScreen, props([alpha], { starting: sending, first: { message, row: { step: "session" } } })));
+    const bubble = screen.getByRole("group", { name: "You" });
+    expect(bubble.classList.contains("transcript-user")).toBe(true);
+    expect(bubble.hasAttribute("data-arrived")).toBe(true);
+    expect(bubble.querySelector(".transcript-text")?.textContent).toBe("Fix the build");
+    // The file by its name; the pasted image as itself.
+    expect(bubble.querySelector(".transcript-attachments")?.textContent).toContain("notes.md");
+    expect(bubble.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+    // Nothing in it takes focus, and the layer takes no part in the tab order.
+    expect(sent()?.querySelector("button, [tabindex]")).toBeNull();
+    // The unseen header stands where the session's will, hidden from assistive technology.
+    expect(sent()?.querySelector(".transcript-header")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  it("says the step beneath the message, with stop offered", () => {
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { starting: sending, onStop: () => {}, first: { message, row: { step: "worktree" } } })));
+    expect(row()?.textContent).toBe("Creating worktree…");
+    // The thinking row's anatomy: the turning ring, then the words.
+    expect(row()?.classList.contains("thinking-row")).toBe(true);
+    expect(row()?.querySelector(".tool-mark[data-state='running']")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: sending, onStop: () => {}, first: { message, row: { step: "session" } } })));
+    // The new words crossfade in over the old, which leave in the same place.
+    const words = row()!.querySelectorAll(".transcript-start-words > *");
+    expect([...words].map((w) => w.textContent)).toEqual(["Creating worktree…", "Starting session…"]);
+    expect(words[1]?.hasAttribute("data-arriving")).toBe(true);
+    expect(runs.some((r) => r.el === words[0] && r.options.duration === 120)).toBe(true);
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: sending, onStop: () => {}, first: { message, row: { step: "copying", share: 0.4 } } })));
+    expect(row()?.textContent).toContain("Copying attachments, 40 percent done…");
+    // The share changes in place, as the status line's does.
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: sending, onStop: () => {}, first: { message, row: { step: "copying", share: 0.6 } } })));
+    expect(row()?.querySelector(".transcript-start-words > :not([inert])")?.textContent).toBe("Copying attachments, 60 percent done…");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R59
+  it("fades out over motion-settle when the start fails, as the column goes back", async () => {
+    const { rerender } = render(createElement(NewSessionScreen, props([alpha], { starting: sending, first: { message, row: { step: "session" } } })));
+    const layer = sent();
+    rerender(createElement(NewSessionScreen, props([alpha], { starting: { state: "failed", message: "Claude Code could not start." } })));
+    const fade = runs.find((r) => r.el === layer);
+    expect(fade?.options).toMatchObject({ duration: 240, easing: "ease-out", direction: "reverse" });
+    expect(layer?.hasAttribute("inert")).toBe(true);
+    await act(async () => fade?.animation.finish());
+    expect(sent()).toBeNull();
+  });
+
+  it("shows only while the message is on its way", () => {
+    render(createElement(NewSessionScreen, props([alpha], { first: { message, row: { step: "session" } } })));
+    expect(sent()).toBeNull();
   });
 });

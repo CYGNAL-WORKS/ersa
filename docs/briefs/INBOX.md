@@ -12,3 +12,5 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
+
+- [ ] 2026-12-15 FLOW-NEW-SESSION: the Open question on leaving the new-session screen while a start runs. The window holds the screen while a first message is on its way: New session, a tile, View all, Settings and Resume a session do nothing until the start ends. COMPOSER.md, The first send, says that "choosing a tile, New session, View all, Resume a session or Settings meanwhile shows that at once", which reads against this. Built as the window already does: the first message and its start row stay on the screen until the start ends.
