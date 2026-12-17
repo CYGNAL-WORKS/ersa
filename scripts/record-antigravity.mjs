@@ -3,17 +3,24 @@
 // delimited JSON-RPC on stdio) playing one named scenario, as a protocol
 // fixture for PROTO-ANTIGRAVITY-ACP (ADR 0055).
 //
-//   node scripts/record-antigravity.mjs <scenario> [--model <id>] [--out <dir>] [--keep] [--quiet-ms <ms>]
+//   node scripts/record-antigravity.mjs <scenario> [--model <value>] [--out <dir>] [--keep] [--quiet-ms <ms>]
 //
-// A scenario is a scripted exchange (SCENARIOS, below) against one server
-// process, or two for `load`, in a new scratch folder: the opening
-// (`initialize`, `session/new`, the cheapest model), then its steps. Writes,
-// under --out or else docs/briefs/protocol/fixtures/antigravity/<version>/:
+// A scenario (SCENARIOS, below) runs against one server process at a time in
+// a new scratch folder: the opening (`initialize`, `session/new`, the
+// cheapest model and lowest reasoning level the server lists), then its
+// steps. A step is a prompt, a wait (for a message, or a time), a named
+// method with its params, or an answer to a permission request by the kind
+// of option, or none at all. A method the server's `initialize` answer does
+// not offer is skipped, and the meta file says so. Writes, under --out or
+// else docs/briefs/protocol/fixtures/antigravity/<version>/:
 //   <NN>-<scenario>.jsonl       every message both ways: { t, process, from, message }
 //   <NN>-<scenario>.meta.json   the command line, the variables removed, the
-//                               steps, the model, each process's exit and
-//                               stderr, and the session list entries dropped
+//                               steps, the model, what was skipped, each
+//                               process's exit and stderr, the session list
+//                               entries dropped, and the probe's commands
 // The version is the one the server names in its `initialize` answer.
+// Method names are the protocol's pages' (agentclientprotocol.com, read
+// 2026-12-16).
 //
 // The owner's word. The installed `agy` starts only when the owner set
 // ERSA_OWNER_ALLOWS_REAL_ANTIGRAVITY to exactly 1 for the run; ERSA_AGY names
@@ -22,30 +29,31 @@
 // nothing.
 //
 // The guard. A run is stopped, and writes nothing, when it would reach
-// outside its scratch folder (guardOutgoing, guardIncoming). A tool call that
-// asks no permission has run by the time the server reports it: the guard
-// then stops the run and its writing, not the call. It stops at a method it
+// outside its scratch folder (guardOutgoing, guardIncoming): a method it
 // does not send (a sign-in, a sign-in method that takes a key, a sign-out
-// among them), a session it did not create, a folder other than its own, a
-// tool call on a path outside its folder or of a tool server the scenario
-// did not declare, or a permission request it did not expect. The server's
-// process gets this one's variables less the word and less every key, token
-// or credential, so no sign-in by key rides in on the environment.
+// among them), a session it did not create (a fork it made is its own; a
+// session of an earlier run never is), a folder other than its own, a tool
+// server the scenario did not declare, a message for another session, a
+// permission request whose call names a path outside its folder (denied
+// first), or a tool call that ran unasked with a location outside it (by
+// then the call has run: the guard stops the run and its writing, not the
+// call). It declares no client capabilities, so the CLI does its own file
+// and command work; any other request from the server is answered with
+// JSON-RPC error -32601. The server's process gets this one's variables less
+// the word and less every key, token or credential, so no sign-in by key
+// rides in on the environment; `probe` gets only a minimal environment.
 //
 // Redaction. Every value under a key naming a tier or subscription becomes a
 // placeholder of its type; a session list keeps only the run's own sessions
 // and the meta file counts the entries dropped; then the shared redaction
 // and its checks (scripts/redact.mjs, writeRecording) run on every file.
-//
-// A real run leaves each session it made in the owner's Antigravity
-// history: the server offers no way to delete one that the recorder knows of.
 
 import { mkdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { nextFixtureNumber, writeRecording } from "./redact.mjs";
-import { eachLine, keepFolder, ownerWordRefusal, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
+import { eachLine, keepFolder, ownerWordRefusal, runCommand, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -59,55 +67,189 @@ export const WORD = {
 // The CLI the recorder names: ERSA_AGY, else `agy` on PATH.
 export const namedAgy = () => process.env.ERSA_AGY || "agy";
 
-// ---- Scenarios
+// ---- Steps and scenarios
 
-// A step of a scenario. `turn` sends a prompt and waits for its answer;
-// `send` sends one and goes on; `until` waits for a session update of a kind;
-// `cancel` cancels the turn under way; `turns` waits for every prompt owed an
-// answer; `load` ends the process and loads the session in a second one;
-// `list` asks for the folder's sessions. A permission the prompt is expected
-// to ask is `{ expect, answer }`: the tool call must match `expect`, and the
-// option of kind `answer` is chosen.
-const turn = (text, permission) => ({ step: "turn", text, ...(permission && { permission }) });
-const send = (text) => ({ step: "send", text });
-const until = (update) => ({ step: "until", update });
-const step = (name) => ({ step: name });
+// A prompt to the run's session (or `session`, a `$` name), waited for
+// unless `wait` is false. `answer` is how each permission request during it
+// is answered: an option kind, or "none" to leave it waiting. A prompt with
+// no `answer` expects none, and a request then stops the run.
+const prompt = (text, { answer, session, wait = true } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), wait });
+// A wait for a session update of a kind, a request of a method (each since
+// the latest prompt), or a time.
+const waitFor = (what) => ({ step: "wait", ...what });
+// A named method with its params, a notification when `notify` is set. In
+// params, a string `$NAME` is the run's value of that name (`$SESSION`,
+// `$FORK`, `$FOLDER` and its spellings, `$TOOL_SERVERS`). A method's answer
+// holding a new session id stores it under `as`.
+const call = (method, params, { as, notify } = {}) => ({ step: "call", method, params, ...(as && { as }), ...(notify && { notify }) });
+// A change of the session's model, reasoning level or mode: `pick` names
+// which of the server's choices (see choose()).
+const change = (setting, pick) => ({ step: "change", setting, pick });
+const cancel = () => ({ step: "cancel" });
+// Waits for every prompt still owed an answer.
+const turns = () => ({ step: "turns" });
+// Ends the process and starts a second in the same folder: `initialize` only.
+const restart = () => ({ step: "restart" });
 
 const COUNT = "Count from 1 to 40, one number per line, with a short word after each number.";
 const HELLO = "Reply with only the word hello.";
 const runEcho = (word) => `Run the shell command \`echo ${word}\` and tell me what it printed.`;
+const OWN = { cwd: "$FOLDER", mcpServers: "$TOOL_SERVERS" };
 
-// Each scenario: its steps after the opening, and the tool servers it
-// declares (none yet). A new scenario is one more entry.
+// Each scenario: its steps after the opening, the tool servers it declares
+// (none yet), whether it sets a model (only a scenario with no model call
+// leaves it), and the environment its process gets. A new scenario is one
+// more entry.
 export const SCENARIOS = {
-  opening: { steps: [] },
-  permission: {
-    steps: [turn(runEcho("ersa-allowed"), { expect: "echo ersa-allowed", answer: "allow_once" }), turn(runEcho("ersa-denied"), { expect: "echo ersa-denied", answer: "reject_once" })],
+  probe: {
+    model: false,
+    minimalEnv: true,
+    commands: [["--version"], ["login", "--status"]],
+    steps: [call("session/close", { sessionId: "$SESSION" }), call("session/list", { cwd: "$FOLDER" })],
   },
-  steer: { steps: [send(COUNT), until("agent_message_chunk"), send("Stop counting now and reply with only the word done."), step("turns")] },
-  cancel: { steps: [send(COUNT), until("agent_message_chunk"), step("cancel"), step("turns")] },
-  load: { steps: [turn(HELLO), step("load")] },
-  list: { steps: [turn(HELLO), step("list")] },
+  "turn-and-controls": {
+    steps: [
+      prompt("Run the shell command `echo ersa`, then write the word ersa to a file named note.txt in this folder, then read note.txt back and tell me what it holds.", { answer: "allow_once" }),
+      change("model", "next"),
+      change("thought_level", "next"),
+      change("mode", "accept_edits"),
+      prompt(HELLO),
+      prompt("/rename Ersa scratch session"),
+    ],
+  },
+  "permissions-and-modes": {
+    steps: [
+      prompt(runEcho("first"), { answer: "allow_always" }),
+      prompt(runEcho("second"), { answer: "allow_once" }),
+      prompt(runEcho("third"), { answer: "reject_once" }),
+      prompt(runEcho("fourth"), { answer: "reject_always" }),
+      ...["accept_edits", "auto", "plan"].flatMap((mode) => [
+        change("mode", mode),
+        prompt(`In this folder, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`, { answer: "allow_once" }),
+      ]),
+    ],
+  },
+  "steer-and-cancel": {
+    steps: [
+      // A message during a turn.
+      prompt(COUNT, { wait: false }),
+      waitFor({ update: "agent_message_chunk" }),
+      prompt("Stop counting now and reply with only the word done.", { wait: false }),
+      turns(),
+      // A cancel while a permission request waits unanswered.
+      prompt(runEcho("cancelled"), { answer: "none", wait: false }),
+      waitFor({ request: "session/request_permission" }),
+      cancel(),
+      turns(),
+      // A cancel while text arrives.
+      prompt(COUNT, { wait: false }),
+      waitFor({ update: "agent_message_chunk" }),
+      cancel(),
+      turns(),
+    ],
+  },
+  "history-and-list": {
+    steps: [
+      prompt(runEcho("history"), { answer: "allow_once" }),
+      restart(),
+      ...["$FOLDER", "$FOLDER_LOWER", "$FOLDER_SLASH", "$FOLDER_URL"].map((cwd) => call("session/list", { cwd })),
+      call("session/list", {}),
+      call("session/load", { sessionId: "$SESSION", ...OWN }),
+      call("session/resume", { sessionId: "$SESSION", ...OWN }),
+      prompt(HELLO),
+      call("session/fork", { sessionId: "$SESSION", ...OWN }, { as: "$FORK" }),
+      prompt(HELLO, { session: "$FORK" }),
+      call("session/set_title", { sessionId: "$SESSION", title: "Ersa scratch original" }),
+      call("session/set_title", { sessionId: "$FORK", title: "Ersa scratch fork" }),
+      call("session/delete", { sessionId: "$SESSION" }),
+      call("session/delete", { sessionId: "$FORK" }),
+      call("session/list", { cwd: "$FOLDER" }),
+    ],
+  },
 };
 
 // How long a run waits, in milliseconds.
-const DEADLINE = { response: 60_000, turn: 180_000, until: 120_000, run: 600_000, quietCap: 15_000, exitGrace: 10_000 };
+const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000 };
+
+// The variables `probe`'s process gets, matched without regard to case.
+const MINIMAL_ENV = ["PATH", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"];
+
+// ---- Offered methods
+
+// Whether the server's `initialize` answer offers `method`; the opening's
+// methods and the ones every server has are always offered.
+export function offers(init, method) {
+  const caps = init?.agentCapabilities ?? {};
+  const session = caps.sessionCapabilities ?? {};
+  const named = { "session/load": caps.loadSession, "session/list": session.list, "session/resume": session.resume, "session/fork": session.fork, "session/close": session.close, "session/delete": session.delete, "session/set_title": session.title };
+  return method in named ? Boolean(named[method]) : true;
+}
+
+// ---- Choosing the model, reasoning level and mode
+
+// A select config option's choices, groups flattened.
+const choicesOf = (option) => (option?.options ?? []).flatMap((o) => o.options ?? [o]);
+const label = (c) => `${c.value} ${c.name ?? ""}`;
+// How cheap a model is by its name (lower is cheaper), or undefined.
+const modelRank = (c) => (/flash.?lite/i.test(label(c)) ? 0 : /flash/i.test(label(c)) ? 1 : undefined);
+// How low a reasoning level is by its name; an unknown one after the known.
+const LEVELS = ["none", "off", "minimal", "low", "medium", "high", "max"];
+const levelRank = (c) => {
+  const i = LEVELS.findIndex((l) => new RegExp(`\\b${l}\\b`, "i").test(label(c)));
+  return i === -1 ? LEVELS.length : i;
+};
+const MODES = { default: /\bdefault\b/i, accept_edits: /accept.?edits/i, auto: /\bauto\b/i, plan: /\bplan\b/i };
+
+// The value to set for `setting` (`model`, `thought_level`, `mode`) from the
+// session's config options and modes: `pick` is "lowest" (the cheapest
+// model, the lowest level), "next" (the one after the current, cheap models
+// only) or a mode's name. `wanted` overrides the cheapest model. Null when
+// the server lists no such choice.
+export function choose(setting, pick, { configOptions = [], modes } = {}, wanted) {
+  if (setting === "mode") {
+    const found = (modes?.availableModes ?? []).find((m) => MODES[pick]?.test(`${m.id} ${m.name ?? ""}`));
+    return found ? { method: "session/set_mode", value: found.id } : null;
+  }
+  const option = configOptions.find((o) => o.category === setting);
+  if (!option) return null;
+  const choices = choicesOf(option);
+  const rank = setting === "model" ? modelRank : levelRank;
+  const ranked = choices.filter((c) => rank(c) !== undefined).sort((a, b) => rank(a) - rank(b));
+  let value;
+  if (setting === "model" && pick === "lowest" && wanted) value = choices.find((c) => c.value === wanted)?.value;
+  else if (pick === "lowest") value = ranked[0]?.value;
+  else value = ranked.find((c) => c.value !== option.currentValue)?.value;
+  return value === undefined ? null : { method: "session/set_config_option", configId: option.id, value };
+}
 
 // ---- The guard
 
 // The methods a run sends. Anything else is refused before it is written.
-const METHODS = new Set(["initialize", "session/new", "session/set_model", "session/prompt", "session/cancel", "session/load", "session/list"]);
+const METHODS = new Set(["initialize", "session/new", "session/prompt", "session/cancel", "session/set_config_option", "session/set_mode", "session/load", "session/resume", "session/fork", "session/list", "session/close", "session/set_title", "session/delete"]);
 
-// A path in the forms the server writes (`C:\x`, `/C:/x`), comparable.
+// A path in the forms the server writes (`C:\x`, `c:/x`, `/C:/x`), comparable.
 const normal = (path) => {
   const p = String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1").replace(/\/+$/, "");
   return process.platform === "win32" ? p.toLowerCase() : p;
 };
+const isPathLike = (path) => isAbsolute(String(path)) || /^\/[A-Za-z]:/.test(String(path));
 const inside = (path, folder) => {
-  const p = normal(isAbsolute(String(path)) || /^\/[A-Za-z]:/.test(String(path)) ? path : resolve(folder, String(path)));
+  const p = normal(isPathLike(path) ? path : resolve(folder, String(path)));
   const f = normal(folder);
   return p === f || p.startsWith(f + "/");
 };
+// Every absolute path a value names in its strings: a drive path (`C:\`,
+// `C:/`, `/C:/`), a home path (`~/`), or a network path (`\\host`).
+const PATHS = /(?:\/?[A-Za-z]:[\\/]|\\\\|~[\\/])[^\s"'`<>|*?]*/g;
+function pathsIn(value) {
+  const found = [];
+  const walk = (v) => {
+    if (typeof v === "string") found.push(...(v.match(PATHS) ?? []));
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(value);
+  return found;
+}
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
@@ -116,20 +258,20 @@ function toolServerOf(toolCall) {
   return /mcp__([A-Za-z0-9_-]+?)__/.exec(text)?.[1] ?? /\(([^()"]+?) MCP Server\)/i.exec(text)?.[1] ?? null;
 }
 
-// Why a tool call (an update's or a permission request's) reaches outside
-// the run, or null.
-function toolCallRefusal(toolCall, run) {
-  for (const { path } of toolCall?.locations ?? []) {
-    if (!inside(path, run.folder)) return "a tool call on a path outside the scratch folder";
-  }
+// Why a tool call reaches outside the run, or null. One the server asks
+// about is checked for every path it names; one that ran unasked, for its
+// locations.
+function toolCallRefusal(toolCall, run, asked) {
+  const paths = [...(toolCall?.locations ?? []).map((l) => l.path), ...(asked ? pathsIn([toolCall?.rawInput, toolCall?.title, toolCall?.content]) : [])];
+  if (paths.some((p) => p !== undefined && !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
 }
 
 // Why the run may not send `message`, or null. `run` holds the scratch
-// folder, the sessions it created, the tool servers it declared and the
-// sign-in methods the server listed.
+// folder, the sessions it created (forks included), the tool servers it
+// declared and the sign-in methods the server listed.
 export function guardOutgoing(message, run) {
   const { method, params = {} } = message;
   if (method === undefined) return null; // an answer to the server
@@ -147,12 +289,13 @@ export function guardOutgoing(message, run) {
 }
 
 // Why a message from the server stops the run, or null.
+export const NOT_OWN = "a message for a session the run did not create";
 export function guardIncoming(message, run) {
   const { method, params = {} } = message;
   if (method !== "session/update" && method !== "session/request_permission") return null;
-  if (!run.sessions.has(params.sessionId)) return "a message for a session the run did not create";
-  const toolCall = method === "session/request_permission" ? params.toolCall : /^tool_call/.test(params.update?.sessionUpdate ?? "") ? params.update : null;
-  return toolCall ? toolCallRefusal(toolCall, run) : null;
+  if (!run.sessions.has(params.sessionId)) return NOT_OWN;
+  if (method === "session/request_permission") return toolCallRefusal(params.toolCall, run, true);
+  return /^tool_call/.test(params.update?.sessionUpdate ?? "") ? toolCallRefusal(params.update, run, false) : null;
 }
 
 // ---- Redaction this backend adds
@@ -167,15 +310,70 @@ export function redactTiers(value, under = false) {
   return typeof value === "string" ? TIER : typeof value === "number" ? 0 : value;
 }
 
+// The strings under a key naming a tier or subscription anywhere in
+// `value`, so they can be replaced where else they appear (a status
+// command's text).
+export function tierValues(value, under = false, found = new Set()) {
+  if (typeof value === "string" && under && value.length >= 4 && value !== TIER) found.add(value);
+  else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) tierValues(v, under || (!Array.isArray(value) && /tier|subscription/i.test(k)), found);
+  return found;
+}
+const replaceAll = (text, values) => [...values].sort((a, b) => b.length - a.length).reduce((t, v) => t.split(v).join(TIER).split(JSON.stringify(v).slice(1, -1)).join(TIER), text);
+
+// Every session list answer cut to the run's own sessions. Answers the lines
+// and what was dropped.
+export function dropForeignListEntries(lines, sessions) {
+  const listIds = new Set(lines.filter((l) => l.from === "client" && l.message?.method === "session/list").map((l) => `${l.process}:${l.message.id}`));
+  const dropped = [];
+  const kept = lines.map((l) => {
+    const m = l.message;
+    if (l.from !== "server" || m?.method !== undefined || !listIds.has(`${l.process}:${m?.id}`) || !Array.isArray(m?.result?.sessions)) return l;
+    dropped.push(...m.result.sessions.filter((s) => !sessions.has(s?.sessionId)));
+    return { ...l, message: { ...m, result: { ...m.result, sessions: m.result.sessions.filter((s) => sessions.has(s?.sessionId)) } } };
+  });
+  return { lines: kept, dropped };
+}
+
+// The strings a dropped entry carries that are long enough to find again.
+const droppedStrings = (entries) => {
+  const out = new Set();
+  const walk = (v) => {
+    if (typeof v === "string" && v.length >= 4) {
+      out.add(v);
+      out.add(JSON.stringify(v).slice(1, -1));
+    } else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  entries.forEach(walk);
+  return [...out];
+};
+
+// ---- The server's environment
+
+// The variables the server's process does not get: the word, and every key,
+// token or credential, so no sign-in by key rides in on the environment.
+// With `minimal`, only MINIMAL_ENV's.
+export const KEY_VARIABLE = /API_?KEY|CREDENTIALS|TOKEN/i;
+export function serverEnv(env = process.env, { minimal = false } = {}) {
+  const kept = {};
+  const removed = [];
+  for (const [k, v] of Object.entries(env)) {
+    if (k === WORD.variable) continue;
+    if (KEY_VARIABLE.test(k) || (minimal && !MINIMAL_ENV.some((m) => m.toLowerCase() === k.toLowerCase()))) removed.push(k);
+    else kept[k] = v;
+  }
+  return { env: kept, removed: removed.sort() };
+}
+
 // ---- A run
 
 class Stop extends Error {}
 
 // One server process: its requests, notifications and waits. `run` collects
 // every line both ways.
-function startServer(run, n) {
+function startServer(run) {
+  const n = run.servers.length + 1;
   const child = startProcess(run.agy, ["acp"], WORD, { cwd: run.folder, env: run.env });
-  const server = { n, child, stderr: [], pending: new Map(), waits: new Set(), owed: new Set(), nextId: 0 };
+  const server = { n, child, stderr: [], pending: new Map(), waits: new Set(), nextId: 0 };
   server.exited = new Promise((resolve) => {
     child.on("error", (error) => resolve({ code: null, signal: `spawn error: ${error.code ?? error.message}` }));
     child.on("exit", (code, signal) => resolve({ code, signal }));
@@ -224,16 +422,29 @@ function startServer(run, n) {
   const onMessage = (message) => {
     record("server", message);
     const refusal = guardIncoming(message, run);
-    if (refusal) return run.stop(refusal);
+    // An update may come before the answer that names the session it is for
+    // (session/new, session/fork): held until that answer, then checked.
+    if (refusal === NOT_OWN && run.creating && message.method === "session/update") {
+      run.unclaimed.push(message);
+    } else if (refusal) {
+      // A permission request is denied before the run stops.
+      if (message.method === "session/request_permission") answerPermission(run, server, message, "reject_once");
+      return run.stop(refusal);
+    }
     if (message.method === undefined && server.pending.has(message.id)) {
       server.pending.get(message.id)(message);
       server.pending.delete(message.id);
     } else if (message.method === "session/request_permission") {
-      answerPermission(server, message, run);
+      const answer = run.answer;
+      if (answer === "none") run.waiting.push({ server, message });
+      else {
+        answerPermission(run, server, message, answer ?? "reject_once");
+        if (!answer) run.stop("a permission request during a prompt that expected none");
+      }
     } else if (message.method !== undefined && message.id !== undefined) {
-      // A request the recorder does not serve: answered with an error, which
+      // A request the scenario does not answer: answered with an error, which
       // reaches nothing, and recorded.
-      server.write({ id: message.id, error: { code: -32601, message: "not offered by this client" } });
+      server.write({ id: message.id, error: { code: -32601, message: "Method not found" } });
     }
     for (const w of [...server.waits]) if (w.want(message)) w.done(message);
   };
@@ -253,23 +464,18 @@ function startServer(run, n) {
   server.end = async () => {
     child.stdin.end();
     const exit = (await within(server.exited, DEADLINE.exitGrace)) ?? (stopTree(child), await within(server.exited, DEADLINE.exitGrace));
-    return exit ?? { code: null, signal: "not stopped" };
+    run.exits[n - 1] = exit ?? { code: null, signal: "not stopped" };
   };
   run.servers.push(server);
   return server;
 }
 
-// Answers a permission request: the next one the scenario expects, if the
-// tool call matches; otherwise denied, and the run stopped.
-function answerPermission(server, message, run) {
-  const { toolCall, options = [] } = message.params ?? {};
-  const expected = run.permissions.shift();
-  const matches = expected && JSON.stringify(toolCall ?? {}).includes(expected.expect);
-  const chosen = options.find((o) => o.kind === (matches ? expected.answer : "reject_once"));
-  const outcome = chosen ? { outcome: "selected", optionId: chosen.optionId } : { outcome: "cancelled" };
-  server.write({ id: message.id, result: { outcome } });
-  if (!matches) run.stop("a permission request the scenario did not expect");
-  else if (!chosen) run.stop(`a permission request with no ${expected.answer} option`);
+// Answers a permission request with the option of `kind`, or `cancelled`.
+// A kind the request does not offer stops the run.
+function answerPermission(run, server, message, kind) {
+  const chosen = kind === "cancelled" ? null : (message.params?.options ?? []).find((o) => o.kind === kind);
+  server.write({ id: message.id, result: { outcome: chosen ? { outcome: "selected", optionId: chosen.optionId } : { outcome: "cancelled" } } });
+  if (kind !== "cancelled" && !chosen) run.stop(`a permission request with no ${kind} option`);
 }
 
 // Waits until the server has been quiet for `run.quietMs`, at most quietCap,
@@ -282,146 +488,191 @@ async function settle(run) {
   if (run.refused) throw new Stop(run.refused);
 }
 
-// The opening, on a new process: `initialize`, then a new session or a load.
-async function open(run, n, { load } = {}) {
-  const server = startServer(run, n);
-  const init = await server.request("initialize", {
-    protocolVersion: 1,
-    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-    clientInfo: { name: "ersa-recorder", version: "0" },
-  });
-  if (init.error) run.stop(`initialize failed: ${init.error.message}`);
-  run.version ??= init.result?.agentInfo?.version;
-  run.authMethods = init.result?.authMethods ?? [];
-  if (load) {
-    const loaded = await server.request("session/load", { sessionId: run.sessionId, cwd: run.folder, mcpServers: run.toolServers }, DEADLINE.turn);
-    if (loaded.error) run.stop(`session/load failed: ${loaded.error.message}`);
-  } else {
-    const created = await server.request("session/new", { cwd: run.folder, mcpServers: run.toolServers });
-    if (created.error || !created.result?.sessionId) run.stop(`session/new failed: ${created.error?.message ?? "no session id"}`);
-    run.sessionId = created.result.sessionId;
-    run.sessions.add(run.sessionId);
-    // A permission is asked only in the default mode; in another a command
-    // the scenario means to deny would run.
-    const mode = created.result.modes?.currentModeId;
-    if (!/^default$/i.test(String(mode))) run.stop(`the session started in the mode ${mode ?? "(none named)"}, not the default`);
-    if (run.refused) throw new Stop(run.refused);
-    run.model = cheapestModel(created.result.models, run.wantModel);
-    if (!run.model) run.stop(`name the cheapest model with --model; the server offers: ${(created.result.models?.availableModels ?? []).map((m) => m.modelId).join(", ") || "none"}`);
-    if (run.refused) throw new Stop(run.refused);
-    const set = await server.request("session/set_model", { sessionId: run.sessionId, modelId: run.model });
-    if (set.error) run.stop(`session/set_model failed: ${set.error.message}`);
-  }
+// A step's params with each `$NAME` string replaced by the run's value, or
+// null when one has none (a fork the server did not offer).
+function resolveParams(params, run) {
+  const folder = run.folder;
+  const values = {
+    $SESSION: run.names.$SESSION,
+    $FORK: run.names.$FORK,
+    $FOLDER: folder,
+    $FOLDER_LOWER: folder.replace(/^[A-Z]:/, (d) => d.toLowerCase()),
+    $FOLDER_SLASH: folder.replace(/\\/g, "/"),
+    $FOLDER_URL: /^[A-Za-z]:/.test(folder) ? `/${folder.replace(/\\/g, "/")}` : folder,
+    $TOOL_SERVERS: run.toolServers,
+  };
+  let missing = null;
+  const walk = (v) => {
+    if (typeof v === "string" && v.startsWith("$")) {
+      if (values[v] === undefined) missing = v;
+      return values[v];
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const resolved = walk(params);
+  return missing ? { missing } : { params: resolved };
+}
+
+// Stops the run when a request was answered with an error.
+const answered = (run, response, what) => {
+  if (response.error) run.stop(`${what} failed: ${response.error.message}`);
   if (run.refused) throw new Stop(run.refused);
-  await settle(run);
+  return response.result ?? {};
+};
+
+// A request that makes a session (session/new, session/fork): the session
+// is the run's own, and the updates held while it was made must be its.
+async function createSession(run, server, method, params) {
+  run.creating = true;
+  const result = answered(run, await server.request(method, params, DEADLINE.turn), method);
+  run.creating = false;
+  if (result.sessionId) run.sessions.add(result.sessionId);
+  if (run.unclaimed.splice(0).some((m) => !run.sessions.has(m.params?.sessionId))) run.stop(NOT_OWN);
+  if (run.refused) throw new Stop(run.refused);
+  return result;
+}
+
+// `initialize` on a new process.
+async function initialize(run) {
+  const server = startServer(run);
+  // No client capabilities: the CLI does its own file and command work.
+  const init = answered(run, await server.request("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "ersa-recorder", version: "0" } }), "initialize");
+  run.version ??= init.agentInfo?.version;
+  run.init = init;
+  run.authMethods = init.authMethods ?? [];
   return server;
 }
 
-// The model to record on: `wanted` when the server offers it, else the first
-// whose id or name says flash lite, else flash. Null when none is known cheap.
-export function cheapestModel(models, wanted) {
-  const offered = models?.availableModels ?? [];
-  const named = (re) => offered.find((m) => re.test(m.modelId) || re.test(m.name ?? ""))?.modelId;
-  if (wanted) return offered.some((m) => m.modelId === wanted) ? wanted : null;
-  return named(/flash.?lite/i) ?? named(/flash/i) ?? null;
+// Sets `setting` to the choice `pick` names, or notes it skipped.
+async function changeSetting(run, server, setting, pick, at) {
+  const choice = choose(setting, pick, run.state, setting === "model" ? run.wantModel : undefined);
+  if (!choice) {
+    run.skipped.push({ step: at, setting, pick, why: `the server lists no ${pick} ${setting}` });
+    return null;
+  }
+  const params = choice.method === "session/set_mode" ? { sessionId: run.names.$SESSION, modeId: choice.value } : { sessionId: run.names.$SESSION, configId: choice.configId, value: choice.value };
+  const result = answered(run, await server.request(choice.method, params), choice.method);
+  if (result.configOptions) run.state.configOptions = result.configOptions;
+  if (choice.method === "session/set_mode" && run.state.modes) run.state.modes = { ...run.state.modes, currentModeId: choice.value };
+  return choice.value;
+}
+
+// The opening: `initialize`, a new session, which must start in the default
+// mode, then the cheapest model and lowest reasoning level.
+async function open(run, scenario) {
+  const server = await initialize(run);
+  const created = await createSession(run, server, "session/new", { cwd: run.folder, mcpServers: run.toolServers });
+  if (!created.sessionId) run.stop("session/new answered no session id");
+  if (run.refused) throw new Stop(run.refused);
+  run.names.$SESSION = created.sessionId;
+  run.state = { configOptions: created.configOptions ?? [], modes: created.modes };
+  // A permission is asked only in the default mode; in another, a command
+  // the scenario means to deny would run.
+  const mode = created.modes?.currentModeId;
+  if (!MODES.default.test(String(mode))) run.stop(`the session started in the mode ${mode ?? "(none named)"}, not the default`);
+  if (run.refused) throw new Stop(run.refused);
+  if (scenario.model !== false) {
+    run.model = await changeSetting(run, server, "model", "lowest", "opening");
+    // Never a prompt on a model not known to be cheap.
+    if (!run.model) run.stop(`name the cheapest model with --model; the server offers: ${choicesOf((run.state.configOptions ?? []).find((o) => o.category === "model")).map((c) => c.value).join(", ") || "no model option"}`);
+    if (run.refused) throw new Stop(run.refused);
+    await changeSetting(run, server, "thought_level", "lowest", "opening");
+  }
+  await settle(run);
+  return server;
 }
 
 // Plays the scenario's steps on `server`.
 async function play(run, server, steps) {
   const owed = new Set();
-  const prompt = (text, permission) => {
-    if (permission) run.permissions.push(permission);
-    const answer = server.request("session/prompt", { sessionId: run.sessionId, prompt: [{ type: "text", text }] }, DEADLINE.turn);
-    owed.add(answer);
-    return answer;
-  };
-  for (const s of steps) {
-    if (s.step === "turn") {
-      await prompt(s.text, s.permission);
-      if (run.permissions.length) run.stop("the turn ended without the permission request the scenario expected");
+  let since = run.lines.length;
+  for (const [i, s] of steps.entries()) {
+    const skip = (why) => run.skipped.push({ step: i, ...(s.method && { method: s.method }), why });
+    if (s.step === "prompt") {
+      const resolved = resolveParams({ sessionId: s.session ?? "$SESSION" }, run);
+      if (resolved.missing) {
+        skip(`${resolved.missing} has no value`);
+        continue;
+      }
+      run.answer = s.answer;
+      since = run.lines.length;
+      const answer = server.request("session/prompt", { ...resolved.params, prompt: [{ type: "text", text: s.text }] }, DEADLINE.turn);
+      owed.add(answer);
+      // Waited for by `turns` when not here; a stop it ends in shows there.
+      if (s.wait) await answer;
+      else answer.catch(() => {});
     }
-    if (s.step === "send") {
-      // Waited for later, by `turns`; a stop it ends in shows there.
-      prompt(s.text).catch(() => {});
-      run.sentAt = run.lines.length;
+    if (s.step === "wait") {
+      const want = (m) => (s.update ? m.method === "session/update" && m.params?.update?.sessionUpdate === s.update : m.method === s.request);
+      // What came before the wait began counts: look back to the latest prompt.
+      if (s.ms) await new Promise((r) => setTimeout(r, s.ms));
+      else if (!run.lines.slice(since).some((l) => l.from === "server" && want(l.message))) await server.next(want, DEADLINE.wait, s.update ?? s.request);
     }
-    if (s.step === "until") {
-      const from = run.lines.length;
-      // The update may have come before the wait began: look back to the
-      // latest prompt first.
-      const already = run.lines.slice(run.sentAt ?? from).some((l) => l.from === "server" && l.message?.params?.update?.sessionUpdate === s.update);
-      if (!already) await server.next((m) => m.method === "session/update" && m.params?.update?.sessionUpdate === s.update, DEADLINE.until, `a ${s.update}`);
+    if (s.step === "call") {
+      const resolved = resolveParams(s.params, run);
+      if (!offers(run.init, s.method)) skip("the server's initialize answer does not offer it");
+      else if (resolved.missing) skip(`${resolved.missing} has no value`);
+      else if (s.notify) server.notify(s.method, resolved.params);
+      else {
+        const result = s.as ? await createSession(run, server, s.method, resolved.params) : answered(run, await server.request(s.method, resolved.params, DEADLINE.turn), s.method);
+        if (s.method === "session/list" && !Array.isArray(result.sessions)) run.stop("a session list answer without a sessions array, which the recorder cannot redact");
+        // A session the run made (a fork) is its own, under a name.
+        if (s.as && result.sessionId) run.names[s.as] = result.sessionId;
+      }
     }
-    if (s.step === "cancel") server.notify("session/cancel", { sessionId: run.sessionId });
-    if (s.step === "turns") await Promise.all([...owed]);
-    if (s.step === "list") {
-      const listed = await server.request("session/list", { cwd: run.folder });
-      if (listed.error) run.stop(`session/list failed: ${listed.error.message}`);
-      if (!Array.isArray(listed.result?.sessions)) run.stop("a session list answer without a sessions array, which the recorder cannot redact");
+    if (s.step === "change") await changeSetting(run, server, s.setting, s.pick, i);
+    if (s.step === "cancel") {
+      server.notify("session/cancel", { sessionId: run.names.$SESSION });
+      // The protocol: the client answers every request still waiting with
+      // the cancelled outcome.
+      for (const w of run.waiting.splice(0)) answerPermission(run, w.server, w.message, "cancelled");
     }
-    if (s.step === "load") {
-      run.exits.push(await server.end());
-      server = await open(run, run.servers.length + 1, { load: true });
+    if (s.step === "turns") {
+      await Promise.all([...owed]);
+      owed.clear();
+    }
+    if (s.step === "restart") {
+      await server.end();
+      server = await initialize(run);
     }
     if (run.refused) throw new Stop(run.refused);
     // A quiet wait only once nothing is under way: during a turn the server
     // is never quiet, and the next step must land inside it.
-    if (!["send", "until", "cancel"].includes(s.step)) await settle(run);
+    if (s.step !== "wait" && !(s.step === "prompt" && !s.wait) && s.step !== "cancel") await settle(run);
   }
   return server;
 }
 
-// Every session list answer cut to the run's own sessions. Answers the lines
-// and what was dropped.
-export function dropForeignListEntries(lines, sessions) {
-  const listIds = new Set(lines.filter((l) => l.from === "client" && l.message?.method === "session/list").map((l) => `${l.process}:${l.message.id}`));
-  const dropped = [];
-  const kept = lines.map((l) => {
-    const m = l.message;
-    if (l.from !== "server" || m?.method !== undefined || !listIds.has(`${l.process}:${m?.id}`) || !Array.isArray(m?.result?.sessions)) return l;
-    const own = m.result.sessions.filter((s) => sessions.has(s?.sessionId));
-    dropped.push(...m.result.sessions.filter((s) => !sessions.has(s?.sessionId)));
-    return { ...l, message: { ...m, result: { ...m.result, sessions: own } } };
-  });
-  return { lines: kept, dropped };
-}
-
-// The strings a dropped entry carries that are long enough to find again.
-const droppedStrings = (entries) => {
-  const out = new Set();
-  const walk = (v) => {
-    if (typeof v === "string" && v.length >= 4) {
-      out.add(v);
-      out.add(JSON.stringify(v).slice(1, -1));
-    } else if (v && typeof v === "object") Object.values(v).forEach(walk);
-  };
-  entries.forEach(walk);
-  return [...out];
-};
-
-// The variables the server's process does not get: the word, and every key,
-// token or credential, so no sign-in by key rides in on the environment.
-export const KEY_VARIABLE = /API_?KEY|CREDENTIALS|TOKEN/i;
-function serverEnv(env = process.env) {
-  const kept = {};
-  const removed = [];
-  for (const [k, v] of Object.entries(env)) {
-    if (k === WORD.variable) continue;
-    if (KEY_VARIABLE.test(k)) removed.push(k);
-    else kept[k] = v;
-  }
-  return { env: kept, removed: removed.sort() };
-}
-
 // Records `scenario`. Answers the files written, or why nothing was.
-export async function record({ scenario, agy = namedAgy(), wantModel, out, keep = false, quietMs = 2000 }) {
-  const { steps, toolServers = [] } = SCENARIOS[scenario];
+export async function record({ scenario: name, agy = namedAgy(), wantModel, out, keep = false, quietMs = 2000 }) {
+  const scenario = SCENARIOS[name];
+  const { env, removed } = serverEnv(process.env, { minimal: scenario.minimalEnv });
   const made = scratchFolder();
   if (keep) keepFolder(made);
   // The long form of the path (no 8.3 names), as the server reports it.
   const folder = realpathSync.native(made);
-  const { env, removed } = serverEnv();
-  const run = { agy, folder, env, toolServers, wantModel, quietMs, started: Date.now(), lastHeard: Date.now(), lines: [], servers: [], exits: [], sessions: new Set(), permissions: [], refused: null };
+  const run = {
+    agy,
+    folder,
+    env,
+    toolServers: scenario.toolServers ?? [],
+    wantModel,
+    quietMs,
+    started: Date.now(),
+    lastHeard: Date.now(),
+    lines: [],
+    servers: [],
+    exits: [],
+    sessions: new Set(),
+    names: {},
+    skipped: [],
+    waiting: [],
+    creating: false,
+    unclaimed: [],
+    refused: null,
+  };
   let stopped;
   run.stopped = new Promise((resolve) => (stopped = resolve));
   run.stop = (reason) => {
@@ -431,10 +682,15 @@ export async function record({ scenario, agy = namedAgy(), wantModel, out, keep 
   };
   const deadline = setTimeout(() => run.stop("the run's deadline passed"), DEADLINE.run);
   deadline.unref();
+  // The probe's one-shot commands, in the scratch folder with its environment.
+  const commands = (scenario.commands ?? []).map((args) => {
+    const r = runCommand(agy, args, WORD, { cwd: folder, env, timeout: DEADLINE.command });
+    return { args, exit: r.status, signal: r.signal, stdout: r.stdout, stderr: r.stderr };
+  });
   try {
-    const server = await open(run, 1);
-    const last = await play(run, server, steps);
-    run.exits.push(await last.end());
+    const server = await open(run, scenario);
+    const last = await play(run, server, scenario.steps);
+    await last.end();
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
   } finally {
@@ -446,19 +702,23 @@ export async function record({ scenario, agy = namedAgy(), wantModel, out, keep 
   }
 
   const { lines, dropped } = dropForeignListEntries(run.lines, run.sessions);
-  const jsonl = lines.map((l) => JSON.stringify({ ...l, message: redactTiers(l.message) }));
+  const tiers = tierValues(lines.map((l) => l.message));
+  const jsonl = lines.map((l) => replaceAll(JSON.stringify({ ...l, message: redactTiers(l.message) }), tiers));
   const meta = {
     cli: "agy",
     args: ["acp"],
     version: run.version ?? "unknown",
-    scenario,
-    steps,
-    model: run.model,
+    scenario: name,
+    steps: scenario.steps,
+    model: run.model ?? null,
+    skipped: run.skipped,
+    env: scenario.minimalEnv ? "minimal" : "inherited",
     env_removed: removed,
+    commands,
     processes: run.servers.map((s, i) => ({ exit: run.exits[i], stderr: s.stderr })),
     dropped_list_entries: dropped.length,
   };
-  const metaText = JSON.stringify(redactTiers(meta), null, 2) + "\n";
+  const metaText = replaceAll(JSON.stringify(redactTiers(meta), null, 2) + "\n", tiers);
   // A dropped entry's value found in a file, unless the run itself carries
   // it too (its own prompt as a title, its own entry's time): only another
   // session's own values are its to hide.
@@ -468,14 +728,14 @@ export async function record({ scenario, agy = namedAgy(), wantModel, out, keep 
 
   const dir = out ?? join(ROOT, "docs", "briefs", "protocol", "fixtures", "antigravity", run.version ?? "unknown");
   mkdirSync(dir, { recursive: true });
-  const stem = join(dir, `${nextFixtureNumber(dir)}-${scenario}`);
+  const stem = join(dir, `${nextFixtureNumber(dir)}-${name}`);
   const result = writeRecording({ streams: [{ path: `${stem}.jsonl`, lines: jsonl }], others: [{ path: `${stem}.meta.json`, text: metaText }] });
   return { ...result, folder };
 }
 
 // ---- The command line
 
-const USAGE = `usage: node scripts/record-antigravity.mjs <${Object.keys(SCENARIOS).join("|")}> [--model <id>] [--out <dir>] [--keep] [--quiet-ms <ms>]`;
+const USAGE = `usage: node scripts/record-antigravity.mjs <${Object.keys(SCENARIOS).join("|")}> [--model <value>] [--out <dir>] [--keep] [--quiet-ms <ms>]`;
 
 async function main() {
   // The word first: without it nothing starts and nothing is made, whatever

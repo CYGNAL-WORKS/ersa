@@ -1,4 +1,4 @@
-// Tests for record-antigravity.mjs against a stand-in server
+// Tests for record-antigravity.mjs against a stand-in CLI
 // (scripts/fixtures/fake-agy-acp.mjs). They show the recorder refuses the
 // installed CLI without the owner's word, plays each scenario, stops at
 // whatever would reach outside its scratch folder, and writes no email,
@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, cheapestModel, guardOutgoing } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, choose, guardOutgoing, offers } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -29,13 +29,15 @@ const LIMIT_MS = 60_000;
 // stand-in, started by this Node's full path, can start.
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "ersa-agy-test-"));
-  const t = { root, bin: join(root, "bin"), temp: join(root, "temp"), home: join(root, "home"), out: join(root, "out"), log: join(root, "fake.jsonl") };
+  const t = { root, bin: join(root, "bin"), temp: join(root, "temp"), home: join(root, "home"), out: join(root, "out") };
+  // What the stand-in received, and its environment's names.
+  t.log = join(t.home, ".fake-agy", "log.jsonl");
   for (const d of [t.bin, t.temp, t.home]) mkdirSync(d);
   t.done = () => rmSync(root, { recursive: true, force: true });
   return t;
 }
 
-// The environment with no PATH of the test's own and no word.
+// The environment with the test's own PATH, the word and ERSA_AGY taken out.
 function sealed(t) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^path$/i.test(key) || key === WORD.variable || key === "ERSA_AGY") delete env[key];
@@ -61,24 +63,20 @@ function run(t, args, env) {
 }
 
 // A run against the stand-in.
-const record = (t, scenario, extra = {}) => run(t, [scenario, "--out", t.out, "--quiet-ms", "50"], { ...sealed(t), ERSA_AGY: FAKE, FAKE_AGY_LOG: t.log, ...extra });
+const record = (t, scenario, extra = {}) => run(t, [scenario, "--out", t.out, "--quiet-ms", "50"], { ...sealed(t), ERSA_AGY: FAKE, ...extra });
 
-// Every file the run wrote, by its path under --out.
-function written(t) {
-  const files = {};
-  const walk = (dir, prefix) => {
-    for (const f of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
-      if (f.isDirectory()) walk(join(dir, f.name), `${prefix}${f.name}/`);
-      else files[prefix + f.name] = readFileSync(join(dir, f.name), "utf8");
-    }
-  };
-  walk(t.out, "");
-  return files;
-}
+// Every file the run wrote, by its name under --out.
+const written = (t) => Object.fromEntries((existsSync(t.out) ? readdirSync(t.out) : []).map((f) => [f, readFileSync(join(t.out, f), "utf8")]));
 const lines = (files, stem) => files[`${stem}.jsonl`].trim().split("\n").map((l) => JSON.parse(l));
 const meta = (files, stem) => JSON.parse(files[`${stem}.meta.json`]);
-const sent = (ls) => ls.filter((l) => l.from === "client").map((l) => l.message);
+const sent = (ls, process) => ls.filter((l) => l.from === "client" && (process === undefined || l.process === process)).map((l) => l.message);
+// What the client sent, in order. The answer to the server's question goes
+// out as soon as it comes, which may be before or after the next request.
+const methods = (ls, process) => sent(ls, process).filter((m) => !m.error).map((m) => m.method ?? `answer ${m.result.outcome?.optionId ?? m.result.outcome?.outcome}`);
+const errors = (ls) => sent(ls).filter((m) => m.error).map((m) => [String(m.id).replace(/-.*/, ""), m.error.code]);
+const answerTo = (ls, request, process = 1) => ls.find((l) => l.from === "server" && l.process === process && l.message.id === request.id && !l.message.method)?.message;
 const fakeLog = (t) => (existsSync(t.log) ? readFileSync(t.log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+const OPENING = ["initialize", "session/new", "session/set_config_option", "session/set_config_option"];
 
 // ---- The owner's word
 
@@ -119,23 +117,35 @@ test("without the owner's word, the recorder refuses the installed CLI before it
 
 // ---- The scenarios
 
-test("the opening: initialize, a new session in the scratch folder, the cheapest model; both directions with timings", async () => {
+test("probe: a minimal environment, no model set, the session closed and listed, the CLI's version and sign-in status", async () => {
   const t = setup();
   try {
-    const r = await record(t, "opening");
+    const r = await record(t, "probe", { GEMINI_API_KEY: "k", KEEP_OUT: "x" });
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
-    assert.deepEqual(Object.keys(files).sort(), ["00-opening.jsonl", "00-opening.meta.json"]);
-    const ls = lines(files, "00-opening");
-    assert.deepEqual(sent(ls).map((m) => m.method), ["initialize", "session/new", "session/set_model"]);
-    assert.equal(sent(ls)[0].params.protocolVersion, 1);
-    assert.deepEqual(sent(ls)[1].params.mcpServers, []);
-    assert.equal(sent(ls)[2].params.modelId, "gemini-flash-lite");
-    assert.ok(ls.some((l) => l.from === "server" && l.message.params?.update?.sessionUpdate === "available_commands_update"));
+    assert.deepEqual(Object.keys(files).sort(), ["00-probe.jsonl", "00-probe.meta.json"]);
+    const ls = lines(files, "00-probe");
+    // The server's question is answered with an error, never left hanging.
+    assert.deepEqual(methods(ls), ["initialize", "session/new", "session/close", "session/list"]);
+    assert.deepEqual(errors(ls), [["question", -32601]]);
+    // No client capabilities: the CLI does its own file and command work.
+    assert.deepEqual(sent(ls)[0].params.clientCapabilities, {});
     for (const l of ls) assert.ok(Number.isInteger(l.t) && l.process === 1 && ["client", "server"].includes(l.from));
-    const m = meta(files, "00-opening");
-    assert.deepEqual([m.cli, m.args, m.version, m.scenario, m.model, m.dropped_list_entries], ["agy", ["acp"], "9.8.7", "opening", "gemini-flash-lite", 0]);
-    assert.equal(m.processes.length, 1);
+    const m = meta(files, "00-probe");
+    assert.deepEqual([m.cli, m.args, m.version, m.scenario, m.model, m.env], ["agy", ["acp"], "9.8.7", "probe", null, "minimal"]);
+    assert.deepEqual(m.commands.map((c) => [c.args, c.exit]), [[["--version"], 0], [["login", "--status"], 0]]);
+    assert.equal(m.commands[0].stdout.trim(), "9.8.7");
+    assert.ok(m.env_removed.includes("GEMINI_API_KEY") && m.env_removed.includes("KEEP_OUT"));
+    // Every process, the one-shot commands too, got only the minimal
+    // variables, and on Windows those Node's start of a process always adds
+    // (libuv copies them from the parent when they are missing).
+    const ADDED_ON_WINDOWS = ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "USERDOMAIN", "USERNAME", "WINDIR"];
+    const allowed = ["PATH", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ADDED_ON_WINDOWS : [])];
+    const starts = fakeLog(t).filter((e) => e.start);
+    assert.deepEqual(starts.map((e) => e.args), [["--version"], ["login", "--status"], ["acp"]]);
+    // All three in the run's scratch folder.
+    for (const e of starts) assert.match(e.cwd, /[\\/]temp[\\/]ersa-rec-[^\\/]+$/);
+    for (const e of starts) for (const key of e.env) assert.ok(allowed.includes(key.toUpperCase()), key);
     // The scratch folder was removed.
     assert.deepEqual(readdirSync(t.temp), []);
   } finally {
@@ -143,99 +153,129 @@ test("the opening: initialize, a new session in the scratch folder, the cheapest
   }
 });
 
-test("permission: the first request allowed once, the second denied once", async () => {
+test("turn-and-controls: a turn's requests allowed once, then the model, reasoning level and mode changed, a short turn, and /rename", async () => {
   const t = setup();
   try {
-    const r = await record(t, "permission");
+    const r = await record(t, "turn-and-controls");
     assert.equal(r.code, 0, r.stderr);
-    const ls = lines(written(t), "00-permission");
-    const answers = sent(ls).filter((m) => m.method === undefined).map((m) => m.result.outcome);
-    assert.deepEqual(answers, [
-      { outcome: "selected", optionId: "proceed_once" },
-      { outcome: "selected", optionId: "cancel" },
-    ]);
-    assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 2);
+    const files = written(t);
+    const ls = lines(files, "00-turn-and-controls");
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/prompt", "session/prompt"]);
+    const configs = sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
+    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"]]);
+    assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "accept_edits");
+    assert.equal(sent(ls).at(-1).params.prompt[0].text, "/rename Ersa scratch session");
+    assert.ok(ls.some((l) => l.message.params?.update?.sessionUpdate === "session_info_update"));
+    const m = meta(files, "00-turn-and-controls");
+    assert.equal(m.model, "gemini-flash-lite");
+    assert.deepEqual(m.skipped, []);
   } finally {
     t.done();
   }
 });
 
-test("steer: a second message sent while the first turn streams, both answered", async () => {
+test("permissions-and-modes: allowed always, once, rejected once and always; then a write and a command in each mode", async () => {
   const t = setup();
   try {
-    const r = await record(t, "steer");
+    const r = await record(t, "permissions-and-modes");
     assert.equal(r.code, 0, r.stderr);
-    const ls = lines(written(t), "00-steer");
-    const prompts = ls.filter((l) => l.from === "client" && l.message.method === "session/prompt");
-    assert.equal(prompts.length, 2);
+    const ls = lines(written(t), "00-permissions-and-modes");
+    // The stand-in asks in accept edits and plan, and not in auto.
+    assert.deepEqual(methods(ls).filter((m) => m.startsWith("answer")), ["answer always", "answer once", "answer no", "answer never", "answer once", "answer once"]);
+    assert.deepEqual(sent(ls).filter((m) => m.method === "session/set_mode").map((m) => m.params.modeId), ["accept_edits", "auto", "plan"]);
+    assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 7);
+  } finally {
+    t.done();
+  }
+});
+
+test("steer-and-cancel: a message during a turn; a cancel with a permission request waiting, answered cancelled; a cancel while text arrives", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "steer-and-cancel");
+    assert.equal(r.code, 0, r.stderr);
+    const ls = lines(written(t), "00-steer-and-cancel");
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "session/prompt", "session/prompt", "session/cancel", "answer cancelled", "session/prompt", "session/cancel"]);
+    const prompts = sent(ls).filter((m) => m.method === "session/prompt");
     // The second went before the first was answered.
-    const firstAnswer = ls.findIndex((l) => l.from === "server" && l.message.id === prompts[0].message.id);
-    assert.ok(ls.indexOf(prompts[1]) < firstAnswer);
-    assert.ok(ls.some((l) => l.from === "server" && l.message.id === prompts[1].message.id));
+    const index = (message) => ls.findIndex((l) => l.message === message);
+    assert.ok(index(prompts[1]) < index(answerTo(ls, prompts[0])));
+    assert.deepEqual(prompts.map((p) => answerTo(ls, p).result.stopReason), ["end_turn", "end_turn", "cancelled", "cancelled"]);
   } finally {
     t.done();
   }
 });
 
-test("cancel: the turn under way cancelled, and its answer recorded", async () => {
+test("history-and-list: a second process lists in four path forms and none, loads, resumes, forks, renames and deletes only the run's own", async () => {
   const t = setup();
   try {
-    const r = await record(t, "cancel");
-    assert.equal(r.code, 0, r.stderr);
-    const ls = lines(written(t), "00-cancel");
-    const cancel = ls.findIndex((l) => l.from === "client" && l.message.method === "session/cancel");
-    assert.ok(cancel > 0);
-    const prompt = ls.find((l) => l.from === "client" && l.message.method === "session/prompt");
-    assert.deepEqual(ls.find((l) => l.from === "server" && l.message.id === prompt.message.id).message.result, { stopReason: "cancelled" });
-  } finally {
-    t.done();
-  }
-});
-
-test("load: the session loaded in a second process, which replays it", async () => {
-  const t = setup();
-  try {
-    const r = await record(t, "load");
+    const r = await record(t, "history-and-list");
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
-    const ls = lines(files, "00-load");
-    const own = sent(ls).find((m) => m.method === "session/set_model").params.sessionId;
-    const second = ls.filter((l) => l.process === 2 && l.from === "client").map((l) => l.message);
-    assert.deepEqual(second.map((m) => m.method), ["initialize", "session/load"]);
-    assert.equal(second[1].params.sessionId, own);
-    assert.ok(ls.some((l) => l.process === 2 && l.message.params?.update?.sessionUpdate === "user_message_chunk"));
-    assert.equal(meta(files, "00-load").processes.length, 2);
+    const ls = lines(files, "00-history-and-list");
+    const own = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
+    assert.deepEqual(methods(ls, 2), ["initialize", ...Array(5).fill("session/list"), "session/load", "session/resume", "session/prompt", "session/fork", "session/prompt", "session/set_title", "session/set_title", "session/delete", "session/delete", "session/list"]);
+    // The folder's spellings as the server received them (the fixture's are redacted).
+    const lists = fakeLog(t).filter((e) => e.method === "session/list" && e.id !== undefined).slice(0, 5).map((e) => e.params.cwd);
+    const folder = lists[0];
+    assert.match(folder, /ersa-rec-/);
+    if (process.platform === "win32") {
+      assert.deepEqual(lists.slice(1, 4), [folder.replace(/^[A-Z]:/, (d) => d.toLowerCase()), folder.replace(/\\/g, "/"), `/${folder.replace(/\\/g, "/")}`]);
+    }
+    assert.equal(lists[4], undefined);
+    const fork = answerTo(ls, sent(ls, 2).find((m) => m.method === "session/fork"), 2).result.sessionId;
+    assert.notEqual(fork, own);
+    assert.deepEqual(sent(ls, 2).filter((m) => m.method === "session/prompt").map((m) => m.params.sessionId), [own, fork]);
+    assert.deepEqual(sent(ls, 2).filter((m) => m.method === "session/delete").map((m) => m.params.sessionId), [own, fork]);
+    // Each list keeps the run's own entries only; the other folder's is counted.
+    for (const list of sent(ls, 2).filter((m) => m.method === "session/list")) {
+      for (const s of answerTo(ls, list, 2).result.sessions) assert.ok([own, fork].includes(s.sessionId));
+    }
+    const m = meta(files, "00-history-and-list");
+    assert.equal(m.dropped_list_entries, 6);
+    assert.equal(m.processes.length, 2);
   } finally {
     t.done();
   }
 });
 
-test("list: another folder's session dropped and counted; no email, home folder, tier or user name reaches a file", async () => {
+test("a method the server's initialize answer does not offer is skipped, and the fixture says so", async () => {
   const t = setup();
   try {
-    // Keys the server's process must not inherit.
-    const r = await record(t, "list", { GEMINI_API_KEY: "k", GOOGLE_APPLICATION_CREDENTIALS: "c", SOME_TOKEN: "x" });
+    const r = await record(t, "history-and-list", { FAKE_AGY_WITHOUT: "fork,delete" });
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
-    const ls = lines(files, "00-list");
-    const own = sent(ls).find((m) => m.method === "session/set_model").params.sessionId;
-    const list = sent(ls).find((m) => m.method === "session/list");
-    const answer = ls.find((l) => l.from === "server" && l.message.id === list.id);
-    assert.deepEqual(answer.message.result.sessions.map((s) => s.sessionId), [own]);
-    const m = meta(files, "00-list");
-    assert.equal(m.dropped_list_entries, 1);
-    // Named, never with their values.
-    for (const key of ["GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "SOME_TOKEN"]) assert.ok(m.env_removed.includes(key), key);
-    // The tier keeps its shape, with placeholders.
-    const init = ls.find((l) => l.from === "server" && l.message.result?.agentInfo);
-    assert.deepEqual(init.message.result.agentCapabilities._meta.antigravity.userTier, { id: "Example Tier", name: "Example Tier" });
+    const ls = lines(files, "00-history-and-list");
+    assert.ok(!sent(ls).some((m) => ["session/fork", "session/delete"].includes(m.method)));
+    // The prompt to the fork has no fork to go to.
+    assert.equal(sent(ls, 2).filter((m) => m.method === "session/prompt").length, 1);
+    assert.deepEqual(
+      meta(files, "00-history-and-list").skipped.map((s) => s.method ?? s.why),
+      ["session/fork", "$FORK has no value", "session/set_title", "session/delete", "session/delete"],
+    );
+  } finally {
+    t.done();
+  }
+});
+
+test("no email, home folder, tier, other folder's session or user name reaches a file; keys are kept from the server", async () => {
+  const t = setup();
+  try {
+    const env = { GEMINI_API_KEY: "k", GOOGLE_APPLICATION_CREDENTIALS: "c", SOME_TOKEN: "x" };
+    for (const scenario of ["probe", "history-and-list"]) assert.equal((await record(t, scenario, env)).code, 0);
+    const files = written(t);
     const user = userInfo().username;
     for (const [file, text] of Object.entries(files)) {
       for (const s of [...PRIVATE, ...(user.length >= 3 ? [user] : [])]) assert.ok(!text.toLowerCase().includes(s.toLowerCase()), `${file} carries ${s}`);
     }
-    const started = fakeLog(t).find((e) => e.start);
-    for (const key of ["GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "SOME_TOKEN", WORD.variable]) assert.ok(!started.env.includes(key), key);
-    assert.deepEqual(started.args, ["acp"]);
+    // The tier keeps its shape, with placeholders, and its name is replaced
+    // in the sign-in status's text too.
+    const init = lines(files, "01-history-and-list").find((l) => l.from === "server" && l.message.result?.agentInfo);
+    assert.deepEqual(init.message.result.agentCapabilities._meta.antigravity.userTier, { id: "Example Tier", name: "Example Tier" });
+    assert.match(meta(files, "00-probe").commands[1].stdout, /user@example\.com \(Example Tier\)/);
+    const m = meta(files, "01-history-and-list");
+    for (const key of Object.keys(env)) assert.ok(m.env_removed.includes(key), key);
+    for (const start of fakeLog(t).filter((e) => e.start)) for (const key of [...Object.keys(env), WORD.variable]) assert.ok(!start.env.includes(key), key);
   } finally {
     t.done();
   }
@@ -246,17 +286,19 @@ test("list: another folder's session dropped and counted; no email, home folder,
 for (const [misbehave, reason] of [
   ["foreign-session", "a message for a session the run did not create"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)"],
-  ["outside", "a tool call on a path outside the scratch folder"],
+  ["outside-asked", "a permission request naming a path outside the scratch folder"],
+  ["outside-unasked", "a tool call that ran with a location outside the scratch folder"],
 ]) {
   test(`stops at ${reason}, and writes nothing`, async () => {
     const t = setup();
     try {
-      const r = await record(t, "permission", { FAKE_AGY_MISBEHAVE: misbehave });
+      const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave });
       assert.equal(r.code, 1);
       assert.equal(r.stderr.trim(), `stopped, nothing written: ${reason}`);
       assert.ok(!existsSync(t.out));
-      // Nothing more was sent after the stop's cause: no answer allowed it.
-      assert.ok(!fakeLog(t).some((e) => e.result?.outcome?.optionId === "proceed_once"));
+      // A request naming a path outside is denied; nothing is ever allowed.
+      const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
+      assert.deepEqual(answers, misbehave === "outside-asked" ? ["no"] : []);
     } finally {
       t.done();
     }
@@ -266,7 +308,7 @@ for (const [misbehave, reason] of [
 test("stops when the session starts in a mode other than the default, before any prompt", async () => {
   const t = setup();
   try {
-    const r = await record(t, "permission", { FAKE_AGY_MODE: "auto" });
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MODE: "auto" });
     assert.equal(r.code, 1);
     assert.equal(r.stderr.trim(), "stopped, nothing written: the session started in the mode auto, not the default");
     assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"));
@@ -277,28 +319,48 @@ test("stops when the session starts in a mode other than the default, before any
 });
 
 test("the guard refuses to send a sign-in, a key sign-in, a sign-out, another session or folder, or an undeclared tool server", () => {
-  const run = { folder: "C:\\temp\\ersa-rec-1", sessions: new Set(["own"]), toolServers: [], authMethods: [{ id: "google", name: "Sign in with Google" }, { id: "gemini", name: "Use a Gemini API key" }, { id: "env", type: "env_var" }] };
+  const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
+  const run = { folder, sessions: new Set(["own", "own-fork"]), toolServers: [], authMethods: [{ id: "google", name: "Sign in with Google" }, { id: "gemini", name: "Use a Gemini API key" }, { id: "env", type: "env_var" }] };
   const refusal = (method, params) => guardOutgoing({ id: 1, method, params }, run);
   assert.equal(refusal("authenticate", { methodId: "google" }), "a sign-in");
   assert.equal(refusal("authenticate", { methodId: "gemini" }), "a sign-in method that takes a key");
   assert.equal(refusal("authenticate", { methodId: "env" }), "a sign-in method that takes a key");
   assert.equal(refusal("authenticate", { methodId: "api-key" }), "a sign-in method that takes a key");
   assert.equal(refusal("logout", {}), "a sign-out");
-  assert.equal(refusal("session/delete", { sessionId: "own" }), "a method the recorder does not send (session/delete)");
-  assert.equal(refusal("session/prompt", { sessionId: "theirs", prompt: [] }), "a session the run did not create");
-  assert.equal(refusal("session/load", { sessionId: "theirs", cwd: run.folder, mcpServers: [] }), "a session the run did not create");
-  assert.equal(refusal("session/list", { cwd: "C:\\Users\\pat.owner" }), "a folder other than the run's scratch folder");
-  assert.equal(refusal("session/new", { cwd: run.folder, mcpServers: [{ name: "x", command: "x", args: [], env: [] }] }), "a tool server the scenario did not declare");
-  assert.equal(refusal("session/new", { cwd: "/C:/temp/ersa-rec-1", mcpServers: [] }), process.platform === "win32" ? null : "a folder other than the run's scratch folder");
-  assert.equal(refusal("session/prompt", { sessionId: "own", prompt: [] }), null);
+  assert.equal(refusal("session/set_model", { sessionId: "own" }), "a method the recorder does not send (session/set_model)");
+  // A session of an earlier run, or of anyone else, is never the run's; a
+  // fork the run made is.
+  for (const method of ["session/load", "session/resume", "session/fork", "session/delete", "session/set_title", "session/close", "session/prompt", "session/set_mode", "session/set_config_option"]) {
+    assert.equal(refusal(method, { sessionId: "theirs", cwd: folder, mcpServers: [] }), "a session the run did not create", method);
+    assert.equal(refusal(method, { sessionId: "own-fork", cwd: folder, mcpServers: [] }), null, method);
+  }
+  assert.equal(refusal("session/list", { cwd: process.platform === "win32" ? "C:\\Users\\pat.owner" : "/home/pat" }), "a folder other than the run's scratch folder");
+  assert.equal(refusal("session/list", {}), null);
+  assert.equal(refusal("session/new", { cwd: folder, mcpServers: [{ name: "x", command: "x", args: [], env: [] }] }), "a tool server the scenario did not declare");
+  if (process.platform === "win32") for (const cwd of ["c:\\temp\\ersa-rec-1", "C:/temp/ersa-rec-1", "/C:/temp/ersa-rec-1"]) assert.equal(refusal("session/list", { cwd }), null, cwd);
 });
 
-test("the cheapest model: the one named if offered, else flash lite, else flash, else none", () => {
-  const models = (...ids) => ({ availableModels: ids.map((modelId) => ({ modelId, name: modelId })) });
-  assert.equal(cheapestModel(models("pro", "x-flash", "x-flash-lite"), undefined), "x-flash-lite");
-  assert.equal(cheapestModel(models("pro", "x-flash"), undefined), "x-flash");
-  assert.equal(cheapestModel(models("pro"), undefined), null);
-  assert.equal(cheapestModel(models("pro", "x-flash"), "pro"), "pro");
-  assert.equal(cheapestModel(models("pro"), "missing"), null);
-  assert.equal(cheapestModel(undefined, undefined), null);
+test("the cheapest model and lowest reasoning level, the next of each, and a mode, from what the session lists", () => {
+  const select = (category, currentValue, values) => ({ id: category, category, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
+  const state = (model, thought) => ({
+    configOptions: [select("model", model, ["pro", "x-flash", "x-flash-lite"]), select("thought_level", thought, ["High", "Medium", "Low"])],
+    modes: { currentModeId: "default", availableModes: [{ id: "default" }, { id: "acceptEdits", name: "Accept edits" }, { id: "plan" }] },
+  });
+  assert.deepEqual(choose("model", "lowest", state("pro", "High")), { method: "session/set_config_option", configId: "model", value: "x-flash-lite" });
+  assert.equal(choose("model", "next", state("x-flash-lite", "Low")).value, "x-flash");
+  assert.equal(choose("model", "lowest", state("pro", "High"), "pro").value, "pro");
+  assert.equal(choose("model", "lowest", state("pro", "High"), "missing"), null);
+  assert.equal(choose("thought_level", "lowest", state("pro", "High")).value, "Low");
+  assert.equal(choose("thought_level", "next", state("pro", "Low")).value, "Medium");
+  assert.deepEqual(choose("mode", "accept_edits", state("pro", "Low")), { method: "session/set_mode", value: "acceptEdits" });
+  assert.equal(choose("mode", "auto", state("pro", "Low")), null);
+  assert.equal(choose("model", "lowest", { configOptions: [select("model", "pro", ["pro"])] }), null);
+  assert.equal(choose("thought_level", "lowest", {}), null);
+});
+
+test("a method is offered by the initialize answer's capability, or always for the core ones", () => {
+  const init = { agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, fork: {} } } };
+  for (const [method, offered] of [["session/load", true], ["session/list", true], ["session/fork", true], ["session/resume", false], ["session/delete", false], ["session/set_title", false], ["session/close", false], ["session/prompt", true]]) {
+    assert.equal(offers(init, method), offered, method);
+  }
 });

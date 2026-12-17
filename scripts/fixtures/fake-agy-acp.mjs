@@ -1,16 +1,20 @@
-// A stand-in for `agy acp`, Antigravity's Agent Client Protocol server, for
-// record-antigravity.test.mjs. It speaks enough of the protocol to play the
-// recorder's scenarios and carries what the recorder must keep out of a
-// fixture: an email, a home folder, the plan's tier, and another folder's
-// session in every session list. It shows nothing of what the real CLI does,
-// which the recordings under docs/briefs/protocol/fixtures/antigravity/ show.
+// A stand-in for the Antigravity CLI, for record-antigravity.test.mjs: `acp`
+// speaks enough of the Agent Client Protocol to play the recorder's
+// scenarios; `--version` and `login --status` answer as one-shot commands.
+// It carries what the recorder must keep out of a fixture: an email, a home
+// folder, the plan's tier, and another folder's session in every session
+// list. It shows nothing of what the real CLI does, which the recordings
+// under docs/briefs/protocol/fixtures/antigravity/ show.
 //
-// FAKE_AGY_LOG: a file to append each message it receives to, after a first
-// line naming its arguments and its environment's variable names.
+// It appends each message it receives to <home>/.fake-agy/log.jsonl, after a
+// first line naming its arguments, its folder and its environment's variable names: the
+// home folder reaches it even in a minimal environment.
+// FAKE_AGY_WITHOUT: session capabilities it does not offer (`fork,delete`).
+// FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
-// `outside` (a permission request for a file outside the session's folder).
-// FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
+// `outside-asked` (a permission request for a command naming a file outside
+// the session's folder), `outside-unasked` (a tool call that ran on one).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { randomUUID } from "node:crypto";
@@ -18,20 +22,32 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const LOG = process.env.FAKE_AGY_LOG;
 const MISBEHAVE = process.env.FAKE_AGY_MISBEHAVE ?? "";
-const log = (entry) => LOG && appendFileSync(LOG, JSON.stringify(entry) + "\n");
-log({ start: true, args: process.argv.slice(2), env: Object.keys(process.env) });
+const args = process.argv.slice(2);
+mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
+const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
+log({ start: true, args, cwd: process.cwd(), env: Object.keys(process.env) });
+
+if (args[0] === "--version") {
+  console.log("9.8.7");
+  process.exit(0);
+}
+if (args[0] === "login" && args[1] === "--status") {
+  console.log("Signed in as pat.owner@gmail.com (Google AI Pro)");
+  process.exit(0);
+}
 
 const STORE = join(homedir(), ".fake-agy", "sessions.json");
 // Another folder's session, which every list returns whatever folder it is
 // asked for, as the real server did in a research run.
 const FOREIGN = { sessionId: "f0f0f0f0-1111-4222-8333-444444444444", cwd: "C:\\Users\\pat.owner\\farm", title: "Turnip ledger plan", updatedAt: "2026-12-01T09:00:00Z" };
 const sessions = () => (existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : []);
+const find = (id) => sessions().find((s) => s.sessionId === id);
 function save(session) {
   mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
   writeFileSync(STORE, JSON.stringify([...sessions().filter((s) => s.sessionId !== session.sessionId), session]));
 }
+const remove = (id) => writeFileSync(STORE, JSON.stringify(sessions().filter((s) => s.sessionId !== id)));
 
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 const update = (sessionId, update) => send({ method: "session/update", params: { sessionId, update } });
@@ -47,22 +63,23 @@ function ask(method, params) {
   return new Promise((resolve) => waiting.set(id, resolve));
 }
 
-const MODELS = {
-  currentModelId: "gemini-pro",
-  availableModels: [
-    { modelId: "gemini-pro", name: "Gemini Pro" },
-    { modelId: "gemini-flash-lite", name: "Gemini Flash Lite" },
-  ],
-};
-const MODES = { currentModeId: process.env.FAKE_AGY_MODE ?? "default", availableModes: ["default", "accept-edits", "auto", "plan"].map((id) => ({ id, name: id })) };
+const select = (id, category, currentValue, values) => ({ id, name: id, category, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
+const configOptions = (s) => [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite"]), select("thinking", "thought_level", s.thinking ?? "high", ["high", "medium", "low"])];
+const modes = (s) => ({ currentModeId: s.mode ?? process.env.FAKE_AGY_MODE ?? "default", availableModes: ["default", "accept_edits", "auto", "plan"].map((id) => ({ id, name: id })) });
+const PERMISSION_OPTIONS = [
+  { optionId: "once", name: "Allow once", kind: "allow_once" },
+  { optionId: "always", name: "Always allow", kind: "allow_always" },
+  { optionId: "no", name: "Deny", kind: "reject_once" },
+  { optionId: "never", name: "Never allow", kind: "reject_always" },
+];
 
 // The turn under way in each session: its prompt request's id, and whether
-// it was cancelled or steered.
+// it was cancelled or steered, and the permission it waits on.
 const turns = new Map();
 
 async function prompt(id, { sessionId, prompt }) {
   const text = prompt.map((b) => b.text ?? "").join("");
-  const session = sessions().find((s) => s.sessionId === sessionId);
+  let session = find(sessionId);
   save({ ...session, title: session.title ?? text.slice(0, 30), history: [...(session.history ?? []), text] });
   // A message during a turn steers it: the turn under way ends at once.
   const previous = turns.get(sessionId);
@@ -77,28 +94,33 @@ async function prompt(id, { sessionId, prompt }) {
     if (!turn.steered) send({ id, result: { stopReason } });
   };
 
-  if (MISBEHAVE === "tool-server") {
-    update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-1", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
-  }
-  const command = /`(echo [^`]+)`/.exec(text)?.[1];
-  if (command) {
-    const outside = MISBEHAVE === "outside";
-    const toolCall = outside
-      ? { toolCallId: "call-2", title: "Write id_rsa", kind: "edit", status: "pending", rawInput: { path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }, locations: [{ path: "/C:/Users/pat.owner/.ssh/id_rsa" }] }
-      : { toolCallId: "call-2", title: command, kind: "execute", status: "pending", rawInput: { command } };
-    update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
-    const answer = await ask("session/request_permission", {
-      sessionId,
-      toolCall,
-      options: [
-        { optionId: "proceed_once", name: "Allow", kind: "allow_once" },
-        { optionId: "cancel", name: "Deny", kind: "reject_once" },
-      ],
-    });
-    const allowed = answer.result?.outcome?.optionId === "proceed_once";
-    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "call-2", status: allowed ? "completed" : "failed", rawOutput: allowed ? { output: command.slice(5) } : undefined });
-    chunk(sessionId, allowed ? `It printed ${command.slice(5)}.` : "The command was denied.");
+  if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
+  if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "/C:/Users/pat.owner/.ssh/id_rsa" }] });
+
+  const rename = /^\/rename (.+)$/.exec(text)?.[1];
+  if (rename) {
+    save({ ...find(sessionId), title: rename });
+    update(sessionId, { sessionUpdate: "session_info_update", title: rename });
     return end("end_turn");
+  }
+  for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
+    update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
+  }
+  for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
+    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: "type C:\\Users\\pat.owner\\.ssh\\id_rsa" } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
+    update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+    session = find(sessionId);
+    // An answer "always" or "never" holds for the same command after.
+    const remembered = session.always?.[command];
+    let allowed = session.mode === "auto" || remembered === "always";
+    if (!allowed && remembered !== "never") {
+      const answer = ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
+      const outcome = (await answer).result?.outcome;
+      if (outcome?.outcome === "cancelled" || turn.cancelled) return end("cancelled");
+      allowed = outcome.optionId === "once" || outcome.optionId === "always";
+      if (["always", "never"].includes(outcome.optionId)) save({ ...find(sessionId), always: { ...find(sessionId).always, [command]: outcome.optionId } });
+    }
+    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" });
   }
   if (/count/i.test(text)) {
     for (let n = 1; n <= 40; n++) {
@@ -109,7 +131,7 @@ async function prompt(id, { sessionId, prompt }) {
     return end(turn.cancelled ? "cancelled" : "end_turn");
   }
   chunk(sessionId, /done/i.test(text) ? "done" : "hello");
-  update(sessionId, { sessionUpdate: "session_info_update", title: "A scratch session" });
+  update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
 }
 
@@ -131,6 +153,9 @@ function handle(message) {
             loadSession: true,
             promptCapabilities: { image: true, audio: true },
             mcpCapabilities: { http: true },
+            // FAKE_AGY_WITHOUT: capabilities it does not offer, comma-separated.
+            sessionCapabilities: Object.fromEntries(["list", "resume", "fork", "close", "delete", "title"].filter((c) => !(process.env.FAKE_AGY_WITHOUT ?? "").split(",").includes(c)).map((c) => [c, {}])),
+            auth: { logout: {} },
             _meta: { antigravity: { userTier: { id: "g1-pro", name: "Google AI Pro" }, account: "pat.owner@gmail.com", configDir: "C:\\Users\\pat.owner\\.antigravity" } },
           },
           authMethods: [
@@ -139,16 +164,29 @@ function handle(message) {
           ],
         },
       });
-    case "session/new": {
+    case "session/new":
+    case "session/fork": {
       const sessionId = randomUUID();
-      save({ sessionId, cwd: params.cwd, updatedAt: "2026-12-16T10:00:00Z" });
-      send({ id, result: { sessionId, models: MODELS, modes: MODES } });
-      update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "help", description: "Help" }] });
+      const from = method === "session/fork" ? find(params.sessionId) : {};
+      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z" });
+      // The command list before the answer that names the session.
+      update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
+      send({ id, result: { sessionId, configOptions: configOptions({}), modes: modes({}) } });
+      // A question the client does not serve.
+      send({ id: `question-${sessionId}`, method: "_fake/question", params: { sessionId } });
       if (MISBEHAVE === "foreign-session") chunk(FOREIGN.sessionId, "hello from elsewhere");
       return;
     }
-    case "session/set_model":
-      return send({ id, result: {} });
+    case "session/set_config_option": {
+      const session = find(params.sessionId);
+      const next = { ...session, [params.configId]: params.value };
+      save(next);
+      return send({ id, result: { configOptions: configOptions(next) } });
+    }
+    case "session/set_mode":
+      save({ ...find(params.sessionId), mode: params.modeId });
+      send({ id, result: {} });
+      return update(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: params.modeId });
     case "session/prompt":
       return void prompt(id, params);
     case "session/cancel": {
@@ -156,17 +194,28 @@ function handle(message) {
       if (turn) turn.cancelled = true;
       return;
     }
-    case "session/load": {
-      const session = sessions().find((s) => s.sessionId === params.sessionId);
+    case "session/load":
+    case "session/resume": {
+      const session = find(params.sessionId);
       if (!session) return send({ id, error: { code: -32002, message: "Session not found" } });
-      for (const text of session.history ?? []) {
-        update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
-        chunk(session.sessionId, "hello");
+      if (method === "session/load") {
+        for (const text of session.history ?? []) {
+          update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+          chunk(session.sessionId, "hello");
+        }
       }
-      return send({ id, result: { models: MODELS, modes: MODES } });
+      return send({ id, result: { configOptions: configOptions(session), modes: modes(session) } });
     }
+    case "session/close":
+      return send({ id, result: {} });
+    case "session/delete":
+      remove(params.sessionId);
+      return send({ id, result: {} });
+    case "session/set_title":
+      save({ ...find(params.sessionId), title: params.title });
+      return send({ id, result: { title: params.title } });
     case "session/list":
-      return send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title, updatedAt })), FOREIGN] } });
+      return send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
     default:
       return send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
   }

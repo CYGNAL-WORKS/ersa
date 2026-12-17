@@ -60,6 +60,13 @@ export function startProcess(cli, args, word, { cwd, env = process.env } = {}) {
   return child;
 }
 
+// A one-shot command of `cli` that starts no session (`--version`, a sign-in
+// status), run to its end within `timeout`, then stopped.
+export function runCommand(cli, args, word, { cwd, env = process.env, timeout = 60_000 } = {}) {
+  const [exe, exeArgs] = commandFor(cli, word);
+  return spawnSync(exe, [...exeArgs, ...args], { cwd, encoding: "utf8", env: withoutOwnerWord(env, word), windowsHide: true, timeout, stdio: ["ignore", "pipe", "pipe"] });
+}
+
 // `promise`'s value, or null after `ms`. The timer goes either way, so a wait
 // that ended never keeps the recorder's process alive.
 export function within(promise, ms) {
