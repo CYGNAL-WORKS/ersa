@@ -257,22 +257,24 @@ test("history-and-list: a second process lists in four path forms and none, load
 });
 
 test("a prompt to a session this process has not put on the cheapest model and lowest level is refused", async () => {
-  const t = setup();
-  // A scenario that forgets, run in this process.
-  SCENARIOS.forgetful = { steps: [{ step: "change", setting: "model", pick: "next" }, { step: "prompt", text: "hi", wait: true }] };
-  const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
-  const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
-  try {
-    Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
-    const result = await recordHere({ scenario: "forgetful", agy: FAKE, out: t.out, quietMs: 50 });
-    assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level");
-    assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"));
-    assert.ok(!existsSync(t.out));
-  } finally {
-    delete SCENARIOS.forgetful;
-    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-    t.done();
+  // Scenarios that forget, one for the model and one for the level, run in this process.
+  for (const setting of ["model", "thought_level"]) {
+    const t = setup();
+    SCENARIOS.forgetful = { steps: [{ step: "change", setting, pick: "next" }, { step: "prompt", text: "hi", wait: true }] };
+    const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
+    const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+    try {
+      Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
+      const result = await recordHere({ scenario: "forgetful", agy: FAKE, out: t.out, quietMs: 50 });
+      assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level", setting);
+      assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"), setting);
+      assert.ok(!existsSync(t.out), setting);
+    } finally {
+      delete SCENARIOS.forgetful;
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+      t.done();
+    }
   }
 });
 
