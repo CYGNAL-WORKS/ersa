@@ -2,7 +2,7 @@
 // Claude Code PreToolUse hook on Bash and PowerShell: refuses a command that
 // opens through the Windows shell, runs a package it may download (`npx`),
 // installs packages online (CLAUDE.md, Stack), or sets the variable that lets
-// a live check run the owner's real Claude Code, which only he sets
+// a live check run the owner's real backend, which only he sets
 // (docs/agents/live-checks.md). Every command a session runs, runs on the
 // owner's machine; a launcher given a bad argument puts a dialog on his screen.
 //
@@ -30,15 +30,16 @@ const NPX =
 const INSTALL =
   "installs packages online. Install the interface's packages with `node scripts/install-packages.mjs` from the repository root, which installs offline; installing online is the owner's call.";
 
-const OWNER_ONLY = "ERSA_OWNER_ALLOWS_REAL_CLAUDE";
-const REAL_CLAUDE =
-  `sets ${OWNER_ONLY}, which only the owner sets, for one run of a check on his real Claude Code (docs/agents/live-checks.md). ` +
+// The owner's word for a run on a real backend: any name under this prefix, one per backend.
+const OWNER_ONLY = "ERSA_OWNER_ALLOWS_REAL_[A-Z0-9_]+";
+const realBackend = (name) =>
+  `sets ${name}, which only the owner sets, for one run on the real backend (docs/agents/live-checks.md). ` +
   "Leave that run to him and say so in the pull request's Evidence. A command that only names it runs: search for the name alone, and put a commit message that shows it set in a file (`git commit -F <file>`).";
 
 // The ways a command sets it: an assignment (`X=1`, `export X=1`, `env "X=1"`,
 // `$env:X = 1`, `process.env.X = 1`, `process.env["X"] = 1`), an object key
 // (`{ ...process.env, X: "1" }`), or a command that takes the name and sets it.
-const N = String.raw`\b${OWNER_ONLY}\b`;
+const N = String.raw`\b(${OWNER_ONLY})\b`;
 const SETS = [
   new RegExp(String.raw`${N}['"\]}]*\s*=(?!=)`),
   new RegExp(String.raw`(?<!env:)${N}['"]?\s*:(?!:)`, "i"),
@@ -108,7 +109,10 @@ function name(word) {
 
 /** Why the command may not run, or null when it may. */
 export function refusal(command) {
-  if (SETS.some((sets) => sets.test(String(command)))) return `Blocked: the command ${REAL_CLAUDE}`;
+  for (const sets of SETS) {
+    const found = sets.exec(String(command));
+    if (found) return `Blocked: the command ${realBackend(found[1])}`;
+  }
   for (const text of commandTexts(String(command))) {
     for (const segment of code(text).split(/&&|\|\||[;&|\n(){}]/)) {
       // Leading `VAR=value` assignments are not the command.
