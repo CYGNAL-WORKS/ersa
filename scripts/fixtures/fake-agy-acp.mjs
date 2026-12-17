@@ -17,6 +17,7 @@
 // `login-hangs` (a status command that never ends), `foreign-on-load`
 // (an update for another session once a process loads one), `acp-undeclared`
 // (an `mcp/message` for a tool server the client did not declare),
+// `foreign-question` (a question for another session),
 // `no-elicitation` (a question asked in plain text whatever the client declared), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
 // the session's folder), `outside-unasked` (a tool call that ran on one).
@@ -27,6 +28,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Read from <home>/.fake-agy/misbehave when the variable cannot reach it (a
 // minimal environment).
@@ -141,6 +143,8 @@ async function prompt(id, { sessionId, prompt }) {
     return send({ id, error: { code: -32602, message: "Image too large" } });
   }
   const text = prompt.map((b) => b.text ?? "").join("");
+  // Whether each link names something that is there.
+  for (const b of prompt) if (b.type === "resource_link") log({ link: b.uri, exists: existsSync(fileURLToPath(b.uri)) });
   let session = find(sessionId);
   save({ ...session, title: session.title ?? text.slice(0, 30), history: [...(session.history ?? []), text] });
   // A message during a turn steers it: the turn under way ends at once.
@@ -162,7 +166,7 @@ async function prompt(id, { sessionId, prompt }) {
   if (/between red and blue/.test(text)) {
     if (clientCapabilities.elicitation?.form && MISBEHAVE !== "no-elicitation") {
       const answer = await ask("elicitation/create", {
-        sessionId,
+        sessionId: MISBEHAVE === "foreign-question" ? FOREIGN.sessionId : sessionId,
         mode: "form",
         message: "Red or blue?",
         requestedSchema: { type: "object", properties: { colour: { type: "string", title: "Colour", enum: ["red", "blue"] } }, required: ["colour"] },

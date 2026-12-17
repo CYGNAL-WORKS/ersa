@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, answerQuestion, choose, guardOutgoing, offers } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -451,6 +451,8 @@ test("question-and-attachments: the question answered by request, links into the
     assert.match(received[2].uri, /^file:\/\/.*ersa-rec-[^/]+\/note\.txt$/);
     assert.match(received[3].uri, /^file:\/\/.*ersa-rec-[^/]+\/sub$/);
     assert.equal(received[4].resource.text, "Notes for the scratch folder.\n");
+    // Both were there for the server to read.
+    assert.deepEqual(fakeLog(t).filter((e) => e.link).map((e) => e.exists), [true, true]);
     // The big picture was refused, the run went on to the GIF, and no file holds it whole.
     const big = sent(ls).filter((m) => m.method === "session/prompt")[2];
     assert.equal(answerTo(ls, big).error.message, "Image too large");
@@ -510,6 +512,38 @@ test("open-elsewhere: a stop with both processes up ends both, and writes nothin
     assert.equal(pids.length, 2);
     assert.deepEqual(await outliving(pids), []);
   } finally {
+    t.done();
+  }
+});
+
+test("a question for another session stops the run, and writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "question-and-attachments", { FAKE_AGY_MISBEHAVE: "foreign-question" });
+    assert.equal(r.code, 1);
+    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.ok(!fakeLog(t).some((e) => e.result?.action));
+    assert.ok(!existsSync(t.out));
+  } finally {
+    t.done();
+  }
+});
+
+test("a stop ends both processes at once, before the run returns", async () => {
+  const t = setup();
+  // The run, in this process: its exit's cleanup cannot stand in for the stop.
+  const names = ["ERSA_AGY", "FAKE_AGY_MISBEHAVE", "HOME", "USERPROFILE"];
+  const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, { FAKE_AGY_MISBEHAVE: "foreign-on-load", HOME: t.home, USERPROFILE: t.home });
+    const result = await recordHere({ scenario: "open-elsewhere", agy: FAKE, out: t.out, quietMs: 50 });
+    assert.equal(result.refused, "a message for a session the run did not create");
+    const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await outliving(pids), []);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
     t.done();
   }
 });
