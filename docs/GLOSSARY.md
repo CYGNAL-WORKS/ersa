@@ -124,6 +124,6 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Daily build**: the Ersa the owner installs and uses every day: an unsigned installer built locally from `main`, running on its own endpoint label and data folder so development builds and live checks never touch it (ADR 0035). *Not: release, production build.*
 - **Reviewer agent**: an agent the merge review runs on one diff for one concern (Spec, Code or Design) that reports only findings it confirmed.
 - **Ticket**: an ephemeral unit of implementation work sized to one fresh agent context, derived from a brief.
-- **Planning pass**: work that settles what is to be built, by a session or fresh agent that is not building it: a new brief, a breakdown into tickets, or a change to an existing requirement or to a design several tickets share (ADR 0054).
+- **Planning pass**: work that settles what is to be built, by a session that is not building it: a new brief, a breakdown into tickets, or a change to an existing requirement or to a design several tickets share (ADR 0054).
 - **Planning session**: a session doing a planning pass. It says what the session is doing, not what it may edit.
 - **Implementing session**: a session building a ticket. It adds to a brief what the brief is silent on, and sends what it finds wrong to the inbox.

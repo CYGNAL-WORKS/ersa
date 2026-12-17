@@ -5,7 +5,7 @@ description: Build any change to Ersa end to end, from a GitHub issue or a reque
 
 # Implement a ticket
 
-You are building one change, usually unattended. Docket reviews every head of your pull request and merges it when clean (ADR 0030); your job is a change built on checked assumptions, then fixing what the review finds. Nobody is there to answer a question: decide every call `CLAUDE.md` (Decide the details) leaves to you, and record it as `docs/briefs/INBOX.md` says.
+You are an implementing session, usually unattended. Docket reviews every head of your pull request and merges it when clean (ADR 0030); your job is a change built on checked assumptions, then fixing what the review finds. Nobody is there to answer a question: decide every call `CLAUDE.md` (Decide the details) leaves to you, and record it as `docs/briefs/INBOX.md` says.
 
 ## 1. Orient
 
@@ -20,13 +20,13 @@ You are building one change, usually unattended. Docket reviews every head of yo
 
 A code change you estimate at under 50 lines, tests included, skips the plan and its check, unless it touches Core, an adapter, a protocol, a hook, or anything that deletes or migrates a person's data. Its pull request's **Assumptions** says "Small change, no plan". When it outgrows that, write the plan then. Everything else here applies to it as to any change.
 
-Before writing code, write the plan to `.scratch/plan.md`. It opens with what the work is for, what it won't touch and what done is. Then come every item the issue asks for (each requirement, Area line, roll-up item, `Retires:` line and Done-when line) in build order, with its test seam and each value and fallback it names (a limit, a default, a count, an "else") beside the assertion that will pin it and the fake's answer that reaches it. A line that says something stays the same names its value on `main` now, and its test pins that exact value. Then the code you will reuse, and an **Assumptions** list: every reading of a requirement whose words allow another, every behavior of a peer you rely on (the Claude CLI, git, the operating system, CI's cache, which restores `target/` between runs), each value you pick that no brief names, and what the code you reuse does.
+Before writing code, write the plan `CLAUDE.md` asks for to `.scratch/plan.md`. After its three opening lines come every item the issue asks for (each requirement, Area line, roll-up item, `Retires:` line and Done-when line) in build order, with its test seam and each value and fallback it names (a limit, a default, a count, an "else") beside the assertion that will pin it and the fake's answer that reaches it. A line that says something stays the same names its value on `main` now, and its test pins that exact value. Then the code you will reuse, and an **Assumptions** list: every reading of a requirement whose words allow another, every behavior of a peer you rely on (the Claude CLI, git, the operating system, CI's cache, which restores `target/` between runs), each value you pick that no brief names, and what the code you reuse does.
 
 For a change to the interface, the plan also lists every element the change adds, removes or resizes, and for each: how it arrives and leaves and how the space around it changes (`docs/design/DESIGN.md`), where focus goes from each place that opens or closes it, how its busy state looks with focus on it, which look wins where two states meet (hover on a selected row), and the gallery scene for each state in both themes. It says what each value the Interface keeps does when the connection to Core drops, comes back, or reaches a Core that restarted.
 
 A plan over about 500 changed lines, tests included, splits only as `docs/agents/cut-tickets.md` says: tell the session that started you, if one did, then build the first slice; when it can't split that way, build it whole.
 
-Write an issue to `.scratch/issue.md` with step 1's command, comments included, then start the `assumption-checker` agent in a fresh context with the checkout's path, the plan file and the issue file, never your reasoning about them. It reports each assumption as holds, false or open.
+Write the issue to `.scratch/issue.md` with step 1's command, comments included, then start the `assumption-checker` agent in a fresh context with the checkout's path, the plan file and the issue file, never your reasoning about them. It reports each assumption as holds, false or open.
 
 - **False**: change the plan. When the plan was right and a brief is wrong, treat it as open.
 - **Open** where a brief is silent: decide, and write it in the brief with its test (`docs/agents/briefs.md`, Changing a brief). Open where a brief is wrong, on a point the owner's request does not settle: pick the most reasonable answer and carry on, as an inbox line (`docs/briefs/INBOX.md`).

@@ -30,7 +30,7 @@ Docket runs the merge review and the merge gate on the owner's machine, on each 
 
 ## Resolve inbox entries
 
-A planning pass for a ticket is a commit on its branch, its subject starting `Planning:`, by a session or fresh agent that is not building the ticket. Settle each entry or finding as `CLAUDE.md` (Decide the details) says, after searching the ADR index and `docs/design/` for a decision that already settles it, and record the call in the brief's Changes line. A call of yours that changes what a pushed pass says goes to the planning session in the same turn as to the implementing session. One pass at a time on a brief: a second waits for the first to push, or goes to the session running it. A planning session the app no longer finds is gone: give its pass, the same turn, to an idle session with room, else start or propose one.
+A planning pass for a ticket is a commit on its branch, its subject starting `Planning:`, by a session that is not building the ticket. Settle each entry or finding as `CLAUDE.md` (Decide the details) says, after searching the ADR index and `docs/design/` for a decision that already settles it, and record the call in the brief's Changes line. A call of yours that changes what a pushed pass says goes to the planning session in the same turn as to the implementing session. One pass at a time on a brief: a second waits for the first to push, or goes to the session running it. A planning session the app no longer finds is gone: give its pass, the same turn, to an idle session with room, else start or propose one.
 
 Run a pass at once in each case:
 
