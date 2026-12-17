@@ -532,10 +532,11 @@ test("a question for another session stops the run, and writes nothing", async (
 test("a stop ends both processes at once, before the run returns", async () => {
   const t = setup();
   // The run, in this process: its exit's cleanup cannot stand in for the stop.
-  const names = ["ERSA_AGY", "FAKE_AGY_MISBEHAVE", "HOME", "USERPROFILE"];
+  const names = ["ERSA_AGY", "FAKE_AGY_MISBEHAVE", "HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
   const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
   try {
-    Object.assign(process.env, { FAKE_AGY_MISBEHAVE: "foreign-on-load", HOME: t.home, USERPROFILE: t.home });
+    // The scratch folder too goes in the test's own temp folder.
+    Object.assign(process.env, { FAKE_AGY_MISBEHAVE: "foreign-on-load", HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
     const result = await recordHere({ scenario: "open-elsewhere", agy: FAKE, out: t.out, quietMs: 50 });
     assert.equal(result.refused, "a message for a session the run did not create");
     const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
