@@ -117,7 +117,7 @@ test("without the owner's word, the recorder refuses the installed CLI before it
 
 // ---- The scenarios
 
-test("probe: a minimal environment, no model set, the session closed and listed, the CLI's version and sign-in status", async () => {
+test("probe: a minimal environment, the session closed and listed, the CLI's version and sign-in status", async () => {
   const t = setup();
   try {
     const r = await record(t, "probe", { GEMINI_API_KEY: "k", KEEP_OUT: "x" });
@@ -126,23 +126,25 @@ test("probe: a minimal environment, no model set, the session closed and listed,
     assert.deepEqual(Object.keys(files).sort(), ["00-probe.jsonl", "00-probe.meta.json"]);
     const ls = lines(files, "00-probe");
     // The server's question is answered with an error, never left hanging.
-    assert.deepEqual(methods(ls), ["initialize", "session/new", "session/close", "session/list"]);
+    assert.deepEqual(methods(ls), [...OPENING, "session/close", "session/list"]);
     assert.deepEqual(errors(ls), [["question", -32601]]);
     // No client capabilities: the CLI does its own file and command work.
     assert.deepEqual(sent(ls)[0].params.clientCapabilities, {});
     for (const l of ls) assert.ok(Number.isInteger(l.t) && l.process === 1 && ["client", "server"].includes(l.from));
     const m = meta(files, "00-probe");
-    assert.deepEqual([m.cli, m.args, m.version, m.scenario, m.model, m.env], ["agy", ["acp"], "9.8.7", "probe", null, "minimal"]);
+    assert.deepEqual([m.cli, m.args, m.version, m.scenario, m.model, m.env], ["agy", ["acp"], "9.8.7", "probe", "gemini-flash-lite", "minimal"]);
     assert.deepEqual(m.commands.map((c) => [c.args, c.exit]), [[["--version"], 0], [["login", "--status"], 0]]);
     assert.equal(m.commands[0].stdout.trim(), "9.8.7");
     assert.ok(m.env_removed.includes("GEMINI_API_KEY") && m.env_removed.includes("KEEP_OUT"));
     // Every process, the one-shot commands too, got only the minimal
     // variables, and on Windows those Node's start of a process always adds
-    // (libuv copies them from the parent when they are missing).
+    // (libuv copies them from the parent when they are missing), which the
+    // meta file then does not call removed.
     const ADDED_ON_WINDOWS = ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "USERDOMAIN", "USERNAME", "WINDIR"];
     const allowed = ["PATH", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ADDED_ON_WINDOWS : [])];
+    for (const key of m.env_removed) assert.ok(!allowed.includes(key.toUpperCase()), key);
     const starts = fakeLog(t).filter((e) => e.start);
-    assert.deepEqual(starts.map((e) => e.args), [["--version"], ["login", "--status"], ["acp"]]);
+    assert.deepEqual(starts.map((e) => e.args), [["acp"], ["--version"], ["login", "--status"]]);
     // All three in the run's scratch folder.
     for (const e of starts) assert.match(e.cwd, /[\\/]temp[\\/]ersa-rec-[^\\/]+$/);
     for (const e of starts) for (const key of e.env) assert.ok(allowed.includes(key.toUpperCase()), key);
@@ -271,7 +273,7 @@ test("no email, home folder, tier, other folder's session or user name reaches a
     // The tier keeps its shape, with placeholders, and its name is replaced
     // in the sign-in status's text too.
     const init = lines(files, "01-history-and-list").find((l) => l.from === "server" && l.message.result?.agentInfo);
-    assert.deepEqual(init.message.result.agentCapabilities._meta.antigravity.userTier, { id: "Example Tier", name: "Example Tier" });
+    assert.deepEqual(init.message.result.agentCapabilities._meta.antigravity.userTier, { id: "Example Tier", name: "Example Tier", rank: 0 });
     assert.match(meta(files, "00-probe").commands[1].stdout, /user@example\.com \(Example Tier\)/);
     const m = meta(files, "01-history-and-list");
     for (const key of Object.keys(env)) assert.ok(m.env_removed.includes(key), key);
@@ -288,6 +290,7 @@ for (const [misbehave, reason] of [
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)"],
   ["outside-asked", "a permission request naming a path outside the scratch folder"],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder"],
+  ["outside-early", "a tool call that ran with a location outside the scratch folder"],
 ]) {
   test(`stops at ${reason}, and writes nothing`, async () => {
     const t = setup();
@@ -304,6 +307,52 @@ for (const [misbehave, reason] of [
     }
   });
 }
+
+test("a status command still running at its deadline is stopped with what it started, and the run goes on", async () => {
+  const t = setup();
+  try {
+    mkdirSync(join(t.home, ".fake-agy"), { recursive: true });
+    writeFileSync(join(t.home, ".fake-agy", "misbehave"), "login-hangs");
+    const r = await record(t, "probe");
+    assert.equal(r.code, 0, r.stderr);
+    const login = meta(written(t), "00-probe").commands[1];
+    // Killed: taskkill's exit code on Windows, a signal elsewhere; never 0.
+    assert.deepEqual([login.args, login.stopped], [["login", "--status"], "still running after 30000 ms"]);
+    assert.notEqual(login.exit, 0);
+  } finally {
+    t.done();
+  }
+});
+
+test("with no model option, a scenario that prompts stops before any prompt; the probe, which prompts nothing, only notes it", async () => {
+  for (const [scenario, code] of [["turn-and-controls", 1], ["probe", 0]]) {
+    const t = setup();
+    try {
+      mkdirSync(join(t.home, ".fake-agy"), { recursive: true });
+      writeFileSync(join(t.home, ".fake-agy", "misbehave"), "no-model");
+      const r = await record(t, scenario);
+      assert.equal(r.code, code, scenario);
+      assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"), scenario);
+      if (code) assert.equal(r.stderr.trim(), "stopped, nothing written: name the cheapest model with --model; the server offers: no model option");
+      else assert.deepEqual(meta(written(t), "00-probe").skipped.map((s) => s.why), ["the server lists no lowest model"]);
+    } finally {
+      t.done();
+    }
+  }
+});
+
+test("a change answered without the options still counts as the current choice", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "bare-answers" });
+    assert.equal(r.code, 0, r.stderr);
+    const ls = lines(written(t), "00-turn-and-controls");
+    const models = sent(ls).filter((m) => m.method === "session/set_config_option" && m.params.configId === "model").map((m) => m.params.value);
+    assert.deepEqual(models, ["gemini-flash-lite", "gemini-flash"]);
+  } finally {
+    t.done();
+  }
+});
 
 test("stops when the session starts in a mode other than the default, before any prompt", async () => {
   const t = setup();

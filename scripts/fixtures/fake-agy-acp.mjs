@@ -13,7 +13,9 @@
 // FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
-// `outside-asked` (a permission request for a command naming a file outside
+// `outside-early` (one before the answer that names its session),
+// `login-hangs` (a status command that never ends), `no-model` (no model
+// option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
 // the session's folder), `outside-unasked` (a tool call that ran on one).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
@@ -22,7 +24,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const MISBEHAVE = process.env.FAKE_AGY_MISBEHAVE ?? "";
+// Read from <home>/.fake-agy/misbehave when the variable cannot reach it (a
+// minimal environment).
+const MISBEHAVE_FILE = join(homedir(), ".fake-agy", "misbehave");
+const MISBEHAVE = process.env.FAKE_AGY_MISBEHAVE ?? (existsSync(MISBEHAVE_FILE) ? readFileSync(MISBEHAVE_FILE, "utf8").trim() : "");
 const args = process.argv.slice(2);
 mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
 const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
@@ -34,6 +39,13 @@ if (args[0] === "--version") {
 }
 if (args[0] === "login" && args[1] === "--status") {
   console.log("Signed in as pat.owner@gmail.com (Google AI Pro)");
+  // A status command that opens something which outlives it and holds its
+  // output: a recorder that stops only this process waits on forever.
+  if (MISBEHAVE === "login-hangs") {
+    const { spawn } = await import("node:child_process");
+    spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: ["ignore", "inherit", "inherit"] });
+    await new Promise(() => {});
+  }
   process.exit(0);
 }
 
@@ -64,7 +76,10 @@ function ask(method, params) {
 }
 
 const select = (id, category, currentValue, values) => ({ id, name: id, category, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
-const configOptions = (s) => [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite"]), select("thinking", "thought_level", s.thinking ?? "high", ["high", "medium", "low"])];
+const configOptions = (s) => [
+  ...(MISBEHAVE === "no-model" ? [] : [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite"])]),
+  select("thinking", "thought_level", s.thinking ?? "high", ["high", "medium", "low"]),
+];
 const modes = (s) => ({ currentModeId: s.mode ?? process.env.FAKE_AGY_MODE ?? "default", availableModes: ["default", "accept_edits", "auto", "plan"].map((id) => ({ id, name: id })) });
 const PERMISSION_OPTIONS = [
   { optionId: "once", name: "Allow once", kind: "allow_once" },
@@ -156,7 +171,7 @@ function handle(message) {
             // FAKE_AGY_WITHOUT: capabilities it does not offer, comma-separated.
             sessionCapabilities: Object.fromEntries(["list", "resume", "fork", "close", "delete", "title"].filter((c) => !(process.env.FAKE_AGY_WITHOUT ?? "").split(",").includes(c)).map((c) => [c, {}])),
             auth: { logout: {} },
-            _meta: { antigravity: { userTier: { id: "g1-pro", name: "Google AI Pro" }, account: "pat.owner@gmail.com", configDir: "C:\\Users\\pat.owner\\.antigravity" } },
+            _meta: { antigravity: { userTier: { id: "g1-pro", name: "Google AI Pro", rank: 3 }, account: "pat.owner@gmail.com", configDir: "C:\\Users\\pat.owner\\.antigravity" } },
           },
           authMethods: [
             { id: "google", name: "Sign in with Google" },
@@ -171,6 +186,7 @@ function handle(message) {
       save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z" });
       // The command list before the answer that names the session.
       update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
+      if (MISBEHAVE === "outside-early") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "early", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }] });
       send({ id, result: { sessionId, configOptions: configOptions({}), modes: modes({}) } });
       // A question the client does not serve.
       send({ id: `question-${sessionId}`, method: "_fake/question", params: { sessionId } });
@@ -181,7 +197,7 @@ function handle(message) {
       const session = find(params.sessionId);
       const next = { ...session, [params.configId]: params.value };
       save(next);
-      return send({ id, result: { configOptions: configOptions(next) } });
+      return send({ id, result: MISBEHAVE === "bare-answers" ? {} : { configOptions: configOptions(next) } });
     }
     case "session/set_mode":
       save({ ...find(params.sessionId), mode: params.modeId });

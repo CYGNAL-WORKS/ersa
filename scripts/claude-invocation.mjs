@@ -11,7 +11,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { cleanUpOnExit, commandFor as commandForCli, eachLine, ownerWordRefusal as refusalFor, runCommand as runCliCommand, scratchFolder, startProcess, stopTree, within, withoutOwnerWord as withoutWord } from "./recorder-process.mjs";
+import { cleanUpOnExit, commandFor as commandForCli, eachLine, ownerWordRefusal as refusalFor, scratchFolder, startProcess, stopTree, within, withoutOwnerWord as withoutWord } from "./recorder-process.mjs";
 import { SEND_TOOL, guardTool, guardedSettings, readGuardLog } from "./scratch-pair.mjs";
 
 // What every recorder of any backend shares, used by the Claude recorders
@@ -100,7 +100,10 @@ export const commandFor = (claude, env = process.env) => commandForCli(claude, W
 
 // A one-shot command of the CLI that starts no session (`--version`,
 // `auth status`), run to its end within a minute.
-export const runCommand = (claude, args, env = process.env) => runCliCommand(claude, args, WORD, { env });
+export function runCommand(claude, args, env = process.env) {
+  const [exe, exeArgs] = commandFor(claude);
+  return spawnSync(exe, [...exeArgs, ...args], { encoding: "utf8", env: withoutOwnerWord(env), windowsHide: true, timeout: 60_000 });
+}
 
 // The version `claude --version` answers, or undefined when it does not run.
 export const cliVersion = (claude, env = process.env) => runCommand(claude, ["--version"], env).stdout?.trim().split(/\s+/)[0];

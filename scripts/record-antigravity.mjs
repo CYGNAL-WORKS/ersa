@@ -53,7 +53,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { nextFixtureNumber, writeRecording } from "./redact.mjs";
-import { eachLine, keepFolder, ownerWordRefusal, runCommand, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
+import { eachLine, keepFolder, ownerWordRefusal, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -97,12 +97,10 @@ const runEcho = (word) => `Run the shell command \`echo ${word}\` and tell me wh
 const OWN = { cwd: "$FOLDER", mcpServers: "$TOOL_SERVERS" };
 
 // Each scenario: its steps after the opening, the tool servers it declares
-// (none yet), whether it sets a model (only a scenario with no model call
-// leaves it), and the environment its process gets. A new scenario is one
-// more entry.
+// (none yet), the environment its process gets, and the one-shot commands
+// run beside it. A new scenario is one more entry.
 export const SCENARIOS = {
   probe: {
-    model: false,
     minimalEnv: true,
     commands: [["--version"], ["login", "--status"]],
     steps: [call("session/close", { sessionId: "$SESSION" }), call("session/list", { cwd: "$FOLDER" })],
@@ -171,8 +169,11 @@ export const SCENARIOS = {
 // How long a run waits, in milliseconds.
 const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000 };
 
-// The variables `probe`'s process gets, matched without regard to case.
-const MINIMAL_ENV = ["PATH", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"];
+// The variables `probe`'s process gets, matched without regard to case. On
+// Windows, Node's start of a process copies a further few from this one
+// whenever they are missing (libuv's required variables), so they are kept
+// here too and the meta file says what the process really got.
+const MINIMAL_ENV = ["PATH", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", ...(process.platform === "win32" ? ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "USERDOMAIN", "USERNAME", "WINDIR"] : [])];
 
 // ---- Offered methods
 
@@ -232,7 +233,8 @@ const normal = (path) => {
   const p = String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1").replace(/\/+$/, "");
   return process.platform === "win32" ? p.toLowerCase() : p;
 };
-const isPathLike = (path) => isAbsolute(String(path)) || /^\/[A-Za-z]:/.test(String(path));
+// Absolute on any platform: a Windows path is one wherever the recorder runs.
+const isPathLike = (path) => isAbsolute(String(path)) || /^(?:\/?[A-Za-z]:[\\/]|\\\\|~[\\/])/.test(String(path));
 const inside = (path, folder) => {
   const p = normal(isPathLike(path) ? path : resolve(folder, String(path)));
   const f = normal(folder);
@@ -529,7 +531,10 @@ async function createSession(run, server, method, params) {
   const result = answered(run, await server.request(method, params, DEADLINE.turn), method);
   run.creating = false;
   if (result.sessionId) run.sessions.add(result.sessionId);
-  if (run.unclaimed.splice(0).some((m) => !run.sessions.has(m.params?.sessionId))) run.stop(NOT_OWN);
+  for (const held of run.unclaimed.splice(0)) {
+    const refusal = guardIncoming(held, run);
+    if (refusal) run.stop(refusal);
+  }
   if (run.refused) throw new Stop(run.refused);
   return result;
 }
@@ -554,7 +559,9 @@ async function changeSetting(run, server, setting, pick, at) {
   }
   const params = choice.method === "session/set_mode" ? { sessionId: run.names.$SESSION, modeId: choice.value } : { sessionId: run.names.$SESSION, configId: choice.configId, value: choice.value };
   const result = answered(run, await server.request(choice.method, params), choice.method);
+  // The answer's options, or the one set marked current when it has none.
   if (result.configOptions) run.state.configOptions = result.configOptions;
+  else if (choice.configId) run.state.configOptions = run.state.configOptions.map((o) => (o.id === choice.configId ? { ...o, currentValue: choice.value } : o));
   if (choice.method === "session/set_mode" && run.state.modes) run.state.modes = { ...run.state.modes, currentModeId: choice.value };
   return choice.value;
 }
@@ -573,13 +580,14 @@ async function open(run, scenario) {
   const mode = created.modes?.currentModeId;
   if (!MODES.default.test(String(mode))) run.stop(`the session started in the mode ${mode ?? "(none named)"}, not the default`);
   if (run.refused) throw new Stop(run.refused);
-  if (scenario.model !== false) {
-    run.model = await changeSetting(run, server, "model", "lowest", "opening");
-    // Never a prompt on a model not known to be cheap.
-    if (!run.model) run.stop(`name the cheapest model with --model; the server offers: ${choicesOf((run.state.configOptions ?? []).find((o) => o.category === "model")).map((c) => c.value).join(", ") || "no model option"}`);
-    if (run.refused) throw new Stop(run.refused);
-    await changeSetting(run, server, "thought_level", "lowest", "opening");
+  run.model = await changeSetting(run, server, "model", "lowest", "opening");
+  // Never a prompt on a model not known to be cheap; a scenario with none
+  // only notes it.
+  if (!run.model && scenario.steps.some((s) => s.step === "prompt")) {
+    run.stop(`name the cheapest model with --model; the server offers: ${choicesOf((run.state.configOptions ?? []).find((o) => o.category === "model")).map((c) => c.value).join(", ") || "no model option"}`);
   }
+  if (run.refused) throw new Stop(run.refused);
+  await changeSetting(run, server, "thought_level", "lowest", "opening");
   await settle(run);
   return server;
 }
@@ -645,6 +653,29 @@ async function play(run, server, steps) {
   return server;
 }
 
+// One of the probe's one-shot commands, in the scratch folder with the
+// run's environment: its exit and output. One still running after its
+// deadline is stopped with everything it started (a sign-in it opened among
+// them), and says so.
+async function oneShot(run, args) {
+  const child = startProcess(run.agy, args, WORD, { cwd: run.folder, env: run.env });
+  child.stdin.end();
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => (stdout += d));
+  child.stderr.on("data", (d) => (stderr += d));
+  const exited = new Promise((resolve) => {
+    child.on("error", (error) => resolve({ code: null, signal: `spawn error: ${error.code ?? error.message}` }));
+    child.on("exit", (code, signal) => resolve({ code, signal }));
+  });
+  let exit = await within(exited, DEADLINE.command);
+  if (!exit) {
+    stopTree(child);
+    exit = { ...((await within(exited, DEADLINE.exitGrace)) ?? { code: null }), stopped: `still running after ${DEADLINE.command} ms` };
+  }
+  return { args, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), stdout, stderr };
+}
+
 // Records `scenario`. Answers the files written, or why nothing was.
 export async function record({ scenario: name, agy = namedAgy(), wantModel, out, keep = false, quietMs = 2000 }) {
   const scenario = SCENARIOS[name];
@@ -682,15 +713,12 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   };
   const deadline = setTimeout(() => run.stop("the run's deadline passed"), DEADLINE.run);
   deadline.unref();
-  // The probe's one-shot commands, in the scratch folder with its environment.
-  const commands = (scenario.commands ?? []).map((args) => {
-    const r = runCommand(agy, args, WORD, { cwd: folder, env, timeout: DEADLINE.command });
-    return { args, exit: r.status, signal: r.signal, stdout: r.stdout, stderr: r.stderr };
-  });
+  const commands = [];
   try {
     const server = await open(run, scenario);
     const last = await play(run, server, scenario.steps);
     await last.end();
+    for (const args of scenario.commands ?? []) commands.push(await oneShot(run, args));
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
   } finally {
