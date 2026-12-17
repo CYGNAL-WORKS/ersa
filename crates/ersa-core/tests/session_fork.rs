@@ -1539,3 +1539,46 @@ async fn workspace_of(client: &mut Client, project: &Value, id: &str) -> Value {
         .cloned()
         .expect("listed")
 }
+
+/// The fake names each new session itself as it starts, in the line that
+/// says it is idle. Once the session is listed idle its id may not be
+/// stored yet; a fork asked then waits for it and is not refused because
+/// the backend has not named the session.
+// verifies: PROTO-CORE-API-R196
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_once_the_session_is_listed_idle_finds_its_name() {
+    let projecting = Arc::new(ersa_core::Gate::default());
+    let storing = Arc::new(ersa_core::Gate::default());
+    let _let_go = (LetGo(Arc::clone(&projecting)), LetGo(Arc::clone(&storing)));
+    let fake = Arc::new(FakeAdapter::new(1));
+    fake.starts_idle
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (held_projecting, held_storing) = (Arc::clone(&projecting), Arc::clone(&storing));
+    let (core, mut client) = start_with(&fake, move |config| {
+        config
+            .holds
+            .set(ersa_core::Point::StartProjecting, held_projecting);
+        config
+            .holds
+            .set(ersa_core::Point::StoreBackendId, held_storing);
+    })
+    .await;
+    let id = create(&core, &mut client, json!({})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // The backend has named the session, which is listed idle; Core has
+    // not stored the id yet.
+    reached(&storing).await;
+    let listed = row(&mut client, &id).await;
+    assert_eq!(listed["state"], "idle", "{listed:#}");
+    assert!(listed.get("backend_session_id").is_none(), "{listed:#}");
+
+    let mut forking = core.client().await;
+    let fork = forking.request("session.fork", json!({ "id": id })).await;
+    reached(&projecting).await;
+    projecting.open();
+    storing.open();
+    let answer = forking.response(fork).await;
+    assert!(answer.get("result").is_some(), "{answer:#}");
+}
