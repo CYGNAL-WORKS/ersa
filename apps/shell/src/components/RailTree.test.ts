@@ -76,9 +76,12 @@ describe("the rail's tree", () => {
     expect(html).toContain("Ersa can&#x27;t read your projects.");
     expect(html).toContain("the database is locked");
     expect(html).toContain("Still here");
-    const failed = render({ workspaceErrors: { ersa: "no answer" } });
+    // Its workspaces unread, none of its sessions can be placed: its heading stays, alone, to say so (LAY-SHELL, Projects).
+    const failed = render({ workspaceErrors: { ersa: "no answer" }, workspaces: {}, sessions: { state: "ready", sessions: [session("a", "w-ersa", "Unplaced")] } });
+    expect(failed).toContain('<span class="rail-heading-name">ersa</span>');
     expect(failed).toContain("Ersa can&#x27;t read this project&#x27;s workspaces.");
     expect(failed).toContain("no answer");
+    expect(failed.indexOf("no answer")).toBeLessThan(failed.indexOf("Unplaced"));
   });
 
   it("says what changing trust does: saving, failing, and the backend keeping its own trust", () => {

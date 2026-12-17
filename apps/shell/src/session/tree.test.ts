@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Section, Session } from "../protocol/core-api.gen";
+import { DEFAULT_ARRANGEMENT } from "./arrangement";
 import { type Tree, type TreeArrangement, collapsedOf, dateGroupOf, treeOf } from "./tree";
 
 const project = (id: string): Project => ({ id, host_id: "local", path: `D:\\${id}`, name: id, vcs: "git", trusted: true });
@@ -59,6 +60,15 @@ describe("the rail's tree", () => {
     expect(treeOf(projects, workspaces, []).groups).toEqual([]);
     const pinnedOnly = sessions.map((s) => (s.id === "engine" ? { ...s, pinned: true } : s));
     expect(treeOf(projects, workspaces, pinnedOnly).groups.map((g) => g.key)).toEqual(["ersa"]);
+  });
+
+  it("keeps the heading of a project whose workspaces could not be read, to say so, with its sessions at the end", () => {
+    const tree = treeOf(projects, { "w-engine": { project_id: "engine" } }, sessions, { ...DEFAULT_ARRANGEMENT, now: new Date(), unread: new Set(["ersa"]) });
+    expect(byGroup(tree)).toEqual([
+      ["ersa", []],
+      ["engine", ["engine"]],
+    ]);
+    expect(ids(tree.loose)).toEqual(["new", "mid", "old"]);
   });
 
   it("puts a session whose project it can't tell at the end, newest first, rather than drop it", () => {
