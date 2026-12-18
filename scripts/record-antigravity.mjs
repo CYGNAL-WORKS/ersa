@@ -735,8 +735,6 @@ async function initialize(run) {
     // exit and its stderr, not a failure.
     if (error instanceof Stop && server.closed && run.args.length > 1) {
       run.exits[0] = await server.exited;
-      // Its last lines may still be in the pipe when `exit` comes.
-      if (!server.child.stderr.readableEnded) await within(new Promise((r) => server.child.stderr.once("end", r)), DEADLINE.exitGrace);
       run.refused = null;
       run.finding = `the server ended before it answered initialize, started as \`agy ${run.args.join(" ")}\`: it may not know an argument`;
       throw new Ended();
