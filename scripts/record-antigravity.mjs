@@ -254,22 +254,30 @@ const FILE_TEXT = /^(?:(?:new|old)?text|content)$/i;
 const namingStrings = (value, key) =>
   typeof value === "string" ? (key !== undefined && FILE_TEXT.test(key) ? [] : [value]) : value && typeof value === "object" ? Object.entries(value).flatMap(([k, v]) => namingStrings(v, Array.isArray(value) ? key : k)) : [];
 // A command's words: split where a shell splits them, with a PowerShell
-// parameter's name (`-Path:`) and a file URL's scheme taken off.
+// parameter's name (`-Path:`) taken off.
 const wordsOf = (text) =>
   text
     .split(/[\s"'`=,;|&<>()]+/)
-    .map((w) => w.replace(/^-+[\w-]+:/, "").replace(/^file:\/\//i, ""))
+    .map((w) => w.replace(/^-+[\w-]+:/, ""))
     .filter(Boolean);
-// Whether a word of a command leads outside `folder`. A variable (`%HOME%`,
-// `$HOME`, `$env:HOME`) or the home folder (`~`) could lead anywhere, so it
-// does. A command's flag (`dir /b`) is no path; any other word with a
-// slash, a drive or `..` is resolved against the folder, its `..` segments
-// collapsed, so a web address resolves inside it.
-function leadsOutside(word, folder) {
-  if (/%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]/.test(word) || /^~(?:[\\/]|$)/.test(word)) return true;
-  if (/^\/[A-Za-z?]{1,2}$/.test(word)) return false;
-  if (!/[\\/]/.test(word) && word !== ".." && !/^[A-Za-z]:/.test(word)) return false;
-  return !inside(word, folder);
+// Whether a word of a command is plainly inside `folder`: a word of letters,
+// digits, `_`, `-`, `.`, `*` and `?` (a trailing `...` or `:` aside), or a
+// path of them that resolves inside, with a drive only at its start and `..`
+// only as a whole segment. Whatever a shell could read another way is not
+// plain: a variable (`%X%`, `$X`), `~`, `^`, `+`, `::`, a drive-relative
+// `D:x`, a glued `cd..` or `cd\` (`cd \` to cmd), a flag-like `/c` (a root in
+// Git Bash). Commands are never parsed, so when in doubt the request is refused.
+const PLAIN = /^[\p{L}\p{N}_.*?-]*$/u;
+function plainlyInside(word, folder) {
+  if (!/[\\/]/.test(word) && !/^[A-Za-z]:/.test(word) && word !== "..") {
+    const w = word.replace(/(?:\.{3,}|:)$/, "");
+    return PLAIN.test(w) && !w.includes("..");
+  }
+  const segments = word.replace(/^\/?[A-Za-z]:(?=[\\/])/, "").split(/[\\/]/);
+  if (!segments.every((s) => PLAIN.test(s) && (s === ".." || !s.includes("..")))) return false;
+  // A relative path ending in a separator: `cd\` is `cd \` to cmd.
+  if (!isPathLike(word) && /[\\/]$/.test(word)) return false;
+  return inside(word, folder);
 }
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
@@ -284,7 +292,7 @@ function toolServerOf(toolCall) {
 // unasked, for its locations.
 function toolCallRefusal(toolCall, run, asked) {
   const located = (toolCall?.locations ?? []).some((l) => l.path !== undefined && !inside(l.path, run.folder));
-  const named = asked && namingStrings([toolCall?.rawInput, toolCall?.title, toolCall?.content]).some((text) => wordsOf(text).some((w) => leadsOutside(w, run.folder)));
+  const named = asked && namingStrings([toolCall?.rawInput, toolCall?.title, toolCall?.content]).some((text) => wordsOf(text).some((w) => !plainlyInside(w, run.folder)));
   if (located || named) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;

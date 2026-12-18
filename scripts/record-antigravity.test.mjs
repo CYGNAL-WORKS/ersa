@@ -395,14 +395,17 @@ for (const [misbehave, outside, reason] of [
   });
 }
 
-test("a request naming only the run's folder, a path in it, a web address, a flag or a file's text is not refused", () => {
+test("a request naming only the run's folder, a path in it or a file's text is not refused; anything a shell could read otherwise is", () => {
   const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
   // The form the server writes its locations in: `/C:/…` on Windows.
   const slashed = process.platform === "win32" ? "/C:/temp/ersa-rec-1" : folder;
   const run = { folder, sessions: new Set(["own"]), toolServers: [] };
   const asked = (toolCall) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall } }, run);
   const command = (text) => asked({ title: text, rawInput: { command: text } });
-  for (const text of ["curl https://example.com/notes", "type note.txt", "type sub\\note.txt", "type sub/note.txt", "type ./note.txt", "type sub\\..\\note.txt", `type ${folder}\\note.txt`, `type ${slashed}/note.txt`, "echo done... > note.txt", "dir /b", "cmd /c echo hi"]) assert.equal(command(text), null, text);
+  for (const text of [ "type note.txt", "type sub\\note.txt", "type sub/note.txt", "type ./note.txt", "type sub\\..\\note.txt", `type ${folder}\\note.txt`, `type ${slashed}/note.txt`, "echo done... > note.txt", "Run command: Get-Content -Path:note.txt"]) assert.equal(command(text), null, text);
+  // Whatever a shell could read as leaving the folder, without a stand-in run each.
+  const OUT = "a permission request naming a path outside the scratch folder";
+  for (const text of ["type ^C:\\Users\\pat.owner\\x", "Get-Content FileSystem::C:\\Users\\pat.owner\\x", "copy a+C:\\Users\\pat.owner\\x b", "copy a+\\Users\\pat.owner\\x b", "cd.. && type secret.txt", "cd\\ && type Users\\pat.owner\\x", "ls /c", "dir /b", "type D:secret.txt", "dir D:", "curl https://example.com/notes", "type sub\\x..y\\note.txt"]) assert.equal(command(text), OUT, text);
   // A location's `..` is collapsed, and a write's text is no path.
   assert.equal(asked({ title: "type note.txt", locations: [{ path: `${folder}/sub/../note.txt` }] }), null);
   for (const newText of ["x = 1 // one", "<p>hi</p>", "see ../../x and $HOME"]) {
