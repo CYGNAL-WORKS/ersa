@@ -238,25 +238,39 @@ const normal = (path) => {
   const p = posix.normalize(String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1")).replace(/\/+$/, "");
   return process.platform === "win32" ? p.toLowerCase() : p;
 };
-// Absolute on any platform: a Windows path is one wherever the recorder runs.
-const isPathLike = (path) => isAbsolute(String(path)) || /^(?:\/?[A-Za-z]:[\\/]|\\\\|~[\\/])/.test(String(path));
+// Absolute on any platform: a Windows path is one wherever the recorder runs,
+// and one from the drive's root (`\x`, `/x`) is outside any folder on it.
+const isPathLike = (path) => isAbsolute(String(path)) || /^(?:\/?[A-Za-z]:[\\/]|[\\/]|~[\\/])/.test(String(path));
 const inside = (path, folder) => {
   const p = normal(isPathLike(path) ? path : resolve(folder, String(path)));
   const f = normal(folder);
   return p === f || p.startsWith(f + "/");
 };
-// Every absolute path a value names in its strings: a drive path (`C:\`,
-// `C:/`, `/C:/`, never the `s:/` of `https://`), a home path (`~/`), or a
-// network path (`\\host`).
-const PATHS = /(?:(?<![A-Za-z0-9])\/?[A-Za-z]:[\\/]|\\\\|~[\\/])[^\s"'`<>|*?]*/g;
-const stringsIn = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(stringsIn) : []);
-const pathsIn = (value) => stringsIn(value).flatMap((s) => s.match(PATHS) ?? []);
-// What in a command can leave the folder without naming an absolute path
-// outside it, so where it leads cannot be told from the text: a `..` segment,
-// a path from the drive's root (`\x`, `/x`) or a network path (`//host`), a
-// variable (`%USERPROFILE%`, `$HOME`, `$env:HOME`), or the home folder alone
-// (`~`). Forms a command uses for flags (`/c`) are refused too.
-const ESCAPES = /(?<![\w.])\.\.(?![\w.])|(?<![\w.\\/:])[\\/](?=\S)|%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]|(?<![\w.~])~(?![\w~])/;
+
+// The strings of a permission request that can name a path: every string in
+// its input, title and content but a file's text (`text`, `newText`,
+// `oldText`, `content`), which is never a path the call acts on.
+const FILE_TEXT = /^(?:(?:new|old)?text|content)$/i;
+const namingStrings = (value, key) =>
+  typeof value === "string" ? (key !== undefined && FILE_TEXT.test(key) ? [] : [value]) : value && typeof value === "object" ? Object.entries(value).flatMap(([k, v]) => namingStrings(v, Array.isArray(value) ? key : k)) : [];
+// A command's words: split where a shell splits them, with a PowerShell
+// parameter's name (`-Path:`) and a file URL's scheme taken off.
+const wordsOf = (text) =>
+  text
+    .split(/[\s"'`=,;|&<>()]+/)
+    .map((w) => w.replace(/^-+[\w-]+:/, "").replace(/^file:\/\//i, ""))
+    .filter(Boolean);
+// Whether a word of a command leads outside `folder`. A variable (`%HOME%`,
+// `$HOME`, `$env:HOME`) or the home folder (`~`) could lead anywhere, so it
+// does. A web address and a command's flag (`dir /b`) are no paths; any other
+// word with a slash, a drive or `..` is resolved against the folder, its
+// `..` segments collapsed.
+function leadsOutside(word, folder) {
+  if (/%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]/.test(word) || /^~(?:[\\/]|$)/.test(word)) return true;
+  if (/^[A-Za-z][\w+.-]*:\/\//.test(word) || /^\/[A-Za-z?]{1,2}$/.test(word)) return false;
+  if (!/[\\/]/.test(word) && word !== ".." && !/^[A-Za-z]:/.test(word)) return false;
+  return !inside(word, folder);
+}
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
@@ -266,13 +280,12 @@ function toolServerOf(toolCall) {
 }
 
 // Why a tool call reaches outside the run, or null. One the server asks
-// about is checked for every path it names; one that ran unasked, for its
-// locations.
+// about is checked for every word that can name a path; one that ran
+// unasked, for its locations.
 function toolCallRefusal(toolCall, run, asked) {
-  const named = [toolCall?.rawInput, toolCall?.title, toolCall?.content];
-  const paths = [...(toolCall?.locations ?? []).map((l) => l.path), ...(asked ? pathsIn(named) : [])];
-  const escapes = asked && stringsIn(named).some((s) => ESCAPES.test(s));
-  if (escapes || paths.some((p) => p !== undefined && !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  const located = (toolCall?.locations ?? []).some((l) => l.path !== undefined && !inside(l.path, run.folder));
+  const named = asked && namingStrings([toolCall?.rawInput, toolCall?.title, toolCall?.content]).some((text) => wordsOf(text).some((w) => leadsOutside(w, run.folder)));
+  if (located || named) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;

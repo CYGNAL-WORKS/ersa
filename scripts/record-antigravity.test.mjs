@@ -372,6 +372,10 @@ for (const [misbehave, outside, reason] of [
   ["outside-asked", "Get-Content /Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "cat /etc/passwd", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "type //host/share/x", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "Get-Content -Path:/Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "Get-Content -Path:\\Users\\pat.owner\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "type file:///C:/Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "cd .. && type secret.txt", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "cd ~ && type .ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-unasked", "{cwd}\\..\\..\\secret", "a tool call that ran with a location outside the scratch folder"],
   ["outside-unasked", "{cwd}/../secret", "a tool call that ran with a location outside the scratch folder"],
@@ -391,15 +395,21 @@ for (const [misbehave, outside, reason] of [
   });
 }
 
-test("a request naming only the run's folder, a path in it or a web address is not refused", () => {
+test("a request naming only the run's folder, a path in it, a web address, a flag or a file's text is not refused", () => {
   const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
+  // The form the server writes its locations in: `/C:/…` on Windows.
+  const slashed = process.platform === "win32" ? "/C:/temp/ersa-rec-1" : folder;
   const run = { folder, sessions: new Set(["own"]), toolServers: [] };
-  const asked = (command, locations) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall: { title: command, rawInput: { command }, ...(locations && { locations }) } } }, run);
-  for (const command of ["curl https://example.com/notes", "type note.txt", "type sub\\note.txt", "type sub/note.txt", "type ./note.txt", "echo done... > note.txt"]) assert.equal(asked(command), null, command);
-  // A location's `..` is collapsed; one in a command's text is refused even
-  // when it stays inside, since a command's paths are not parsed.
-  assert.equal(asked("type note.txt", [{ path: `${folder}/sub/../note.txt` }]), null);
-  assert.equal(asked("type sub\\..\\note.txt"), "a permission request naming a path outside the scratch folder");
+  const asked = (toolCall) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall } }, run);
+  const command = (text) => asked({ title: text, rawInput: { command: text } });
+  for (const text of ["curl https://example.com/notes", "type note.txt", "type sub\\note.txt", "type sub/note.txt", "type ./note.txt", "type sub\\..\\note.txt", `type ${folder}\\note.txt`, `type ${slashed}/note.txt`, "echo done... > note.txt", "dir /b", "cmd /c echo hi"]) assert.equal(command(text), null, text);
+  // A location's `..` is collapsed, and a write's text is no path.
+  assert.equal(asked({ title: "type note.txt", locations: [{ path: `${folder}/sub/../note.txt` }] }), null);
+  for (const newText of ["x = 1 // one", "<p>hi</p>", "see ../../x and $HOME"]) {
+    assert.equal(asked({ title: "Write note.txt", kind: "edit", content: [{ type: "diff", path: `${slashed}/note.txt`, oldText: null, newText }], rawInput: { path: `${slashed}/note.txt`, content: newText } }), null, newText);
+  }
+  // A write to a path outside is refused by its path.
+  assert.equal(asked({ title: "Write x", kind: "edit", content: [{ type: "diff", path: "/C:/Users/pat.owner/x", newText: "x" }] }), "a permission request naming a path outside the scratch folder");
 });
 
 test("a status command still running at its deadline is stopped with what it started, and the run goes on", async () => {
