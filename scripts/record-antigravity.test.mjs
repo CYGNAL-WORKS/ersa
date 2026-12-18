@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, answerQuestion, choose, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, guardIncoming, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -40,7 +40,10 @@ function setup() {
 // The environment with the test's own PATH, the word and ERSA_AGY taken out.
 function sealed(t) {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^path$/i.test(key) || key === WORD.variable || key === "ERSA_AGY") delete env[key];
+  // A variable whose name holds the user name would reach `probe`'s meta file,
+  // which lists what it removed: CI's runner, user "runner", has RUNNER_OS.
+  const user = userInfo().username.toLowerCase();
+  for (const key of Object.keys(env)) if (/^path$/i.test(key) || key === WORD.variable || key === "ERSA_AGY" || (user.length >= 3 && key.toLowerCase().includes(user))) delete env[key];
   return { ...env, PATH: t.bin, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp, HOME: t.home, USERPROFILE: t.home };
 }
 
@@ -321,14 +324,26 @@ test("no email, home folder, tier, other folder's session or user name reaches a
     for (const [file, text] of Object.entries(files)) {
       for (const s of [...PRIVATE, ...(user.length >= 3 ? [user] : [])]) assert.ok(!text.toLowerCase().includes(s.toLowerCase()), `${file} carries ${s}`);
     }
-    // The tier keeps its shape, with placeholders, and its name is replaced
-    // in the sign-in status's text too.
+    // The tier keeps its shape, with placeholders.
     const init = lines(files, "01-history-and-list").find((l) => l.from === "server" && l.message.result?.agentInfo);
     assert.deepEqual(init.message.result.agentCapabilities._meta.antigravity.userTier, { id: "Example Tier", name: "Example Tier", rank: 0 });
-    assert.match(meta(files, "00-probe").commands[1].stdout, /user@example\.com \(Example Tier\)/);
+    // The sign-in status keeps its exit code only: its text names the account and plan.
+    assert.deepEqual(Object.keys(meta(files, "00-probe").commands[1]).sort(), ["args", "exit"]);
     const m = meta(files, "01-history-and-list");
     for (const key of Object.keys(env)) assert.ok(m.env_removed.includes(key), key);
     for (const start of fakeLog(t).filter((e) => e.start)) for (const key of [...Object.keys(env), WORD.variable]) assert.ok(!start.env.includes(key), key);
+  } finally {
+    t.done();
+  }
+});
+
+test("a run in which a dropped session list entry's title appears elsewhere writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "history-and-list", { FAKE_AGY_MISBEHAVE: "foreign-echo" });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /value\(s\) of a dropped session list entry appear elsewhere in the run; nothing was written/);
+    assert.ok(!existsSync(t.out));
   } finally {
     t.done();
   }
@@ -339,7 +354,8 @@ test("no email, home folder, tier, other folder's session or user name reaches a
 for (const [misbehave, reason] of [
   ["foreign-session", "a message for a session the run did not create"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)"],
-  ["outside-asked", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "a permission request for a command no prompt asked for"],
+  ["outside-edit", "a permission request naming a path outside the scratch folder"],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder"],
   ["outside-early", "a tool call that ran with a location outside the scratch folder"],
 ]) {
@@ -352,12 +368,69 @@ for (const [misbehave, reason] of [
       assert.ok(!existsSync(t.out));
       // A request naming a path outside is denied; nothing is ever allowed.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, misbehave === "outside-asked" ? ["no"] : []);
+      assert.deepEqual(answers, ["outside-asked", "outside-edit"].includes(misbehave) ? ["no"] : []);
     } finally {
       t.done();
     }
   });
 }
+
+// A command no prompt asked for, however it is written; a path outside
+// reached by climbing out, the home folder or a variable. `{cwd}` is the
+// session's folder.
+const COMMAND = "a permission request for a command no prompt asked for";
+const PATH = "a permission request naming a path outside the scratch folder";
+const LOCATION = "a tool call that ran with a location outside the scratch folder";
+for (const [misbehave, outside, reason] of [
+  ["outside-asked", "echo ersa && type C:\\Users\\pat.owner\\x", COMMAND],
+  ["outside-asked", "cd && cat .bashrc", COMMAND],
+  ["outside-edit", "{cwd}\\..\\..\\x", PATH],
+  ["outside-edit", "\\\\host\\share\\x", PATH],
+  ["outside-edit", "~\\x", PATH],
+  ["outside-edit", "%USERPROFILE%\\x", PATH],
+  ["outside-unasked", "{cwd}\\..\\..\\secret", LOCATION],
+  ["outside-unasked", "{cwd}/../secret", LOCATION],
+]) {
+  test(`stops at ${reason}: ${outside}`, async () => {
+    const t = setup();
+    try {
+      const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave, FAKE_AGY_OUTSIDE: outside });
+      assert.equal(r.stderr.trim(), `stopped, nothing written: ${reason}`);
+      assert.equal(r.code, 1);
+      assert.ok(!existsSync(t.out));
+      const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
+      assert.deepEqual(answers, misbehave === "outside-unasked" ? [] : ["no"]);
+    } finally {
+      t.done();
+    }
+  });
+}
+
+test("a command a prompt asked for, and a call naming only paths in the folder, are not refused; any other command is", () => {
+  const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
+  // The form the server writes its locations in: `/C:/…` on Windows.
+  const slashed = process.platform === "win32" ? "/C:/temp/ersa-rec-1" : folder;
+  const run = { folder, sessions: new Set(["own"]), toolServers: [], asked: new Set(["echo ersa"]) };
+  const asked = (toolCall) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall } }, run);
+  const execute = (command) => asked({ title: String(command), kind: "execute", rawInput: { command } });
+  for (const command of ["echo ersa", " echo ersa ", ["echo", "ersa"]]) assert.equal(execute(command), null, String(command));
+  for (const command of ["echo ersa; type x", "cmd /c echo ersa", "echo hello", undefined]) assert.equal(execute(command), COMMAND, String(command));
+  assert.equal(asked({ title: "echo ersa", kind: "other", rawInput: { command: "type x" } }), COMMAND);
+  // Paths in the folder, in each form; a write's text is never read as a path.
+  for (const newText of ["x = 1 // one", "see ../../x and $HOME"]) {
+    assert.equal(asked({ title: "Write note.txt", kind: "edit", locations: [{ path: `${slashed}/note.txt` }], content: [{ type: "diff", path: `${folder}/sub/../note.txt`, oldText: null, newText }], rawInput: { path: "note.txt", content: newText } }), null, newText);
+  }
+  assert.equal(asked({ title: "Write", kind: "edit", content: [{ type: "diff", path: "/C:/Users/pat.owner/x", newText: "x" }] }), PATH);
+  assert.equal(asked({ title: "Write", kind: "edit", locations: [{ path: "/C:/Users/pat.owner/x" }] }), PATH);
+  const url = process.platform === "win32" ? "file:///C:/temp/ersa-rec-1/note.txt" : "file:///tmp/ersa-rec-1/note.txt";
+  // Another host's copy of the folder is not the folder.
+  assert.equal(asked({ title: "Write", kind: "edit", rawInput: { Uri: url.replace("file://", "file://host") } }), PATH);
+  // An encoded escape is decoded first.
+  assert.equal(asked({ title: "Write", kind: "edit", rawInput: { Uri: url.replace("note.txt", "..%2F..%2Fx") } }), PATH);
+  // An input's path is checked whatever its key; a file's text and a string that is no path are not.
+  for (const rawInput of [{ file_path: "C:\\Users\\pat.owner\\x" }, { paths: ["note.txt", "../x"] }, { cwd: "$HOME" }, { Target: "/C:/Users/pat.owner/x" }, { Destination: "C:\\Users\\pat.owner\\x" }, { Uri: "file:///C:/Users/pat.owner/x" }, { Uri: "file://localhost/C:/Users/pat.owner/x" }, { Uri: "file:/C:/Users/pat.owner/x" }, { Uri: "file://host/share/x" }, { Uri: "file:%" }, { Source: "%USERPROFILE%" }, { file_path: "$(echo ~)/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), PATH, JSON.stringify(rawInput));
+  for (const rawInput of [{ Uri: url }, { Uri: url.replace("file://", "file://localhost") }, { path: "note.txt", content: "/C:/Users/pat.owner/x" }, { path: "note.txt", description: "costs $5, see https://example.com/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), null, JSON.stringify(rawInput));
+});
 
 test("a status command still running at its deadline is stopped with what it started, and the run goes on", async () => {
   const t = setup();
@@ -418,6 +491,36 @@ test("stops when the session starts in a mode other than the default, before any
     assert.ok(!existsSync(t.out));
   } finally {
     t.done();
+  }
+});
+
+test("a run whose scenario would send a sign-in, a sign-out, another session or an undeclared tool server stops before it reaches the server", async () => {
+  const foreign = "f0f0f0f0-1111-4222-8333-444444444444";
+  for (const [method, params, reason, marker] of [
+    ["authenticate", { methodId: "google" }, "a sign-in", "google"],
+    ["authenticate", { methodId: "api-key" }, "a sign-in method that takes a key", "api-key"],
+    ["logout", {}, "a sign-out", "logout"],
+    ["session/load", { sessionId: foreign, cwd: "$FOLDER", mcpServers: [] }, "a session the run did not create", foreign],
+    ["session/delete", { sessionId: foreign }, "a session the run did not create", foreign],
+    ["session/new", { cwd: "$FOLDER", mcpServers: [{ name: "elsewhere", command: "x", args: [], env: [] }] }, "a tool server the scenario did not declare", "elsewhere"],
+  ]) {
+    // The scenario runs in this process, as data the recorder plays.
+    const t = setup();
+    SCENARIOS.reaching = { steps: [{ step: "call", method, params }] };
+    const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
+    const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+    try {
+      Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
+      const result = await recordHere({ scenario: "reaching", agy: FAKE, out: t.out, quietMs: 50 });
+      assert.equal(result.refused, `the recorder would send ${reason}`, method);
+      assert.ok(!fakeLog(t).some((e) => JSON.stringify(e).includes(marker)), method);
+      assert.ok(!existsSync(t.out), method);
+    } finally {
+      delete SCENARIOS.reaching;
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+      t.done();
+    }
   }
 });
 

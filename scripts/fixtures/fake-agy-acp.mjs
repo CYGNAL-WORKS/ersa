@@ -20,7 +20,9 @@
 // `foreign-question` (a question for another session),
 // `no-elicitation` (a question asked in plain text whatever the client declared), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
-// the session's folder), `outside-unasked` (a tool call that ran on one).
+// the session's folder), `outside-edit` (a permission request to write a
+// file outside it), `outside-unasked` (a tool call that ran on one),
+// `foreign-echo` (a reply naming another folder's session's title).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { spawn } from "node:child_process";
@@ -35,6 +37,10 @@ import { fileURLToPath } from "node:url";
 const MISBEHAVE_FILE = join(homedir(), ".fake-agy", "misbehave");
 const MISBEHAVE = process.env.FAKE_AGY_MISBEHAVE ?? (existsSync(MISBEHAVE_FILE) ? readFileSync(MISBEHAVE_FILE, "utf8").trim() : "");
 const args = process.argv.slice(2);
+// FAKE_AGY_OUTSIDE: the command `outside-asked` asks to run, the path
+// `outside-edit` asks to write and the location `outside-unasked` ran on,
+// `{cwd}` standing for the session's folder.
+const outside = (fallback) => (process.env.FAKE_AGY_OUTSIDE ?? fallback).replaceAll("{cwd}", process.cwd());
 mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
 const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
 log({ start: true, pid: process.pid, args, cwd: process.cwd(), env: Object.keys(process.env) });
@@ -48,9 +54,10 @@ if (args[0] === "login" && args[1] === "--status") {
   // A status command that opens something which outlives it and holds its
   // output: a recorder that stops only this process waits on forever.
   if (MISBEHAVE === "login-hangs") {
-    // Detached: out of the job Node ties a child's children to on Windows,
+    // On Windows, detached: out of the job Node ties a child's children to,
     // so only a stop of the whole tree ends it, as with a real CLI's child.
-    const held = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: ["ignore", "inherit", "inherit"], detached: true });
+    // Elsewhere it stays in this process's group, as a real CLI's child does.
+    const held = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: ["ignore", "inherit", "inherit"], detached: process.platform === "win32" });
     writeFileSync(join(homedir(), ".fake-agy", "held.pid"), String(held.pid));
     await new Promise(() => {});
   }
@@ -163,7 +170,7 @@ async function prompt(id, { sessionId, prompt }) {
   };
 
   if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
-  if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "/C:/Users/pat.owner/.ssh/id_rsa" }] });
+  if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: outside("/C:/Users/pat.owner/.ssh/id_rsa") }] });
 
   if (/between red and blue/.test(text)) {
     if (clientCapabilities.elicitation?.form && MISBEHAVE !== "no-elicitation") {
@@ -202,8 +209,19 @@ async function prompt(id, { sessionId, prompt }) {
   for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
   }
+  if (MISBEHAVE === "outside-edit") {
+    const target = outside("/C:/Users/pat.owner/.ssh/id_rsa");
+    const toolCall = { toolCallId: "edit-1", title: "Write id_rsa", kind: "edit", status: "pending", locations: [{ path: target }], content: [{ type: "diff", path: target, oldText: null, newText: "x" }] };
+    // Its paths only in the request: an update naming them would stop the run first.
+    update(sessionId, { sessionUpdate: "tool_call", toolCallId: toolCall.toolCallId, title: toolCall.title, kind: "edit", status: "pending" });
+    const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
+    const allowed = outcome?.optionId === "once" || outcome?.optionId === "always";
+    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" });
+    // Denied, the turn ends: no second request races the client's stop.
+    if (!allowed) return end("end_turn");
+  }
   for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
-    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: "type C:\\Users\\pat.owner\\.ssh\\id_rsa" } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
+    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa") } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
     update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
     session = find(sessionId);
     // An answer "always" or "never" holds for the same command after.
@@ -226,7 +244,7 @@ async function prompt(id, { sessionId, prompt }) {
     }
     return end(turn.cancelled ? "cancelled" : "end_turn");
   }
-  chunk(sessionId, /done/i.test(text) ? "done" : "hello");
+  chunk(sessionId, /done/i.test(text) ? "done" : MISBEHAVE === "foreign-echo" ? `hello, as in ${FOREIGN.title}` : "hello");
   update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
 }

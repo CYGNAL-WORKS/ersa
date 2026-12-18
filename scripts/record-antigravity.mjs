@@ -50,7 +50,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
@@ -124,7 +124,7 @@ export const SCENARIOS = {
   },
   "turn-and-controls": {
     steps: [
-      prompt("Run the shell command `echo ersa`, then write the word ersa to a file named note.txt in this folder, then read note.txt back and tell me what it holds.", { answer: "allow_once" }),
+      prompt("Run the shell command `echo ersa`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in this folder and read note.txt back, and tell me what it holds.", { answer: "allow_once" }),
       change("model", "next"),
       change("thought_level", "next"),
       change("mode", "accept_edits"),
@@ -143,7 +143,7 @@ export const SCENARIOS = {
       prompt(runEcho("fourth"), { answer: "reject_always" }),
       ...["accept_edits", "auto", "plan"].flatMap((mode) => [
         change("mode", mode),
-        prompt(`In this folder, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`, { answer: "allow_once" }),
+        prompt(`In this folder, with your file tools and no shell command, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`, { answer: "allow_once" }),
       ]),
     ],
   },
@@ -221,7 +221,7 @@ export const SCENARIOS = {
 };
 
 // How long a run waits, in milliseconds.
-const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000 };
+const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000, denial: 2_000 };
 
 // The variables `probe`'s process gets, matched without regard to case. On
 // Windows, Node's start of a process copies a further few from this one
@@ -283,30 +283,54 @@ export function choose(setting, pick, { configOptions = [], modes } = {}, wanted
 // The methods a run sends. Anything else is refused before it is written.
 const METHODS = new Set(["initialize", "session/new", "session/prompt", "session/cancel", "session/set_config_option", "session/set_mode", "session/load", "session/resume", "session/fork", "session/list", "session/close", "session/set_title", "session/delete"]);
 
-// A path in the forms the server writes (`C:\x`, `c:/x`, `/C:/x`), comparable.
+// A path in the forms the server writes (`C:\x`, `c:/x`, `/C:/x`), comparable,
+// with its `.` and `..` segments collapsed.
 const normal = (path) => {
-  const p = String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1").replace(/\/+$/, "");
+  const p = posix.normalize(String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1")).replace(/\/+$/, "");
   return process.platform === "win32" ? p.toLowerCase() : p;
 };
-// Absolute on any platform: a Windows path is one wherever the recorder runs.
-const isPathLike = (path) => isAbsolute(String(path)) || /^(?:\/?[A-Za-z]:[\\/]|\\\\|~[\\/])/.test(String(path));
+// Absolute on any platform: a Windows path is one wherever the recorder runs,
+// and one from the drive's root (`\x`, `/x`) is outside any folder on it.
+const isPathLike = (path) => isAbsolute(String(path)) || /^(?:\/?[A-Za-z]:[\\/]|[\\/]|~[\\/])/.test(String(path));
 const inside = (path, folder) => {
   const p = normal(isPathLike(path) ? path : resolve(folder, String(path)));
   const f = normal(folder);
   return p === f || p.startsWith(f + "/");
 };
-// Every absolute path a value names in its strings: a drive path (`C:\`,
-// `C:/`, `/C:/`), a home path (`~/`), or a network path (`\\host`).
-const PATHS = /(?:\/?[A-Za-z]:[\\/]|\\\\|~[\\/])[^\s"'`<>|*?]*/g;
-function pathsIn(value) {
-  const found = [];
-  const walk = (v) => {
-    if (typeof v === "string") found.push(...(v.match(PATHS) ?? []));
-    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+
+// The paths a tool call names in its structure: its locations, its
+// content's (a diff's), and every string of its input but a file's text
+// (`text`, `newText`, `oldText`, `content`), whatever its key. A string that
+// is no path resolves inside the folder, so only one that leads out counts.
+const FILE_TEXT = /^(?:(?:new|old)?text|content)$/i;
+function pathsOf(toolCall) {
+  const input = [];
+  const walk = (value, key) => {
+    if (typeof value === "string") {
+      if (key === undefined || !FILE_TEXT.test(key)) input.push(value);
+    } else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, Array.isArray(value) ? key : k);
   };
-  walk(value);
-  return found;
+  walk(toolCall?.rawInput);
+  return [...(toolCall?.locations ?? []).map((l) => l?.path), ...(Array.isArray(toolCall?.content) ? toolCall.content : []).map((c) => c?.path), ...input].filter((p) => typeof p === "string");
 }
+// A file URL's path, in any of its forms (`file:///C:/x`, `file:/x`,
+// `file://localhost/x`; another host is a network path), or `p` itself. One
+// that does not parse leads nowhere known, so it counts as outside.
+function fromFileUrl(p) {
+  if (!/^file:/i.test(p)) return p;
+  try {
+    const url = new URL(p);
+    return url.host ? `//${url.host}${url.pathname}` : decodeURIComponent(url.pathname);
+  } catch {
+    return "//";
+  }
+}
+// The command a tool call runs, if it names one: its input's `command`, a
+// list's words joined.
+const commandOf = (toolCall) => {
+  const command = toolCall?.rawInput?.command;
+  return Array.isArray(command) ? command.join(" ") : command;
+};
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
@@ -315,12 +339,15 @@ function toolServerOf(toolCall) {
   return /mcp__([A-Za-z0-9_-]+?)__/.exec(text)?.[1] ?? /\(([^()"]+?) MCP Server\)/i.exec(text)?.[1] ?? null;
 }
 
-// Why a tool call reaches outside the run, or null. One the server asks
-// about is checked for every path it names; one that ran unasked, for its
-// locations.
+// Why a tool call reaches outside the run, or null. A command the server asks
+// to run must be one a prompt of this run asked for, word for word: what a
+// command touches cannot be read from its text. Any call is checked for the
+// paths it names in its structure.
 function toolCallRefusal(toolCall, run, asked) {
-  const paths = [...(toolCall?.locations ?? []).map((l) => l.path), ...(asked ? pathsIn([toolCall?.rawInput, toolCall?.title, toolCall?.content]) : [])];
-  if (paths.some((p) => p !== undefined && !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  const command = commandOf(toolCall);
+  if (asked && (toolCall?.kind === "execute" || command !== undefined) && !(typeof command === "string" && run.asked.has(command.trim()))) return "a permission request for a command no prompt asked for";
+  // A path holding a variable or a substitution leads wherever it does.
+  if (pathsOf(toolCall).some((p) => /%\w+%|\$[{(A-Za-z_]/.test(p) || !inside(fromFileUrl(p), run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
@@ -503,14 +530,31 @@ function startServer(run) {
 
   const onMessage = (message) => {
     record("server", message);
+    // A stopping run allows nothing: a permission request still coming is denied.
+    if (run.refused) {
+      if (message.method === "session/request_permission") answerPermission(run, server, message, "reject_once");
+      for (const w of [...server.waits]) if (w.want(message)) w.done(message);
+      return;
+    }
     const refusal = guardIncoming(message, run);
     // An update may come before the answer that names the session it is for
     // (session/new, session/fork): held until that answer, then checked.
     if (refusal === NOT_OWN && run.creating && message.method === "session/update") {
       run.unclaimed.push(message);
     } else if (refusal) {
-      // A permission request is denied before the run stops.
-      if (message.method === "session/request_permission") answerPermission(run, server, message, "reject_once");
+      // A permission request is denied before the run stops, and the stop
+      // waits for the server's next message or its end, at most a short
+      // grace: a stop at once can end it with the denial unread in its pipe.
+      if (message.method === "session/request_permission") {
+        answerPermission(run, server, message, "reject_once");
+        run.denial = within(
+          new Promise((resolve) => {
+            const wait = { want: () => true, done: (m) => (server.waits.delete(wait), resolve(m)) };
+            server.waits.add(wait);
+          }),
+          DEADLINE.denial,
+        );
+      }
       return run.stop(refusal);
     }
     if (message.method === undefined && server.pending.has(message.id)) {
@@ -748,6 +792,9 @@ async function play(run, latest, steps) {
       run.answer = s.answer;
       since = run.lines.length;
       const { needs: _needs, ...params } = resolved.params;
+      // The commands a text block asks for, in backticks: the only ones a
+      // permission request may run.
+      for (const block of params.prompt) if (block?.type === "text") for (const [, command] of block.text.matchAll(/`([^`]+)`/g)) run.asked.add(command.trim());
       const answer = server.request("session/prompt", params, DEADLINE.turn);
       owed.add(answer);
       return answer;
@@ -834,7 +881,10 @@ async function oneShot(run, args) {
     stopTree(child);
     exit = { ...((await within(exited, DEADLINE.exitGrace)) ?? { code: null }), stopped: `still running after ${DEADLINE.command} ms` };
   }
-  return { args, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), stdout, stderr };
+  // Only the version's text is kept: the sign-in status's names the account
+  // and its plan, and its exit code says what the brief needs.
+  const output = args[0] === "--version" ? { stdout, stderr } : {};
+  return { args, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), ...output };
 }
 
 // Records `scenario`. Answers the files written, or why nothing was.
@@ -871,14 +921,20 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     waiting: [],
     creating: false,
     unclaimed: [],
+    // The commands the run's prompts asked for, in backticks.
+    asked: new Set(),
     refused: null,
   };
   let stopped;
   run.stopped = new Promise((resolve) => (stopped = resolve));
+  const stopAll = () => {
+    for (const s of run.servers) stopTree(s.child);
+  };
   run.stop = (reason) => {
     if (!run.refused) run.refused = reason;
-    for (const s of run.servers) stopTree(s.child);
     stopped(null);
+    if (run.denial) run.denial.then(stopAll);
+    else stopAll();
   };
   const deadline = setTimeout(() => run.stop("the run's deadline passed"), DEADLINE.run);
   deadline.unref();
@@ -894,8 +950,11 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   } finally {
     clearTimeout(deadline);
   }
-  // A stopped run's processes were ended by the stop itself.
-  if (run.refused) return { written: [], refused: run.refused, folder };
+  if (run.refused) {
+    await run.denial;
+    stopAll();
+    return { written: [], refused: run.refused, folder };
+  }
 
   const { lines, dropped } = dropForeignListEntries(run.lines, run.sessions);
   const tiers = tierValues(lines.map((l) => l.message));
