@@ -196,6 +196,9 @@ test("turn-and-controls: a turn's requests allowed once, then the model, reasoni
     assert.ok(ls.some((l) => l.message.params?.update?.sessionUpdate === "session_info_update"));
     const m = meta(files, "00-turn-and-controls");
     assert.equal(m.model, "gemini-flash-lite");
+    // Every scenario but process-per-session starts `acp` alone, and says so.
+    assert.deepEqual(m.args, ["acp"]);
+    assert.deepEqual(fakeLog(t).filter((e) => e.start).map((e) => e.args), [["acp"]]);
     assert.deepEqual(m.skipped, []);
   } finally {
     t.done();
@@ -224,13 +227,15 @@ test("steer-and-cancel: a message during a turn; a cancel with a permission requ
     const r = await record(t, "steer-and-cancel");
     assert.equal(r.code, 0, r.stderr);
     const ls = lines(written(t), "00-steer-and-cancel");
-    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "session/prompt", "session/prompt", "session/cancel", "answer cancelled", "session/prompt", "session/cancel"]);
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "session/prompt", "session/prompt", "session/cancel", "answer cancelled", "session/prompt", "session/prompt", "session/cancel", "session/prompt"]);
     assertCheap(t);
     const prompts = sent(ls).filter((m) => m.method === "session/prompt");
     // The second went before the first was answered.
     const index = (message) => ls.findIndex((l) => l.message === message);
     assert.ok(index(prompts[1]) < index(answerTo(ls, prompts[0])));
-    assert.deepEqual(prompts.map((p) => answerTo(ls, p).result.stopReason), ["end_turn", "end_turn", "cancelled", "cancelled"]);
+    // Each cancelled turn's stop reason, and a short turn the session takes after it.
+    assert.deepEqual(prompts.map((p) => answerTo(ls, p).result.stopReason), ["end_turn", "end_turn", "cancelled", "end_turn", "cancelled", "end_turn"]);
+    for (const i of [3, 5]) assert.equal(prompts[i].params.prompt[0].text, "Reply with only the word hello.");
   } finally {
     t.done();
   }
@@ -618,6 +623,135 @@ test("question-and-attachments: a question asked in plain text gets the scripted
     assert.deepEqual(sent(ls).filter((m) => m.method === "session/prompt").map((m) => m.params.prompt[0].text).slice(0, 2), [SCENARIOS["question-and-attachments"].steps[0].text, "red"]);
     assert.ok(!sent(ls).some((m) => m.result?.action));
   } finally {
+    t.done();
+  }
+});
+
+// Where each session's counting turn ran in the fixture: its chunks' indexes.
+const counted = (ls, sessionId) =>
+  ls.flatMap((l, i) => (l.from === "server" && l.message.method === "session/update" && l.message.params.sessionId === sessionId && / apple/.test(l.message.params.update?.content?.text ?? "") ? [i] : []));
+// The two sessions' counting turns ran at once: each began before the other ended.
+function assertOverlap(ls, a, b) {
+  const [x, y] = [counted(ls, a), counted(ls, b)];
+  assert.ok(x.length > 0 && y.length > 0);
+  assert.ok(x[0] < y.at(-1) && y[0] < x.at(-1), "the two counting turns overlap");
+}
+const ANSWERED = (ls, process) => sent(ls, process).filter((m) => m.method === "session/prompt").map((m) => answerTo(ls, m, process).result.stopReason);
+
+test("two-processes: a second process makes a second session in the folder; both count at once, then one short turn each; both ended", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "two-processes");
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-two-processes");
+    const first = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
+    const second = answerTo(ls, sent(ls, 2).find((m) => m.method === "session/new"), 2).result.sessionId;
+    assert.notEqual(first, second);
+    assert.equal(sent(ls, 2).find((m) => m.method === "session/new").params.cwd, sent(ls, 1).find((m) => m.method === "session/new").params.cwd);
+    // The second session on the cheapest model and lowest level before its first prompt.
+    assert.deepEqual(methods(ls, 1), [...OPENING, "session/prompt", "session/prompt"]);
+    assert.deepEqual(methods(ls, 2), OPENING.concat("session/prompt", "session/prompt"));
+    // Told apart: each process's messages name only its own session.
+    for (const l of ls) if (l.message.params?.sessionId) assert.equal(l.message.params.sessionId, l.process === 1 ? first : second, JSON.stringify(l));
+    assertOverlap(ls, first, second);
+    assert.deepEqual([ANSWERED(ls, 1), ANSWERED(ls, 2)], [["end_turn", "end_turn"], ["end_turn", "end_turn"]]);
+    const m = meta(files, "00-two-processes");
+    assert.deepEqual([m.args, m.processes.length], [["acp"], 2]);
+    assertCheap(t);
+    const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await outliving(pids), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("two-processes: a stop with both processes up ends both, and writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "two-processes", { FAKE_AGY_MISBEHAVE: "foreign-on-second" });
+    assert.equal(r.code, 1);
+    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.ok(!existsSync(t.out));
+    const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await outliving(pids), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("process-per-session: one process started with the flag holds two sessions; both count at once, then one short turn each", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "process-per-session");
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-process-per-session");
+    const [first, second] = sent(ls).filter((m) => m.method === "session/new").map((m) => answerTo(ls, m).result.sessionId);
+    assert.ok(first && second && first !== second);
+    assert.deepEqual(methods(ls), [...OPENING, "session/new", "session/set_config_option", "session/set_config_option", ...Array(4).fill("session/prompt")]);
+    assert.deepEqual(sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => m.params.sessionId), [first, first, second, second]);
+    assertOverlap(ls, first, second);
+    assert.deepEqual(ANSWERED(ls, 1), ["end_turn", "end_turn", "end_turn", "end_turn"]);
+    const m = meta(files, "00-process-per-session");
+    assert.deepEqual([m.args, m.processes.length, m.finding], [["acp", "--process-per-session"], 1, undefined]);
+    assertCheap(t);
+    const starts = fakeLog(t).filter((e) => e.start);
+    assert.deepEqual(starts.map((e) => e.args), [["acp", "--process-per-session"]]);
+    assert.deepEqual(await outliving(starts.map((e) => e.pid)), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("process-per-session: a server that does not know the flag ends at once, and the run writes its exit and stderr as a finding", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "process-per-session", { FAKE_AGY_MISBEHAVE: "unknown-flag" });
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    assert.deepEqual(methods(lines(files, "00-process-per-session")), ["initialize"]);
+    const m = meta(files, "00-process-per-session");
+    const finding = "the server ended before it answered initialize, started as `agy acp --process-per-session`: it may not know an argument";
+    assert.equal(m.finding, finding);
+    assert.equal(m.processes[0].exit.code, 2);
+    assert.ok(m.processes[0].stderr.some((e) => /unknown flag: --process-per-session/.test(e.line)), JSON.stringify(m.processes));
+    assert.ok(r.stdout.includes(finding), r.stdout);
+  } finally {
+    t.done();
+  }
+});
+
+test("a server that ends before it answers initialize, started with acp alone, stops the run with nothing written", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "exit-at-once" });
+    assert.equal(r.code, 1);
+    assert.equal(r.stderr.trim(), "stopped, nothing written: the server ended while the recorder waited for the answer to initialize");
+    assert.ok(!existsSync(t.out));
+  } finally {
+    t.done();
+  }
+});
+
+test("a prompt to a second session this process has not put on the cheapest model and lowest level is refused", async () => {
+  // The second session is made, and set, in process 2; the prompt goes through process 1.
+  const t = setup();
+  SCENARIOS.elsewhere = { steps: [{ step: "start" }, { step: "call", method: "session/new", params: { cwd: "$FOLDER", mcpServers: "$TOOL_SERVERS" }, as: "$SECOND" }, { step: "prompt", text: "hi", session: "$SECOND", in: 1, wait: true }] };
+  const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
+  const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
+    const result = await recordHere({ scenario: "elsewhere", agy: FAKE, out: t.out, quietMs: 50 });
+    assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level");
+    assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"));
+    assert.ok(!existsSync(t.out));
+  } finally {
+    delete SCENARIOS.elsewhere;
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
     t.done();
   }
 });

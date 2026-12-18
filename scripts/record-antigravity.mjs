@@ -111,7 +111,8 @@ const text = (t) => ({ type: "text", text: t });
 const image = (data, mimeType = "image/png") => ({ type: "image", data, mimeType });
 const useTools = (server) => `Call the echo tool of the ${server} tool server with the text hi, then its picture tool, then its fail tool. Then list the names of every tool you have.`;
 
-// Each scenario: its steps after the opening, the tool servers it declares
+// Each scenario: its steps after the opening, the arguments its processes
+// start with (`args`, else `acp` alone), the tool servers it declares
 // (a list, or a function of the initialize answer), the client capabilities
 // it declares (none but where named), the answer it gives a question, the
 // files it puts in its folder, the environment its process gets, and the
@@ -154,16 +155,19 @@ export const SCENARIOS = {
       waitFor({ update: "agent_message_chunk" }),
       prompt("Stop counting now and reply with only the word done.", { wait: false }),
       turns(),
-      // A cancel while a permission request waits unanswered.
+      // A cancel while a permission request waits unanswered, then a turn
+      // after it.
       prompt(runEcho("cancelled"), { answer: "none", wait: false }),
       waitFor({ request: "session/request_permission" }),
       cancel(),
       turns(),
-      // A cancel while text arrives.
+      prompt(HELLO),
+      // A cancel while text arrives, then a turn after it.
       prompt(COUNT, { wait: false }),
       waitFor({ update: "agent_message_chunk" }),
       cancel(),
       turns(),
+      prompt(HELLO),
     ],
   },
   "history-and-list": {
@@ -206,6 +210,17 @@ export const SCENARIOS = {
   "open-elsewhere": {
     // The load is followed by the cheapest model and lowest level, as every load is.
     steps: [prompt(HELLO), start(), call("session/load", { sessionId: "$SESSION", ...OWN }), prompt(HELLO), prompt(HELLO, { in: 1 })],
+  },
+  // Two sessions working at once in the same folder: one process each (ADR
+  // 0055), then one process started with `--process-per-session`, as
+  // Google's registry entry starts it. Each counts without waiting for the
+  // other, then takes one short turn.
+  "two-processes": {
+    steps: [start(), call("session/new", OWN, { as: "$SECOND" }), prompt(COUNT, { wait: false, in: 1 }), prompt(COUNT, { wait: false, session: "$SECOND" }), turns(), prompt(HELLO, { in: 1 }), prompt(HELLO, { session: "$SECOND" })],
+  },
+  "process-per-session": {
+    args: ["acp", "--process-per-session"],
+    steps: [call("session/new", OWN, { as: "$SECOND" }), prompt(COUNT, { wait: false }), prompt(COUNT, { wait: false, session: "$SECOND" }), turns(), prompt(HELLO), prompt(HELLO, { session: "$SECOND" })],
   },
   "tool-servers": {
     // The canned tool server (scripts/mcp-canned.mjs) as a process the CLI
@@ -476,12 +491,14 @@ export function serverEnv(env = process.env, { minimal = false } = {}) {
 // ---- A run
 
 class Stop extends Error {}
+// A run that ends early with something to write: a finding.
+class Ended extends Error {}
 
 // One server process: its requests, notifications and waits. `run` collects
 // every line both ways.
 function startServer(run) {
   const n = run.servers.length + 1;
-  const child = startProcess(run.agy, ["acp"], WORD, { cwd: run.folder, env: run.env });
+  const child = startProcess(run.agy, run.args, WORD, { cwd: run.folder, env: run.env });
   const server = { n, child, stderr: [], pending: new Map(), waits: new Set(), nextId: 0 };
   server.exited = new Promise((resolve) => {
     child.on("error", (error) => resolve({ code: null, signal: `spawn error: ${error.code ?? error.message}` }));
@@ -656,6 +673,7 @@ function resolveParams(params, run) {
   const values = {
     $SESSION: run.names.$SESSION,
     $FORK: run.names.$FORK,
+    $SECOND: run.names.$SECOND,
     $FOLDER: folder,
     $FOLDER_LOWER: folder.replace(/^[A-Z]:/, (d) => d.toLowerCase()),
     $FOLDER_SLASH: folder.replace(/\\/g, "/"),
@@ -708,8 +726,22 @@ async function createSession(run, server, method, params) {
 // `initialize` on a new process.
 async function initialize(run) {
   const server = startServer(run);
-  // No client capabilities: the CLI does its own file and command work.
-  const init = answered(run, await server.request("initialize", { protocolVersion: 1, clientCapabilities: run.clientCapabilities, clientInfo: { name: "ersa-recorder", version: "0" } }), "initialize");
+  let response;
+  try {
+    response = await server.request("initialize", { protocolVersion: 1, clientCapabilities: run.clientCapabilities, clientInfo: { name: "ersa-recorder", version: "0" } });
+  } catch (error) {
+    // A process started with arguments beyond `acp` ended before
+    // it answered: it may not know one. That is a finding, written with its
+    // exit and its stderr, not a failure.
+    if (error instanceof Stop && server.closed && run.args.length > 1) {
+      run.exits[0] = await server.exited;
+      run.refused = null;
+      run.finding = `the server ended before it answered initialize, started as \`agy ${run.args.join(" ")}\`: it may not know an argument`;
+      throw new Ended();
+    }
+    throw error;
+  }
+  const init = answered(run, response, "initialize");
   run.version ??= init.agentInfo?.version;
   run.init = init;
   run.authMethods = init.authMethods ?? [];
@@ -827,12 +859,12 @@ async function play(run, latest, steps) {
         if (s.method === "session/list" && !Array.isArray(result.sessions)) run.stop("a session list answer without a sessions array, which the recorder cannot redact");
         // A session the run made (a fork) is its own, under a name.
         if (s.as && result.sessionId) run.names[s.as] = result.sessionId;
-        // A session this process loads, resumes or forks may come back on
-        // another model: the cheapest model and lowest level again, set here
-        // so no scenario can leave them out.
-        if (["session/load", "session/resume", "session/fork"].includes(s.method)) {
+        // A session this process makes, loads, resumes or forks may come back
+        // on another model: the cheapest model and lowest level again, set
+        // here so no scenario can leave them out.
+        if (["session/new", "session/load", "session/resume", "session/fork"].includes(s.method)) {
           if (result.configOptions) run.state.configOptions = result.configOptions;
-          const id = s.method === "session/fork" ? result.sessionId : resolved.params.sessionId;
+          const id = ["session/new", "session/fork"].includes(s.method) ? result.sessionId : resolved.params.sessionId;
           await changeSetting(run, server, "model", "lowest", i, id);
           await changeSetting(run, server, "thought_level", "lowest", i, id);
         }
@@ -904,6 +936,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     folder,
     env,
     scenario: name,
+    args: scenario.args ?? ["acp"],
     toolServers: [],
     clientCapabilities: scenario.clientCapabilities ?? {},
     question: scenario.question,
@@ -946,7 +979,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     for (const s of run.servers) if (!s.ended) await s.end();
     for (const args of scenario.commands ?? []) commands.push(await oneShot(run, args));
   } catch (error) {
-    if (!(error instanceof Stop)) throw error;
+    if (!(error instanceof Stop || error instanceof Ended)) throw error;
   } finally {
     clearTimeout(deadline);
   }
@@ -961,7 +994,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   const jsonl = lines.map((l) => replaceAll(JSON.stringify({ ...l, message: elideLong(redactTiers(l.message)) }), tiers));
   const meta = {
     cli: "agy",
-    args: ["acp"],
+    args: run.args,
     version: run.version ?? "unknown",
     scenario: name,
     steps: scenario.steps,
@@ -974,6 +1007,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     commands,
     processes: run.servers.map((s, i) => ({ exit: run.exits[i], stderr: s.stderr })),
     dropped_list_entries: dropped.length,
+    ...(run.finding && { finding: run.finding }),
   };
   // A long line a process wrote (a server logging a request) is cut too.
   const metaText = replaceAll(JSON.stringify(elideLong(redactTiers(meta)), null, 2) + "\n", tiers);
@@ -988,7 +1022,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   mkdirSync(dir, { recursive: true });
   const stem = join(dir, `${nextFixtureNumber(dir)}-${name}`);
   const result = writeRecording({ streams: [{ path: `${stem}.jsonl`, lines: jsonl }], others: [{ path: `${stem}.meta.json`, text: metaText }] });
-  return { ...result, folder };
+  return { ...result, folder, ...(run.finding && { finding: run.finding }) };
 }
 
 // ---- The command line
@@ -1025,6 +1059,7 @@ async function main() {
     process.exitCode = 1;
   } else {
     for (const f of result.written) console.log(f);
+    if (result.finding) console.log(`finding: ${result.finding}`);
   }
   if (keep) console.log(`kept the scratch folder ${result.folder}`);
 }

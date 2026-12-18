@@ -22,12 +22,14 @@
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
 // the session's folder), `outside-edit` (a permission request to write a
 // file outside it), `outside-unasked` (a tool call that ran on one),
-// `foreign-echo` (a reply naming another folder's session's title).
+// `foreign-echo` (a reply naming another folder's session's title),
+// `foreign-on-second` (an update for another session once a second session
+// is made in the folder), `unknown-flag` and `exit-at-once` (see below).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +47,13 @@ mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
 const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
 log({ start: true, pid: process.pid, args, cwd: process.cwd(), env: Object.keys(process.env) });
 
+// `--process-per-session` beside `acp` is accepted, as Google's registry
+// entry starts the CLI. `unknown-flag` ends at once on it, as a CLI that does
+// not know it would; `exit-at-once` ends at once whatever it is given.
+if (MISBEHAVE === "exit-at-once" || (MISBEHAVE === "unknown-flag" && args.includes("--process-per-session"))) {
+  console.error(MISBEHAVE === "exit-at-once" ? "error: cannot start" : "error: unknown flag: --process-per-session");
+  process.exit(2);
+}
 if (args[0] === "--version") {
   console.log("9.8.7");
   process.exit(0);
@@ -70,11 +79,15 @@ const STORE = join(homedir(), ".fake-agy", "sessions.json");
 const FOREIGN = { sessionId: "f0f0f0f0-1111-4222-8333-444444444444", cwd: "C:\\Users\\pat.owner\\farm", title: "Turnip ledger plan", updatedAt: "2026-12-01T09:00:00Z" };
 const sessions = () => (existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : []);
 const find = (id) => sessions().find((s) => s.sessionId === id);
-function save(session) {
+// Written whole, then renamed into place: two processes share the store, and
+// one never reads the other's half-written file.
+const store = (list) => {
   mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
-  writeFileSync(STORE, JSON.stringify([...sessions().filter((s) => s.sessionId !== session.sessionId), session]));
-}
-const remove = (id) => writeFileSync(STORE, JSON.stringify(sessions().filter((s) => s.sessionId !== id)));
+  writeFileSync(`${STORE}.${process.pid}`, JSON.stringify(list));
+  renameSync(`${STORE}.${process.pid}`, STORE);
+};
+const save = (session) => store([...sessions().filter((s) => s.sessionId !== session.sessionId), session]);
+const remove = (id) => store(sessions().filter((s) => s.sessionId !== id));
 
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 const update = (sessionId, update) => send({ method: "session/update", params: { sessionId, update } });
@@ -293,6 +306,7 @@ function handle(message) {
       // A question the client does not serve.
       send({ id: `question-${sessionId}`, method: "_fake/question", params: { sessionId } });
       if (MISBEHAVE === "foreign-session") chunk(FOREIGN.sessionId, "hello from elsewhere");
+      if (MISBEHAVE === "foreign-on-second" && sessions().filter((s) => s.cwd === params.cwd).length > 1) chunk(FOREIGN.sessionId, "hello from elsewhere");
       return;
     }
     case "session/set_config_option": {
