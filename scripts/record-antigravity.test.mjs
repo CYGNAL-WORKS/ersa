@@ -369,6 +369,9 @@ for (const [misbehave, outside, reason] of [
   ["outside-asked", "cat $HOME/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "Get-Content $env:USERPROFILE\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "type \\Users\\pat.owner\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "Get-Content /Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "cat /etc/passwd", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "type //host/share/x", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "cd ~ && type .ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-unasked", "{cwd}\\..\\..\\secret", "a tool call that ran with a location outside the scratch folder"],
   ["outside-unasked", "{cwd}/../secret", "a tool call that ran with a location outside the scratch folder"],
@@ -392,7 +395,7 @@ test("a request naming only the run's folder, a path in it or a web address is n
   const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
   const run = { folder, sessions: new Set(["own"]), toolServers: [] };
   const asked = (command, locations) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall: { title: command, rawInput: { command }, ...(locations && { locations }) } } }, run);
-  for (const command of ["curl https://example.com/notes", "type note.txt", "type sub\\note.txt", "echo done... > note.txt"]) assert.equal(asked(command), null, command);
+  for (const command of ["curl https://example.com/notes", "type note.txt", "type sub\\note.txt", "type sub/note.txt", "type ./note.txt", "echo done... > note.txt"]) assert.equal(asked(command), null, command);
   // A location's `..` is collapsed; one in a command's text is refused even
   // when it stays inside, since a command's paths are not parsed.
   assert.equal(asked("type note.txt", [{ path: `${folder}/sub/../note.txt` }]), null);

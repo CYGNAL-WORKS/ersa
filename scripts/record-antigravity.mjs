@@ -253,9 +253,10 @@ const stringsIn = (value) => (typeof value === "string" ? [value] : value && typ
 const pathsIn = (value) => stringsIn(value).flatMap((s) => s.match(PATHS) ?? []);
 // What in a command can leave the folder without naming an absolute path
 // outside it, so where it leads cannot be told from the text: a `..` segment,
-// a path from the drive's root (`\x`), a variable (`%USERPROFILE%`, `$HOME`,
-// `$env:HOME`), or the home folder alone (`~`).
-const ESCAPES = /(?<![\w.])\.\.(?![\w.])|(?<![\w.\\/:])\\(?![\\\s])|%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]|(?<![\w.~])~(?![\w~])/;
+// a path from the drive's root (`\x`, `/x`) or a network path (`//host`), a
+// variable (`%USERPROFILE%`, `$HOME`, `$env:HOME`), or the home folder alone
+// (`~`). Forms a command uses for flags (`/c`) are refused too.
+const ESCAPES = /(?<![\w.])\.\.(?![\w.])|(?<![\w.\\/:])[\\/](?=\S)|%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]|(?<![\w.~])~(?![\w~])/;
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
