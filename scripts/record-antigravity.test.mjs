@@ -411,6 +411,8 @@ test("a command a prompt asked for, and a call naming only paths in the folder, 
   const url = process.platform === "win32" ? "file:///C:/temp/ersa-rec-1/note.txt" : "file:///tmp/ersa-rec-1/note.txt";
   // Another host's copy of the folder is not the folder.
   assert.equal(asked({ title: "Write", kind: "edit", rawInput: { Uri: url.replace("file://", "file://host") } }), PATH);
+  // An encoded escape is decoded first.
+  assert.equal(asked({ title: "Write", kind: "edit", rawInput: { Uri: url.replace("note.txt", "..%2F..%2Fx") } }), PATH);
   // An input's path is checked whatever its key; a file's text and a string that is no path are not.
   for (const rawInput of [{ file_path: "C:\\Users\\pat.owner\\x" }, { paths: ["note.txt", "../x"] }, { cwd: "$HOME" }, { Target: "/C:/Users/pat.owner/x" }, { Destination: "C:\\Users\\pat.owner\\x" }, { Uri: "file:///C:/Users/pat.owner/x" }, { Uri: "file://localhost/C:/Users/pat.owner/x" }, { Uri: "file:/C:/Users/pat.owner/x" }, { Uri: "file://host/share/x" }, { Uri: "file:%" }, { Source: "%USERPROFILE%" }, { file_path: "$(echo ~)/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), PATH, JSON.stringify(rawInput));
   for (const rawInput of [{ Uri: url }, { Uri: url.replace("file://", "file://localhost") }, { path: "note.txt", content: "/C:/Users/pat.owner/x" }, { path: "note.txt", description: "costs $5, see https://example.com/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), null, JSON.stringify(rawInput));
