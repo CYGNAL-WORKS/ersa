@@ -106,7 +106,7 @@ Core resumes a stopped session on `session.resume` and on a send to it (R01, R02
 - A Continue button on an interrupted session: writing "continue" resumes it, as in Claude Desktop.
 - Moving a session to another folder or workspace before resuming it.
 - A backend-only session in a folder that is not one of the user's projects: the user adds the folder as a project first, as for any work there.
-- Backend-only sessions on a remote host (`FLOW-REMOTE-SESSION`, M4) and a second backend's (`PROTO-COPILOT-SDK`, M3). The rule is the same for both: the host's own Core lists them on that host, and each backend's adapter lists its own.
+- Backend-only sessions on a remote host (`FLOW-REMOTE-SESSION`, M4) and a second backend's (`PROTO-ANTIGRAVITY-ACP`, M3). The rule is the same for both: the host's own Core lists them on that host, and each backend's adapter lists its own.
 
 ## One conversation under several records
 
@@ -140,6 +140,7 @@ A backend can carry a conversation on under a new session record and leave the e
 
 ## Changes
 
+- 2026-12-15: for ADR 0055: Out of scope names the second backend's brief, PROTO-ANTIGRAVITY-ACP, where it named Copilot's. No requirement IDs changed.
 - 2026-12-15: for ADR 0056: Ersa's own list gone or new says that deleting the data folder takes only the workspaces made there, since new ones go in the project's worktrees folder. No requirement IDs changed.
 - 2026-12-10: from #953: step 5 names the File menu, where it still spoke of the arrange menu. No requirement IDs changed.
 - 2026-12-10: planning for #953 (the arrange menu gives up Resume a session): R37 retired for R46, which names the title bar's File menu and returns keyboard focus to the Menu button, which is always available; the rest of R37 is unchanged. The Trigger names the File menu. R46 added, R37 retired; the tests that cited R37 lose their citation until #953 cites R46.

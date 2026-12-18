@@ -2536,3 +2536,115 @@ async fn interrupt_ends_a_running_turn_as_interrupted_and_otherwise_does_nothing
         .count();
     assert_eq!(ended, 1);
 }
+
+/// A Core with `adapter` as its backend, held at two points: before a
+/// request waits for what a live backend said so far to be projected
+/// (`projecting`), and before the pipeline stores the id a backend named a
+/// session by (`storing`).
+async fn start_holding_names(
+    adapter: FakeAdapter,
+    projecting: &Arc<ersa_core::Gate>,
+    storing: &Arc<ersa_core::Gate>,
+) -> (TestCore, Arc<Stats>) {
+    let stats = Arc::clone(&adapter.stats);
+    let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(adapter)];
+    let (projecting, storing) = (Arc::clone(projecting), Arc::clone(storing));
+    let holding = move |config: &mut ersa_core::CoreConfig| {
+        config
+            .holds
+            .set(ersa_core::Point::StartProjecting, projecting);
+        config.holds.set(ersa_core::Point::StoreBackendId, storing);
+    };
+    (
+        start_with_adapters(tempdir(), holding, adapters).await,
+        stats,
+    )
+}
+
+/// The fake names each new session itself as it starts, as a backend that
+/// chooses its sessions' ids does. A rename asked while the session starts
+/// waits until that id is stored and renames the session, never refused
+/// because the backend has not named it.
+// verifies: PROTO-CORE-API-R196
+// verifies: PROTO-CORE-API-R51
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rename_as_the_backend_names_the_session_renames_it() {
+    let projecting = Arc::new(ersa_core::Gate::default());
+    let storing = Arc::new(ersa_core::Gate::default());
+    let _let_go = (LetGo(Arc::clone(&projecting)), LetGo(Arc::clone(&storing)));
+    let (core, stats) = start_holding_names(FakeAdapter::new(1), &projecting, &storing).await;
+    let mut client = core.client().await;
+    let id = new_session(&core, &mut client).await;
+
+    let mut renaming = core.client().await;
+    let rename = renaming
+        .request("session.set_title", json!({ "id": id, "title": "Renamed" }))
+        .await;
+    // The backend has named the session; Core has not stored the id yet.
+    reached(&storing).await;
+    // The rename has the running backend, and waits for what it said.
+    reached(&projecting).await;
+    projecting.open();
+    storing.open();
+
+    let answer = renaming.response(rename).await;
+    assert_eq!(answer["result"]["title"], "Renamed", "{answer:#}");
+    assert_eq!(stats.live_renames.load(Ordering::SeqCst), 1);
+}
+
+/// A backend that never says what it calls the session still starts and
+/// takes a message; a rename is then refused because the backend has not
+/// named the session, as before, once the start's lines are projected.
+// verifies: PROTO-CORE-API-R196
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backend_that_names_no_session_still_becomes_ready() {
+    let adapter = FakeAdapter::new(1);
+    adapter.names_none.store(true, Ordering::SeqCst);
+    let (core, stats) = start_fake(adapter).await;
+    let mut client = core.client().await;
+    let id = new_session(&core, &mut client).await;
+    client
+        .result("session.send", json!({ "id": id, "text": "idle" }))
+        .await;
+    assert_eq!(stats.messages.lock().unwrap().len(), 1);
+    let error = client
+        .error("session.set_title", json!({ "id": id, "title": "Renamed" }))
+        .await;
+    assert_eq!(kind(&error), "invalid_state", "{error:#}");
+    assert_eq!(error["data"]["reason"], "backend_unnamed", "{error:#}");
+    assert_eq!(stats.live_renames.load(Ordering::SeqCst), 0);
+}
+
+/// A session stopped while the id its backend named it by is not yet
+/// stored ends as any stopped session does, and a rename waiting on that
+/// id is answered.
+// verifies: PROTO-CORE-API-R196
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_stopped_before_its_name_is_stored_ends() {
+    let projecting = Arc::new(ersa_core::Gate::default());
+    let storing = Arc::new(ersa_core::Gate::default());
+    let _let_go = (LetGo(Arc::clone(&projecting)), LetGo(Arc::clone(&storing)));
+    let (core, _) = start_holding_names(FakeAdapter::new(1), &projecting, &storing).await;
+    let mut client = core.client().await;
+    let id = new_session(&core, &mut client).await;
+
+    let mut renaming = core.client().await;
+    let rename = renaming
+        .request("session.set_title", json!({ "id": id, "title": "Renamed" }))
+        .await;
+    reached(&storing).await;
+    reached(&projecting).await;
+    let mut stopping = core.client().await;
+    let stop = stopping.request("session.stop", json!({ "id": id })).await;
+    projecting.open();
+    storing.open();
+
+    let stopped = stopping.response(stop).await;
+    assert!(stopped.get("result").is_some(), "{stopped:#}");
+    let renamed = renaming.response(rename).await;
+    assert!(
+        renamed.get("result").is_some() || renamed["error"]["data"]["reason"] != "backend_unnamed",
+        "{renamed:#}"
+    );
+    assert_eq!(session_row(&mut client, &id).await["state"], "ended");
+}

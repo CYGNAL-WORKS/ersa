@@ -1,6 +1,6 @@
 # Ersa
 
-**The goal.** Ersa is a beautiful, easy-to-use desktop harness in which developers, technical and not, run many coding agents at once, each in an isolated environment on a local or remote host so parallel work stays solid, through the backend they already use (Claude Code first, GitHub Copilot second). `PRD-ERSA` says it in full. Every rule here serves this goal; where none fits a case, do what serves it best.
+**The goal.** Ersa is a beautiful, easy-to-use desktop harness in which developers, technical and not, run many coding agents at once, each in an isolated environment on a local or remote host so parallel work stays solid, through the backend they already use (Claude Code first, Antigravity second). `PRD-ERSA` says it in full. Every rule here serves this goal; where none fits a case, do what serves it best.
 
 ## How we work
 
