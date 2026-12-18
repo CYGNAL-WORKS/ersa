@@ -139,7 +139,10 @@ async function prompt(id, { sessionId, prompt }) {
     // Its paths only in the request: an update naming them would stop the run first.
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: toolCall.toolCallId, title: toolCall.title, kind: "edit", status: "pending" });
     const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
-    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" || outcome?.optionId === "always" ? "completed" : "failed" });
+    const allowed = outcome?.optionId === "once" || outcome?.optionId === "always";
+    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" });
+    // Denied, the turn ends: no second request races the client's stop.
+    if (!allowed) return end("end_turn");
   }
   for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
     const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa") } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };

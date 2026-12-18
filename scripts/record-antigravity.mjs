@@ -248,13 +248,15 @@ const inside = (path, folder) => {
 };
 
 // The paths a tool call names in its structure: its locations, its
-// content's (a diff's), and its input's values under a key naming a path.
-const PATH_KEY = /path|file|dir|cwd|folder/i;
+// content's (a diff's), and every string of its input but a file's text
+// (`text`, `newText`, `oldText`, `content`), whatever its key. A string that
+// is no path resolves inside the folder, so only one that leads out counts.
+const FILE_TEXT = /^(?:(?:new|old)?text|content)$/i;
 function pathsOf(toolCall) {
   const input = [];
   const walk = (value, key) => {
     if (typeof value === "string") {
-      if (key !== undefined && PATH_KEY.test(key)) input.push(value);
+      if (key === undefined || !FILE_TEXT.test(key)) input.push(value);
     } else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, Array.isArray(value) ? key : k);
   };
   walk(toolCall?.rawInput);
@@ -281,8 +283,9 @@ function toolServerOf(toolCall) {
 function toolCallRefusal(toolCall, run, asked) {
   const command = commandOf(toolCall);
   if (asked && (toolCall?.kind === "execute" || command !== undefined) && !(typeof command === "string" && run.asked.has(command.trim()))) return "a permission request for a command no prompt asked for";
-  // A path holding a variable leads wherever the variable does.
-  if (pathsOf(toolCall).some((p) => /%\w+%|\$/.test(p) || !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  // A path holding a variable leads wherever the variable does; a file URL
+  // leads where its path does.
+  if (pathsOf(toolCall).some((p) => /%\w+%|\$\{?[A-Za-z_]/.test(p) || !inside(p.replace(/^file:\/\//i, ""), run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;

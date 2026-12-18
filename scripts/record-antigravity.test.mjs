@@ -408,7 +408,9 @@ test("a command a prompt asked for, and a call naming only paths in the folder, 
   }
   assert.equal(asked({ title: "Write", kind: "edit", content: [{ type: "diff", path: "/C:/Users/pat.owner/x", newText: "x" }] }), PATH);
   assert.equal(asked({ title: "Write", kind: "edit", locations: [{ path: "/C:/Users/pat.owner/x" }] }), PATH);
-  for (const rawInput of [{ file_path: "C:\\Users\\pat.owner\\x" }, { paths: ["note.txt", "../x"] }, { cwd: "$HOME" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), PATH, JSON.stringify(rawInput));
+  // An input's path is checked whatever its key; a file's text and a string that is no path are not.
+  for (const rawInput of [{ file_path: "C:\\Users\\pat.owner\\x" }, { paths: ["note.txt", "../x"] }, { cwd: "$HOME" }, { Target: "/C:/Users/pat.owner/x" }, { Destination: "C:\\Users\\pat.owner\\x" }, { Uri: "file:///C:/Users/pat.owner/x" }, { Source: "%USERPROFILE%" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), PATH, JSON.stringify(rawInput));
+  for (const rawInput of [{ path: "note.txt", content: "/C:/Users/pat.owner/x" }, { path: "note.txt", description: "costs $5, see https://example.com/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), null, JSON.stringify(rawInput));
 });
 
 test("a status command still running at its deadline is stopped with what it started, and the run goes on", async () => {
