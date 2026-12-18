@@ -49,7 +49,7 @@
 // and its checks (scripts/redact.mjs, writeRecording) run on every file.
 
 import { mkdirSync, realpathSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { nextFixtureNumber, writeRecording } from "./redact.mjs";
@@ -232,9 +232,10 @@ export function choose(setting, pick, { configOptions = [], modes } = {}, wanted
 // The methods a run sends. Anything else is refused before it is written.
 const METHODS = new Set(["initialize", "session/new", "session/prompt", "session/cancel", "session/set_config_option", "session/set_mode", "session/load", "session/resume", "session/fork", "session/list", "session/close", "session/set_title", "session/delete"]);
 
-// A path in the forms the server writes (`C:\x`, `c:/x`, `/C:/x`), comparable.
+// A path in the forms the server writes (`C:\x`, `c:/x`, `/C:/x`), comparable,
+// with its `.` and `..` segments collapsed.
 const normal = (path) => {
-  const p = String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1").replace(/\/+$/, "");
+  const p = posix.normalize(String(path).replace(/\\/g, "/").replace(/^\/([A-Za-z]:)/, "$1")).replace(/\/+$/, "");
   return process.platform === "win32" ? p.toLowerCase() : p;
 };
 // Absolute on any platform: a Windows path is one wherever the recorder runs.
@@ -245,17 +246,16 @@ const inside = (path, folder) => {
   return p === f || p.startsWith(f + "/");
 };
 // Every absolute path a value names in its strings: a drive path (`C:\`,
-// `C:/`, `/C:/`), a home path (`~/`), or a network path (`\\host`).
-const PATHS = /(?:\/?[A-Za-z]:[\\/]|\\\\|~[\\/])[^\s"'`<>|*?]*/g;
-function pathsIn(value) {
-  const found = [];
-  const walk = (v) => {
-    if (typeof v === "string") found.push(...(v.match(PATHS) ?? []));
-    else if (v && typeof v === "object") Object.values(v).forEach(walk);
-  };
-  walk(value);
-  return found;
-}
+// `C:/`, `/C:/`, never the `s:/` of `https://`), a home path (`~/`), or a
+// network path (`\\host`).
+const PATHS = /(?:(?<![A-Za-z0-9])\/?[A-Za-z]:[\\/]|\\\\|~[\\/])[^\s"'`<>|*?]*/g;
+const stringsIn = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(stringsIn) : []);
+const pathsIn = (value) => stringsIn(value).flatMap((s) => s.match(PATHS) ?? []);
+// What in a command can leave the folder without naming an absolute path
+// outside it, so where it leads cannot be told from the text: a `..` segment,
+// a path from the drive's root (`\x`), a variable (`%USERPROFILE%`, `$HOME`,
+// `$env:HOME`), or the home folder alone (`~`).
+const ESCAPES = /(?<![\w.])\.\.(?![\w.])|(?<![\w.\\/:])\\(?![\\\s])|%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]|(?<![\w.~])~(?![\w~])/;
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
@@ -268,8 +268,10 @@ function toolServerOf(toolCall) {
 // about is checked for every path it names; one that ran unasked, for its
 // locations.
 function toolCallRefusal(toolCall, run, asked) {
-  const paths = [...(toolCall?.locations ?? []).map((l) => l.path), ...(asked ? pathsIn([toolCall?.rawInput, toolCall?.title, toolCall?.content]) : [])];
-  if (paths.some((p) => p !== undefined && !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  const named = [toolCall?.rawInput, toolCall?.title, toolCall?.content];
+  const paths = [...(toolCall?.locations ?? []).map((l) => l.path), ...(asked ? pathsIn(named) : [])];
+  const escapes = asked && stringsIn(named).some((s) => ESCAPES.test(s));
+  if (escapes || paths.some((p) => p !== undefined && !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
@@ -720,7 +722,10 @@ async function oneShot(run, args) {
     stopTree(child);
     exit = { ...((await within(exited, DEADLINE.exitGrace)) ?? { code: null }), stopped: `still running after ${DEADLINE.command} ms` };
   }
-  return { args, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), stdout, stderr };
+  // Only the version's text is kept: the sign-in status's names the account
+  // and its plan, and its exit code says what the brief needs.
+  const output = args[0] === "--version" ? { stdout, stderr } : {};
+  return { args, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), ...output };
 }
 
 // Records `scenario`. Answers the files written, or why nothing was.

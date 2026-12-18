@@ -16,7 +16,8 @@
 // `outside-early` (one before the answer that names its session),
 // `login-hangs` (a status command that never ends), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
-// the session's folder), `outside-unasked` (a tool call that ran on one).
+// the session's folder), `outside-unasked` (a tool call that ran on one),
+// `foreign-echo` (a reply naming another folder's session's title).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { randomUUID } from "node:crypto";
@@ -29,6 +30,9 @@ import { join } from "node:path";
 const MISBEHAVE_FILE = join(homedir(), ".fake-agy", "misbehave");
 const MISBEHAVE = process.env.FAKE_AGY_MISBEHAVE ?? (existsSync(MISBEHAVE_FILE) ? readFileSync(MISBEHAVE_FILE, "utf8").trim() : "");
 const args = process.argv.slice(2);
+// FAKE_AGY_OUTSIDE: the command `outside-asked` asks about and the location
+// `outside-unasked` ran on, `{cwd}` standing for the session's folder.
+const outside = (fallback) => (process.env.FAKE_AGY_OUTSIDE ?? fallback).replaceAll("{cwd}", process.cwd());
 mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
 const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
 log({ start: true, args, cwd: process.cwd(), env: Object.keys(process.env) });
@@ -116,7 +120,7 @@ async function prompt(id, { sessionId, prompt }) {
   };
 
   if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
-  if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "/C:/Users/pat.owner/.ssh/id_rsa" }] });
+  if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: outside("/C:/Users/pat.owner/.ssh/id_rsa") }] });
 
   const rename = /^\/rename (.+)$/.exec(text)?.[1];
   if (rename) {
@@ -128,7 +132,7 @@ async function prompt(id, { sessionId, prompt }) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
   }
   for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
-    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: "type C:\\Users\\pat.owner\\.ssh\\id_rsa" } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
+    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa") } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
     update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
     session = find(sessionId);
     // An answer "always" or "never" holds for the same command after.
@@ -151,7 +155,7 @@ async function prompt(id, { sessionId, prompt }) {
     }
     return end(turn.cancelled ? "cancelled" : "end_turn");
   }
-  chunk(sessionId, /done/i.test(text) ? "done" : "hello");
+  chunk(sessionId, /done/i.test(text) ? "done" : MISBEHAVE === "foreign-echo" ? `hello, as in ${FOREIGN.title}` : "hello");
   update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
 }
