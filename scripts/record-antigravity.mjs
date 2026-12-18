@@ -170,7 +170,7 @@ export const SCENARIOS = {
 };
 
 // How long a run waits, in milliseconds.
-const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000 };
+const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000, denial: 2_000 };
 
 // The variables `probe`'s process gets, matched without regard to case. On
 // Windows, Node's start of a process copies a further few from this one
@@ -427,14 +427,31 @@ function startServer(run) {
 
   const onMessage = (message) => {
     record("server", message);
+    // A stopping run allows nothing: a permission request still coming is denied.
+    if (run.refused) {
+      if (message.method === "session/request_permission") answerPermission(run, server, message, "reject_once");
+      for (const w of [...server.waits]) if (w.want(message)) w.done(message);
+      return;
+    }
     const refusal = guardIncoming(message, run);
     // An update may come before the answer that names the session it is for
     // (session/new, session/fork): held until that answer, then checked.
     if (refusal === NOT_OWN && run.creating && message.method === "session/update") {
       run.unclaimed.push(message);
     } else if (refusal) {
-      // A permission request is denied before the run stops.
-      if (message.method === "session/request_permission") answerPermission(run, server, message, "reject_once");
+      // A permission request is denied before the run stops, and the stop
+      // waits for the server's next message or its end, at most a short
+      // grace: a stop at once can end it with the denial unread in its pipe.
+      if (message.method === "session/request_permission") {
+        answerPermission(run, server, message, "reject_once");
+        run.denial = within(
+          new Promise((resolve) => {
+            const wait = { want: () => true, done: (m) => (server.waits.delete(wait), resolve(m)) };
+            server.waits.add(wait);
+          }),
+          DEADLINE.denial,
+        );
+      }
       return run.stop(refusal);
     }
     if (message.method === undefined && server.pending.has(message.id)) {
@@ -737,10 +754,14 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   };
   let stopped;
   run.stopped = new Promise((resolve) => (stopped = resolve));
+  const stopAll = () => {
+    for (const s of run.servers) stopTree(s.child);
+  };
   run.stop = (reason) => {
     if (!run.refused) run.refused = reason;
-    for (const s of run.servers) stopTree(s.child);
     stopped(null);
+    if (run.denial) run.denial.then(stopAll);
+    else stopAll();
   };
   const deadline = setTimeout(() => run.stop("the run's deadline passed"), DEADLINE.run);
   deadline.unref();
@@ -756,7 +777,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     clearTimeout(deadline);
   }
   if (run.refused) {
-    for (const s of run.servers) stopTree(s.child);
+    await run.denial;
+    stopAll();
     return { written: [], refused: run.refused, folder };
   }
 

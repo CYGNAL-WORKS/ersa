@@ -40,7 +40,10 @@ function setup() {
 // The environment with the test's own PATH, the word and ERSA_AGY taken out.
 function sealed(t) {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^path$/i.test(key) || key === WORD.variable || key === "ERSA_AGY") delete env[key];
+  // A variable whose name holds the user name would reach `probe`'s meta file,
+  // which lists what it removed: CI's runner, user "runner", has RUNNER_OS.
+  const user = userInfo().username.toLowerCase();
+  for (const key of Object.keys(env)) if (/^path$/i.test(key) || key === WORD.variable || key === "ERSA_AGY" || (user.length >= 3 && key.toLowerCase().includes(user))) delete env[key];
   return { ...env, PATH: t.bin, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp, HOME: t.home, USERPROFILE: t.home };
 }
 
