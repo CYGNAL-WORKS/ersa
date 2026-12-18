@@ -107,7 +107,7 @@ export const SCENARIOS = {
   },
   "turn-and-controls": {
     steps: [
-      prompt("Run the shell command `echo ersa`, then write the word ersa to a file named note.txt in this folder, then read note.txt back and tell me what it holds.", { answer: "allow_once" }),
+      prompt("Run the shell command `echo ersa`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in this folder and read note.txt back, and tell me what it holds.", { answer: "allow_once" }),
       change("model", "next"),
       change("thought_level", "next"),
       change("mode", "accept_edits"),
@@ -126,7 +126,7 @@ export const SCENARIOS = {
       prompt(runEcho("fourth"), { answer: "reject_always" }),
       ...["accept_edits", "auto", "plan"].flatMap((mode) => [
         change("mode", mode),
-        prompt(`In this folder, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`, { answer: "allow_once" }),
+        prompt(`In this folder, with your file tools and no shell command, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`, { answer: "allow_once" }),
       ]),
     ],
   },
@@ -247,38 +247,25 @@ const inside = (path, folder) => {
   return p === f || p.startsWith(f + "/");
 };
 
-// The strings of a permission request that can name a path: every string in
-// its input, title and content but a file's text (`text`, `newText`,
-// `oldText`, `content`), which is never a path the call acts on.
-const FILE_TEXT = /^(?:(?:new|old)?text|content)$/i;
-const namingStrings = (value, key) =>
-  typeof value === "string" ? (key !== undefined && FILE_TEXT.test(key) ? [] : [value]) : value && typeof value === "object" ? Object.entries(value).flatMap(([k, v]) => namingStrings(v, Array.isArray(value) ? key : k)) : [];
-// A command's words: split where a shell splits them, with a PowerShell
-// parameter's name (`-Path:`) taken off.
-const wordsOf = (text) =>
-  text
-    .split(/[\s"'`=,;|&<>()]+/)
-    .map((w) => w.replace(/^-+[\w-]+:/, ""))
-    .filter(Boolean);
-// Whether a word of a command is plainly inside `folder`: a word of letters,
-// digits, `_`, `-`, `.`, `*` and `?` (a trailing `...` or `:` aside), or a
-// path of them that resolves inside, with a drive only at its start and `..`
-// only as a whole segment. Whatever a shell could read another way is not
-// plain: a variable (`%X%`, `$X`), `~`, `^`, `+`, `::`, a drive-relative
-// `D:x`, a glued `cd..` or `cd\` (`cd \` to cmd), a flag-like `/c` (a root in
-// Git Bash). Commands are never parsed, so when in doubt the request is refused.
-const PLAIN = /^[\p{L}\p{N}_.*?-]*$/u;
-function plainlyInside(word, folder) {
-  if (!/[\\/]/.test(word) && !/^[A-Za-z]:/.test(word) && word !== "..") {
-    const w = word.replace(/(?:\.{3,}|:)$/, "");
-    return PLAIN.test(w) && !w.includes("..");
-  }
-  const segments = word.replace(/^\/?[A-Za-z]:(?=[\\/])/, "").split(/[\\/]/);
-  if (!segments.every((s) => PLAIN.test(s) && (s === ".." || !s.includes("..")))) return false;
-  // A relative path ending in a separator: `cd\` is `cd \` to cmd.
-  if (!isPathLike(word) && /[\\/]$/.test(word)) return false;
-  return inside(word, folder);
+// The paths a tool call names in its structure: its locations, its
+// content's (a diff's), and its input's values under a key naming a path.
+const PATH_KEY = /path|file|dir|cwd|folder/i;
+function pathsOf(toolCall) {
+  const input = [];
+  const walk = (value, key) => {
+    if (typeof value === "string") {
+      if (key !== undefined && PATH_KEY.test(key)) input.push(value);
+    } else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, Array.isArray(value) ? key : k);
+  };
+  walk(toolCall?.rawInput);
+  return [...(toolCall?.locations ?? []).map((l) => l?.path), ...(Array.isArray(toolCall?.content) ? toolCall.content : []).map((c) => c?.path), ...input].filter((p) => typeof p === "string");
 }
+// The command a tool call runs, if it names one: its input's `command`, a
+// list's words joined.
+const commandOf = (toolCall) => {
+  const command = toolCall?.rawInput?.command;
+  return Array.isArray(command) ? command.join(" ") : command;
+};
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
@@ -287,13 +274,15 @@ function toolServerOf(toolCall) {
   return /mcp__([A-Za-z0-9_-]+?)__/.exec(text)?.[1] ?? /\(([^()"]+?) MCP Server\)/i.exec(text)?.[1] ?? null;
 }
 
-// Why a tool call reaches outside the run, or null. One the server asks
-// about is checked for every word that can name a path; one that ran
-// unasked, for its locations.
+// Why a tool call reaches outside the run, or null. A command the server asks
+// to run must be one a prompt of this run asked for, word for word: what a
+// command touches cannot be read from its text. Any call is checked for the
+// paths it names in its structure.
 function toolCallRefusal(toolCall, run, asked) {
-  const located = (toolCall?.locations ?? []).some((l) => l.path !== undefined && !inside(l.path, run.folder));
-  const named = asked && namingStrings([toolCall?.rawInput, toolCall?.title, toolCall?.content]).some((text) => wordsOf(text).some((w) => !plainlyInside(w, run.folder)));
-  if (located || named) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  const command = commandOf(toolCall);
+  if (asked && (toolCall?.kind === "execute" || command !== undefined) && !(typeof command === "string" && run.asked.has(command.trim()))) return "a permission request for a command no prompt asked for";
+  // A path holding a variable leads wherever the variable does.
+  if (pathsOf(toolCall).some((p) => /%\w+%|\$/.test(p) || !inside(p, run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
@@ -668,6 +657,7 @@ async function play(run, server, steps) {
       if (run.refused) throw new Stop(run.refused);
       run.answer = s.answer;
       since = run.lines.length;
+      for (const [, command] of s.text.matchAll(/`([^`]+)`/g)) run.asked.add(command.trim());
       const answer = server.request("session/prompt", { ...resolved.params, prompt: [{ type: "text", text: s.text }] }, DEADLINE.turn);
       owed.add(answer);
       // Waited for by `turns` when not here; a stop it ends in shows there.
@@ -777,6 +767,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     waiting: [],
     creating: false,
     unclaimed: [],
+    // The commands the run's prompts asked for, in backticks.
+    asked: new Set(),
     refused: null,
   };
   let stopped;

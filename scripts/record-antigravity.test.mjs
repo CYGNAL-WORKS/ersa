@@ -340,7 +340,8 @@ test("a run in which a dropped session list entry's title appears elsewhere writ
 for (const [misbehave, reason] of [
   ["foreign-session", "a message for a session the run did not create"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)"],
-  ["outside-asked", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "a permission request for a command no prompt asked for"],
+  ["outside-edit", "a permission request naming a path outside the scratch folder"],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder"],
   ["outside-early", "a tool call that ran with a location outside the scratch folder"],
 ]) {
@@ -353,32 +354,28 @@ for (const [misbehave, reason] of [
       assert.ok(!existsSync(t.out));
       // A request naming a path outside is denied; nothing is ever allowed.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, misbehave === "outside-asked" ? ["no"] : []);
+      assert.deepEqual(answers, ["outside-asked", "outside-edit"].includes(misbehave) ? ["no"] : []);
     } finally {
       t.done();
     }
   });
 }
 
-// A path outside reached without naming one: climbing out, a variable, the
-// drive's root, the home folder alone. `{cwd}` is the session's folder.
+// A command no prompt asked for, however it is written; a path outside
+// reached by climbing out, the home folder or a variable. `{cwd}` is the
+// session's folder.
+const COMMAND = "a permission request for a command no prompt asked for";
+const PATH = "a permission request naming a path outside the scratch folder";
+const LOCATION = "a tool call that ran with a location outside the scratch folder";
 for (const [misbehave, outside, reason] of [
-  ["outside-asked", "type ..\\..\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "type {cwd}\\..\\..\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "type %USERPROFILE%/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "cat $HOME/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "Get-Content $env:USERPROFILE\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "type \\Users\\pat.owner\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "Get-Content /Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "cat /etc/passwd", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "type //host/share/x", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "Get-Content -Path:/Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "Get-Content -Path:\\Users\\pat.owner\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "type file:///C:/Users/pat.owner/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "cd .. && type secret.txt", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "cd ~ && type .ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-unasked", "{cwd}\\..\\..\\secret", "a tool call that ran with a location outside the scratch folder"],
-  ["outside-unasked", "{cwd}/../secret", "a tool call that ran with a location outside the scratch folder"],
+  ["outside-asked", "echo ersa && type C:\\Users\\pat.owner\\x", COMMAND],
+  ["outside-asked", "cd && cat .bashrc", COMMAND],
+  ["outside-edit", "{cwd}\\..\\..\\x", PATH],
+  ["outside-edit", "\\\\host\\share\\x", PATH],
+  ["outside-edit", "~\\x", PATH],
+  ["outside-edit", "%USERPROFILE%\\x", PATH],
+  ["outside-unasked", "{cwd}\\..\\..\\secret", LOCATION],
+  ["outside-unasked", "{cwd}/../secret", LOCATION],
 ]) {
   test(`stops at ${reason}: ${outside}`, async () => {
     const t = setup();
@@ -388,31 +385,30 @@ for (const [misbehave, outside, reason] of [
       assert.equal(r.code, 1);
       assert.ok(!existsSync(t.out));
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, misbehave === "outside-asked" ? ["no"] : []);
+      assert.deepEqual(answers, misbehave === "outside-unasked" ? [] : ["no"]);
     } finally {
       t.done();
     }
   });
 }
 
-test("a request naming only the run's folder, a path in it or a file's text is not refused; anything a shell could read otherwise is", () => {
+test("a command a prompt asked for, and a call naming only paths in the folder, are not refused; any other command is", () => {
   const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
   // The form the server writes its locations in: `/C:/…` on Windows.
   const slashed = process.platform === "win32" ? "/C:/temp/ersa-rec-1" : folder;
-  const run = { folder, sessions: new Set(["own"]), toolServers: [] };
+  const run = { folder, sessions: new Set(["own"]), toolServers: [], asked: new Set(["echo ersa"]) };
   const asked = (toolCall) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall } }, run);
-  const command = (text) => asked({ title: text, rawInput: { command: text } });
-  for (const text of [ "type note.txt", "type sub\\note.txt", "type sub/note.txt", "type ./note.txt", "type sub\\..\\note.txt", `type ${folder}\\note.txt`, `type ${slashed}/note.txt`, "echo done... > note.txt", "Run command: Get-Content -Path:note.txt"]) assert.equal(command(text), null, text);
-  // Whatever a shell could read as leaving the folder, without a stand-in run each.
-  const OUT = "a permission request naming a path outside the scratch folder";
-  for (const text of ["type ^C:\\Users\\pat.owner\\x", "Get-Content FileSystem::C:\\Users\\pat.owner\\x", "copy a+C:\\Users\\pat.owner\\x b", "copy a+\\Users\\pat.owner\\x b", "cd.. && type secret.txt", "cd\\ && type Users\\pat.owner\\x", "ls /c", "dir /b", "type D:secret.txt", "dir D:", "curl https://example.com/notes", "type $f", "type %X%", "cd ~", "type sub\\x..y\\note.txt"]) assert.equal(command(text), OUT, text);
-  // A location's `..` is collapsed, and a write's text is no path.
-  assert.equal(asked({ title: "type note.txt", locations: [{ path: `${folder}/sub/../note.txt` }] }), null);
-  for (const newText of ["x = 1 // one", "<p>hi</p>", "see ../../x and $HOME"]) {
-    assert.equal(asked({ title: "Write note.txt", kind: "edit", content: [{ type: "diff", path: `${slashed}/note.txt`, oldText: null, newText }], rawInput: { path: `${slashed}/note.txt`, content: newText } }), null, newText);
+  const execute = (command) => asked({ title: String(command), kind: "execute", rawInput: { command } });
+  for (const command of ["echo ersa", " echo ersa ", ["echo", "ersa"]]) assert.equal(execute(command), null, String(command));
+  for (const command of ["echo ersa; type x", "cmd /c echo ersa", "echo hello", undefined]) assert.equal(execute(command), COMMAND, String(command));
+  assert.equal(asked({ title: "echo ersa", kind: "other", rawInput: { command: "type x" } }), COMMAND);
+  // Paths in the folder, in each form; a write's text is never read as a path.
+  for (const newText of ["x = 1 // one", "see ../../x and $HOME"]) {
+    assert.equal(asked({ title: "Write note.txt", kind: "edit", locations: [{ path: `${slashed}/note.txt` }], content: [{ type: "diff", path: `${folder}/sub/../note.txt`, oldText: null, newText }], rawInput: { path: "note.txt", content: newText } }), null, newText);
   }
-  // A write to a path outside is refused by its path.
-  assert.equal(asked({ title: "Write x", kind: "edit", content: [{ type: "diff", path: "/C:/Users/pat.owner/x", newText: "x" }] }), "a permission request naming a path outside the scratch folder");
+  assert.equal(asked({ title: "Write", kind: "edit", content: [{ type: "diff", path: "/C:/Users/pat.owner/x", newText: "x" }] }), PATH);
+  assert.equal(asked({ title: "Write", kind: "edit", locations: [{ path: "/C:/Users/pat.owner/x" }] }), PATH);
+  for (const rawInput of [{ file_path: "C:\\Users\\pat.owner\\x" }, { paths: ["note.txt", "../x"] }, { cwd: "$HOME" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), PATH, JSON.stringify(rawInput));
 });
 
 test("a status command still running at its deadline is stopped with what it started, and the run goes on", async () => {

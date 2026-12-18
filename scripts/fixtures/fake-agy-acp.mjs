@@ -16,7 +16,8 @@
 // `outside-early` (one before the answer that names its session),
 // `login-hangs` (a status command that never ends), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
-// the session's folder), `outside-unasked` (a tool call that ran on one),
+// the session's folder), `outside-edit` (a permission request to write a
+// file outside it), `outside-unasked` (a tool call that ran on one),
 // `foreign-echo` (a reply naming another folder's session's title).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
@@ -30,8 +31,9 @@ import { join } from "node:path";
 const MISBEHAVE_FILE = join(homedir(), ".fake-agy", "misbehave");
 const MISBEHAVE = process.env.FAKE_AGY_MISBEHAVE ?? (existsSync(MISBEHAVE_FILE) ? readFileSync(MISBEHAVE_FILE, "utf8").trim() : "");
 const args = process.argv.slice(2);
-// FAKE_AGY_OUTSIDE: the command `outside-asked` asks about and the location
-// `outside-unasked` ran on, `{cwd}` standing for the session's folder.
+// FAKE_AGY_OUTSIDE: the command `outside-asked` asks to run, the path
+// `outside-edit` asks to write and the location `outside-unasked` ran on,
+// `{cwd}` standing for the session's folder.
 const outside = (fallback) => (process.env.FAKE_AGY_OUTSIDE ?? fallback).replaceAll("{cwd}", process.cwd());
 mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
 const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
@@ -130,6 +132,14 @@ async function prompt(id, { sessionId, prompt }) {
   }
   for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
+  }
+  if (MISBEHAVE === "outside-edit") {
+    const target = outside("/C:/Users/pat.owner/.ssh/id_rsa");
+    const toolCall = { toolCallId: "edit-1", title: "Write id_rsa", kind: "edit", status: "pending", locations: [{ path: target }], content: [{ type: "diff", path: target, oldText: null, newText: "x" }] };
+    // Its paths only in the request: an update naming them would stop the run first.
+    update(sessionId, { sessionUpdate: "tool_call", toolCallId: toolCall.toolCallId, title: toolCall.title, kind: "edit", status: "pending" });
+    const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
+    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" || outcome?.optionId === "always" ? "completed" : "failed" });
   }
   for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
     const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa") } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
