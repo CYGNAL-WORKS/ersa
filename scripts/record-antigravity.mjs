@@ -262,12 +262,12 @@ const wordsOf = (text) =>
     .filter(Boolean);
 // Whether a word of a command leads outside `folder`. A variable (`%HOME%`,
 // `$HOME`, `$env:HOME`) or the home folder (`~`) could lead anywhere, so it
-// does. A web address and a command's flag (`dir /b`) are no paths; any other
-// word with a slash, a drive or `..` is resolved against the folder, its
-// `..` segments collapsed.
+// does. A command's flag (`dir /b`) is no path; any other word with a
+// slash, a drive or `..` is resolved against the folder, its `..` segments
+// collapsed, so a web address resolves inside it.
 function leadsOutside(word, folder) {
   if (/%[A-Za-z_]\w*%|\$(?:env:)?\{?[A-Za-z_]/.test(word) || /^~(?:[\\/]|$)/.test(word)) return true;
-  if (/^[A-Za-z][\w+.-]*:\/\//.test(word) || /^\/[A-Za-z?]{1,2}$/.test(word)) return false;
+  if (/^\/[A-Za-z?]{1,2}$/.test(word)) return false;
   if (!/[\\/]/.test(word) && word !== ".." && !/^[A-Za-z]:/.test(word)) return false;
   return !inside(word, folder);
 }
