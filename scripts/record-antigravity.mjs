@@ -262,6 +262,18 @@ function pathsOf(toolCall) {
   walk(toolCall?.rawInput);
   return [...(toolCall?.locations ?? []).map((l) => l?.path), ...(Array.isArray(toolCall?.content) ? toolCall.content : []).map((c) => c?.path), ...input].filter((p) => typeof p === "string");
 }
+// A file URL's path, in any of its forms (`file:///C:/x`, `file:/x`,
+// `file://localhost/x`; another host is a network path), or `p` itself. One
+// that does not parse leads nowhere known, so it counts as outside.
+function fromFileUrl(p) {
+  if (!/^file:/i.test(p)) return p;
+  try {
+    const url = new URL(p);
+    return url.host ? `//${url.host}${url.pathname}` : decodeURIComponent(url.pathname);
+  } catch {
+    return "//";
+  }
+}
 // The command a tool call runs, if it names one: its input's `command`, a
 // list's words joined.
 const commandOf = (toolCall) => {
@@ -283,9 +295,8 @@ function toolServerOf(toolCall) {
 function toolCallRefusal(toolCall, run, asked) {
   const command = commandOf(toolCall);
   if (asked && (toolCall?.kind === "execute" || command !== undefined) && !(typeof command === "string" && run.asked.has(command.trim()))) return "a permission request for a command no prompt asked for";
-  // A path holding a variable leads wherever the variable does; a file URL
-  // leads where its path does.
-  if (pathsOf(toolCall).some((p) => /%\w+%|\$\{?[A-Za-z_]/.test(p) || !inside(p.replace(/^file:\/\//i, ""), run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  // A path holding a variable or a substitution leads wherever it does.
+  if (pathsOf(toolCall).some((p) => /%\w+%|\$[{(A-Za-z_]/.test(p) || !inside(fromFileUrl(p), run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
