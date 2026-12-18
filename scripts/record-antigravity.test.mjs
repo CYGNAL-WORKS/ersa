@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, choose, guardIncoming, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, guardIncoming, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -79,6 +79,20 @@ const methods = (ls, process) => sent(ls, process).filter((m) => !m.error).map((
 const errors = (ls) => sent(ls).filter((m) => m.error).map((m) => [String(m.id).replace(/-.*/, ""), m.error.code]);
 const answerTo = (ls, request, process = 1) => ls.find((l) => l.from === "server" && l.process === process && l.message.id === request.id && !l.message.method)?.message;
 const fakeLog = (t) => (existsSync(t.log) ? readFileSync(t.log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+// Whether a process is still running.
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// Waits up to five seconds for each of `pids` to be gone; answers those still running.
+async function outliving(pids) {
+  for (let i = 0; i < 50 && pids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
+  return pids.filter(alive);
+}
 // Every turn the stand-in ran was on the cheapest model and lowest level,
 // and there was at least one.
 function assertCheap(t) {
@@ -430,17 +444,7 @@ test("a status command still running at its deadline is stopped with what it sta
     assert.deepEqual([login.args, login.stopped], [["login", "--status"], "still running after 30000 ms"]);
     assert.notEqual(login.exit, 0);
     // What it started is gone too.
-    const held = Number(readFileSync(join(t.home, ".fake-agy", "held.pid"), "utf8"));
-    const alive = () => {
-      try {
-        process.kill(held, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.ok(!alive(), `process ${held} outlived the stop`);
+    assert.deepEqual(await outliving([Number(readFileSync(join(t.home, ".fake-agy", "held.pid"), "utf8"))]), []);
   } finally {
     t.done();
   }
@@ -565,4 +569,206 @@ test("a method is offered by the initialize answer's capability, or always for t
   for (const [method, offered] of [["session/load", true], ["session/list", true], ["session/fork", true], ["session/resume", false], ["session/delete", false], ["session/set_title", false], ["session/close", false], ["session/prompt", true]]) {
     assert.equal(offers(init, method), offered, method);
   }
+});
+
+// ---- A question and attachments, a session open in two programs, tool servers
+
+test("question-and-attachments: the question answered by request, links into the folder, the 6 MB picture refused and never written whole", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "question-and-attachments");
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-question-and-attachments");
+    assert.deepEqual(sent(ls)[0].params.clientCapabilities, { elicitation: { form: {} } });
+    // The scripted answer went back to the server's request; no message was needed.
+    assert.deepEqual(sent(ls).filter((m) => m.result?.action).map((m) => m.result), [{ action: "accept", content: { colour: "red" } }]);
+    const m = meta(files, "00-question-and-attachments");
+    assert.deepEqual(m.skipped.map((s) => s.why), ["the question came as a request, answered"]);
+    const prompts = sent(ls).filter((m) => m.method === "session/prompt").map((m) => m.params.prompt.map((b) => b.type));
+    assert.deepEqual(prompts, [["text"], ["text", "image", "resource_link", "resource_link", "resource"], ["text", "image"], ["text", "image"]]);
+    // The links, as the server received them: a file and a folder in the scratch folder.
+    const received = fakeLog(t).filter((e) => e.method === "session/prompt")[1].params.prompt;
+    assert.match(received[2].uri, /^file:\/\/.*ersa-rec-[^/]+\/note\.txt$/);
+    assert.match(received[3].uri, /^file:\/\/.*ersa-rec-[^/]+\/sub$/);
+    assert.equal(received[4].resource.text, "Notes for the scratch folder.\n");
+    // Both were there for the server to read.
+    assert.deepEqual(fakeLog(t).filter((e) => e.link).map((e) => e.exists), [true, true]);
+    // The big picture was refused, the run went on to the GIF, and no file holds it whole.
+    const big = sent(ls).filter((m) => m.method === "session/prompt")[2];
+    assert.equal(answerTo(ls, big).error.message, "Image too large");
+    assert.match(big.params.prompt[1].data, /^ersa_elided: \d+ characters, sha256 [0-9a-f]{64}$/);
+    assert.equal(sent(ls).filter((m) => m.method === "session/prompt")[3].params.prompt[1].mimeType, "image/gif");
+    for (const [file, text] of Object.entries(files)) {
+      for (const line of text.split("\n")) assert.ok(line.length < 64 * 1024, `${file} has a line of ${line.length} characters`);
+    }
+    assertCheap(t);
+    assert.ok(m.processes[0].stderr.some((e) => /^refused an image: ersa_elided: /.test(e.line) || /ersa_elided/.test(e.line)));
+  } finally {
+    t.done();
+  }
+});
+
+test("question-and-attachments: a question asked in plain text gets the scripted answer as a message", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "question-and-attachments", { FAKE_AGY_MISBEHAVE: "no-elicitation" });
+    assert.equal(r.code, 0, r.stderr);
+    const ls = lines(written(t), "00-question-and-attachments");
+    assert.deepEqual(sent(ls).filter((m) => m.method === "session/prompt").map((m) => m.params.prompt[0].text).slice(0, 2), [SCENARIOS["question-and-attachments"].steps[0].text, "red"]);
+    assert.ok(!sent(ls).some((m) => m.result?.action));
+  } finally {
+    t.done();
+  }
+});
+
+test("open-elsewhere: a second process loads and prompts the session while the first is up, then the first prompts; both are ended", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "open-elsewhere");
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-open-elsewhere");
+    const own = answerTo(ls, sent(ls, 1).find((m) => m.method === "session/new")).result.sessionId;
+    // Both processes' messages, told apart, in the order they went.
+    assert.deepEqual(ls.filter((l) => l.from === "client" && !l.message.error).map((l) => `${l.process} ${l.message.method}`).slice(-7), ["1 session/prompt", "2 initialize", "2 session/load", "2 session/set_config_option", "2 session/set_config_option", "2 session/prompt", "1 session/prompt"]);
+    // The second process sets the cheap model and low level again, after its load and before its prompt.
+    assert.deepEqual(sent(ls, 2).filter((m) => m.method === "session/set_config_option").map((m) => m.params.value), ["gemini-flash-lite", "low"]);
+    assert.deepEqual([...sent(ls, 2).slice(1).map((m) => m.params.sessionId), sent(ls, 1).at(-1).params.sessionId], [own, own, own, own, own]);
+    // The first was still up when the second started: its exit came after.
+    assert.equal(meta(files, "00-open-elsewhere").processes.length, 2);
+    assertCheap(t);
+    const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await outliving(pids), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("open-elsewhere: a stop with both processes up ends both, and writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "open-elsewhere", { FAKE_AGY_MISBEHAVE: "foreign-on-load" });
+    assert.equal(r.code, 1);
+    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.ok(!existsSync(t.out));
+    const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await outliving(pids), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("a question for another session stops the run, and writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "question-and-attachments", { FAKE_AGY_MISBEHAVE: "foreign-question" });
+    assert.equal(r.code, 1);
+    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.ok(!fakeLog(t).some((e) => e.result?.action));
+    assert.ok(!existsSync(t.out));
+  } finally {
+    t.done();
+  }
+});
+
+test("a stop ends both processes at once, before the run returns", async () => {
+  const t = setup();
+  // The run, in this process: its exit's cleanup cannot stand in for the stop.
+  const names = ["ERSA_AGY", "FAKE_AGY_MISBEHAVE", "HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
+  const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+  try {
+    // The scratch folder too goes in the test's own temp folder.
+    Object.assign(process.env, { FAKE_AGY_MISBEHAVE: "foreign-on-load", HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
+    const result = await recordHere({ scenario: "open-elsewhere", agy: FAKE, out: t.out, quietMs: 50 });
+    assert.equal(result.refused, "a message for a session the run did not create");
+    const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await outliving(pids), []);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+    t.done();
+  }
+});
+
+test("tool-servers: the canned server as a process and over the connection; its tools called; nothing of this machine's paths written", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "tool-servers");
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-tool-servers");
+    const declared = sent(ls).find((m) => m.method === "session/new").params.mcpServers;
+    assert.deepEqual(declared.map((s) => [s.type ?? "stdio", s.name]), [["stdio", "ersa"], ["acp", "ersa-over-acp"]]);
+    assert.deepEqual([declared[0].command, declared[0].args], ["node", ["C:/Users/user/repo/scripts/mcp-canned.mjs"]]);
+    // Each tool called through each server.
+    const titles = ls.filter((l) => l.message.params?.update?.sessionUpdate === "tool_call").map((l) => l.message.params.update.title);
+    assert.deepEqual(titles, ["echo (ersa MCP Server)", "picture (ersa MCP Server)", "fail (ersa MCP Server)", "echo (ersa-over-acp MCP Server)", "picture (ersa-over-acp MCP Server)", "fail (ersa-over-acp MCP Server)"]);
+    // Over the connection: the canned tools' answers went back.
+    const answers = sent(ls).filter((m) => m.result && "result" in m.result).map((m) => m.result.result);
+    assert.equal(answers[0].content[0].text, "hi");
+    assert.equal(answers[1].content[0].type, "image");
+    assert.equal(answers[2].isError, true);
+    assert.deepEqual(answers[3].tools.map((tool) => tool.name), ["echo", "picture", "fail", "slow"]);
+    for (const [file, text] of Object.entries(files)) {
+      for (const s of ["worktrees", process.execPath.replace(/\\/g, "/"), process.execPath]) assert.ok(!text.includes(s), `${file} carries ${s}`);
+    }
+    assertCheap(t);
+    // The tool server the CLI started is gone with it.
+    assert.deepEqual(await outliving(fakeLog(t).filter((e) => e.toolServer).map((e) => e.pid)), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("tool-servers: without the connection's own transport, only the process is declared and its prompt is skipped", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "tool-servers", { FAKE_AGY_WITHOUT: "acp" });
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-tool-servers");
+    assert.deepEqual(sent(ls).find((m) => m.method === "session/new").params.mcpServers.map((s) => s.name), ["ersa"]);
+    assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 1);
+    assert.deepEqual(meta(files, "00-tool-servers").skipped.map((s) => s.why), ["$ACP_SERVER has no value"]);
+  } finally {
+    t.done();
+  }
+});
+
+test("stops at a tool call over the connection for a tool server the scenario did not declare", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "acp-undeclared" });
+    assert.equal(r.code, 1);
+    assert.equal(r.stderr.trim(), "stopped, nothing written: a tool server the scenario did not declare (elsewhere)");
+    assert.ok(!existsSync(t.out));
+  } finally {
+    t.done();
+  }
+});
+
+test("a message's links must name something inside the scratch folder", () => {
+  const folder = process.platform === "win32" ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
+  const run = { folder, sessions: new Set(["own"]), toolServers: [] };
+  const link = (uri) => guardOutgoing({ id: 1, method: "session/prompt", params: { sessionId: "own", prompt: [{ type: "resource_link", uri, name: "x" }] } }, run);
+  const url = (path) => new URL(`file://${process.platform === "win32" ? "/" : ""}${path.replace(/\\/g, "/")}`).href;
+  assert.equal(link(url(`${folder}/note.txt`)), null);
+  assert.equal(link(url(`${folder}/sub`)), null);
+  for (const uri of [url(process.platform === "win32" ? "C:\\Users\\pat\\.ssh\\id_rsa" : "/home/pat/.ssh/id_rsa"), "https://example.com/x", "not a uri"]) {
+    assert.equal(link(uri), "a link to something outside the scratch folder", uri);
+  }
+  const embedded = guardOutgoing({ id: 1, method: "session/prompt", params: { sessionId: "own", prompt: [{ type: "resource", resource: { uri: "https://example.com/x", text: "x" } }] } }, run);
+  assert.equal(embedded, "a link to something outside the scratch folder");
+});
+
+test("a question's answer fits its form: the scripted choice, else a first option, true, 1; a link-mode question is declined", () => {
+  const form = (properties) => ({ mode: "form", message: "?", requestedSchema: { type: "object", properties } });
+  assert.deepEqual(answerQuestion(form({ colour: { type: "string", enum: ["Blue", "Red"] } }), "red"), { action: "accept", content: { colour: "Red" } });
+  assert.deepEqual(answerQuestion(form({ pick: { oneOf: [{ const: "a", title: "A" }, { const: "b" }] } }), "red"), { action: "accept", content: { pick: "a" } });
+  assert.deepEqual(answerQuestion(form({ sure: { type: "boolean" }, n: { type: "integer" }, why: { type: "string" } }), "red"), { action: "accept", content: { sure: true, n: 1, why: "red" } });
+  assert.deepEqual(answerQuestion({ mode: "url", url: "https://example.com", message: "?" }, "red"), { action: "decline" });
 });

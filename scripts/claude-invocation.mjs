@@ -9,9 +9,9 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
 
 import { cleanUpOnExit, commandFor as commandForCli, eachLine, ownerWordRefusal as refusalFor, scratchFolder, startProcess, stopTree, within, withoutOwnerWord as withoutWord } from "./recorder-process.mjs";
+import { png } from "./pictures.mjs";
 import { SEND_TOOL, guardTool, guardedSettings, readGuardLog } from "./scratch-pair.mjs";
 
 // What every recorder of any backend shares, used by the Claude recorders
@@ -121,35 +121,7 @@ export function scratchEnv({ remove = [], set = {} } = {}) {
 }
 
 // A small picture for a recording to attach or read: 8 by 8, one colour.
-function picturePng() {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (buf) => {
-    let c = 0xffffffff;
-    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc(body));
-    return Buffer.concat([len, body, sum]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(8, 0);
-  header.writeUInt32BE(8, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // truecolour
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: 8 }, () => [0x2a, 0x7a, 0xe2]).flat())]);
-  const pixels = deflateSync(Buffer.concat(Array.from({ length: 8 }, () => row)));
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
-}
-export const PICTURE = picturePng();
+export const PICTURE = png(8, 8);
 
 // A new scratch git repository for a CLI to run in, never a real project:
 // two notes and a picture, so a recording can read two files at once or

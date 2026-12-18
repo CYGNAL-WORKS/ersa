@@ -14,17 +14,23 @@
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `outside-early` (one before the answer that names its session),
-// `login-hangs` (a status command that never ends), `no-model` (no model
+// `login-hangs` (a status command that never ends), `foreign-on-load`
+// (an update for another session once a process loads one), `acp-undeclared`
+// (an `mcp/message` for a tool server the client did not declare),
+// `foreign-question` (a question for another session),
+// `no-elicitation` (a question asked in plain text whatever the client declared), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
 // the session's folder), `outside-edit` (a permission request to write a
 // file outside it), `outside-unasked` (a tool call that ran on one),
 // `foreign-echo` (a reply naming another folder's session's title).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Read from <home>/.fake-agy/misbehave when the variable cannot reach it (a
 // minimal environment).
@@ -37,7 +43,7 @@ const args = process.argv.slice(2);
 const outside = (fallback) => (process.env.FAKE_AGY_OUTSIDE ?? fallback).replaceAll("{cwd}", process.cwd());
 mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
 const log = (entry) => appendFileSync(join(homedir(), ".fake-agy", "log.jsonl"), JSON.stringify(entry) + "\n");
-log({ start: true, args, cwd: process.cwd(), env: Object.keys(process.env) });
+log({ start: true, pid: process.pid, args, cwd: process.cwd(), env: Object.keys(process.env) });
 
 if (args[0] === "--version") {
   console.log("9.8.7");
@@ -48,7 +54,6 @@ if (args[0] === "login" && args[1] === "--status") {
   // A status command that opens something which outlives it and holds its
   // output: a recorder that stops only this process waits on forever.
   if (MISBEHAVE === "login-hangs") {
-    const { spawn } = await import("node:child_process");
     // On Windows, detached: out of the job Node ties a child's children to,
     // so only a stop of the whole tree ends it, as with a real CLI's child.
     // Elsewhere it stays in this process's group, as a real CLI's child does.
@@ -98,12 +103,55 @@ const PERMISSION_OPTIONS = [
   { optionId: "never", name: "Never allow", kind: "reject_always" },
 ];
 
+// The tool servers a session was started with: each stdio one is started
+// here and spoken to over its stdio; an `acp` one is reached through the
+// client with `mcp/message`.
+const toolServers = new Map();
+function startToolServer({ name, command, args = [] }) {
+  const child = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
+  log({ toolServer: name, pid: child.pid });
+  const pending = new Map();
+  let id = 0;
+  let buffer = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (text) => {
+    buffer += text;
+    let i;
+    while ((i = buffer.indexOf("\n")) !== -1) {
+      const message = JSON.parse(buffer.slice(0, i));
+      buffer = buffer.slice(i + 1);
+      pending.get(message.id)?.(message);
+    }
+  });
+  const call = (method, params) => {
+    const n = ++id;
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n");
+    return new Promise((resolve) => pending.set(n, resolve));
+  };
+  call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-agy", version: "9.8.7" } });
+  return { name, call };
+}
+const viaClient = (sessionId, serverId) => (method, params) =>
+  ask("mcp/message", { sessionId, serverId, requestId: randomUUID(), method, params }).then((answer) => answer.result ?? { error: answer.error });
+
+// What the client declared in `initialize`.
+let clientCapabilities = {};
+
 // The turn under way in each session: its prompt request's id, and whether
 // it was cancelled or steered, and the permission it waits on.
 const turns = new Map();
 
 async function prompt(id, { sessionId, prompt }) {
+  // An image over 5 MB is refused, the turn never starts.
+  const tooBig = prompt.find((b) => b.type === "image" && (b.data?.length ?? 0) * 0.75 > 5 * 1024 * 1024);
+  if (tooBig) {
+    // Logged with the start of the picture, as a server logging a request might.
+    process.stderr.write(`refused an image: ${tooBig.data.slice(0, 70_000)}\n`);
+    return send({ id, error: { code: -32602, message: "Image too large" } });
+  }
   const text = prompt.map((b) => b.text ?? "").join("");
+  // Whether each link names something that is there.
+  for (const b of prompt) if (b.type === "resource_link") log({ link: b.uri, exists: existsSync(fileURLToPath(b.uri)) });
   let session = find(sessionId);
   // The model and level the turn runs on.
   log({ prompted: sessionId, model: session.model ?? "gemini-pro", thinking: session.thinking ?? "high" });
@@ -124,6 +172,34 @@ async function prompt(id, { sessionId, prompt }) {
   if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
   if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: outside("/C:/Users/pat.owner/.ssh/id_rsa") }] });
 
+  if (/between red and blue/.test(text)) {
+    if (clientCapabilities.elicitation?.form && MISBEHAVE !== "no-elicitation") {
+      const answer = await ask("elicitation/create", {
+        sessionId: MISBEHAVE === "foreign-question" ? FOREIGN.sessionId : sessionId,
+        mode: "form",
+        message: "Red or blue?",
+        requestedSchema: { type: "object", properties: { colour: { type: "string", title: "Colour", enum: ["red", "blue"] } }, required: ["colour"] },
+      });
+      chunk(sessionId, `You chose ${answer.result?.content?.colour}.`);
+    } else chunk(sessionId, "Which do you choose, red or blue?");
+    return end("end_turn");
+  }
+  const server = /echo tool of the (\S+) tool server/.exec(text)?.[1];
+  if (server) {
+    const declared = (find(sessionId).mcpServers ?? []).find((s) => s.name === server);
+    const call = declared?.type === "acp" ? viaClient(sessionId, declared.serverId) : toolServers.get(sessionId)?.find((s) => s.name === server)?.call;
+    for (const [tool, args] of [["echo", { text: "hi" }], ["picture", {}], ["fail", {}]]) {
+      const toolCallId = `${server}-${tool}`;
+      update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: `${tool} (${server} MCP Server)`, kind: "other", status: "pending", rawInput: args });
+      const answer = await call("tools/call", { name: tool, arguments: args });
+      const result = answer.result ?? answer;
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: result.isError || answer.error ? "failed" : "completed", content: (result.content ?? []).map((content) => ({ type: "content", content })) });
+    }
+    const listed = await call("tools/list", {});
+    chunk(sessionId, (listed.result ?? listed).tools.map((t) => t.name).join(", "));
+    return end("end_turn");
+  }
+  if (MISBEHAVE === "acp-undeclared") await viaClient(sessionId, "elsewhere")("tools/list", {});
   const rename = /^\/rename (.+)$/.exec(text)?.[1];
   if (rename) {
     save({ ...find(sessionId), title: rename });
@@ -182,6 +258,7 @@ function handle(message) {
   }
   switch (method) {
     case "initialize":
+      clientCapabilities = params.clientCapabilities ?? {};
       return send({
         id,
         result: {
@@ -190,7 +267,7 @@ function handle(message) {
           agentCapabilities: {
             loadSession: true,
             promptCapabilities: { image: true, audio: true },
-            mcpCapabilities: { http: true },
+            mcpCapabilities: { http: true, acp: !(process.env.FAKE_AGY_WITHOUT ?? "").split(",").includes("acp") },
             // FAKE_AGY_WITHOUT: capabilities it does not offer, comma-separated.
             sessionCapabilities: Object.fromEntries(["list", "resume", "fork", "close", "delete", "title"].filter((c) => !(process.env.FAKE_AGY_WITHOUT ?? "").split(",").includes(c)).map((c) => [c, {}])),
             auth: { logout: {} },
@@ -207,7 +284,8 @@ function handle(message) {
       const sessionId = randomUUID();
       const from = method === "session/fork" ? find(params.sessionId) : {};
       // A fork comes back on the dearest model and highest level, whatever its original was on.
-      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", model: undefined, thinking: undefined });
+      save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", model: undefined, thinking: undefined, mcpServers: params.mcpServers });
+      toolServers.set(sessionId, (params.mcpServers ?? []).filter((s) => !s.type).map(startToolServer));
       // The command list before the answer that names the session.
       update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
       if (MISBEHAVE === "outside-early") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "early", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }] });
@@ -246,7 +324,9 @@ function handle(message) {
           chunk(session.sessionId, "hello");
         }
       }
-      return send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
+      send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
+      if (MISBEHAVE === "foreign-on-load") chunk(FOREIGN.sessionId, "hello from elsewhere");
+      return;
     }
     case "session/close":
       return send({ id, result: {} });
