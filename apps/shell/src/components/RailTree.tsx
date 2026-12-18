@@ -156,8 +156,13 @@ export function RailTree(props: RailTreeProps) {
   // to be placed under its project slides in once it is drawn.
   const seen = useRef<Set<string>>(undefined);
   const arriving = useRef(new Set<string>());
+  // The group headings drawn in the commit before: a project's heading comes with its first tile, and slides in with it
+  // (LAY-SHELL, Projects; DESIGN.md: nothing pops in).
+  const headingsDrawn = useRef(new Set<string>());
   useLayoutEffect(() => {
     const el = root.current;
+    const drawnBefore = headingsDrawn.current;
+    headingsDrawn.current = new Set([...(el?.querySelectorAll<HTMLElement>(".rail-heading[data-slide]") ?? [])].map((h) => h.dataset.slide ?? ""));
     if (sessions.state !== "ready" || !el) return;
     const ids = sessions.sessions.map((s) => s.id);
     const known = seen.current;
@@ -169,7 +174,10 @@ export function RailTree(props: RailTreeProps) {
     const items = [...el.querySelectorAll<HTMLElement>("[data-session-id]")].filter((item) => arriving.current.has(item.dataset.sessionId ?? ""));
     if (items.length === 0) return;
     for (const item of items) arriving.current.delete(item.dataset.sessionId ?? "");
-    arrive(el, items);
+    const headings = new Set(
+      items.flatMap((item) => item.closest(".rail-project")?.querySelector<HTMLElement>(":scope > .rail-heading[data-slide]") ?? []).filter((h) => !drawnBefore.has(h.dataset.slide ?? "")),
+    );
+    arrive(el, [...headings, ...items]);
   });
   // Only a choice made with focus in the rail (in the tile's menu, or a new section's field) has focus to give back.
   const inRail = () => root.current?.contains(document.activeElement) ?? false;
@@ -236,7 +244,8 @@ export function RailTree(props: RailTreeProps) {
   const all = sessions.state === "ready" ? sessions.sessions : [];
   // Grouped by section with the sections not read, every session sits under no heading, as with the projects.
   const sectionsLost = groupBy === "section" && props.sections?.state === "error";
-  const tree = treeOf(listed, workspaces, all, { groupBy: sectionsLost ? "none" : groupBy, sortBy, show, now, sections: sectionList });
+  const unread = new Set(Object.keys(props.workspaceErrors ?? {}));
+  const tree = treeOf(listed, workspaces, all, { groupBy: sectionsLost ? "none" : groupBy, sortBy, show, now, sections: sectionList, unread });
   // The tile each session sits beneath, when it sits beneath one: a session that comes to sit beneath a tile, or leaves
   // one, slides there as a pinned one does. One archived or unarchived rearranges too: where Show takes its tile away,
   // the tile fades out where it sat as the tiles below slide up (DESIGN.md: nothing pops in).
@@ -283,8 +292,8 @@ export function RailTree(props: RailTreeProps) {
   // end. Grouped otherwise, no session waits on its project.
   const looseShown = groupBy !== "project" || projects.state === "error" || (projects.state === "ready" && !placing);
   // Nothing the filter shows (FLOW-ORGANIZE-SESSIONS, Nothing to show; LAY-SHELL, Loading, empty and failed). Showing
-  // active with no sessions at all, project headings say enough where there are any, and with no projects their own
-  // note does. None is drawn while the projects load, so no note sits beneath Loading and then jumps up.
+  // active with no sessions at all, the projects' own note says enough when there are none. None is drawn while the
+  // projects load, so no note sits beneath Loading and then jumps up.
   const nothing = sessions.state === "ready" && tree.pinned.length === 0 && tree.groups.every((g) => g.sessions.length === 0) && tree.loose.length === 0;
   const blank = projects.state === "ready" && listed.length > 0 && tree.groups.length === 0;
   const noneShown =
@@ -659,7 +668,7 @@ function EasedNotes({ children, gap }: { children: ReactNode; gap?: "above" | "b
 /** The rail's trust question leaves the way it came: back up toward the heading it unfolded from (TrustQuestion.css). */
 const QUESTION_LEAVES: Exit = { motion: "arrive", from: "above", duration: "--motion-quick" };
 
-/** A project: its heading, what changing its trust says, and its tiles. */
+/** A project: its heading, what changing its trust says, why its workspaces could not be read, and its tiles. */
 function ProjectGroup({
   project,
   onNewSession,

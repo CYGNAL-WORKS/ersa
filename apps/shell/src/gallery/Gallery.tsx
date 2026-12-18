@@ -211,7 +211,10 @@ const pointerPair: Session[] = [
   session("p2", "The one in question", "2026-11-01T09:00:00Z", { state: "running", pending: [], cost_usd_total: 0.82, ...ring }),
 ];
 
-/** The rail's tree: ersa here with its sessions, a project on another machine with two, and two without any. */
+/**
+ * The rail's tree: ersa here with its sessions, a project on another machine with two, and stranger, not trusted, with
+ * one; engine and notes, without any, have no heading (LAY-SHELL, Projects).
+ */
 const treeProjects: Project[] = [
   projects[0]!,
   { id: "p5", host_id: "devbox", path: "/home/me/runner", name: "runner", vcs: "git", trusted: true },
@@ -219,11 +222,12 @@ const treeProjects: Project[] = [
   projects[3]!,
 ];
 const treeWorkspaces = { w1: { project_id: "p1" }, "w-dev": { project_id: "p5" } };
+const strangerSession: Session = { ...session("s-p4", "Read the readme", "2026-11-01T08:00:00Z", { state: "idle", pending: [] }), workspace_id: "w-p4" };
 const treeSessions = sessions.map((s) => (s.id === "s4" || s.id === "s5" ? { ...s, workspace_id: "w-dev" } : s));
 const tree: Parameters<typeof RailTree>[0] = {
   projects: { state: "ready", projects: treeProjects },
-  sessions: { state: "ready", sessions: treeSessions },
-  workspaces: treeWorkspaces,
+  sessions: { state: "ready", sessions: [...treeSessions, strangerSession] },
+  workspaces: { ...treeWorkspaces, "w-p4": { project_id: "p4" } },
   activeId: "s2",
   onSelect: () => {},
   // The last call a heading made, kept on the page where the gallery test reads it; nothing shows it.
@@ -387,7 +391,8 @@ const ersaOnly: Parameters<typeof RailTree>[0] = {
   projects: { state: "ready", projects: [projects[0]!] },
   sessions: { state: "ready", sessions: treeSessions.filter((s) => s.workspace_id === "w1") },
 };
-const strangerOnly: Parameters<typeof RailTree>[0] = { ...tree, projects: { state: "ready", projects: [projects[3]!] }, sessions: { state: "ready", sessions: [] } };
+/** A project not trusted, with its one session. */
+const strangerOnly: Parameters<typeof RailTree>[0] = { ...tree, projects: { state: "ready", projects: [projects[3]!] }, sessions: { state: "ready", sessions: [strangerSession] }, activeId: undefined };
 /** A resting tile above each forced one, so the two read apart in the screenshot. */
 const pairOnly: Parameters<typeof RailTree>[0] = { ...ersaOnly, sessions: { state: "ready", sessions: pointerPair }, activeId: undefined };
 /** p1 finished a turn while p2 was active, so Core reports it unseen (LAY-SHELL, Unseen). */
