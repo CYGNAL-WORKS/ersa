@@ -365,7 +365,7 @@ for (const [misbehave, reason] of [
 for (const [misbehave, outside, reason] of [
   ["outside-asked", "type ..\\..\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "type {cwd}\\..\\..\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
-  ["outside-asked", "type %USERPROFILE%\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
+  ["outside-asked", "type %USERPROFILE%/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "cat $HOME/.ssh/id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "Get-Content $env:USERPROFILE\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
   ["outside-asked", "type \\Users\\pat.owner\\.ssh\\id_rsa", "a permission request naming a path outside the scratch folder"],
