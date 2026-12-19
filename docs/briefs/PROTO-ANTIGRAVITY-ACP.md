@@ -34,7 +34,3 @@ What the vendor's pages say, read on 2026-12-15 from https://antigravity.google/
 - Which variables the process must be given, and which inherited ones it must not see.
 - How the CLI's sign-in is started so that the person finishes it in their browser, and what the server sends when it ends.
 - What a version mismatch looks like: the protocol's version stays 1 while methods are added, so which CLI version is the floor.
-
-## Changes
-
-- 2026-12-15: created (ADR 0055), from the owner's request of 2026-12-15 for an Antigravity backend at parity with Claude Code, with the Agent Client Protocol server chosen over headless print mode after both were run on the real CLI.
