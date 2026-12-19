@@ -123,9 +123,14 @@ const citedFixtures = (line) => [
 const missingFixturePaths = (line) =>
   [...line.matchAll(FIXTURE_PATH)].map((m) => m[1]).filter((p) => FIXTURE_FOLDERS.has(p.split("/")[0]) && !existsSync(join(FIXTURES_DIR, p)));
 
+// A brief's changes are in docs/briefs/changes/<ID>.md, one file per brief,
+// so a session that opens a brief does not load its history too. Those files
+// are not briefs.
+const CHANGES_DIR = join(BRIEFS_DIR, "changes");
+
 const briefs = [];
 for (const file of walk(BRIEFS_DIR)) {
-  if (!file.endsWith(".md")) continue;
+  if (!file.endsWith(".md") || file.startsWith(CHANGES_DIR + sep)) continue;
   const name = basename(file);
   if (name === "README.md" || name === "INBOX.md") continue;
   const text = readFileSync(file, "utf8");
@@ -148,17 +153,10 @@ for (const file of walk(BRIEFS_DIR)) {
   let parent = "";
   let fence = "";
   const labels = new Set();
-  // "Built so far" is one paragraph on one line by rule (docs/agents/briefs.md);
-  // two lines is what a union merge of two commits that each rewrote
-  // it leaves, adjacent, each telling a different story of what is built.
-  let builtLines = 0;
   // A union merge can also keep a whole section twice, heading included.
   const sections = new Set();
+  const changesLines = [];
   const missing = new Set();
-  const checkBuilt = () => {
-    if (section === "Built so far" && builtLines > 1) problems.push(`${fm.id}: Built so far holds ${builtLines} lines; a union merge kept both, keep the one the newest Changes line describes`);
-    builtLines = 0;
-  };
   for (const line of text.split(/\r?\n/)) {
     // A fence closes only on its own marker, at least as long, with nothing after it.
     const f = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
@@ -166,13 +164,12 @@ for (const file of walk(BRIEFS_DIR)) {
     else if (f && fence && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = "";
     const fenced = fence !== "";
     if (!fenced && /^#{1,6}\s/.test(line)) {
-      checkBuilt();
       section = line.replace(/^#+\s*/, "").trim();
       if (/^##\s/.test(line)) {
         if (sections.has(section)) problems.push(`${fm.id}: the section "${section}" appears twice; a union merge kept both, keep one`);
         sections.add(section);
       }
-    } else if (section === "Built so far" && !fenced && !f && line.trim()) builtLines++;
+    } else if (section === "Changes" && !fenced && line.startsWith("- ")) changesLines.push(line);
     if (!fenced && /^(#{1,6}|[-*])\s/.test(line)) parent = line;
     const b = !fenced && /^(\s*)[-*]\s+(\*\*.+?\*\*|`[^`]+`)/.exec(line);
     if (b && !new RegExp(REQ_ID.source).test(b[2])) {
@@ -190,10 +187,26 @@ for (const file of walk(BRIEFS_DIR)) {
       (def[1] ? retired : active).add(def[2]);
     }
   }
-  checkBuilt();
   // An unclosed fence would hide every bullet after it from the check above.
   if (fence) problems.push(`${fm.id}: a code fence (${fence}) is never closed`);
-  for (const [id, n] of seen) if (n > 1) problems.push(`${fm.id}: requirement ${id} is defined ${n} times; when a union merge kept two wordings, keep the one the newest Changes line describes`);
+  // A branch cut before the changes moved out of the briefs adds its line in
+  // the brief, and the union merge with main then keeps the section there.
+  // Briefs carried a Built so far section until 2026-12-18; docs/MANIFEST.md
+  // says which requirements a test verifies. An older branch's merge can bring
+  // one back the same way.
+  if (sections.has("Built so far")) problems.push(`${fm.id} has a Built so far section, which briefs no longer carry: delete it`);
+  // The merge brings the whole old section back with the branch's lines in
+  // it, so the problem names the lines the changes file lacks.
+  if (sections.has("Changes")) {
+    const log = join(CHANGES_DIR, `${fm.id}.md`);
+    const there = new Set(existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/) : []);
+    const fresh = changesLines.filter((l) => !there.has(l));
+    const move = fresh.length
+      ? `move there, newest first, the ${fresh.length} of its lines not yet in that file (${fresh.map((l) => `"${l.slice(2, 62)}"`).join(", ")}), then `
+      : "every line of it is already in that file, so ";
+    problems.push(`${fm.id} has a Changes section, which belongs in ${rel(log)}: ${move}delete the section from the brief`);
+  }
+  for (const [id, n] of seen) if (n > 1) problems.push(`${fm.id}: requirement ${id} is defined ${n} times; when a union merge kept two wordings, keep the one the newest Changes line describes (docs/briefs/changes/${fm.id}.md)`);
   for (const name of missing) problems.push(`${fm.id} cites fixture ${name}, which is not under docs/briefs/protocol/fixtures/`);
 
   briefs.push({
@@ -203,6 +216,7 @@ for (const file of walk(BRIEFS_DIR)) {
     status: fm.status ?? "?",
     verifiedBy: fm["verified-by"] ?? "",
     references: Array.isArray(fm.references) ? fm.references : [],
+    adrs: Array.isArray(fm.adrs) ? fm.adrs : [],
     path: rel(file),
     active,
     retired,
@@ -214,6 +228,11 @@ const byId = new Map(briefs.map((b) => [b.id, b]));
 for (const b of briefs) {
   for (const ref of b.references) {
     if (!byId.has(ref)) problems.push(`${b.id} references ${ref}, which does not exist`);
+  }
+  // A status the rules do not name (docs/agents/briefs.md) would drop the brief
+  // from the unverified-requirements report below without a word.
+  if (!["draft", "ready", "deprecated"].includes(b.status)) {
+    problems.push(`${b.id}: status "${b.status}" is not draft, ready or deprecated`);
   }
   if (TYPES_DEFERRED.has(b.type) && b.status === "draft" && b.active.size > 0) {
     problems.push(`${b.id}: ${b.type} briefs carry no requirement IDs while draft (ADR 0013)`);
@@ -322,6 +341,38 @@ for (const name of readdirSync(ADR_DIR)) {
 }
 adrs.sort((a, b) => a.num.localeCompare(b.num));
 
+// A brief's front matter lists only records in force. A session building a
+// ticket and the assumption-checker read the ADRs a brief lists, so a
+// superseded one there sends them to a decision that no longer holds. A record
+// superseded in part keeps `accepted` at the start of its status and stays
+// citable.
+{
+  const byNum = new Map(adrs.map((a) => [a.num, a]));
+  const supersededBy = (num) => byNum.get(num)?.status.match(/^superseded by (\d{4})/)?.[1];
+  // The record at the end of the chain that starts at `num`, or none when the
+  // chain names a record that is not there or comes back on itself.
+  const inForce = (num) => {
+    const seen = new Set();
+    while (byNum.has(num) && !seen.has(num)) {
+      seen.add(num);
+      const next = supersededBy(num);
+      if (!next) return num;
+      num = next;
+    }
+    return null;
+  };
+  for (const b of briefs) {
+    for (const num of b.adrs) {
+      if (!byNum.has(num)) {
+        problems.push(`${b.id} cites ADR ${num}, which does not exist`);
+      } else if (supersededBy(num)) {
+        const now = inForce(num);
+        problems.push(`${b.id} cites ADR ${num}, which is superseded; cite ${now ? `ADR ${now}` : "the record in force"} instead`);
+      }
+    }
+  }
+}
+
 {
   const readme = readFileSync(ADR_README, "utf8");
   const start = "<!-- adr-index:start -->";
@@ -361,9 +412,9 @@ for (const b of briefs) {
 lines.push("");
 
 const unverified = briefs
-  .filter((b) => TYPES_WITH_IDS.has(b.type) && (b.status === "ready" || b.status === "built"))
+  .filter((b) => TYPES_WITH_IDS.has(b.type) && b.status === "ready")
   .flatMap((b) => [...b.active].filter((id) => !cited.has(id)));
-lines.push("## Unverified requirements in ready or built flow and protocol briefs");
+lines.push("## Unverified requirements in ready flow and protocol briefs");
 lines.push("");
 lines.push(unverified.length ? unverified.map((id) => `- ${id}${misplaced(id)}`).join("\n") : "None.");
 lines.push("");

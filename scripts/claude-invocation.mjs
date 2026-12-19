@@ -1,16 +1,22 @@
 // Ersa's command line and environment for a Claude Code session
-// (PROTO-CLAUDE-CODE-STREAM, Invocation), and the one driver every recorder
-// starts the CLI with: its scratch folders and environment, the guard over
-// each session, the stop of a CLI and everything it started, and the cleanup
-// when a run ends however it ends. One copy, so a fix reaches every recorder.
+// (PROTO-CLAUDE-CODE-STREAM, Invocation), and the one driver every Claude
+// Code recorder starts the CLI with: its environment, the owner's word for
+// it, and the guard over each session. What every backend's recorder shares
+// (scratch folders, the stop of a CLI and everything it started, the cleanup
+// when a run ends) is scripts/recorder-process.mjs. One copy, so a fix
+// reaches every recorder.
 
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { deflateSync } from "node:zlib";
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
+import { cleanUpOnExit, commandFor as commandForCli, eachLine, ownerWordRefusal as refusalFor, scratchFolder, startProcess, stopTree, within, withoutOwnerWord as withoutWord } from "./recorder-process.mjs";
+import { png } from "./pictures.mjs";
 import { SEND_TOOL, guardTool, guardedSettings, readGuardLog } from "./scratch-pair.mjs";
+
+// What every recorder of any backend shares, used by the Claude recorders
+// through this module.
+export { cleanUp, isScratchFolder, isStandIn, keepFolder, removeAtExit, removeScratch, scratchFolder, stopTree, within } from "./recorder-process.mjs";
 
 export const ERSA_ARGS = [
   "--input-format", "stream-json",
@@ -59,23 +65,18 @@ export function encodeCwd(path) {
 
 // The installed Claude Code is the owner's: it runs only on his word, the
 // variable live checks read too (docs/agents/live-checks.md), set by him for
-// one run to exactly "1". A stand-in a test names needs no word. A stand-in
-// is a `.mjs` script: the installed program is never one (the native
-// `claude.exe` or `claude`, or an npm package's `.js` bin), so naming the
-// real executable in ERSA_CLAUDE does not pass for a stand-in.
+// one run to exactly "1". A `.mjs` stand-in needs no word
+// (recorder-process.mjs, The owner's word).
 export const OWNER_WORD = "ERSA_OWNER_ALLOWS_REAL_CLAUDE";
 export const REFUSAL = `not run: this starts the real Claude Code, which runs only on the owner's word: ${OWNER_WORD}=1, set by him for one run (docs/agents/live-checks.md). A stand-in named in ERSA_CLAUDE (a .mjs script) needs no word.`;
-export const isStandIn = (claude) => /\.mjs$/i.test(claude);
+const WORD = { variable: OWNER_WORD, refusal: REFUSAL };
 
 // Why `claude` may not start in a run with `env`, or null when it may.
-export const ownerWordRefusal = (claude, env = process.env) => (isStandIn(claude) || env[OWNER_WORD] === "1" ? null : REFUSAL);
+export const ownerWordRefusal = (claude, env = process.env) => refusalFor(claude, WORD, env);
 
 // `env` less the word: it is the recorder's, for this run alone, so it never
 // reaches the CLI or a tool it runs.
-function withoutOwnerWord(env) {
-  const { [OWNER_WORD]: _word, ...rest } = env;
-  return rest;
-}
+const withoutOwnerWord = (env) => withoutWord(env, WORD);
 
 // The CLI a recorder names: ERSA_CLAUDE, else `claude` on PATH.
 export const namedClaude = () => process.env.ERSA_CLAUDE || "claude";
@@ -92,16 +93,10 @@ export function claudeOrRefuse(claude = namedClaude()) {
   return claude;
 }
 
-// The program to start for `claude`, and the arguments it needs first: a
-// script (the tests' `.mjs` stand-in, or a package's `.js` bin) runs under
-// this Node; the real CLI runs as itself. Every start of the CLI comes
-// through here, so it throws for the installed program without the owner's
-// word, whatever a recorder checked before.
-export function commandFor(claude, env = process.env) {
-  const refusal = ownerWordRefusal(claude, env);
-  if (refusal) throw new Error(refusal);
-  return /\.[cm]?js$/i.test(claude) ? [process.execPath, [claude]] : [claude, []];
-}
+// The program to start for `claude`, and the arguments it needs first
+// (recorder-process.mjs, commandFor): it throws for the installed program
+// without the owner's word, whatever a recorder checked before.
+export const commandFor = (claude, env = process.env) => commandForCli(claude, WORD, env);
 
 // A one-shot command of the CLI that starts no session (`--version`,
 // `auth status`), run to its end within a minute.
@@ -112,85 +107,6 @@ export function runCommand(claude, args, env = process.env) {
 
 // The version `claude --version` answers, or undefined when it does not run.
 export const cliVersion = (claude, env = process.env) => runCommand(claude, ["--version"], env).stdout?.trim().split(/\s+/)[0];
-
-// `promise`'s value, or null after `ms`. The timer goes either way, so a wait
-// that ended never keeps the recorder's process alive.
-export function within(promise, ms) {
-  let timer;
-  const late = new Promise((resolve) => (timer = setTimeout(() => resolve(null), ms)));
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-// ---- Stopping, and what a run leaves behind
-
-// Ends a CLI and everything it started (tool shells, MCP servers): on Windows
-// taskkill /T walks the tree; on POSIX the CLI leads its own process group
-// (it is started detached), so a kill of the group reaches all of it.
-export function stopTree(child) {
-  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
-    return;
-  }
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch {
-    // Already gone.
-  }
-}
-
-// The CLIs still running, and the scratch folders still to remove. One `exit`
-// handler stops the first, then removes the second, since a folder a CLI
-// still writes into cannot be removed. It is installed on first use, never on
-// import: the stand-in CLIs import this file too.
-const running = new Set();
-const scratch = new Set();
-let installed = false;
-function cleanUpOnExit() {
-  if (installed) return;
-  installed = true;
-  process.on("exit", cleanUp);
-  // Ctrl+C and a closed terminal end the run through `exit`: on POSIX the CLI
-  // leads its own process group, so the terminal's signal never reaches it.
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(signal, () => process.exit(130));
-}
-
-// Stops every CLI still running, then removes every scratch folder not kept.
-export function cleanUp() {
-  for (const child of running) stopTree(child);
-  running.clear();
-  for (const dir of [...scratch]) removeScratch(dir);
-}
-
-// A folder the run made, or that a CLI it started will make, removed when
-// the run ends unless kept.
-export function removeAtExit(dir) {
-  cleanUpOnExit();
-  scratch.add(dir);
-  return dir;
-}
-
-// A new folder under the temp folder, removed when the run ends unless kept.
-export const scratchFolder = (prefix = "ersa-rec-") => removeAtExit(mkdtempSync(join(tmpdir(), prefix)));
-
-// Whether a folder is one scratchFolder makes, directly under the temp folder:
-// only such a folder, and the CLI's record folder for it, may a recorder delete.
-export const isScratchFolder = (dir) => typeof dir === "string" && basename(dir).startsWith("ersa-rec-") && resolve(dirname(dir)) === resolve(tmpdir());
-
-// Leaves a scratch folder in place when the run ends (`--keep`).
-export const keepFolder = (dir) => scratch.delete(dir);
-
-// Removes a scratch folder now. One that cannot be removed stays on the list,
-// so the run's end tries again, and the person is told.
-export function removeScratch(dir) {
-  try {
-    // A killed process lets go of its files a moment after it dies.
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-    scratch.delete(dir);
-  } catch (error) {
-    console.error(`could not remove the scratch folder ${dir} (${error.code ?? error.message}); remove it yourself: it may hold what the CLI wrote there, a credential among it`);
-  }
-}
 
 // The environment a recorder's CLI runs with: this process's, less what Ersa
 // removes and each of `remove` (a name, or a pattern a name matches), then
@@ -205,35 +121,7 @@ export function scratchEnv({ remove = [], set = {} } = {}) {
 }
 
 // A small picture for a recording to attach or read: 8 by 8, one colour.
-function picturePng() {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (buf) => {
-    let c = 0xffffffff;
-    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc(body));
-    return Buffer.concat([len, body, sum]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(8, 0);
-  header.writeUInt32BE(8, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // truecolour
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: 8 }, () => [0x2a, 0x7a, 0xe2]).flat())]);
-  const pixels = deflateSync(Buffer.concat(Array.from({ length: 8 }, () => row)));
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
-}
-export const PICTURE = picturePng();
+export const PICTURE = png(8, 8);
 
 // A new scratch git repository for a CLI to run in, never a real project:
 // two notes and a picture, so a recording can read two files at once or
@@ -263,22 +151,6 @@ const parse = (line) => {
   }
 };
 
-// Calls `onLine` with each line `stream` writes, without its line ending,
-// skipping empty ones.
-function eachLine(stream, onLine) {
-  let buffer = "";
-  stream.setEncoding("utf8");
-  stream.on("data", (text) => {
-    buffer += text;
-    let i;
-    while ((i = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, i).replace(/\r$/, "");
-      buffer = buffer.slice(i + 1);
-      if (line) onLine(line);
-    }
-  });
-}
-
 // A run of no pair: no session may be messaged and no MCP server is declared.
 export const NO_PAIR = { names: [], ids: [], mcpServers: [] };
 
@@ -302,7 +174,8 @@ export const NO_PAIR = { names: [], ids: [], mcpServers: [] };
 // why, and a stopped run writes nothing.
 export function recordingRun({ claude = namedClaude(), pair = NO_PAIR, settings, allowTools = false } = {}) {
   cleanUpOnExit();
-  const [exe, exeArgs] = commandFor(claude);
+  // Refused before the run makes anything, the guard's folder included.
+  commandFor(claude);
   const started = Date.now();
   const guardLog = join(scratchFolder("ersa-rec-guard-"), "guard.jsonl");
   const clis = [];
@@ -338,8 +211,7 @@ export function recordingRun({ claude = namedClaude(), pair = NO_PAIR, settings,
   run.start = (args, { cwd, env = process.env, guarded = true } = {}) => {
     const fullArgs = guarded ? [...args, "--settings", guardedSettings(settings)] : args;
     const fullEnv = withoutOwnerWord(guarded ? { ...env, ERSA_GUARD_PAIR: JSON.stringify(pair), ERSA_GUARD_LOG: guardLog } : env);
-    const child = spawn(exe, [...exeArgs, ...fullArgs], { cwd, env: fullEnv, detached: process.platform !== "win32", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-    running.add(child);
+    const child = startProcess(claude, fullArgs, WORD, { cwd, env: fullEnv });
     // Each line each way, timed from the run's start; stderr also as it came.
     const cli = { args: fullArgs, cwd, env: fullEnv, child, stdout: [], stderrLines: [], stderr: "", sent: [] };
     const waits = new Set();
@@ -351,9 +223,6 @@ export function recordingRun({ claude = namedClaude(), pair = NO_PAIR, settings,
       child.on("error", () => resolve({ code: null, signal: "spawn-error" }));
       child.on("exit", (code, signal) => resolve({ code, signal }));
     });
-    cli.exited.then(() => running.delete(child));
-    // A CLI that exits early closes its stdin; a write then fails here, not as a crash.
-    child.stdin.on("error", () => {});
 
     cli.send = (message) => {
       const line = JSON.stringify(message);
