@@ -1,6 +1,6 @@
 # Ersa
 
-**The goal.** Ersa is a beautiful, easy-to-use desktop harness in which developers, technical and not, run many coding agents at once, each in an isolated environment on a local or remote host so parallel work stays solid, through the backend they already use (Claude Code first, Antigravity second). `PRD-ERSA` says it in full. Every rule here serves this goal; where none fits a case, do what serves it best.
+**The goal.** Ersa is a beautiful, easy-to-use desktop harness in which developers, technical and not, run many AI agents at once, each in an isolated environment on a local or remote host so parallel work stays solid, through the backend they already use (Claude Code, Antigravity, etc.). `PRD-ERSA` says it in full. Every rule here serves this goal; where none fits a case, do what serves it best.
 
 ## How we work
 
@@ -25,19 +25,13 @@ A call is the owner's when it:
 - spends his money, accounts or machine in a new way, or relaxes a gate he set (the dependency policy, a security alert, the merge review);
 - needs his eyes or hands: an owner check, a merge on an owner-only path, a step no session or tool can take (find that out first).
 
-Every other call is the session's, technical ones included, however large: decide it as Claude Desktop does, and where it is silent, as serves the people `PRD-ERSA` names best. Record it once, under the pull request's **Calls**: one line each, saying what it rested on (Claude Desktop, `PRD-ERSA` or judgment), marked `(may overrule)` where he might; one that changes a brief is also in that brief's Changes line. End the body with **Told at the start**: up to three lines on what you should have been told before you began, each naming the rule or document that should have told you, or none. A skill that says to ask the user means this test, unless the owner invoked it himself.
+Every other call is the session's, technical ones included, however large: decide it as Claude Desktop does, and where it is silent, as serves the people `PRD-ERSA` names best. Record it once, under the pull request's **Calls**: one line each, saying what it rested on (Claude Desktop, `PRD-ERSA` or judgment), marked `(may overrule)` where he might; one that changes a brief is also a Changes line for that brief (`docs/briefs/changes/`). End the body with **Told at the start**: up to three lines on what you should have been told before you began, each naming the rule or document that should have told you, or none. A skill that says to ask the user means this test, unless the owner invoked it himself.
 
 Bring him an owner's call in plain English first: what goes wrong, for whom, why it matters, what to decide, and what you recommend. Technical detail follows it. Carry on with what does not wait on his answer, and take no step that does until he answers.
 
 ## Design
 
-Every session that touches the interface is responsible for its beauty, not a later polish pass. Before writing or changing interface code, read `docs/design/DESIGN.md`. The rules that apply to every change:
-
-- Ersa looks and behaves like the agentic harnesses people already use, and is more beautiful than they are: calm and luminous, quiet neutral surfaces with soft tonal gradients and a faint wash on the canvas, one accent color used only where it means something, one focal accent glow per screen.
-- The user's messages sit in chat bubbles; the agent's output has no bubble and reads as a document. Status lives in tiles with one shared anatomy.
-- Every color, size, radius, duration and transition comes from a token in `DESIGN.md`; a raw value in interface code is a defect. Motion is calm, never delays input, and honors reduced motion.
-- Light and dark are designed together; a component is done only when it is right in both.
-- Hover, focus, pressed, disabled, loading, empty, and error states each get a deliberate appearance; attention is an edge or a glyph, never a filled row.
+Every session that touches the interface is responsible for its beauty, not a later polish pass. Before writing or changing interface code, read `docs/design/DESIGN.md`.
 
 ## Content
 
@@ -45,9 +39,13 @@ Every word Ersa shows and every document here follows the rules `docs/design/CON
 
 ## Stack
 
-Rust core running as its own process; Tauri 2 shell; TypeScript interface speaking two schema-defined protocols to the core. Ersa drives each backend's CLI through its structured-event protocol, never holds a model API key and never parses terminal output. Windows first, with nothing in the core that would block macOS. The architecture is `docs/briefs/ARCH-CORE.md`; the reasons are in the ADRs.
+- **Core:** Rust, running as its own process.
+- **Shell:** Tauri 2.
+- **Interface:** TypeScript.
+- **Backends:** each vendor's CLI, driven through its structured-event protocol.
+- **Platform:** Windows; nothing in Core blocks macOS.
 
-Commands run on the owner's machine. Run each program directly by its path (a hook refuses the Windows shell's launchers, `npx` and online installs), and give a test run you start yourself at most four threads (`cargo test --locked -j 4 -- --test-threads=4`; `scripts/check.mjs` sets its own). When Windows blocks a tool, stop and report it rather than retry: each try puts a notice on his screen. What you run reaches the network only through git, `gh` and cargo's fetch of what `Cargo.lock` names, unless it is a run on his word. His real accounts run only on his word and within his limits: a scratch folder, the cheapest model, no sign-in step, and nothing of his own records, his running Ersa or its data. Keep out of Claude Desktop's folders (`%APPDATA%\Claude`, `%LOCALAPPDATA%\Claude` with its logs, `%LOCALAPPDATA%\Claude-Data`), apart from a notes folder the app adds to your session. Add to a pushed branch, never rewrite it (`merge-review.md`, Pushing). A step that would use his accounts, money or machine in a way no document you have read allows is his call: stop before it. Check a path variable is non-empty before a command uses it, and leave a run that holds the machine for long, beyond the checks `implement-ticket` names, to CI.
+The architecture is `docs/briefs/ARCH-CORE.md`; the reasons are in the ADRs.
 
 ## Writing for agents
 
