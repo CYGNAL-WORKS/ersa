@@ -215,7 +215,7 @@ test("the scratch environment drops what Ersa removes and what the recorder name
 });
 
 test("no recorder keeps its own copy of the driver: every CLI start, tree stop, exit cleanup and scratch folder is the shared one", () => {
-  const recorders = readdirSync(HERE).filter((f) => /^record-claude.*\.mjs$/.test(f) && !f.endsWith(".test.mjs"));
+  const recorders = readdirSync(HERE).filter((f) => /^record-(claude|antigravity).*\.mjs$/.test(f) && !f.endsWith(".test.mjs"));
   assert.ok(recorders.length >= 3);
   for (const file of recorders) {
     const text = readFileSync(join(HERE, file), "utf8");
