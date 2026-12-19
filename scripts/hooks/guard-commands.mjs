@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Claude Code PreToolUse hook on Bash and PowerShell: refuses a command that
 // opens through the Windows shell, runs a package it may download (`npx`),
-// installs packages online (CLAUDE.md, Stack), or sets the variable that lets
+// installs packages online, or sets the variable that lets
 // a live check run the owner's real Claude Code, which only he sets
 // (docs/agents/live-checks.md). Every command a session runs, runs on the
 // owner's machine; a launcher given a bad argument puts a dialog on his screen.
@@ -23,7 +23,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const LAUNCHER =
-  "opens through the Windows shell, and a bad argument there puts a dialog on the owner's screen (CLAUDE.md, Stack). " +
+  "opens through the Windows shell, and a bad argument there puts a dialog on the owner's screen. " +
   "Run the program directly, by its path, with no launcher and no priority.";
 const NPX =
   "can download and run a package. Run a tool the repository installs with `pnpm exec <tool>` in apps/shell, or from node_modules by its path, as scripts/check.mjs does.";

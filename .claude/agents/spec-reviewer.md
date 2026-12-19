@@ -11,7 +11,7 @@ Compare the diff with the issue (a file whose path you are given) and every brie
 - (a) requirements missing or partial;
 - (b) behavior nobody asked for;
 - (c) requirements that look implemented but wrong, including a value shown or sent from a different source than the one the requirement names;
-- (d) fields, ids or codes the tests assert that no brief names;
+- (d) fields, ids or codes the tests assert that no brief names; how one region of the interface looks and responds may be stated in its design page instead (`docs/agents/briefs.md`, Referencing);
 - (e) cited requirements with no test that would fail without the change, judged as `REVIEW.md` (Tests) says for code `main` already had. When the issue names requirement IDs, run `node scripts/manifest.mjs --verifies <every ID written in full, comma-separated>` in your worktree; it must pass.
 - (f) requirements the diff adds, changes or retires, judged as `REVIEW.md` (Severity) says. Read the brief at the merge base for what it said before, and the branch's commit subjects (`git log --format=%s origin/main..HEAD`) for a `Planning:` commit. Add the IDs the diff adds to the `--verifies` run in (e).
 

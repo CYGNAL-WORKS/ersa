@@ -13,15 +13,17 @@ How a brief is written and changed. Read this before writing or changing one. A 
 | protocol | how two parts of the system talk: messages, schemas, sequencing | `PROTO-` | yes, tested |
 | architecture | how the system is built: parts, boundaries, responsibilities | `ARCH-` | verified by review |
 
-Component briefs exist only for components with non-trivial behavior (the shelf, the composer, the tile). Appearance, states, variants, and tokens are owned by the component gallery and `docs/design/DESIGN.md`, not by briefs.
+Component briefs exist only for components with non-trivial behavior (the shelf, the composer, the tile). Appearance, states, variants, and tokens are owned by the component gallery and the design pages under `docs/design/`, not by briefs (Referencing says where a behavior goes).
 
 ## Explore first
 
-An idea nobody has used yet, in Ersa or in an app Ersa follows, is tried before its brief leaves `draft` (ADR 0053). A session builds the smallest throwaway version the owner can use, or sets the idea up by hand where that is enough, on a branch `explore/<slug>`: no brief, requirement IDs, tests or pull request, and within `CLAUDE.md` (Stack) as always. The owner uses it and says what he keeps. The planning pass writes the brief from his words, the brief's tickets build it fresh, and the branch is deleted once the brief is on `main`. What a vendor's app or CLI already does needs a recording (Evidence), not an exploration.
+An idea nobody has used yet, in Ersa or in an app Ersa follows, is tried before its brief leaves `draft` (ADR 0053). A session builds the smallest throwaway version the owner can use, or sets the idea up by hand where that is enough, on a branch `explore/<slug>`: no brief, requirement IDs, tests or pull request. The owner uses it and says what he keeps. The planning pass writes the brief from his words, the brief's tickets build it fresh, and the branch is deleted once the brief is on `main`. What a vendor's app or CLI already does needs a recording (Evidence), not an exploration.
 
 ## Referencing
 
-A brief references other briefs by ID in its front matter and in prose. Two rules, both checked by the manifest: no reference cycles, and no restating. If a flow needs to say what the composer looks like, it references `LAY-COMPOSER`; it does not describe it.
+A brief references other briefs by ID in its front matter and in prose. The manifest fails a reference cycle.
+
+A behavior a test asserts is stated in one place, and every other page points to it. How one region of the interface looks and responds to the person in it (its states, where focus goes, what a key does, the order of what it shows) is stated in that region's design page under `docs/design/`. Anything that reaches past the region (Core, a backend, another region, what is stored or sent) is a requirement in a brief. If a flow needs to say what the composer looks like, it points to `docs/design/COMPOSER.md`; it does not describe it. Where a brief and a design page both state a rule today, the requirement stays, and the design page's copy gives way to a pointer when a ticket next touches it.
 
 ## Identity
 
@@ -47,8 +49,7 @@ Product and architecture briefs add `verified-by: review`.
 `status` is one of:
 
 - `draft`: a paragraph of intent and a list of open questions. Not yet buildable.
-- `ready`: fully written, requirements allocated, next to be built.
-- `built`: implemented and verified. Changes from here are deliberate.
+- `ready`: fully written, requirements allocated. `docs/MANIFEST.md` shows how many of them a test verifies.
 - `deprecated`: no longer true; kept for its IDs. Says what replaced it.
 
 ## Requirements
@@ -63,16 +64,14 @@ One testable statement per requirement, written in the form "When X, Ersa shall 
 - Rewording that preserves meaning keeps the ID.
 - A change of meaning retires the old ID and allocates a new one. Mark the retired line with strikethrough and say what replaced it: `- ~~**FLOW-NEW-SESSION-R02**~~: retired 2026-11-02, see FLOW-NEW-SESSION-R07.` The struck line keeps the number reserved. An ID that never reached `main` reserves nothing: delete its line instead.
 - A test cites a requirement with the literal text `verifies: FLOW-NEW-SESSION-R01` in its name or a comment. Only citations in test files count (paths containing `tests/` or `__tests__/`, or names ending in `.test.*`, `.spec.*`, or `_test.rs`); for a requirement cited only elsewhere, the manifest names the file.
-- A commit that implements requirements ends with an `Implements:` trailer listing their IDs.
 
 ## Changing a brief
 
 - A `draft` brief may be rewritten freely.
-- **Where a `ready` or `built` brief is silent**, the session building the behavior adds the requirement: the next free ID, what Ersa should do rather than what the code happens to do, a Changes line, and a test that cites it, all in its own pull request. It first searches the briefs, the design pages and the ADR index: a rule that is already there, or that the new one would contradict, is not silence.
+- **Where a `ready` brief is silent**, the session building the behavior adds the requirement: the next free ID, what Ersa should do rather than what the code happens to do, a Changes line, and a test that cites it, all in its own pull request. It first searches the briefs, the design pages and the ADR index: a rule that is already there, or that the new one would contradict, is not silence.
 - **Changing what an existing requirement means**, or retiring one, takes a planning pass, unless the owner's own request changes it: then the session building it makes the change in its pull request and quotes him in the Changes line (ADR 0057). In a planning pass, a session that is not building the code settles it in a commit whose subject starts `Planning:`, and lists the requirement IDs added, retired, or reworded. In the same change, each test that cites a retired ID is cited to the new ID only when it checks every clause and every value of the new wording. Otherwise it loses its citation, so the new ID shows as unverified until its ticket builds it. A test that checks only part of the new wording would mark the rest verified, so it loses its citation too.
-- A planning pass searches the briefs and design pages for each rule it changes and changes every statement of that rule in the same commit, then has the `assumption-checker` agent try to disprove its plan before pushing, as `implement-ticket` step 2 does. A rule a test could check carries a requirement ID, never only prose or a Changes line.
-- A `## Built so far` section is one paragraph on one line, and says only what `main` has or what the pull request it rides on builds: the ticket's session writes it on its branch, so it lands with the code, never in a pull request that merges ahead of the code it describes. The manifest fails a brief whose Built so far holds two lines, which is what a union merge of two commits that each rewrote it leaves.
-- Each brief ends with a `## Changes` section, newest first, one line per change. Briefs merge with git's union driver (`.gitattributes`), so two branches that each add a Changes line or a requirement merge by keeping both lines; after such a merge, read the section and run the manifest check, which reports a requirement defined twice, a section that appears twice, and a bullet label (bold, or a method name in code) repeated under one section name. A rewritten bullet or paragraph survives such a merge as both its old and new wording, and the check sees only bullets whose label stayed the same; keep the version the brief's newest change says.
+- A planning pass searches the briefs and design pages for each rule it changes and changes every statement of that rule in the same commit, then has the `assumption-checker` agent try to disprove its plan before pushing, as `implement-ticket` step 2 does. A rule a test could check carries a requirement ID or sits in a design page (Referencing), never only in a brief's prose or a Changes line.
+- A brief's changes are in `docs/briefs/changes/<ID>.md`, one file per brief, newest first, one line per change (a Changes line). They sit outside the brief so a session that opens it does not load its history: search the changes file for a requirement ID, a ticket or an ADR rather than reading it through. Briefs and their changes files merge with git's union driver (`.gitattributes`), so two branches that each add a Changes line or a requirement merge by keeping both lines; after such a merge, read what it joined and run the manifest check, which reports a requirement defined twice, a section that appears twice, a bullet label (bold, or a method name in code) repeated under one section name, and a `## Changes` section that the merge of an older branch put back in a brief, naming the lines to move. A rewritten bullet or paragraph survives such a merge as both its old and new wording, and the check sees only bullets whose label stayed the same; keep the version the brief's newest Changes line says.
 
 ## Evidence
 
@@ -83,4 +82,4 @@ One testable statement per requirement, written in the form "When X, Ersa shall 
 
 ## Manifest
 
-`node scripts/manifest.mjs --check` checks these rules and regenerates `docs/MANIFEST.md` and the ADR index; with `--inbox`, as CI runs it on the merge queue and on `main`, an open inbox entry fails it too (ADR 0025).
+`node scripts/manifest.mjs --check` checks these rules and regenerates `docs/MANIFEST.md` and the ADR index. It fails a brief whose `adrs:` list names a superseded record, and names the one in force: a pull request that supersedes an ADR updates the briefs that cite it. With `--inbox`, as CI runs it on the merge queue and on `main`, an open inbox entry fails it too (ADR 0025).

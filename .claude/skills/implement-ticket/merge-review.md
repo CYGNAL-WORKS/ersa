@@ -15,7 +15,7 @@ Docket holds the request until your head reaches a state in the table below, or 
 | State | Do |
 | --- | --- |
 | `ci-failed` | Fix the checks it lists and push. CI runs on GitHub-hosted Linux and Windows runners: a test that assumes a platform's path form or locale fails on the other one. When the only failure is a test your change does not reach and it passes here, it failed by chance: add the run's link to that test's issue (`gh issue list --search "<test name>"`; file one labeled `needs-triage` when none exists), rerun the failed jobs once (`gh run list --branch <branch>` gives the run's id; `gh run rerun <id> --failed`, then `gh run watch <id>`), and ask Docket again. |
-| `conflicts` | `git merge origin/main`, resolve, run the checks again and push. When the manifest check then reports a brief line the merge kept twice, keep the one the newest Changes line describes. |
+| `conflicts` | `git merge origin/main`, resolve, run the checks again and push. When the manifest check then reports a brief line the merge kept twice, keep the one the newest Changes line describes (`docs/briefs/changes/<ID>.md`). |
 | `dequeued` | The merge queue's own run on the merge with `main` failed twice. Read that run on the pull request, fix what is yours and push. When it is a test your change does not reach, add the run's link to that test's issue, report and stop. |
 | `findings` | Fix every high and medium finding, push, and wait again (below). |
 | `merged` | Done. |

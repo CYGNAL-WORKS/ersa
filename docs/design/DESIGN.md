@@ -210,7 +210,6 @@ Principles that resolve trade-offs:
 
 - **Quiet surfaces, one accent.** Almost everything is neutral. Color means something: the accent for what you can act on, an agent at work and a question waiting for you; caution for a permission request and a gauge filling up; danger for a failure and a gauge near its limit.
 - **Familiar conversation, readable output.** The user's messages sit in chat bubbles. The agent's output has no bubble and reads as a document in `prose` at the `measure` column. No avatars.
-- **Status lives in tiles.** Cost, context, permissions and progress are compact tiles with the same anatomy everywhere, so the eye learns one shape.
 - **Calm and luminous.** One thing draws the eye at a time. Light and depth carry the design: soft tonal gradients give surfaces and primary controls a sense of material, a faint wash keeps the canvas from being flat, and a gentle accent glow marks the one thing that is focused or waiting for you. A screen has one focal glow; everything else rests.
 - **Nothing pops in.** Things fade, slide, or glow into place, and leave the same way. Motion shows where something came from or went to, stays calm, never delays input, and uses the motion tokens. With reduced motion on, everything appears at once and nothing loops: the ring and a working glyph hold still at full tone. Motion gives the kinds of motion, the one way to do each, and each moving thing's motion.
 - **Both themes are first-class.** Light and dark are designed together. A component is not done until it is right in both.
@@ -319,6 +318,7 @@ Component style tokens are added here as component briefs reach `ready`. Each co
 
 ## Do's and Don'ts
 
+- Do take every color, size, radius, duration and transition from a token here; a raw value in interface code is a defect.
 - Do give every state (hover, focus, pressed, disabled, loading, empty, error) a deliberate appearance in both themes.
 - Do use the motion tokens for every transition, and keep motion calm.
 - Do take every motion from the motion module by its kind (Motion); write keyframes, a script-started animation or a leaving state of your own nowhere else.
