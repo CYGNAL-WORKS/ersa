@@ -973,6 +973,48 @@ async fn a_stop_waits_behind_messages_that_keep_going_through() {
     );
 }
 
+/// Time in which Core could not run, as on a computer that slept or a
+/// machine that stalled, does not count as messages being stuck: a stop
+/// waiting behind them still waits until they have gone through. Core and
+/// the fake backend run on this test's one thread, so blocking it longer
+/// than the 5 seconds a stop waits stops them all.
+// verifies: PROTO-CORE-API-R117
+#[tokio::test]
+async fn a_stop_waits_behind_messages_held_up_while_core_could_not_run() {
+    let adapter = FakeAdapter::new(1);
+    let stats = Arc::clone(&adapter.stats);
+    let (core, _) = start_fake(adapter).await;
+    let mut client = core.client().await;
+    let id = new_session(&core, &mut client).await;
+    let mut sends = Vec::new();
+    for text in ["slow", "slow", "slow", "last"] {
+        sends.push(
+            client
+                .request("session.send", json!({ "id": id, "text": text }))
+                .await,
+        );
+    }
+    let stop = client.request("session.stop", json!({ "id": id })).await;
+
+    // The last message may meet the stop, as in the test above.
+    sends.pop();
+    let mut turns = Vec::new();
+    for request in sends {
+        let response = client.response(request).await;
+        turns.push(response["result"]["turn"].clone());
+        if turns.len() == 1 {
+            std::thread::sleep(Duration::from_secs(6));
+        }
+    }
+    assert_eq!(turns, [json!(1), json!(2), json!(3)]);
+    assert_eq!(client.response(stop).await["result"]["state"], "ended");
+    assert_eq!(
+        stats.starts.load(Ordering::SeqCst),
+        1,
+        "nothing started it again"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_overtakes_requests_stuck_on_a_hung_start() {
     let hung = FakeAdapter::slow_start(std::time::Duration::from_secs(600));
@@ -980,11 +1022,15 @@ async fn a_stop_overtakes_requests_stuck_on_a_hung_start() {
     let core = start_with_adapters(tempdir(), |_| {}, adapters).await;
     let mut client = core.client().await;
     let id = new_session(&core, &mut client).await;
-    // Queued on the session: a message that waits for the start, then a
-    // stop. Meanwhile the connection keeps reading: a request that names no
-    // session is answered at once.
+    // Queued on the session: a message that waits for the start, one that
+    // waits for the first to be answered, then a stop behind both. Meanwhile
+    // the connection keeps reading: a request that names no session is
+    // answered at once.
     let send = client
         .request("session.send", json!({ "id": id, "text": "hello" }))
+        .await;
+    client
+        .request("session.send", json!({ "id": id, "text": "again" }))
         .await;
     let listed = tokio::time::timeout(
         std::time::Duration::from_secs(5),
