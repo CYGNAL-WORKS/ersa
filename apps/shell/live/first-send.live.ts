@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // A new session's first send in the running window (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The first send),
 // with the stand-in backend held at its start by a file in the project's folder: at the press the wordmark fades out
@@ -14,17 +14,11 @@ import { expect, test } from "./harness";
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 const screenOf = (page: Page) => page.getByRole("region", { name: "New session" });
 
-/** Adds a folder as a trusted project from the screen shown with no project; returns the folder. */
-async function addProject(ersa: { page: Page; dir: string; answerDialog: (answer: string) => Promise<unknown> }, name: string) {
-  const { page } = ersa;
+/** Makes a folder under the test's own and adds it as a trusted project; returns the folder. */
+async function addFolder(ersa: { page: Page; dir: string; answerDialog: (answer: string) => Promise<unknown> }, name: string) {
   const folder = path.join(ersa.dir, name);
   mkdirSync(folder);
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const added = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await added;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
   return folder;
 }
 
@@ -33,7 +27,7 @@ const gate = (folder: string, said: "hold" | "go" | "fail") => writeFileSync(pat
 
 /** Opens the new-session screen and writes `text` in its box. */
 async function compose(page: Page, text: string) {
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
+  await rail(page).getByRole("button", { name: "New session", exact: true }).click();
   const words = screenOf(page).getByRole("textbox", { name: "Message" });
   await expect(words).toBeVisible();
   await words.fill(text);
@@ -99,7 +93,7 @@ for (const theme of ["light", "dark"] as const) {
     test.setTimeout(240_000);
     const { page } = ersa;
     await page.emulateMedia({ colorScheme: theme });
-    const folder = await addProject(ersa, `first-send-${theme}`);
+    const folder = await addFolder(ersa, `first-send-${theme}`);
     gate(folder, "hold");
     const words = await compose(page, "play live");
     const before = await boxRect(page);
@@ -173,7 +167,7 @@ for (const theme of ["light", "dark"] as const) {
 test("a start that fails before the session exists carries the column back beneath the wordmark", async ({ ersa }) => {
   test.setTimeout(240_000);
   const { page } = ersa;
-  const folder = await addProject(ersa, "first-send-fails");
+  const folder = await addFolder(ersa, "first-send-fails");
   gate(folder, "hold");
   const words = await compose(page, "Fix the build");
   const before = await boxRect(page);
@@ -196,7 +190,7 @@ test("with reduced motion, the first send puts the column at the foot at once", 
   test.setTimeout(240_000);
   const { page } = ersa;
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const folder = await addProject(ersa, "first-send-reduced");
+  const folder = await addFolder(ersa, "first-send-reduced");
   gate(folder, "hold");
   const words = await compose(page, "play short");
   const before = await boxRect(page);
