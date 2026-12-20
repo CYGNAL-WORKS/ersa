@@ -12,5 +12,3 @@ A planning pass resolves each entry by updating a brief or ADR and then deletes 
 
 ## Open
 
-
-- [ ] 2026-12-15 LAY-SHELL, DESIGN.md (Pointer and press): the transcript header's title now opens the rename field on a single click, shows only the text cursor under the pointer with no hover frame or material, and the field has no Save or Cancel: Enter saves, Escape or leaving it restores, as on a tile. The owner, 2026-12-15: "why double click? That seems like a bit much. The cursor change is also enough I don't feel like we need the outline as well. Then when in edit mode, just hitting enter should accept it, we don't need a full 'save/cancel' that's super overkill." LAY-SHELL still says double-click, and Pointer and press still asks every control for a pointer state; built as the owner asked meanwhile.
