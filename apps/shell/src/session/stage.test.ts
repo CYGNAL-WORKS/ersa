@@ -386,6 +386,19 @@ describe("the first message of a session starting from the new-session screen", 
     expect(started.first).toEqual({ message: SENT, step: "session" });
   });
 
+  // verifies: FLOW-NEW-SESSION-R60
+  it("holds the screen, with the first message and its step, against every way off it until the start ends", () => {
+    const worktree = run([{ type: "listed", newest: "s-old" }, { type: "step", step: "worktree" }], sending);
+    // New session, a session's tile, View all, Settings and Resume a session change nothing on the stage.
+    for (const action of [{ type: "newSession" }, { type: "newSession", projectId: "p2" }, { type: "select", id: "s-old" }, { type: "allSessions" }, { type: "settings" }, { type: "resume" }] as StageAction[]) {
+      expect(stage(worktree, action)).toBe(worktree);
+    }
+    // Once the start ends, they act again.
+    const failed = stage(worktree, { type: "failed", message: "no" });
+    expect(stage(failed, { type: "select", id: "s-old" })).toMatchObject({ activeId: "s-old", composing: undefined });
+    expect(stage(failed, { type: "allSessions" }).page).toBe("sessions");
+  });
+
   // verifies: FLOW-NEW-SESSION-R59
   it("goes at the start when its first message was given back to the session's composer", () => {
     expect(stage(sending, { type: "started", id: "s-new", held: false }).first).toBeUndefined();
