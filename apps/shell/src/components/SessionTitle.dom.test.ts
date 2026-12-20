@@ -50,4 +50,20 @@ describe("renaming from the header", () => {
     expect(renamed).toEqual([]);
     expect(heading()).toBeTruthy();
   });
+
+  it("restores the title on leaving the field without renaming", () => {
+    const renamed: string[] = [];
+    render(draw(renamed));
+    fireEvent.click(heading());
+    fireEvent.change(field(), { target: { value: "Something else" } });
+    fireEvent.blur(field());
+    expect(renamed).toEqual([]);
+    expect(heading()).toBeTruthy();
+  });
+
+  it("keeps the field while a rename is on its way, even on leaving it", () => {
+    render(createElement(SessionTitle, { title: "Fix the flaky reconnect test", onRename: async () => true, initialDraft: "Renamed", renaming: { state: "sending" } }));
+    fireEvent.blur(field());
+    expect(field().value).toBe("Renamed");
+  });
 });
