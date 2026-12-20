@@ -37,7 +37,9 @@
 // permission request whose call names a path outside its folder (denied
 // first), or a tool call that ran unasked with a location outside it (by
 // then the call has run: the guard stops the run and its writing, not the
-// call). It declares no client capabilities, so the CLI does its own file
+// call). A stop on a tool call names the call on the terminal, as the
+// server sent it: its kind, its title, the command the guard read or that it
+// found none, rawInput's key names and the paths read from it. It declares no client capabilities, so the CLI does its own file
 // and command work; any other request from the server is answered with
 // JSON-RPC error -32601. The server's process gets this one's variables less
 // the word and less every key, token or credential, so no sign-in by key
@@ -399,6 +401,46 @@ export function guardOutgoing(message, run) {
   return null;
 }
 
+// The tool call a stop names to the person at the terminal, as the server
+// sent it: what the guard read from it, cut to fit one screen. Terminal only;
+// a stopped run writes nothing.
+const CUT = 160;
+const cut = (line) => (line.length > CUT ? `${line.slice(0, CUT - 1)}…` : line);
+// JSON's quoting, so a control character the server sent prints escaped.
+const shown = (value) => (value === undefined ? "none" : JSON.stringify(value));
+const firstOf = (list, n) => (list.length > n ? [...list.slice(0, n), `and ${list.length - n} more`] : list).join(", ");
+function keyPaths(value, at = "", found = new Set()) {
+  if (Array.isArray(value)) {
+    if (at) found.add(`${at}[]`);
+    for (const v of value) if (v && typeof v === "object") keyPaths(v, `${at}[]`, found);
+  } else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      const path = at ? `${at}.${k}` : k;
+      if (!(v && typeof v === "object")) found.add(path);
+      keyPaths(v, path, found);
+    }
+  }
+  return [...found];
+}
+export function describeCall(toolCall) {
+  const input = toolCall?.rawInput;
+  const command = commandOf(toolCall);
+  const keys = input === undefined ? "no rawInput" : !input || typeof input !== "object" || Array.isArray(input) ? `none, it is ${Array.isArray(input) ? "a list" : input === null ? "null" : `a ${typeof input}`}` : firstOf(keyPaths(input), 20) || "none";
+  const paths = [...new Set(pathsOf(toolCall))];
+  return [
+    `the call as received: kind ${shown(toolCall?.kind)}, title ${shown(toolCall?.title)}`,
+    command === undefined ? "its command: none found at rawInput.command" : `its command, read from rawInput.command: ${shown(command)}`,
+    `rawInput's keys: ${keys}`,
+    `paths read from it: ${firstOf(paths.map(shown), 5) || "none"}`,
+  ].map(cut);
+}
+// The tool call a refused message carries: a permission request's, or a
+// tool call update's.
+const callOf = (message) => (message.method === "session/request_permission" ? message.params?.toolCall : /^tool_call/.test(message.params?.update?.sessionUpdate ?? "") ? message.params.update : undefined);
+// The lines a stop on `message` adds: the call, when the guard refused it for
+// what the call holds (any refusal of a call but NOT_OWN).
+export const stopFindings = (message, refusal) => (refusal && refusal !== NOT_OWN && callOf(message) ? describeCall(callOf(message)) : []);
+
 // Why a message from the server stops the run, or null.
 export const NOT_OWN = "a message for a session the run did not create";
 export function guardIncoming(message, run) {
@@ -572,7 +614,7 @@ function startServer(run) {
           DEADLINE.denial,
         );
       }
-      return run.stop(refusal);
+      return run.stop(refusal, stopFindings(message, refusal));
     }
     if (message.method === undefined && server.pending.has(message.id)) {
       const { resolve, method } = server.pending.get(message.id);
@@ -717,7 +759,7 @@ async function createSession(run, server, method, params) {
   run.creating = false;
   for (const held of run.unclaimed.splice(0)) {
     const refusal = guardIncoming(held, run);
-    if (refusal) run.stop(refusal);
+    if (refusal) run.stop(refusal, stopFindings(held, refusal));
   }
   if (run.refused) throw new Stop(run.refused);
   return result;
@@ -963,8 +1005,9 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   const stopAll = () => {
     for (const s of run.servers) stopTree(s.child);
   };
-  run.stop = (reason) => {
-    if (!run.refused) run.refused = reason;
+  // The first stop's reason, and the lines that name what caused it.
+  run.stop = (reason, findings = []) => {
+    if (!run.refused) [run.refused, run.findings] = [reason, findings];
     stopped(null);
     if (run.denial) run.denial.then(stopAll);
     else stopAll();
@@ -986,7 +1029,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   if (run.refused) {
     await run.denial;
     stopAll();
-    return { written: [], refused: run.refused, folder };
+    return { written: [], refused: run.refused, findings: run.findings, folder };
   }
 
   const { lines, dropped } = dropForeignListEntries(run.lines, run.sessions);
