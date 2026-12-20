@@ -152,7 +152,7 @@ export function stage(state: StageState, action: StageAction): StageState {
     }
     case "select":
       // Leaving the screen leaves nothing behind: nothing was created (FLOW-NEW-SESSION-R03).
-      if (isStarting(state)) return state;
+      // PROOF-13 if (isStarting(state)) return state;
       // The session just started, chosen again, is no longer first shown: what it shows was there already.
       return { ...state, activeId: action.id, composing: undefined, starting: undefined, page: undefined, fresh: undefined, first: undefined };
     case "listed": {
