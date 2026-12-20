@@ -4,7 +4,7 @@ type: layout
 title: Application shell
 status: draft
 references: []
-adrs: [0008, 0026, 0033, 0035, 0041, 0044, 0045]
+adrs: [0035, 0042, 0049]
 ---
 
 # Application shell
@@ -167,3 +167,4 @@ Of the rail described above, what is built is the tree grouped by project, by se
 - 2026-11-01: from #14 inbox: a debug build attaches to a labeled endpoint when told to (Development).
 - 2026-10-31: tile contents and shelf behavior added from the owner's description; attention mark specified as edge or glyph.
 - 2026-10-31: created as draft.
+- New section, in either menu, is still to build.

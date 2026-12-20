@@ -1,6 +1,6 @@
 # 0043: Ersa keeps its list of sessions in its own data folder, outside every project
 
-- Status: accepted
+- Status: accepted; its sentence that Ersa writes nothing about its sessions into a project's folder amended by 0056
 - Date: 2026-11-28
 - Related briefs: ARCH-CORE, FLOW-RESUME-SESSION
 

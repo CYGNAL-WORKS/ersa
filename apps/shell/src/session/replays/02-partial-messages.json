@@ -417,7 +417,7 @@
                 },
                 {
                   "id": "seven_day_overage_included",
-                  "label": "Weekly · overage",
+                  "label": "Weekly · Fable",
                   "resets_at": "2026-11-04T20:00:00Z",
                   "used": 0.5
                 }

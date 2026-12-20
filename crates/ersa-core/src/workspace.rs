@@ -903,16 +903,60 @@ pub async fn location_keys(paths: Vec<String>) -> Result<Vec<String>, VcsError> 
     .await
 }
 
-/// `path` canonicalised, as `workspace.create` makes workspaces under it;
-/// `None` when it does not exist. Shares `workspace.changes`'s cap on
-/// blocking reads.
-pub async fn canonical_folder(
-    path: std::path::PathBuf,
+/// A project's worktrees folder, `within` below `base`, as `workspace.create`
+/// makes workspaces in it: `base` canonicalised, then each part of
+/// `within` walked as [`real_folders_below`] walks it, making none. `None`
+/// when `base` does not exist or a part is not a real folder, so nothing
+/// Ersa made is in it. Shares `workspace.changes`'s cap on blocking reads.
+pub async fn worktrees_folder_at(
+    base: std::path::PathBuf,
+    within: std::path::PathBuf,
 ) -> Result<Option<std::path::PathBuf>, VcsError> {
     blocking(deadline(), "reading the worktrees folder", move |_| {
-        Ok(platform::canonicalize(&path).ok())
+        let Ok(base) = platform::canonicalize(&base) else {
+            return Ok(None);
+        };
+        Ok(real_folders_below(&base, &within, false)?)
     })
     .await
+}
+
+/// `within` below `base`, walked one folder at a time and never through a
+/// link: each part that is there must be a real folder, not a link, a
+/// junction or a file, or the answer is `None`, since the path would lead
+/// somewhere else than it reads (a repository can ship `.ersa` as a link,
+/// FLOW-CLEAN-UP-R14). With `make`, a part that is missing is made; without,
+/// the walk ends there, nothing being in it.
+pub fn real_folders_below(
+    base: &std::path::Path,
+    within: &std::path::Path,
+    make: bool,
+) -> std::io::Result<Option<std::path::PathBuf>> {
+    let mut path = base.to_path_buf();
+    for part in within.components() {
+        path.push(part);
+        loop {
+            match std::fs::symlink_metadata(&path) {
+                // `symlink_metadata` reads the link itself, a junction on
+                // Windows included, never what it points at.
+                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => break,
+                Ok(_) => return Ok(None),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && make => {
+                    match std::fs::create_dir(&path) {
+                        Ok(()) => break,
+                        // Made meanwhile: look at what is there now.
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    return Ok(Some(base.join(within)));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    Ok(Some(path))
 }
 
 /// Runs `work` on a blocking thread, answering by `deadline`; `what` names
@@ -1920,7 +1964,7 @@ fn empty_real_folder(path: &std::path::Path) -> std::io::Result<bool> {
 }
 
 /// Whether `path` is a real folder with nothing in it, for the sweep to
-/// tidy away (a project's folder under the worktrees root once its last
+/// tidy away (a project's folder under a set `workspaces.root` once its last
 /// workspace is gone). Shares `workspace.changes`'s cap on blocking reads.
 pub async fn is_empty_folder(path: &std::path::Path) -> Result<bool, VcsError> {
     let path = path.to_path_buf();

@@ -4,7 +4,7 @@ type: component
 title: The title bar and its menus
 status: ready
 references: [LAY-SHELL, FLOW-CLOSE-AND-QUIT, FLOW-RESUME-SESSION, FLOW-READ-RAW-LOG]
-adrs: [0045]
+adrs: [0042]
 ---
 
 # The title bar and its menus
@@ -54,14 +54,3 @@ The Menu button is a button named "Menu" that says it opens a menu and whether t
 ## Open questions
 
 - Whether Maximize offers Windows 11's snap layouts under the pointer, as Windows' own button does.
-
-## Built so far
-
-All of it: the title bar and its window buttons (R01 to R03, R09), and the Menu button with File and View, each item running its command, the items that need the sessions waiting for them, Alt, Alt+F, Alt+V, Ctrl+N and Ctrl+, and focus returning when the menu closes (R04 to R08, R10).
-
-## Changes
-
-- 2026-12-10: from #952 inbox, settled as #952 built it (judgment, as Windows' menus behave): a lone Alt is one with no other key and no pointer press between its press and release, and a lone Alt while the menu is open closes it as Escape does; the keys also do nothing while the quit question is open, which is not a dialog. Planning for #952: Built so far covers the Menu button and its menus. CMP-TITLE-BAR-R10 added; R07 unchanged.
-- 2026-12-10: planning for #951: Built so far added. No requirement IDs changed.
-- 2026-12-10: from #951 inbox, three findings, each settled as #951 built it (judgment). (1) The window buttons' glyphs are Windows' caption glyphs' shapes drawn by Ersa in `hairline` strokes, not the system's icon font, which Windows 10 and the gallery's Linux build lack, so the glyph would be missing there (`TITLE-BAR.md`, `DESIGN.md` Iconography). (2) The title bar is a second lasting layer beside the workbench's resize edge, stacked by `stack-title-bar`, which shares the edge's lowest order since the two never meet (`DESIGN.md`, stack and Elevation & Depth). (3) A press on a window button or the bar's empty part takes no keyboard focus and selects no text, as on Windows' own title bar. CMP-TITLE-BAR-R09 added.
-- 2026-12-10: created ready, for #547, by the owner's direction of 2026-11-21 that Ersa has a title bar like Claude Desktop's with a menu that opens Settings, and of 2026-11-29 that Ersa's commands live in the title bar's menus (ADR 0045). Laid out as Claude Desktop's is on Windows (`claude-desktop/title-bar-menus-2026-12-10.txt`). CMP-TITLE-BAR-R01 to R08 added.

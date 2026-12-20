@@ -14,7 +14,7 @@ When a check fails, read `core.log` and `shell.log` beside its screenshots in `a
 
 ## Checks on the real Claude Code
 
-A check or recording on the real backend runs the owner's own Claude Code, so it runs only on his word and within the limits `CLAUDE.md` (Stack) sets. His word is `ERSA_OWNER_ALLOWS_REAL_CLAUDE=1`, which he sets for one run; the command hook refuses a session's command that sets it. Without it the harness skips the check, and the recorders (`scripts/record-claude*.mjs`) refuse to start anything but a `.mjs` stand-in, each with a message naming the variable: leave the run to him and say so in the pull request's **Evidence**.
+A check or recording on the real backend runs the owner's own Claude Code, so it runs only on his word. His word is `ERSA_OWNER_ALLOWS_REAL_CLAUDE=1`, which he sets for one run; the command hook refuses a session's command that sets it. Without it the harness skips the check, and the recorders (`scripts/record-claude*.mjs`) refuse to start anything but a `.mjs` stand-in, each with a message naming the variable: leave the run to him and say so in the pull request's **Evidence**.
 
 With it, the harness runs every session on Haiku and fails a check that asked for or reported another model, and it removes the records the check's sessions left in his Claude folder. A check that picks a model picks Haiku; one that runs the CLI itself passes `--model haiku` and runs it in a folder under the test's `dir`.
 
