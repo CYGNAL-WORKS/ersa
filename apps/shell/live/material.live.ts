@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 
 // The window's material in the running app (#94; DESIGN.md, Elevation & Depth): the canvas beside the rail carries the
@@ -21,12 +21,7 @@ test("the canvas carries the wash, the cards the tile's light, and Allow the pri
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   const folder = path.join(ersa.dir, "material");
   mkdirSync(folder);
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const added = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await added;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Rail" }).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   // One tool call, done, then a request to write a file, waiting for the user.
   const words = page.getByRole("textbox", { name: "Message" });
