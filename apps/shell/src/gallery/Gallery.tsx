@@ -213,7 +213,7 @@ const pointerPair: Session[] = [
 
 /**
  * The rail's tree: ersa here with its sessions, a project on another machine with two, and stranger, not trusted, with
- * one; engine and notes, without any, have no heading (LAY-SHELL, Projects).
+ * one; engine, without any, has no heading (LAY-SHELL, Projects).
  */
 const treeProjects: Project[] = [
   projects[0]!,
