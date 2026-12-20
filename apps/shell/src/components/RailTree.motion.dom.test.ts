@@ -207,6 +207,22 @@ describe("a new session's tile", () => {
     expect(container.querySelector('[data-session-id="b"]')).toBe(drawn);
   });
 
+  it("brings its project's heading with it when the project had none, sliding in above it", () => {
+    const elsewhere = session("b", "Write", "2026-11-06T09:00:00Z", undefined, "w-q");
+    const projects = { state: "ready" as const, projects: [project, { ...project, id: "q", name: "q" }] };
+    const more = { projects, workspaces: { w: { project_id: "p" }, "w-q": { project_id: "q" } } };
+    const { rerender } = render(rail([older], undefined, more));
+    expect(document.querySelector('[data-slide="heading:q"]')).toBeNull();
+    rerender(rail([older, elsewhere], undefined, more));
+    // q's heading and tile come in below p's, each from above by its own height; p's heading and tile stay put.
+    const options = { duration: 400, easing: "ease-out" };
+    const enters = [{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }];
+    expect(slid).toEqual([
+      { slide: "heading:q", keyframes: enters, options },
+      { slide: "session:b", keyframes: enters, options },
+    ]);
+  });
+
   it("slides in at the rail's end when no project will hold it", () => {
     const lost = session("b", "Write", "2026-11-06T09:00:00Z", undefined, "w2");
     const { rerender } = render(rail([older]));
@@ -734,7 +750,7 @@ describe("the rail's trust question as it closes", () => {
     document.documentElement.removeAttribute("style");
   });
   const card = () => document.querySelector<HTMLElement>(".trust-question");
-  const more = () => screen.getByRole("button", { name: /^More/ });
+  const more = () => screen.getByRole("button", { name: "More for p" });
   const ask = () => {
     fireEvent.click(more());
     fireEvent.click(screen.getByRole("menuitem", { name: /^Trust/ }));
@@ -742,7 +758,8 @@ describe("the rail's trust question as it closes", () => {
   const open = (reduce = false) => {
     motionSetting(reduce);
     const runs = fakeAnimations();
-    render(rail([], undefined, { projects: { state: "ready", projects: [{ ...project, trusted: false }] }, onSetTrust: () => {} }));
+    // A session in it, so the project has a heading (LAY-SHELL, Projects).
+    render(rail([session("a", "Fix", "2026-11-06T09:00:00Z")], undefined, { projects: { state: "ready", projects: [{ ...project, trusted: false }] }, onSetTrust: () => {} }));
     ask();
     return () => runs.filter((r) => r.el.classList.contains("trust-question"));
   };

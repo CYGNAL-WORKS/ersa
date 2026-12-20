@@ -2,6 +2,7 @@
 
 - 2026-12-18: the owner retired Built so far sections on 2026-12-18, since `docs/MANIFEST.md` says which requirements a test verifies; this brief's is removed. What it said was still to build, New section in either menu, is under Open questions. No requirement IDs changed.
 - 2026-12-18: the front matter cites the ADRs in force: ADR 0042 for ADRs 0026, 0033, 0041, 0044 and 0045, and ADR 0049 for ADR 0008. No requirement IDs changed.
+- 2026-12-15: the owner's finding of 2026-12-15 (The rail: Projects; Loading, empty and failed): a project with no tiles beneath it has no heading while showing active sessions too, so grouped by project with no active sessions the tree says there are none; one whose workspaces can't be read keeps its heading to say so. Trust for a project with no heading moves to Settings, still to build (#998). No requirement IDs changed.
 - 2026-12-10: planning for #953: the arrange menu gives up Resume a session, Developer pane and Settings, which are in the title bar's menus (The rail: the arrange button, the Resume list, the settings page; The workbench; Built so far), as ADR 0045 said they would once the title bar was built. No requirement IDs changed.
 - 2026-12-10: planning for #952: Built so far adds the Menu button and its File and View menus (CMP-TITLE-BAR-R04 to R08, R10). No requirement IDs changed.
 - 2026-12-10: planning for #951: Built so far adds the title bar and its window buttons (CMP-TITLE-BAR-R01 to R03, R09); the Menu button is still to build. No requirement IDs changed.
