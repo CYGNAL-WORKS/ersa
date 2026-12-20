@@ -133,6 +133,10 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // A page stands over the stage: what is behind it is hidden and out of reach (FLOW-ORGANIZE-SESSIONS-R20; LAY-SHELL,
   // The settings page; FLOW-RESUME-SESSION-R46).
   const onPage = page !== undefined;
+  // The settings page is a dialog over the window: the stage behind it shows, veiled and out of reach, and so do the rail
+  // and the workbench (LAY-SHELL, The settings page). The sessions page and the Resume list hide the stage.
+  const settingsShows = page === "settings";
+  const hidesStage = onPage && !settingsShows;
   // As it is when a bring-in answers, which may be after the user left the Resume list.
   const pageNow = useRef(page);
   pageNow.current = page;
@@ -950,6 +954,16 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // Escape with the search field empty, or Cancel: what stands behind the list shows, and keyboard focus goes back to
   // the Menu button, whose File menu showed it and which is never unavailable. Moved before the list goes, so focus
   // never falls out of the window on the way.
+  // Closed, what stands behind the settings page shows, and keyboard focus goes to the Menu button, whose File menu
+  // opens it, as leaving the Resume list does.
+  const closeSettings = () => {
+    focusMenuButton();
+    dispatch({ type: "closeSettings" });
+  };
+  // A shelf pulled out of a tile would lie over the settings page, so it goes as the page opens.
+  useEffect(() => {
+    if (settingsShows) setShelfId(undefined);
+  }, [settingsShows]);
   const leaveResume = () => {
     focusMenuButton();
     dispatch({ type: "back" });
@@ -1206,7 +1220,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           />
         }
       />
-      <nav className="rail" aria-label={t("rail.name")} inert={behind}>
+      <nav className="rail" aria-label={t("rail.name")} inert={behind || settingsShows}>
         {/* Unavailable until Ersa has connected (LAY-SHELL, The foot). */}
         <RailTop
           onNewSession={() => dispatch({ type: "newSession" })}
@@ -1305,23 +1319,6 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           (LAY-SHELL, The workbench). The workbench is outside the stage, so the sessions page leaves it in place. */}
       <div className="work">
       <div className="stages">
-      {page === "settings" && (
-        // As the sessions page: the stage behind is hidden and out of reach, its session still active (LAY-SHELL, The
-        // settings page).
-        <main className="stage" inert={behind}>
-          <ErrorBoundary what={t("settings.boundaryName")}>
-            <SettingsPage
-              archive={archiveSetting.view}
-              changing={archiveSetting.changing}
-              offline={view.phase !== "connected"}
-              onArchive={archiveSetting.choose}
-              cleanUp={cleanUp.view}
-              onCleanUp={cleanUp.actions}
-              names={cleanUpNames}
-            />
-          </ErrorBoundary>
-        </main>
-      )}
       {page === "resume" && (
         // As the sessions page: the stage behind is hidden and out of reach, its session still active
         // (FLOW-RESUME-SESSION-R46).
@@ -1385,7 +1382,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
         </main>
       )}
       {shown ? (
-        <main className="stage" hidden={onPage} inert={behind || onPage}>
+        <main className="stage" hidden={hidesStage} inert={behind || onPage}>
           {/* Tries again on each new event, and keeps the composer out of it. */}
           <ErrorBoundary what={t("rail.tile.boundaryName")} resetKey={`${shown.id}:${shown.transcript.lastSeq}`}>
             <Transcript
@@ -1483,7 +1480,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           </ErrorBoundary>
         </main>
       ) : hello && screenProjects && showsScreen({ composing, starting, activeId }, view.phase === "connected") ? (
-        <main className="stage" hidden={onPage} inert={behind || onPage}>
+        <main className="stage" hidden={hidesStage} inert={behind || onPage}>
           <ErrorBoundary what={t("newSession.boundaryName")} resetKey={composing?.projectId ?? ""}>
             <NewSessionScreen
               // Drawn afresh on each New session, so its composer takes focus (FLOW-NEW-SESSION-R01).
@@ -1521,14 +1518,14 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
           </ErrorBoundary>
         </main>
       ) : (
-        <main className="stage stage-empty" hidden={onPage} inert={behind || onPage}>{t("transcript.noSessionEmpty")}</main>
+        <main className="stage stage-empty" hidden={hidesStage} inert={behind || onPage}>{t("transcript.noSessionEmpty")}</main>
       )}
       </div>
       <Workbench
         open={workbench.open}
         width={workbench.width}
         eases={workbench.eases}
-        inert={behind}
+        inert={behind || settingsShows}
         onResize={workbench.resize}
         onClose={() => workbench.setOpen(false)}
         // Closed from inside, keyboard focus goes to the Menu button, whose View menu opens and closes it.
@@ -1542,6 +1539,23 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
         />
       </Workbench>
       </div>
+      {settingsShows && (
+        // Over the rail, the stage and the workbench, after them so it lies over them, and beneath the title bar, which
+        // stays in reach; the active session stays active behind it (LAY-SHELL, The settings page).
+        <ErrorBoundary what={t("settings.boundaryName")}>
+          <SettingsPage
+            archive={archiveSetting.view}
+            changing={archiveSetting.changing}
+            offline={view.phase !== "connected"}
+            onArchive={archiveSetting.choose}
+            cleanUp={cleanUp.view}
+            onCleanUp={cleanUp.actions}
+            names={cleanUpNames}
+            onClose={closeSettings}
+            behind={behind}
+          />
+        </ErrorBoundary>
+      )}
       {cleanUp.view.run && (
         <CleanUpQuestion run={cleanUp.view.run} onConfirm={cleanUp.actions.confirm} onCancel={cleanUp.actions.cancel} onStop={cleanUp.actions.stop} />
       )}

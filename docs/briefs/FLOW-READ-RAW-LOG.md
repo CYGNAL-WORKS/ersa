@@ -41,7 +41,8 @@ The user chooses Developer pane in the title bar's View menu (`LAY-SHELL`, The w
 - **Ersa connects to Core again.** A Core that restarted holds none of the lines it had and numbers them from the start again, so the pane lets go of the lines it holds and reads the session's raw log from the first line held. Against the same Core that reads the same lines again.
 - **The diagnostic log can't be opened**: the pane says so with the reason, on a line of its own beneath the one that says the raw log can't be read when both stand, so neither hides the other. It says so until the user next presses or types anywhere in the pane, makes another session active or closes the workbench: nothing tries the open again, so nothing else would end it. In a debug build attached to a labeled endpoint (`LAY-SHELL`, Development) Ersa has no diagnostic log of its own, and the button is unavailable and says why.
 - **The open state can't be kept**, as against a replay, which keeps no settings: the workbench opens and closes all the same, and nothing is said.
-- **The sessions page, the Resume list or the settings page is showing**: the workbench stays, showing the active session's raw log.
+- **The sessions page or the Resume list is showing**: the workbench stays, showing the active session's raw log.
+- **The settings page is showing**: the workbench stays, showing the active session's raw log, behind the page (`LAY-SHELL`, The settings page).
 
 ## Requirements
 

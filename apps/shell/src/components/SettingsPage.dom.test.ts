@@ -17,6 +17,7 @@ const cleanUpProps = {
   cleanUp: { days: 30, list: { state: "ready", items: [], unread: [] }, ticked: new Set<string>() } satisfies CleanUpView,
   onCleanUp: { choose: noop, tick: noop, ask: noop, cancel: noop, confirm: noop, stop: noop },
   names: { sessions: [], projects: [] },
+  onClose: noop,
 };
 
 const draw = (archive: ArchiveView, offline?: boolean) => render(createElement(SettingsPage, { archive, offline, onArchive: () => {}, ...cleanUpProps }));

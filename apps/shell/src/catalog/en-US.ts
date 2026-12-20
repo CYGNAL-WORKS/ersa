@@ -330,11 +330,7 @@ export const enUS = {
     // Renaming the session in the header. The field takes its name from the tile's.
     rename: {
       // The title's tooltip, and what assistive technology hears after it.
-      hint: "Double-click, or press Enter or F2, to rename",
-      formLabel: "Rename the session",
-      saveButton: "Save",
-      savingProgress: "Saving…",
-      cancelButton: "Cancel",
+      hint: "Click, or press Enter or F2, to rename",
     },
     // A line where earlier events were dropped before this window read them.
     earlierGoneNote: "Earlier events of this session are no longer held.",
@@ -636,6 +632,8 @@ export const enUS = {
   // The settings page (LAY-SHELL, The settings page; docs/design/SETTINGS.md).
   settings: {
     settingsHeading: "Settings",
+    // The page's Close, an icon button at its top: its accessible name and tooltip.
+    closeButton: "Close",
     // The section names, for assistive technology.
     sectionsLabel: "Settings sections",
     // Names the page when it fails to draw: "The settings page couldn't be shown.".
