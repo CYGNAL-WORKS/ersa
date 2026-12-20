@@ -12,13 +12,24 @@ const info = (over: Partial<AttachmentInspectResult>): AttachmentInspectResult =
 });
 
 describe("an attachment's detail", () => {
-  // verifies: FLOW-SEND-MESSAGE-R09
+  // verifies: FLOW-SEND-MESSAGE-R26
   it("is an image's size, a text file's line count, any other file's size, or that it is a folder", () => {
     expect(detail(info({ kind: "image", size_bytes: 86_016, media_type: "image/png" }))).toBe("84 KB");
     expect(detail(info({ lines: 212 }))).toBe("212 lines");
     expect(detail(info({ lines: 1 }))).toBe("1 line");
     expect(detail(info({ size_bytes: 3 * 1024 * 1024 }))).toBe("3 MB");
     expect(detail(info({ kind: "folder", size_bytes: undefined }))).toBe("Folder");
+  });
+});
+
+describe("an image Core read", () => {
+  // verifies: FLOW-SEND-MESSAGE-R27
+  it("holds its bytes for its preview and is still sent by its path", () => {
+    const shot = attached(info({ path: "C:/pics/shot.png", name: "shot.png", kind: "image", media_type: "image/png", data: "iVBORw0KGgo=", copied: false }), "w-1");
+    expect(shot.preview).toEqual({ media_type: "image/png", data: "iVBORw0KGgo=" });
+    expect(sendable([shot])).toEqual([{ kind: "image", path: "C:/pics/shot.png" }]);
+    // Too large for Core to give its bytes: no preview.
+    expect(attached(info({ kind: "image", media_type: "image/png", size_bytes: 11 * 1024 * 1024 })).preview).toBeUndefined();
   });
 });
 

@@ -1,5 +1,5 @@
 {
-  "ersa_commit": "b1a700f43ee29fbff1cff8b80eca232e31444057",
+  "ersa_commit": "cf3a354cdbd06fe8f0e4b0ad441f8e09eccdeb96",
   "notifications": [
     {
       "kind": "notification",
@@ -1358,26 +1358,9 @@
       "params": {
         "event": {
           "event": {
-            "backend": "claude-code",
-            "kind": "stream_event/content_block_start",
-            "payload": {
-              "api_message_id": "msg_011ChhivDpeBBnHG35hFeQJM",
-              "event": {
-                "content_block": {
-                  "signature": "",
-                  "thinking": "",
-                  "type": "thinking"
-                },
-                "index": 0,
-                "type": "content_block_start"
-              },
-              "parent_tool_use_id": null,
-              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
-              "thinking_display": "updates",
-              "type": "stream_event",
-              "uuid": "05820fa0-5837-4dc8-9d53-6af8cf10e2be"
-            },
-            "type": "backend.passthrough"
+            "block_id": "msg_011ChhivDpeBBnHG35hFeQJM/0",
+            "final": false,
+            "type": "assistant.thinking"
           },
           "seq": 13,
           "session_id": "s-replay",
@@ -3044,26 +3027,9 @@
       "params": {
         "event": {
           "event": {
-            "backend": "claude-code",
-            "kind": "stream_event/content_block_start",
-            "payload": {
-              "api_message_id": "msg_011ChhivSmFw99M1dXuUSjvU",
-              "event": {
-                "content_block": {
-                  "signature": "",
-                  "thinking": "",
-                  "type": "thinking"
-                },
-                "index": 0,
-                "type": "content_block_start"
-              },
-              "parent_tool_use_id": null,
-              "session_id": "10be9dbf-9a59-4639-9d04-aa2daae18eed",
-              "thinking_display": "updates",
-              "type": "stream_event",
-              "uuid": "b2095b8e-bcd5-44e0-9e46-83e8a473194d"
-            },
-            "type": "backend.passthrough"
+            "block_id": "msg_011ChhivSmFw99M1dXuUSjvU/0",
+            "final": false,
+            "type": "assistant.thinking"
           },
           "seq": 62,
           "session_id": "s-replay",

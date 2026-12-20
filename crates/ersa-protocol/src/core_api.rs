@@ -924,6 +924,10 @@ pub struct Inspected {
     /// For an image, told by its first bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media_type: Option<String>,
+    /// An image's bytes in base64, for the composer's preview: for one of at
+    /// most 10 MiB, the most Core sends inline in one message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
     /// Where a link points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
@@ -1205,8 +1209,8 @@ pub enum CleanupKind {
     /// A local `ersa/…` branch no workspace names and no worktree has
     /// checked out.
     Branch,
-    /// A folder in a project's folder under the worktrees root that no
-    /// workspace and no git worktree record names.
+    /// A folder in a project's worktrees folder that no workspace and no
+    /// git worktree record names.
     Folder,
 }
 

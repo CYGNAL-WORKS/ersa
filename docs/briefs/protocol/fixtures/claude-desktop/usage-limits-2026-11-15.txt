@@ -12,4 +12,6 @@ Each row is a limit's name at the leading edge, then "Resets" with a weekday and
 
 The plan's name, the model's name and the shares are left out here: they are the account's.
 
-Not observed on this date, since the account showed no such rows: a five-hour limit and an overage limit. The owner's notes from earlier use of Claude Desktop give them as "5-hour limit", with a reset inside a day read as time left ("Resets in 1 hr 15 min"), and "Weekly · overage". To be captured when an account shows them.
+Not observed on this date, since the account showed no such row: a five-hour limit. The owner's notes from earlier use of Claude Desktop give it as "5-hour limit", with a reset inside a day read as time left ("Resets in 1 hr 15 min"). To be captured when an account shows it.
+
+Observed 2026-12-15, the owner's screenshots of Claude Desktop beside Ersa on the same account: Claude Desktop's rows were "Weekly · all models" and "Weekly · Fable", each resetting Wed 2:00 PM. Ersa's ring showed the CLI's `seven_day` and `seven_day_overage_included` windows in the same order, each share within a point of its row's, both resetting at the same time. So `seven_day_overage_included` is the one-model row, not an overage limit, and Claude Desktop showed no row named "Weekly · overage".

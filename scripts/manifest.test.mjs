@@ -1,6 +1,6 @@
 // Tests for manifest.mjs's inbox switch and inbox entries, the CI step that passes the switch, its
-// repeated-label, repeated-section, definition and fixture-citation checks, and the citation it finds outside
-// a test file, run on a copy of docs/ so the repository's own generated files are never rewritten.
+// repeated-label, repeated-section, definition, fixture-citation and superseded-ADR checks, and the citation
+// it finds outside a test file, run on a copy of docs/ so the repository's own generated files are never rewritten.
 // Run: node --test scripts/manifest.test.mjs
 
 import assert from "node:assert/strict";
@@ -75,13 +75,12 @@ test("a bullet label repeated under one section name fails the check", () => {
   assert.match(problems, /LAY-SHELL: \*\*Q\*\* appears twice under "The rail"/);
 });
 
-test("a Built so far section of two lines fails the check; one line passes, fenced code aside", () => {
-  // What a union merge of two planning commits that each rewrote the one line leaves: both, adjacent.
-  const two = withSection("## Built so far\n\nThe rail lists sessions.\nThe rail lists sessions under their project.");
-  assert.equal(two.status, 1);
-  assert.match(two.problems, /LAY-SHELL: Built so far holds 2 lines/);
-  const one = withSection("## Built so far\n\nThe rail lists sessions under their project; the tree is still to build.\n\n```\ntwo\n\nblocks\n```");
-  assert.doesNotMatch(one.problems, /Built so far holds/);
+test("a brief that has a Built so far section fails the check", () => {
+  // Briefs carried one until 2026-12-18. A branch cut before then that rewrote its line brings the
+  // section back when it merges main, since the union merge keeps the branch's side.
+  const back = withSection("## Built so far\n\nThe rail lists sessions under their project.");
+  assert.equal(back.status, 1);
+  assert.match(back.problems, /LAY-SHELL has a Built so far section, which briefs no longer carry: delete it/);
 });
 
 test("labels in fenced code, or nested under different bullets, are not repeats", () => {
@@ -198,4 +197,63 @@ test("an inbox list item that is not an open entry fails the check", () => {
   assert.equal(problems.match(/is not an open entry/g)?.length, 5, problems);
   assert.doesNotMatch(problems, /open, no space/);
   assert.doesNotMatch(problems, /an open one/);
+});
+
+test("a brief that cites a superseded ADR fails the check and is told the record in force", () => {
+  // Records of the test's own, so the repository's history never decides the result:
+  // 9001 gave way to 9002 and that to 9003; 9004 is superseded only in part and stays citable.
+  const run = copy();
+  const record = (num, status) =>
+    writeFileSync(join(run.dir, "docs", "adr", `${num}-a-test-record.md`), `# ${num}: A test record\n\n- Status: ${status}\n`);
+  record("9001", "superseded by 9002");
+  record("9002", "superseded by 9003");
+  record("9003", "accepted");
+  record("9004", "accepted; superseded by 9003 in part");
+  const brief = join(run.dir, "docs", "briefs", "LAY-SHELL.md");
+  const citing = (list) => {
+    const text = readFileSync(brief, "utf8");
+    assert.match(text, /^adrs: .*$/m, "LAY-SHELL lists its ADRs");
+    writeFileSync(brief, text.replace(/^adrs: .*$/m, `adrs: [${list}]`));
+    const status = run("--check").status;
+    return { status, problems: readFileSync(join(run.dir, "docs", "MANIFEST.md"), "utf8").split("## Problems")[1] };
+  };
+  const stale = citing("9001, 9004, 9999");
+  assert.equal(stale.status, 1);
+  assert.match(stale.problems, /LAY-SHELL cites ADR 9001, which is superseded; cite ADR 9003 instead/);
+  assert.match(stale.problems, /LAY-SHELL cites ADR 9999, which does not exist/);
+  assert.doesNotMatch(stale.problems, /ADR 9004/);
+  const current = citing("9003, 9004");
+  assert.equal(current.status, 0, current.problems);
+});
+
+test("a brief that has a Changes section fails the check and is told which lines to move", () => {
+  // A brief's changes are in docs/briefs/changes/<ID>.md. A branch cut before they moved there adds
+  // its line in the brief, and the union merge with main then brings the whole old section back with it.
+  const run = copy();
+  const brief = join(run.dir, "docs", "briefs", "LAY-SHELL.md");
+  const moved = readFileSync(join(run.dir, "docs", "briefs", "changes", "LAY-SHELL.md"), "utf8").split("\n").find((l) => l.startsWith("- "));
+  const withSection = (lines) => {
+    writeFileSync(brief, readFileSync(brief, "utf8").split("\n## Changes\n")[0].trimEnd() + `\n\n## Changes\n\n${lines.join("\n")}\n`);
+    const status = run("--check").status;
+    return { status, problems: readFileSync(join(run.dir, "docs", "MANIFEST.md"), "utf8").split("## Problems")[1] };
+  };
+  const merged = withSection(["- 2026-12-18: a line an older branch added.", moved]);
+  assert.equal(merged.status, 1);
+  assert.match(merged.problems, /LAY-SHELL has a Changes section, which belongs in docs\/briefs\/changes\/LAY-SHELL\.md: move there, newest first, the 1 of its lines not yet in that file \("2026-12-18: a line an older branch added\."\), then delete the section from the brief/);
+  const stale = withSection([moved]);
+  assert.equal(stale.status, 1);
+  assert.match(stale.problems, /LAY-SHELL has a Changes section.*every line of it is already in that file, so delete the section from the brief/);
+});
+
+test("a brief whose status the rules do not name fails the check", () => {
+  // `built` was a status once; a branch that still writes it would otherwise leave the
+  // unverified-requirements report without a word.
+  const run = copy();
+  const brief = join(run.dir, "docs", "briefs", "FLOW-SEND-MESSAGE.md");
+  const text = readFileSync(brief, "utf8");
+  assert.match(text, /^status: ready$/m, "FLOW-SEND-MESSAGE is ready");
+  writeFileSync(brief, text.replace(/^status: ready$/m, "status: built"));
+  assert.equal(run("--check").status, 1);
+  const problems = readFileSync(join(run.dir, "docs", "MANIFEST.md"), "utf8").split("## Problems")[1];
+  assert.match(problems, /FLOW-SEND-MESSAGE: status "built" is not draft, ready or deprecated/);
 });

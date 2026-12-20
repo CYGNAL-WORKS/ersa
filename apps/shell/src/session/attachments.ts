@@ -11,7 +11,7 @@ export interface Attached {
   path: string;
   name: string;
   kind: AttachmentInspectResult["kind"];
-  /** Its detail: a size, a line count, or that it is a folder (FLOW-SEND-MESSAGE-R09). */
+  /** Its detail: a size, a line count, or that it is a folder (FLOW-SEND-MESSAGE-R26). */
   detail: string;
   /** Whether sending copies it, as Core judged it for one workspace, or for none yet (FLOW-SEND-MESSAGE-R17). */
   copied?: { workspace: string | undefined; copied: boolean };
@@ -19,12 +19,14 @@ export interface Attached {
   bytes?: number;
   /** A pasted image's bytes, sent inline rather than by path (FLOW-SEND-MESSAGE-R08). */
   inline?: { media_type: string; data: string };
+  /** A picked or dropped image's bytes as Core read them, for its preview alone: it is still sent by its path. */
+  preview?: { media_type: string; data: string };
   /** Why Ersa can't send it, said beside it; the message waits until it is removed (FLOW-SEND-MESSAGE-R10). */
   problem?: string;
 }
 
 /**
- * The detail an attachment shows (FLOW-SEND-MESSAGE-R09): the size of an image, the line count of a text file and the
+ * The detail an attachment shows (FLOW-SEND-MESSAGE-R26): the size of an image, the line count of a text file and the
  * size of any other file, or that it is a folder.
  */
 export function detail(info: AttachmentInspectResult): string {
@@ -47,8 +49,11 @@ export function same(a: string, b: string): boolean {
 /** `info` as the composer holds it, with whether sending copies it, as Core judged it for `workspace`. */
 export function attached(info: AttachmentInspectResult, workspace?: string): Attached {
   const held: Attached = { path: info.path, name: info.name, kind: info.kind, detail: detail(info), copied: { workspace, copied: info.copied } };
-  // An image goes inline, so its size counts toward the message's inline total (see `inlineLimited`).
-  return info.kind === "image" && info.size_bytes !== undefined ? { ...held, bytes: info.size_bytes } : held;
+  if (info.kind !== "image") return held;
+  // An image goes inline, so its size counts toward the message's inline total (see `overInline`); its bytes, when
+  // Core gives them, are its preview.
+  const sized = info.size_bytes !== undefined ? { ...held, bytes: info.size_bytes } : held;
+  return info.data !== undefined && info.media_type !== undefined ? { ...sized, preview: { media_type: info.media_type, data: info.data } } : sized;
 }
 
 /**

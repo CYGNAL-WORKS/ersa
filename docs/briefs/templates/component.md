@@ -34,7 +34,3 @@ Allocated only after the first dogfood milestone.
 ## Out of scope
 
 ## Open questions
-
-## Changes
-
-- YYYY-MM-DD: created.

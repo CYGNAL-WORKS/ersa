@@ -92,7 +92,12 @@ impl SessionManager {
             self.harness_reach.clone(),
         ));
         let (started_tx, started_rx) = watch::channel(Started::Pending);
-        let (progress_tx, progress_rx) = watch::channel(Progress::default());
+        // Counted from the run's first line, so a run that has written no
+        // line yet has projected every one it wrote.
+        let (progress_tx, progress_rx) = watch::channel(Progress {
+            lines: handle.raw_next.load(Ordering::SeqCst),
+            ..Progress::default()
+        });
         let (finished_tx, finished_rx) = watch::channel(false);
         let live = Arc::new(Live {
             sink: Arc::clone(&sink),
@@ -125,6 +130,7 @@ impl SessionManager {
             tiles: self.tiles.clone(),
             adapter: Arc::clone(&adapter),
             transport: Arc::clone(&transport),
+            holds: self.holds.clone(),
         }));
         tokio::spawn(run_session(SessionTask {
             store: self.store.clone(),
@@ -649,6 +655,8 @@ pub(super) struct Pipeline {
     /// (FLOW-RESUME-SESSION-R19).
     pub(super) adapter: Arc<dyn Adapter>,
     pub(super) transport: Arc<dyn Transport>,
+    /// Where a test holds the pipeline before it stores the backend's id.
+    pub(super) holds: Holds,
 }
 
 pub(super) async fn run_pipeline(pipeline: Pipeline) {
@@ -660,9 +668,10 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
         tiles,
         adapter,
         transport,
+        holds,
     } = pipeline;
     let mut last_tile = handle.state_and_tile().1;
-    let mut lines_done = 0;
+    let mut lines_done = progress.borrow().lines;
     // Ends once the sink is closed and everything queued has been taken.
     while let Some(first) = fed.recv().await {
         let mut batch = vec![first];
@@ -747,6 +756,9 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
         if let Some(backend_id) = announced {
             let known = handle.stored_row().and_then(|row| row.backend_session_id);
             if known.as_deref() != Some(backend_id.as_str()) {
+                // In tests, a session listed as its backend said it is,
+                // and the id that backend named it by not yet stored.
+                holds.stop(Point::StoreBackendId).await;
                 match store
                     .set_backend_session_id(handle.id.clone(), backend_id.clone())
                     .await

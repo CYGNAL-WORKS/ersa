@@ -16,12 +16,6 @@
 // (a bare stacking number), `opacity.breath` -> `--opacity-breath` (a bare
 // number from 0 to 1).
 //
-// Pending tokens: src/theme/tokens.pending.yaml holds tokens an implementing
-// session needs before a planning commit adds them to DESIGN.md (they are
-// proposed in docs/briefs/INBOX.md). They are merged in, and a pending token
-// DESIGN.md already names is refused, so the local copy goes once planning
-// lands. Delete the file when it is empty.
-//
 // Color roles: in `material`, `glow` and `shadow`, `{colors.accent}` becomes
 // `var(--color-accent)`, so a gradient or glow follows the theme and the
 // palette. Those groups are declared again in every theme block: a custom
@@ -32,7 +26,7 @@
 // element (or an ancestor) sets `data-theme="light"`. `data-theme="dark"` forces
 // dark, which is how the gallery shows both themes side by side.
 
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -40,7 +34,6 @@ import { parse } from "yaml";
 const SHELL = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DESIGN = join(SHELL, "..", "..", "docs", "design", "DESIGN.md");
 const OUT = join(SHELL, "src", "theme", "tokens.gen.css");
-const PENDING = join(SHELL, "src", "theme", "tokens.pending.yaml");
 const CHECK = process.argv.includes("--check");
 
 export function tokensFrom(markdown) {
@@ -49,38 +42,8 @@ export function tokensFrom(markdown) {
   return parse(match[1]);
 }
 
-// Adds the pending tokens to DESIGN.md's, group by group (and theme by theme).
-// A group is a plain mapping; a token is a string or a number.
-const isGroup = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const isToken = (v) => typeof v === "string" || typeof v === "number";
-
-export function withPending(design, pending, path = []) {
-  const malformed = (where) => new Error(`tokens.pending.yaml is malformed: ${where || "its top level"} is not a group of tokens`);
-  // An empty file parses to null: nothing pending.
-  if (pending == null && path.length === 0) return design;
-  if (!isGroup(pending)) throw malformed(path.join("."));
-  const merged = { ...design };
-  for (const [key, value] of Object.entries(pending)) {
-    const here = [...path, key];
-    if (!Object.hasOwn(merged, key)) {
-      if (!isGroup(value) && !isToken(value)) throw malformed(here.join("."));
-      merged[key] = value;
-    } else if (isGroup(merged[key])) {
-      merged[key] = withPending(merged[key], value, here);
-    } else if (isToken(value)) {
-      throw new Error(`tokens.pending.yaml: ${here.join(".")} is in DESIGN.md now; delete it here`);
-    } else {
-      throw malformed(here.join("."));
-    }
-  }
-  return merged;
-}
-
-// The tokens the interface builds from: DESIGN.md's, plus any still pending.
-export function designTokens(pending = PENDING) {
-  const design = tokensFrom(readFileSync(DESIGN, "utf8"));
-  return existsSync(pending) ? withPending(design, parse(readFileSync(pending, "utf8"))) : design;
-}
+// The tokens the interface builds from.
+export const designTokens = () => tokensFrom(readFileSync(DESIGN, "utf8"));
 
 // Resolves `{typography.ui.fontFamily}` references against the whole token tree.
 function resolve(value, root) {

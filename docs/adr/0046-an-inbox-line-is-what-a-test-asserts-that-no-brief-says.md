@@ -1,6 +1,6 @@
 # 0046: An inbox line is what a test asserts that no brief says, and its planning pass runs when the line is written
 
-- Status: accepted
+- Status: superseded by 0054
 - Date: 2026-11-30
 - Related briefs: none
 

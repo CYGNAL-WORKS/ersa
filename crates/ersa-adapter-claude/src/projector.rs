@@ -79,7 +79,7 @@ pub struct ClaudeProjector {
     /// How many content blocks the `assistant` lines of each message id have
     /// carried so far, which gives the next block's index in its message.
     blocks_seen: HashMap<String, u64>,
-    /// Text streamed so far for blocks not yet completed, by block id.
+    /// Text and thinking blocks streamed but not yet completed, by block id.
     streaming: HashMap<String, StreamedText>,
     /// The message id from the last `message_start` of each thread (keyed by
     /// `parent_tool_use_id`, `None` for the main thread), for stream events
@@ -174,9 +174,12 @@ struct StreamedText {
     /// The raw line the block's streaming started on, to finish unfinished
     /// blocks in the order they started.
     first_raw: u64,
+    /// The text so far, or for a thinking block its summary so far.
     text: String,
-    /// Whether a partial `assistant.text` went out for it, which obliges a
-    /// final one (PROTO-AGENT-EVENTS-R07).
+    /// Whether the block is the agent's thinking rather than its words.
+    thinking: bool,
+    /// Whether a partial event went out for it, which obliges a final one
+    /// (PROTO-AGENT-EVENTS-R07).
     shown: bool,
 }
 
@@ -450,8 +453,12 @@ impl ClaudeProjector {
                 event = minimal_mode_failure(event);
             }
             // The complete block ends its stream.
-            if let Event::AssistantText(text) = &event {
-                self.streaming.remove(&text.block_id);
+            match &event {
+                Event::AssistantText(AssistantText { block_id, .. })
+                | Event::AssistantThinking(AssistantThinking { block_id, .. }) => {
+                    self.streaming.remove(block_id);
+                }
+                _ => {}
             }
             out.push(Projected::of_message(message_id.clone(), event));
         }
@@ -528,9 +535,57 @@ impl ClaudeProjector {
                         StreamedText {
                             first_raw: line.index,
                             text,
+                            thinking: false,
                             shown: false,
                         },
                     );
+                }
+            }
+            StreamEvent::ContentBlockStart {
+                index,
+                content_block: ContentBlock::Thinking { thinking, .. },
+            } => {
+                // Thinking shows from its start, not only once complete
+                // (FLOW-READ-TRANSCRIPT-R11): the model can think for long
+                // before anything else arrives.
+                if let Some(message_id) = message_id {
+                    let block_id = block_id(&message_id, index);
+                    let streamed = StreamedText {
+                        first_raw: line.index,
+                        text: thinking,
+                        thinking: true,
+                        shown: true,
+                    };
+                    let event = at(
+                        line,
+                        Event::AssistantThinking(thinking_so_far(block_id.clone(), &streamed)),
+                    );
+                    self.streaming.insert(block_id, streamed);
+                    let mut out = self.ensure_turn(line);
+                    out.push(event);
+                    return out;
+                }
+            }
+            StreamEvent::ContentBlockDelta {
+                index,
+                delta: Delta::ThinkingDelta { thinking, .. },
+            } if !thinking.is_empty() => {
+                // A summary the CLI shares grows like text; the usual delta
+                // withholds it and carries only a token estimate.
+                if let Some(message_id) = message_id {
+                    let block_id = block_id(&message_id, index);
+                    if let Some(streamed) = self.streaming.get_mut(&block_id)
+                        && streamed.thinking
+                    {
+                        streamed.text.push_str(&thinking);
+                        let event = at(
+                            line,
+                            Event::AssistantThinking(thinking_so_far(block_id, streamed)),
+                        );
+                        let mut out = self.ensure_turn(line);
+                        out.push(event);
+                        return out;
+                    }
                 }
             }
             StreamEvent::ContentBlockDelta {
@@ -548,6 +603,7 @@ impl ClaudeProjector {
                         .or_insert(StreamedText {
                             first_raw: line.index,
                             text: String::new(),
+                            thinking: false,
                             shown: false,
                         });
                     streamed.text.push_str(&text);
@@ -709,11 +765,18 @@ impl ClaudeProjector {
             .into_iter()
             .map(|(block_id, streamed)| Projected {
                 message_id: None,
-                event: Event::AssistantText(AssistantText {
-                    block_id,
-                    text: streamed.text,
-                    is_final: true,
-                }),
+                event: if streamed.thinking {
+                    Event::AssistantThinking(AssistantThinking {
+                        is_final: true,
+                        ..thinking_so_far(block_id, &streamed)
+                    })
+                } else {
+                    Event::AssistantText(AssistantText {
+                        block_id,
+                        text: streamed.text,
+                        is_final: true,
+                    })
+                },
             })
             .collect()
     }
@@ -1451,6 +1514,15 @@ fn state(line: &RawLine, state: LifecycleState) -> Projected {
     )
 }
 
+/// An unfinished `assistant.thinking` for a streaming thinking block.
+fn thinking_so_far(block_id: String, streamed: &StreamedText) -> AssistantThinking {
+    AssistantThinking {
+        block_id,
+        summary: (!streamed.text.is_empty()).then(|| streamed.text.clone()),
+        is_final: false,
+    }
+}
+
 fn block_id(message_id: &str, index: u64) -> String {
     format!("{message_id}/{index}")
 }
@@ -1783,7 +1855,7 @@ fn window_label(key: &str) -> &str {
     match key {
         "seven_day" => "Weekly · all models",
         "five_hour" => "5-hour limit",
-        "seven_day_overage_included" => "Weekly · overage",
+        "seven_day_overage_included" => "Weekly · Fable",
         other => other,
     }
 }

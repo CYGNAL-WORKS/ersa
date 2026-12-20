@@ -1,0 +1,11 @@
+# FLOW-CLOSE-AND-QUIT: changes
+
+- 2026-12-10: from the #79 to #82 and #159 inbox: the open question on how the quit question words a quit that failed is closed. As #159 builds it, the question says "Ersa didn't quit." and then the reason, and the Shell's quit command gives no reason of its own, so nothing it shows names Core; the words are the string catalog's (`CONTENT.md`). No requirement IDs changed.
+- 2026-12-10: for #547: the title bar's File menu offers Close window and Quit, which do what closing the window (R01) and the tray icon's Quit (R03, R04) do (CMP-TITLE-BAR-R05). The File menu's item is named Quit, as the tray's is, where Claude Desktop names both Exit. No requirement IDs changed.
+- 2026-11-13: from #349 inbox: when Ersa's application data folder can't be found there is no `daily` folder, so the daily build runs no Core and its window says why; that window's web data goes in a folder of its own in the system's temporary folder. The window is the only place the user learns what went wrong, and Ersa keeps nothing in web data. FLOW-CLOSE-AND-QUIT-R11 and R12 added.
+- 2026-11-13: from #342 inbox: the daily build installs in the per-user installer's default folder, beside the development build's data, which it never removes; its window's web data goes inside the `daily` folder, since both builds share one bundle identifier and so would share the webview's data. FLOW-CLOSE-AND-QUIT-R09 added; R10 gives ADR 0035's separate window claim its own requirement. Whether the uninstaller leaves the development data is the install ticket's owner check.
+- 2026-11-13: the daily build runs beside a development build, each with its own Shell and Core (ADR 0035). FLOW-CLOSE-AND-QUIT-R08 added.
+- 2026-11-05: from #155 inbox: the wording of a failed quit's reason is an open question. No requirement IDs changed.
+- 2026-11-02: US spelling (ADR 0020, docs/design/CONTENT.md). Meaning unchanged; no requirement IDs changed.
+- 2026-11-02: from #32 inbox: R04 says which sessions count (starting, running, waiting on the user; meaning unchanged); the limits of R06 on Linux and macOS recorded as an open question.
+- 2026-11-01: created ready, from the owner's decision that the window closes to the tray and Quit stops Core.

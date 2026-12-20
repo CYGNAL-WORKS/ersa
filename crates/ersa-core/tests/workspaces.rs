@@ -7,7 +7,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use support::deleting::{hold_the_turn, made_through, with_stopping_adds};
-use support::{Client, TestCore, git, git_repo, git_repo_on, kind, normalized, shut_down, start};
+use support::{
+    Client, TestCore, git, git_repo, git_repo_on, kind, link_folder, normalized, shut_down, start,
+};
 
 /// A started Core with a client, a git repository, and `workspaces.root`
 /// pointed into the test's temporary directory.
@@ -205,7 +207,7 @@ async fn workspace_lifecycle() {
     let first_path = Path::new(first["path"].as_str().unwrap()).to_path_buf();
     assert!(
         first_path.starts_with(core.dir.path().join("worktrees")),
-        "outside the project tree, under workspaces.root: {}",
+        "under the workspaces.root the test set: {}",
         first_path.display()
     );
     assert!(first_path.join("README.md").is_file(), "checked out");
@@ -1739,4 +1741,78 @@ async fn creating_without_a_base_gives_git_the_configured_limit() {
     let took = began.elapsed();
     assert!(took >= limit, "{took:?}");
     assert!(took < limit * 10, "{took:?}");
+}
+
+/// With `workspaces.root` unset, which is the default, a new workspace's
+/// folder is `.ersa/worktrees/<id>` in the project's own folder; with it
+/// set, `<root>/<project name>/<id>`. Ersa writes nothing to keep either
+/// out of version control: no `.gitignore` in `.ersa`, nothing added to
+/// `.git/info/exclude`, so git in the project's folder sees `.ersa/`.
+// verifies: PROTO-CORE-API-R195
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_workspace_goes_in_the_projects_worktrees_folder() {
+    let core = start().await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+    let exclude = repo.join(".git").join("info").join("exclude");
+    let excluded_before = std::fs::read(&exclude).ok();
+
+    let made = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+    let id = made["id"].as_str().unwrap();
+    let expected = repo.join(".ersa").join("worktrees").join(id);
+    assert_eq!(made["path"], json!(normalized(&expected)), "{made}");
+    assert!(expected.join("README.md").is_file(), "checked out there");
+    assert!(!repo.join(".ersa").join(".gitignore").exists());
+    assert_eq!(std::fs::read(&exclude).ok(), excluded_before);
+    let status = git(
+        &repo,
+        &["status", "--porcelain", "--untracked-files=normal"],
+    );
+    assert!(status.lines().any(|l| l == "?? .ersa/"), "{status}");
+
+    // Set, the folder is the project's under the root.
+    let root = core.dir.path().join("elsewhere");
+    let patch = json!({ "patch": { "workspaces": { "root": root.display().to_string() } } });
+    client.result("settings.set", patch).await;
+    let made = client
+        .result("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+    let id = made["id"].as_str().unwrap();
+    let expected = root.join(project["name"].as_str().unwrap()).join(id);
+    assert_eq!(made["path"], json!(normalized(&expected)), "{made}");
+    assert!(expected.join("README.md").is_file(), "checked out there");
+    assert_eq!(std::fs::read(&exclude).ok(), excluded_before);
+}
+
+/// With `workspaces.root` unset, a link at the project's `.ersa` (a
+/// junction on Windows) is not followed: `workspace.create` answers
+/// `permission` and makes nothing where the link leads, since the
+/// workspace's folder must be in the project's own folder.
+// verifies: PROTO-CORE-API-R195
+#[tokio::test(flavor = "multi_thread")]
+async fn no_workspace_is_made_through_a_link_at_the_projects_ersa_folder() {
+    let core = start().await;
+    let mut client = core.client().await;
+    let repo = core.dir.path().join("repo");
+    git_repo(&repo);
+    let project = add_project(&mut client, &repo).await;
+    let outside = core.dir.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    link_folder(&outside, &repo.join(".ersa"));
+
+    let error = client
+        .error("workspace.create", json!({ "project_id": project["id"] }))
+        .await;
+
+    assert_eq!(kind(&error), "permission", "{error}");
+    let made: Vec<_> = std::fs::read_dir(&outside).unwrap().collect();
+    assert!(made.is_empty(), "{made:?}");
+    let listed = client
+        .result("workspace.list", json!({ "project_id": project["id"] }))
+        .await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
 }

@@ -229,6 +229,88 @@
   color: var(--color-ink-faint);
 }
 
+/* An image as itself (FLOW-SEND-MESSAGE-R27; docs/design/COMPOSER.md, Attachments): a size-attachment-preview square on material-tile with a line
+   edge and radius-md, the whole image fitted inside it, letterboxed, and fading in over motion-quick once drawn; it
+   fades in as it is added, as a chip does. */
+.composer-attachment-preview {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--size-attachment-preview);
+  height: var(--size-attachment-preview);
+  overflow: hidden;
+  background: var(--material-tile);
+  border: var(--line-hairline) solid var(--color-line);
+  border-radius: var(--radius-md);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
+}
+
+.composer-attachment-preview img {
+  display: block;
+  width: stretch;
+  height: stretch;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--motion-ease-out);
+}
+
+.composer-attachment-preview[data-state="drawn"] img {
+  opacity: 1;
+}
+
+/* Failed to draw: the image icon in ink-muted, in the place it keeps, fading in over motion-quick. */
+.composer-attachment-preview-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink-muted);
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
+}
+
+/* Remove over the image: space-xs inside its top trailing corner on surface with a line edge, so it reads on any
+   picture in either theme; under the pointer and pressed, the quiet button's materials over that surface. */
+.composer-attachment-preview .composer-attachment-remove {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  opacity: 0;
+}
+
+.composer-attachment-preview .composer-attachment-remove:hover,
+.composer-attachment-preview .composer-attachment-remove[data-force="hover"] {
+  color: var(--color-ink);
+  background: linear-gradient(var(--material-hover), var(--material-hover)), var(--color-surface);
+}
+
+.composer-attachment-preview .composer-attachment-remove:active,
+.composer-attachment-preview .composer-attachment-remove[data-force="pressed"] {
+  color: var(--color-ink);
+  background: linear-gradient(var(--material-pressed), var(--material-pressed)), var(--color-surface);
+}
+
+.composer-attachment-preview .composer-attachment-remove:focus-visible,
+.composer-attachment-preview .composer-attachment-remove[data-force="focus"] {
+  border-color: var(--color-ink);
+}
+
+/* Shown under the pointer and with keyboard focus inside the preview; always where no pointer rests. */
+.composer-attachment-preview:hover .composer-attachment-remove,
+.composer-attachment-preview:focus-within .composer-attachment-remove,
+.composer-attachment-preview .composer-attachment-remove[data-force] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .composer-attachment-preview .composer-attachment-remove {
+    opacity: 1;
+  }
+}
+
 /* One line, on the new-session screen as in a session, growing with the words. */
 .composer-words {
   field-sizing: content;

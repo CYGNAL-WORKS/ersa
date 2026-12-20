@@ -1,6 +1,6 @@
 # 0013: Briefs as source of truth, trimmed and enforced
 
-- Status: accepted
+- Status: accepted; superseded by 0054 in part; its `Implements:` trailer retired by the owner on 2026-12-18, since nothing reads it
 - Date: 2026-10-31
 - Supersedes: 0005
 

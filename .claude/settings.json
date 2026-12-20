@@ -1,5 +1,9 @@
 {
   "autoMemoryEnabled": true,
+  "env": {
+    "CARGO_BUILD_JOBS": "4",
+    "RUST_TEST_THREADS": "4"
+  },
   "attribution": {
     "commit": "",
     "pr": "",
@@ -7,15 +11,6 @@
   },
   "hooks": {
     "PreToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/guard-briefs.mjs\""
-          }
-        ]
-      },
       {
         "matcher": "Bash|PowerShell",
         "hooks": [

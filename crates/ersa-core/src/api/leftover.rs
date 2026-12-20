@@ -259,11 +259,14 @@ fn kept(said: &mut HashSet<String>, workspace: &Workspace, why: &str) {
     }
 }
 
-/// Removes the project's folder under the worktrees root when it is empty,
-/// as it is once its last workspace is gone. In the turn of every project
-/// whose workspaces go in that folder (projects of one name share it), so
-/// no `workspace.create`, fork or put-back is adding a worktree there
-/// meanwhile.
+/// Removes the project's folder under a set `workspaces.root` when it is
+/// empty, as it is once its last workspace is gone. In the turn of every
+/// project whose workspaces go in that folder (projects of one name share
+/// it), so no `workspace.create`, fork or put-back is adding a worktree
+/// there meanwhile. With no root set the worktrees folder is the project's
+/// own `.ersa/worktrees`, which stays, `.ersa` with it: both are in the
+/// project's folder, and `.ersa` holds the scratch folders too
+/// (FLOW-CLEAN-UP-R14).
 pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
     let stored = match core.store.settings().await {
         Ok(stored) => stored,
@@ -272,7 +275,9 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
             return;
         }
     };
-    let root = settings::workspaces_root(&stored, &core.config.data_dir);
+    let Some(root) = settings::workspaces_root(&stored) else {
+        return;
+    };
     let folder = root.join(&project.name);
     // Looked at first, so a project with workspaces takes no turn.
     if !matches!(workspace::is_empty_folder(&folder).await, Ok(true)) {
@@ -284,7 +289,7 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
     // Always taken in one order, by id. No other request holds two turns at
     // once.
     let mut turns = Vec::new();
-    for other in sharing_folder(&projects, &root, &project.name) {
+    for other in sharing_folder(&projects, Some(&root), project) {
         let asked = handlers::turns_of(core, &other.id);
         match asked.turn().await {
             Ok(turn) => turns.push(turn),
@@ -295,7 +300,7 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
         Ok(true) => tracing::info!(
             project = %project.id,
             path = %folder.display(),
-            "the sweep removed the project's empty folder under the worktrees root"
+            "the sweep removed the project's empty folder under the workspaces root"
         ),
         Ok(false) => {}
         Err(e) => tracing::debug!(
@@ -307,19 +312,25 @@ pub(super) async fn tidy_project_folder(core: &Core, project: &Project) {
     }
 }
 
-/// The projects whose workspaces go in `<root>/<name>`, by id: projects of
-/// one name share it, compared as the file system compares names (without
-/// case on Windows).
+/// The projects whose workspaces go in `project`'s worktrees folder, by id.
+/// Under a set `root` it is `<root>/<name>`, which projects of one name
+/// share, compared as the file system compares names (without case on
+/// Windows); with no root set, each project's is its own.
 pub(super) fn sharing_folder<'a>(
     projects: &'a [Project],
-    root: &Path,
-    name: &str,
+    root: Option<&Path>,
+    project: &Project,
 ) -> Vec<&'a Project> {
-    let key = |name: &str| platform::path_key(&root.join(name).display().to_string());
-    let mut sharing: Vec<&Project> = projects
-        .iter()
-        .filter(|p| key(&p.name) == key(name))
-        .collect();
+    let mut sharing: Vec<&Project> = match root {
+        Some(root) => {
+            let key = |name: &str| platform::path_key(&root.join(name).display().to_string());
+            projects
+                .iter()
+                .filter(|p| key(&p.name) == key(&project.name))
+                .collect()
+        }
+        None => projects.iter().filter(|p| p.id == project.id).collect(),
+    };
     sharing.sort_by(|a, b| a.id.cmp(&b.id));
     sharing
 }
@@ -344,9 +355,10 @@ mod tests {
         sharing.into_iter().map(|p| p.id.as_str()).collect()
     }
 
-    /// The projects of one name share its folder, by id; another name's
-    /// does not. On Windows the name is compared without case, as the file
-    /// system compares it; elsewhere with case.
+    /// Under a set root the projects of one name share its folder, by id;
+    /// another name's does not. On Windows the name is compared without
+    /// case, as the file system compares it; elsewhere with case. With no
+    /// root set, no project shares its worktrees folder.
     #[test]
     fn projects_of_one_folder_name_share_it_by_id() {
         let root = std::env::temp_dir().join("worktrees");
@@ -356,12 +368,14 @@ mod tests {
             project("p2", "App"),
             project("p4", "other"),
         ];
-        let sharing = ids(sharing_folder(&projects, &root, "app"));
+        let root = Some(root.as_path());
+        let sharing = ids(sharing_folder(&projects, root, &projects[0]));
         if cfg!(windows) {
             assert_eq!(sharing, ["p1", "p2", "p3"]);
         } else {
             assert_eq!(sharing, ["p1", "p3"]);
         }
-        assert_eq!(ids(sharing_folder(&projects, &root, "other")), ["p4"]);
+        assert_eq!(ids(sharing_folder(&projects, root, &projects[3])), ["p4"]);
+        assert_eq!(ids(sharing_folder(&projects, None, &projects[0])), ["p3"]);
     }
 }

@@ -1298,6 +1298,10 @@ Remove {name}
 
 Pasted image
 
+### `composer.attachment.previewLabel`
+
+{name}, {detail}
+
 ### `composer.attachment.pastedTooLargeError`
 
 This image is larger than 10 MB, the most Ersa sends in one message.

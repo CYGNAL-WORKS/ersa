@@ -533,7 +533,7 @@ export const enUS = {
       // The system's file or folder dialog failed to open, said in the status line.
       dialogFailedError: "Ersa couldn't open the dialog to add attachments. Try again.",
     },
-    // An attachment above the words (docs/design/COMPOSER.md, Attachments; FLOW-SEND-MESSAGE-R09, R17).
+    // An attachment above the words (docs/design/COMPOSER.md, Attachments; FLOW-SEND-MESSAGE-R26, R27, R17).
     attachment: {
       listLabel: "Attachments",
       linesDetail: { one: "{count} line", other: "{count} lines" },
@@ -541,6 +541,8 @@ export const enUS = {
       copiedNote: "Will be copied into the workspace's .ersa folder",
       removeLabel: "Remove {name}",
       pastedName: "Pasted image",
+      // A pasted image shown as its preview, named to assistive technology by its name and size: "Pasted image, 84 KB".
+      previewLabel: "{name}, {detail}",
       pastedTooLargeError: "This image is larger than 10 MB, the most Ersa sends in one message.",
       pastedUnreadableError: "Ersa couldn't read this image.",
       togetherTooLargeError: "With the images before it, this is more than 10 MB, the most Ersa sends in one message.",

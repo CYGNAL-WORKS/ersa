@@ -1097,3 +1097,26 @@ async fn no_request_waits_for_the_sweep() {
     passes(&clock, before + 1).await;
     put_away(&mut s, &workspace).await;
 }
+
+/// With `workspaces.root` unset, the sweep's removal of a project's last
+/// workspace leaves the project's `.ersa` and `.ersa/worktrees` in place,
+/// empty: they are in the project's folder, and `.ersa` holds the scratch
+/// folders too.
+// verifies: FLOW-CLEAN-UP-R14
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_root_set_the_sweep_leaves_the_projects_worktrees_folder() {
+    let (mut s, clock) = swept().await;
+    s.unset_root().await;
+    let mut cut_off = s.core.client().await;
+    let params = json!({ "project_id": s.project["id"] });
+    let workspace = cut_off.result("workspace.create", params).await;
+    drop(cut_off);
+    assert!(folder(&workspace).starts_with(s.own_worktrees()));
+
+    later(&clock, Duration::from_secs(60 * 61)).await;
+    removed(&mut s, &workspace).await;
+    assert!(s.own_worktrees().is_dir(), "the worktrees folder stays");
+    let left: Vec<_> = std::fs::read_dir(s.own_worktrees()).unwrap().collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(s.repo.join(".ersa").is_dir());
+}

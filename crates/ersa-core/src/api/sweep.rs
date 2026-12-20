@@ -95,7 +95,7 @@ impl Hours {
 }
 
 /// One pass: each isolated workspace, one at a time, then the project's
-/// folder under the worktrees root when that is left empty.
+/// folder under a set `workspaces.root` when that is left empty.
 async fn sweep(core: &Core, said: &mut HashSet<String>) {
     // Only Core's own sessions use a folder (FLOW-CLEAN-UP, Variations): no
     // backend's records are read to judge one.

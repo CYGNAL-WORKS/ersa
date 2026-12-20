@@ -18,6 +18,4 @@ apps/shell/live-report/
 Thumbs.db
 *.swp
 
-# Per-checkout session role for the brief guard hook (see scripts/role.mjs)
-.claude/role.local
 .claude/settings.local.json

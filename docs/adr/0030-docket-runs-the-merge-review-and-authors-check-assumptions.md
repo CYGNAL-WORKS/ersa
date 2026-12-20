@@ -1,6 +1,6 @@
 # 0030: Docket runs the merge review, and authors check their plan's assumptions instead of reviewing their diff
 
-- Status: accepted
+- Status: accepted; its assumption check on a small change superseded by 0053
 - Date: 2026-11-07
 - Supersedes: 0023, 0029
 - Related briefs: none

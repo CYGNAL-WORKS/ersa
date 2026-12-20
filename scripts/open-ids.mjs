@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fails when this branch adds a requirement ID or an ADR number that another
 // open pull request, opened before this one, also adds. Each branch takes the
-// next free number from what it sees on `main`, so two planning passes running
+// next free number from what it sees on `main`, so two branches open
 // at once take the same one, and nothing else notices until both have merged.
 //
 //   node scripts/open-ids.mjs [--base <ref>] [--pr <n>]
@@ -104,8 +104,7 @@ function main() {
   if (!found.length) process.exit(0);
   process.stdout.write(
     `${found.join("\n")}\n` +
-      "Take the next number free on main and on every open pull request, in the brief or ADR and everything that cites it. " +
-      "Briefs and ADRs are planning-only: an implementing session sends this to the session that started it.\n",
+      "Take the next number free on main and on every open pull request, in the brief or ADR and everything that cites it.\n",
   );
   process.exit(1);
 }

@@ -18,8 +18,3 @@ The user asks how to do something in Ersa ("how do I add a remote host?"). The a
 - How the agent learns the interface's current structure: a static identifier map or a live tree.
 - Whether "show me" is available in any session or in a dedicated help session.
 - Whether filling fields is ever added, and under what confirmation.
-
-## Changes
-
-- 2026-10-31: reduced to focus, highlight, explain; consent overlay; permission controls forbidden; onboarding deferred.
-- 2026-10-31: created as draft.

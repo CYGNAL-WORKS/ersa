@@ -948,6 +948,7 @@ pub fn inspect(path: &str, media_types: &[&'static str]) -> Result<Inspected, In
         size_bytes: None,
         lines: None,
         media_type: None,
+        data: None,
         target,
         copied: false,
     };
@@ -969,6 +970,18 @@ pub fn inspect(path: &str, media_types: &[&'static str]) -> Result<Inspected, In
     if let Some(media_type) = sniff_image(&head, media_types) {
         inspected.kind = AttachmentKind::Image;
         inspected.media_type = Some(media_type.to_string());
+        // Its bytes, for the composer's preview, when it is one a message
+        // could carry inline (PROTO-CORE-API-R194). A read that fails here
+        // costs only the preview: the image is still told and attached.
+        if meta.len() <= INLINE_TOTAL {
+            let mut bytes = head;
+            let read = file
+                .take(INLINE_TOTAL + 1 - bytes.len() as u64)
+                .read_to_end(&mut bytes);
+            if read.is_ok() && bytes.len() as u64 <= INLINE_TOTAL {
+                inspected.data = Some(BASE64.encode(&bytes));
+            }
+        }
         return Ok(inspected);
     }
     inspected.kind = AttachmentKind::File;

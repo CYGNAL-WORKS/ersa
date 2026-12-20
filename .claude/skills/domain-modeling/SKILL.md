@@ -1,9 +1,9 @@
 ---
 name: domain-modeling
-description: Build and sharpen a project's domain model in a planning session. Use when changing the glossary or recording an ADR.
+description: Build and sharpen a project's domain model. Use when changing the glossary or recording an ADR.
 ---
 
-> **Ersa adaptation.** The glossary is `docs/GLOSSARY.md`: one `- **Term**: definition` line under topic headings, used everywhere (briefs, identifiers, UI copy). ADRs follow [ADR-FORMAT.md](ADR-FORMAT.md). Only planning sessions edit `docs/adr/`, `docs/briefs/` and the glossary (a hook enforces it for briefs and ADRs); an implementing session records a proposed term as a line in `docs/briefs/INBOX.md` instead, and a decision as that file's header says. Where this skill describes other paths or formats, these rules win.
+> **Ersa adaptation.** The glossary is `docs/GLOSSARY.md`: one `- **Term**: definition` line under topic headings, used everywhere (briefs, identifiers, UI copy). ADRs follow [ADR-FORMAT.md](ADR-FORMAT.md). A session building a ticket adds the terms it needs; a change of direction is a planning pass's to record as an ADR (`CLAUDE.md`, How we work). Where this skill describes other paths or formats, these rules win.
 
 # Domain Modeling
 

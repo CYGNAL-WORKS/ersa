@@ -1,12 +1,11 @@
 // Holds the design rule "every colour, size, radius and duration comes from a
 // token in DESIGN.md" (CLAUDE.md, Design) as a check rather than a review.
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain script without type declarations.
-import { css, designTokens, withPending } from "../../scripts/gen-tokens.mjs";
+import { css, designTokens } from "../../scripts/gen-tokens.mjs";
 
 const SRC = join(import.meta.dirname, "..");
 
@@ -267,35 +266,5 @@ describe("generated tokens", () => {
   it("refuse a color role that does not exist", () => {
     const broken = { ...tokens, material: { tile: "linear-gradient({colors.nonesuch}, {colors.surface})" } };
     expect(() => css(broken)).toThrow("{colors.nonesuch}");
-  });
-
-  // Tokens waiting for a planning commit are a local definition only: once DESIGN.md names one, the
-  // local copy must go, so the two never disagree.
-  it("refuse a pending token that DESIGN.md already defines", () => {
-    const design = { size: { rail: "288px" } };
-    expect(withPending(design, { size: { glyph: "8px" } })).toEqual({ size: { rail: "288px", glyph: "8px" } });
-    expect(() => withPending(design, { size: { rail: "300px" } })).toThrow("size.rail");
-  });
-
-  it("refuse a pending file whose shape is not DESIGN.md's", () => {
-    const design = { size: { rail: "288px" } };
-    for (const pending of [["8px"], "8px", 8]) expect(() => withPending(design, pending)).toThrow("malformed");
-    for (const group of [null, "8px", ["8px"]]) {
-      expect(() => withPending(design, { size: group })).toThrow("tokens.pending.yaml is malformed: size");
-    }
-    expect(() => withPending(design, { size: { rail: { a: "1px" } } })).toThrow("malformed: size.rail");
-    expect(withPending(design, { toString: "x" })).toHaveProperty("toString", "x");
-  });
-
-  it("read the pending file into the tokens", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ersa-tokens-"));
-    try {
-      const pending = join(dir, "tokens.pending.yaml");
-      writeFileSync(pending, "size:\n  nonesuch: 3px\n");
-      expect(designTokens(pending).size.nonesuch).toBe("3px");
-      expect(designTokens(join(dir, "absent.yaml")).size.nonesuch).toBeUndefined();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });

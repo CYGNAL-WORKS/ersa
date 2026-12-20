@@ -12,6 +12,12 @@
 // under the same policy, whichever checkout was checked. Older versions check it
 // again, which needs registry metadata the cache lacks offline.
 //
+// That record lives under %LOCALAPPDATA%\pnpm-cache. The Claude desktop app gives
+// the programs a session's Bash and PowerShell tools run a private copy of that
+// folder, so a lockfile the owner installed after the copy was made looks
+// unchecked there and the install fails with ERR_PNPM_NO_OFFLINE_META. The app's
+// Terminal panel sees the real folder, so the same command passes there.
+//
 // The packages land in this checkout's own node_modules: hard links into pnpm's
 // store, and links within this checkout, so removing them reaches no other
 // checkout. A hard link shares its file with the store, so never edit a file
@@ -44,11 +50,17 @@ export function newEnough(version) {
 }
 
 const NO_RECORD = [
-  "pnpm has no record on this machine that this checkout's pnpm-lock.yaml passed the release-age check,",
-  "and it can't check it again without the network. That happens when a branch changes pnpm-lock.yaml:",
-  "no worktree can install it until the owner has installed that lockfile. Push the branch as a draft",
-  "pull request and let CI run the interface's tests. Don't install online, and don't lower",
-  "minimumReleaseAge or turn the check off.",
+  "pnpm found no record that this checkout's pnpm-lock.yaml passed the release-age check, and it can't",
+  "check it again without the network.",
+  "",
+  "In the Claude desktop app, this command's Bash and PowerShell tools see a private copy of pnpm's record",
+  "under %LOCALAPPDATA%\\pnpm-cache, which misses lockfiles installed since the copy was made. Run this same",
+  "command in the app's Terminal panel, which sees the real record, before you conclude anything else.",
+  "",
+  "If it fails there too, or you're not in the desktop app, this branch changed pnpm-lock.yaml and the owner",
+  "hasn't installed that lockfile yet. Push the branch as a draft pull request and let CI run the",
+  "interface's tests. Don't install online, don't lower minimumReleaseAge or turn the check off, and don't",
+  "write pnpm's record by hand.",
 ].join("\n");
 
 const NO_PNPM = [

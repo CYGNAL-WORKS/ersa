@@ -1,0 +1,34 @@
+Claude Desktop's Code tab and how it shows a run of tool calls in a session's transcript, read 2026-12-15 from the installed app's program files, version 19.9903.1.0 (Windows): its interface archive, ion-dist.asar. Nothing was run or observed in the app: no window was opened or clicked, no screenshot was taken, and none of its data folders or settings were read. The code is minified, so the behavior is restated in plain words; this is not the code's text. Each statement is marked [read] when it was read from the code, or [inferred] when it is a conclusion drawn from what was read. The owner's words that asked for it, of Ersa's transcript showing every call as its own row: "This is very verbose... I don't really need to see all of the past commands at all times. Please look at what Claude Desktop does as the way it handles current and stacked commands is pretty nice."
+
+1. The setting
+  [read] A setting, Default transcript view, offers Normal (the default), Focus, Thinking and Verbose, and each session can override it. Everything below is the Normal view unless it says otherwise.
+
+2. What makes a group
+  [read] A group is a run of consecutive tool calls, thinking blocks, subagent calls and events. In Normal, any text from the agent ends the run.
+  [read] Cards, attachments, dividers and notices end the run and show on their own. Some calls are lifted out of the run as cards of their own, such as a question to the user.
+  [read] A run of one call is a group too; its row then shows that call's own label rather than a summary.
+
+3. The closed row
+  [read] The row is a summary: a list of phrases, each a verb and what it acted on, the first capitalized, joined by ", ", as "Read 3 files, ran 2 commands, searched code".
+  [read] The phrases include: read, created, edited or deleted a file or a count of files; ran a command or a count of commands; searched code; searched for files; searched the web; fetched a page or a count of pages; ran a subagent or a count of subagents; and used a tool or a count of tools, for a tool it has no phrase for.
+  [read] The phrases come in the order their kinds first appear in the run, file writes first.
+  [read] When every file a run's calls read or changed is one file, the verbs join around its name, as "Read and edited foo.ts".
+  [read] With five or more phrases, the row shows the first three and then "and N more actions", N counting the calls left out.
+  [read] Outcomes end the summary after ", ", as ", 1 failed". When every call of a kind failed, its verb reads "tried to", as "tried to read".
+  [read] The row ends with a clock of the run's elapsed time in tabular figures and a disclosure caret, which shows under the pointer or with keyboard focus.
+
+4. While the run works, and after
+  [read] A group is open while any call in it runs, streams its input or waits for the user's approval, or a subagent in it runs.
+  [read] While it is open, its row's label is the running call's own label; several subagents running at once read "Running N subagents".
+  [inferred] Open means the group shows its calls; once nothing in it runs, it closes to its summary.
+
+5. Open
+  [read] Each call shows as its own row, which opens on its own.
+  [read] The row is a button that says whether it is open and which region it controls; its label is also read out politely to assistive technology.
+  [read] What the user opened and closed is kept in memory per session, for up to 50 sessions.
+
+6. Failures and waiting
+  [read] A failed or denied call stays in its group: it shows in the row's outcome counts and its error tone, not as a call pulled out.
+  [read] A call that waits for the user's approval keeps its group open.
+
+Not observed: which calls the Code tab lifts out of a run as cards of their own, and whether a call that changes files is one; how the Focus, Thinking and Verbose views change a run beyond what is said above; the row's icons and how a group opens and closes on screen; whether what the user opened survives a restart; which of the app's feature flags were on; and how a session reopened from its record shows its groups, beyond going through the same code.
