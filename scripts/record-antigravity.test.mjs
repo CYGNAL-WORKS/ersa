@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stopFindings } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -411,6 +411,10 @@ test("a refused call's long command is cut to fit one screen, and what it holds 
   assert.deepEqual(describeCall({ rawInput: { args: { CommandLine: "echo ersa", Cwd: "." }, argv: ["echo", "ersa"], opts: [{ shell: "cmd" }] } }).slice(1, 3), ["its command: none found at rawInput.command", "rawInput's keys: args.CommandLine, args.Cwd, argv[], opts[], opts[].shell"]);
   assert.equal(describeCall({ rawInput: { command: ["echo", "ersa"] } })[1], 'its command, read from rawInput.command: "echo ersa"');
   assert.equal(describeCall({ rawInput: { a: "1", b: "2", c: "3", d: "4", e: "5", f: "6", g: "6" } })[3], 'paths read from it: "1", "2", "3", "4", "5", and 1 more');
+  // A call in another session's message is not named: only the guard's refusal of a call is.
+  const foreignCall = { method: "session/update", params: { sessionId: "other", update: { sessionUpdate: "tool_call", kind: "read", title: "Read x" } } };
+  assert.deepEqual(stopFindings(foreignCall, NOT_OWN), []);
+  assert.equal(stopFindings(foreignCall, "a tool call that ran with a location outside the scratch folder").length, 4);
   assert.equal(describeCall({ title: "a\u001b[2Jb" })[0], 'the call as received: kind none, title "a\\u001b[2Jb"');
 });
 
