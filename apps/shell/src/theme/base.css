@@ -59,7 +59,7 @@ body {
   background: var(--color-danger);
 }
 
-/* The state glyph every tile shares (DESIGN.md, status lives in tiles): a small dot whose tone carries the state.
+/* The state glyph every tile shares (RAIL.md, A tile): a small dot whose tone carries the state.
    Neutral by default; each other tone carries a state: positive, danger, accent or caution. */
 .glyph {
   display: inline-block;

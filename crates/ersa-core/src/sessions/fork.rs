@@ -107,6 +107,14 @@ impl SessionManager {
         forking: Arc<UnderWay>,
     ) -> Result<Forkable, SessionError> {
         let handle = self.handle(id)?;
+        // A live session may be listed past starting before the id its
+        // backend named it by is stored: the id is read once the lines so
+        // far are projected (PROTO-CORE-API-R196). Bounded as the record's
+        // reads are, since the session stays marked as being forked
+        // meanwhile; a wait that runs out reads the row as it is.
+        if let Some(live) = handle.live() {
+            let _ = tokio::time::timeout(self.limits.record_read, self.caught_up(&live)).await;
+        }
         let row = handle.row()?;
         // A session is forked only from a ready or put-away workspace
         // (PROTO-CORE-API, Workspaces): a put-away one's fork starts from

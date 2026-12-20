@@ -1,9 +1,11 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { HardDrive, X } from "lucide-react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { t } from "../catalog";
 import { ARCHIVE_DAYS, type ArchiveDays, type ArchiveView } from "../session/archiveInactive";
 import type { Sending } from "../session/follow";
 import { Chip } from "./Chip";
 import { CleanUp, type CleanUpNames } from "./CleanUp";
+import { Icon, IconButton } from "./Icon";
 import type { CleanUpActions, CleanUpView } from "../session/cleanupList";
 import { Problem } from "./RailTree";
 import "./Page.css";
@@ -20,8 +22,10 @@ const ARCHIVE_OPTIONS = [
 const daysOf = (id: string): ArchiveDays | undefined => ARCHIVE_DAYS.find((d) => String(d) === id);
 
 /**
- * The settings page (LAY-SHELL, The settings page; docs/design/SETTINGS.md): the heading, the names of its sections,
- * and the chosen section's settings. Storage is the only section so far, with Archive inactive sessions
+ * The settings page (LAY-SHELL, The settings page; docs/design/SETTINGS.md): a dialog over the window, which is veiled,
+ * slightly blurred and out of reach behind it, as Claude Desktop's settings are. Its head holds the heading and Close;
+ * beneath, the names of its sections and the chosen section's settings, which scroll. Close, Escape or a press on the
+ * veil closes it. Storage is the only section so far, with Archive inactive sessions
  * (FLOW-CLEAN-UP, step 4; R15) and the Clean up list (steps 5 to 7). A setting takes effect when it is changed: the page has no Save.
  */
 export function SettingsPage({
@@ -32,6 +36,11 @@ export function SettingsPage({
   cleanUp,
   onCleanUp,
   names,
+  onClose,
+  behind,
+  inline = false,
+  veiled = false,
+  forceClose,
   now,
   forceChip,
   forceItem,
@@ -50,6 +59,16 @@ export function SettingsPage({
   cleanUp: CleanUpView;
   onCleanUp: CleanUpActions;
   names: CleanUpNames;
+  /** Close, Escape or a press on the veil: the window behind shows again. */
+  onClose: () => void;
+  /** A question stands over the window, the clean-up question say: the page is out of reach behind it. */
+  behind?: boolean;
+  /** For the gallery: drawn in place without the veil, taking no focus, rather than over the window. */
+  inline?: boolean;
+  /** For the gallery, with `inline`: drawn with its veil over a region standing in for the window. */
+  veiled?: boolean;
+  /** For the gallery: Close's pointer or keyboard state. */
+  forceClose?: "hover" | "focus" | "pressed";
   /** For the gallery: the time the list counts "last active" from, and its first item's pointer or keyboard state. */
   now?: Date;
   forceItem?: "hover" | "focus" | "pressed";
@@ -59,6 +78,7 @@ export function SettingsPage({
   initialOpen?: boolean;
 }) {
   const storageId = useId();
+  const headingId = useId();
   const sending = changing?.state === "sending";
   const ready = archive.state === "ready";
   const unavailable = !ready || offline === true;
@@ -77,17 +97,42 @@ export function SettingsPage({
     chosenSection.current?.focus({ preventScroll: true });
   }, [unavailable]);
 
-  return (
-    <section className="page settings-page">
-      <div className="page-column settings-page-column">
-        <h1 className="page-heading">{t("settings.settingsHeading")}</h1>
-        <div className="settings-page-body">
-          {/* The section names, Storage first and the one the page opens on. There is one so far. */}
-          <nav className="settings-page-sections" aria-label={t("settings.sectionsLabel")}>
-            <button ref={chosenSection} type="button" className="page-tab" aria-current="true" data-force={forceSection}>
-              {t("settings.storage.storageHeading")}
-            </button>
-          </nav>
+  // Opened, keyboard focus goes to the chosen section name, as a dialog's first control takes it.
+  useEffect(() => {
+    if (!inline) chosenSection.current?.focus({ preventScroll: true });
+  }, [inline]);
+
+  // Escape closes the page, unless something inside took it first, as an open chip's list does.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    event.stopPropagation();
+    onClose();
+  };
+
+  const dialog = (
+    <section
+      className="settings-page"
+      role="dialog"
+      aria-modal={!inline || undefined}
+      aria-labelledby={headingId}
+      data-inline={(inline && !veiled) || undefined}
+      onKeyDown={onKeyDown}
+    >
+      <header className="settings-page-head">
+        <h1 id={headingId} className="settings-page-heading">
+          {t("settings.settingsHeading")}
+        </h1>
+        <IconButton icon={X} label={t("settings.closeButton")} onClick={onClose} force={forceClose} />
+      </header>
+      <div className="settings-page-body">
+        {/* The section names, Storage first and the one the page opens on. There is one so far. */}
+        <nav className="settings-page-sections" aria-label={t("settings.sectionsLabel")}>
+          <button ref={chosenSection} type="button" className="page-tab settings-page-section" aria-current="true" data-force={forceSection}>
+            <Icon icon={HardDrive} />
+            <span>{t("settings.storage.storageHeading")}</span>
+          </button>
+        </nav>
+        <div className="settings-page-content">
           <section className="settings-section" aria-labelledby={storageId}>
             <h2 id={storageId} className="settings-section-heading">
               {t("settings.storage.storageHeading")}
@@ -141,5 +186,15 @@ export function SettingsPage({
         </div>
       </div>
     </section>
+  );
+
+  if (inline && !veiled) return dialog;
+  // The glass veils and blurs the window and takes a press beside the dialog. It is the dialog's sibling, not its
+  // ancestor: a blur on an ancestor would become the frame of the chip's list, which is placed against the window.
+  return (
+    <div className="settings-veil" inert={behind}>
+      <div className="settings-glass" aria-hidden="true" onClick={onClose} />
+      {dialog}
+    </div>
   );
 }

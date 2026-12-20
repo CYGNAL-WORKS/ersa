@@ -106,8 +106,8 @@ async function openScreen() {
   render(createElement(App, { client: core.client }));
   await settle();
   await settle();
-  // The newest session shows at launch; New session for gamma opens the screen.
-  fireEvent.click(screen.getByRole("button", { name: "New session in gamma" }));
+  // The newest session shows at launch; New session opens the screen.
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
   return core;
 }
 
@@ -232,7 +232,7 @@ describe("adding a project from the new-session screen", () => {
     expect(chipValue()).toBe("Project: stranger");
     expect(rail.contains(document.activeElement)).toBe(false);
   });
-  it("lists the projects again when an add got no answer in time, so one Core added after all joins the rail", async () => {
+  it("lists the projects again when an add got no answer in time, so one Core added after all joins the list", async () => {
     const known = [project("alpha")];
     const core = await screenWith(known, fakeShell("D:/clones/stranger"), {
       "project.list": () => known,
@@ -248,7 +248,7 @@ describe("adding a project from the new-session screen", () => {
     await settle();
     await settle();
     expect(methods(core).filter((m) => m === "project.list").length).toBe(before + 1);
-    expect(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: /^stranger/ })).toBeTruthy();
+    expect(projectList()).toContain("p-new");
   });
 
   // verifies: FLOW-NEW-SESSION-R27
@@ -638,7 +638,6 @@ describe("the tree App draws in the rail", () => {
     expect(headings()).toEqual([
       ["alpha", 1],
       ["beta", 1],
-      ["gamma", 0],
     ]);
     // Every session is placed, so none sits at the end under no heading.
     const tree = screen.getByRole("region", { name: "Projects and sessions" });
@@ -848,7 +847,9 @@ describe("the workspace App starts a new session in", () => {
     await send("What does this do?");
     expect(JSON.stringify(paramsOf(core, "settings.set"))).toContain('"workspace":"root"');
 
-    fireEvent.click(screen.getByRole("button", { name: "New session in alpha" }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project:/ }));
+    fireEvent.click(screen.getByRole("option", { name: /alpha/ }));
     await settle();
     expect(worktree()?.checked).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /^Project:/ }));
@@ -945,7 +946,7 @@ describe("arranging the rail", () => {
   // verifies: FLOW-ORGANIZE-SESSIONS-R13
   it("groups as chosen in the arrange menu, which names the choice, and still does after Ersa reconnects to Core", async () => {
     const core = await open({ "session.list": () => [session("s1", "alpha", new Date(2026, 10, 1, 9).toISOString()), session("s2", "beta", new Date(2026, 10, 2, 9).toISOString())] });
-    expect(headings()).toEqual(["alpha", "beta", "gamma"]);
+    expect(headings()).toEqual(["alpha", "beta"]);
     fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
     expect(screen.getByRole("menuitem", { name: /^Group by/ }).textContent).toContain("Project");
     fireEvent.click(screen.getByRole("menuitem", { name: /^Group by/ }));
@@ -1048,7 +1049,7 @@ describe("arranging the rail", () => {
     reset();
     await settle();
     expect(sets(core).at(-1)).toEqual({ rail: { group_by: null, sort_by: null, show: null, collapsed: null, collapsed_started: null } });
-    expect(headings()).toEqual(["Pinned", "alpha", "beta", "gamma"]);
+    expect(headings()).toEqual(["Pinned", "beta"]);
     expect(toggle("beta").getAttribute("aria-expanded")).toBe("true");
     expect(tiles()).toEqual(["s1", "s2"]);
     fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
@@ -1147,10 +1148,10 @@ describe("arranging the rail", () => {
 
     cleanup();
 
-    // Every session archived: showing active ones, the rail says there are none, beside the projects' headings.
+    // Every session archived: showing active ones, the rail says there are none, and no project has a heading.
     await open({ "session.list": () => listed.map((s) => ({ ...s, archived: true })) });
     expect(within(rail()).getByText("No active sessions.")).toBeTruthy();
-    expect(headings()).toEqual(["alpha", "beta", "gamma"]);
+    expect(headings()).toEqual([]);
   });
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R21
@@ -1836,9 +1837,9 @@ describe("pinning a session from its tile", () => {
     await settle();
     expect(arranges(core)).toEqual([{ id: "s1", pinned: true }]);
     expect(groupOf("Fix the build")).toBe("Pinned");
-    // It leads the rail, before every project, and its project keeps its heading.
+    // It leads the rail, before every project; its project, with no other tile, has no heading.
     const headings = [...rail().querySelectorAll(".rail-heading-name")].map((el) => el.textContent);
-    expect(headings).toEqual(["Pinned", "alpha", "beta", "gamma"]);
+    expect(headings).toEqual(["Pinned", "beta"]);
     expect(groupOf("Write the notes")).toBe("beta");
 
     fireEvent.click(more("Fix the build"));
@@ -1934,7 +1935,9 @@ describe("pinning a session from its tile", () => {
       // Every element that had a place and moved slides from it; the Pinned heading is new, so it appears in place.
       const moved = after.filter((key) => key !== "pinned" && before.indexOf(key) !== after.indexOf(key));
       expect(moved).toContain("session:s2");
-      expect(slid.map((s) => s.slide).sort()).toEqual([...moved].sort());
+      expect(slid.flatMap((s) => s.slide ?? []).sort()).toEqual([...moved].sort());
+      // beta's heading, with no tile left beneath it, fades out where it sat (DESIGN.md: nothing pops out).
+      expect(slid.filter((s) => s.slide === undefined).map((s) => s.keyframes)).toEqual([[{ opacity: 1 }, { opacity: 0 }]]);
       const tile = slid.find((s) => s.slide === "session:s2");
       expect(tile?.keyframes).toEqual([{ transform: `translateY(${(before.indexOf("session:s2") - after.indexOf("session:s2")) * 10}px)` }, { transform: "none" }]);
       expect(tile?.options).toEqual({ duration: 240, easing: "ease-in-out" });
@@ -2044,7 +2047,7 @@ describe("the composer App draws when Core is lost", () => {
     // A host with a backend to run, so the box is available until Core is lost.
     const core = await screenWith([project("alpha")]);
     // Chosen with New session, the screen stays while Core is away.
-    fireEvent.click(screen.getByRole("button", { name: "New session in alpha" }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Rail" })).getByRole("button", { name: "New session" }));
     const message = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
     expect(screen.getByRole("region", { name: "New session" })).toBeTruthy();
     expect(message().disabled).toBe(false);

@@ -1,6 +1,6 @@
 # Ersa
 
-A desktop harness for running many agentic coding sessions at once, each in its own isolated workspace, on your machine or a remote one, by driving the vendor CLIs you already have (Claude Code, GitHub Copilot) instead of calling model APIs.
+A desktop harness for running many agentic coding sessions at once, each in its own isolated workspace, on your machine or a remote one, by driving the vendor CLIs you already have (Claude Code, Antigravity) instead of calling model APIs.
 
 ## Where things are
 

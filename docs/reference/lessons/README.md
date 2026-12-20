@@ -5,6 +5,7 @@ Lessons about areas Ersa hasn't built yet, drawn from earlier agent-harness work
 Version numbers say where a behavior was seen. One file per area:
 
 - `claude-code.md`: when changing how Ersa reads Claude Code's stream or session record: usage fields, models and efforts, listing and resuming, unfinished work.
+- `antigravity.md`: when writing PROTO-ANTIGRAVITY-ACP or building the Antigravity adapter.
 - `copilot.md`: when building the Copilot adapter.
 - `remote-hosts.md`: when building remote sessions.
 - `workspaces.md`: when changing how workspaces are created, removed, or reclaimed.

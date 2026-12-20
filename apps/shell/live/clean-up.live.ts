@@ -53,7 +53,7 @@ test("the list shows an unused branch ticked and a stray folder unticked, and on
   const { git, folder } = await projectWithSession(ersa);
   // A branch named as Ersa names its own, that no session uses, whose changes main already holds.
   git("branch", "ersa/left-behind", "main");
-  // A folder beside the session's, in the project's folder under the worktrees root, that no workspace names.
+  // A folder beside the session's, in the project's worktrees folder, that no workspace names.
   const stray = path.join(path.dirname(folder), "stray-folder");
   mkdirSync(stray);
   writeFileSync(path.join(stray, "notes.txt"), "something\n");

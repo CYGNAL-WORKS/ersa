@@ -68,6 +68,8 @@ export type StageAction =
   | { type: "resume" }
   /** Escape with the Resume list's search field empty, or its Cancel: what stands behind the list shows again. */
   | { type: "back" }
+  /** The settings page's Close, Escape in it, or a press on the veil around it: what stands behind it shows again. */
+  | { type: "closeSettings" }
   /** A session chosen on the Resume list is being brought in. */
   | { type: "bringingIn" }
   /** Core answered that bring-in: with the session to open, or with none when it refused (R35). */
@@ -133,6 +135,9 @@ export function stage(state: StageState, action: StageAction): StageState {
       // As Settings, and not while a session chosen on the list is still being brought in. Taken while the list shows,
       // it reads the list again.
       return isStarting(state) || state.bringingIn ? state : { ...state, page: "resume", resumes: state.resumes + 1 };
+    case "closeSettings":
+      // Behind the settings page is the session or the new-session screen, never another page: it took that page's place.
+      return state.page === "settings" ? { ...state, page: undefined } : state;
     case "back":
       // Behind the list is the session or the new-session screen, never another page: the list took that page's place.
       return state.page === "resume" && !state.bringingIn ? { ...state, page: undefined } : state;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Section, Session } from "../protocol/core-api.gen";
+import { DEFAULT_ARRANGEMENT } from "./arrangement";
 import { type Tree, type TreeArrangement, collapsedOf, dateGroupOf, treeOf } from "./tree";
 
 const project = (id: string): Project => ({ id, host_id: "local", path: `D:\\${id}`, name: id, vcs: "git", trusted: true });
@@ -37,7 +38,6 @@ describe("the rail's tree", () => {
     expect(byGroup(tree)).toEqual([
       ["ersa", ["new", "mid", "old"]],
       ["engine", ["engine"]],
-      ["notes", []],
     ]);
     expect(tree.loose).toEqual([]);
   });
@@ -47,23 +47,28 @@ describe("the rail's tree", () => {
     const tree = treeOf(projects, workspaces, [...archived, { ...session("lost", "w-gone", "2026-11-01T13:00:00.000Z"), archived: true }]);
     expect(byGroup(tree)).toEqual([
       ["ersa", ["new", "old"]],
-      ["engine", []],
-      ["notes", []],
     ]);
     expect(tree.loose).toEqual([]);
   });
 
   it("keeps the projects in the order Core lists them, whatever their sessions", () => {
     const reversed = [...projects].reverse();
-    expect(treeOf(reversed, workspaces, sessions).groups.map((g) => g.key)).toEqual(["notes", "engine", "ersa"]);
+    expect(treeOf(reversed, workspaces, sessions).groups.map((g) => g.key)).toEqual(["engine", "ersa"]);
   });
 
-  it("keeps a project with no sessions, and every project before the sessions are read", () => {
-    expect(treeOf(projects, workspaces, []).groups.map((g) => [g.key, g.sessions.length])).toEqual([
-      ["ersa", 0],
-      ["engine", 0],
-      ["notes", 0],
+  it("leaves out a project with no tiles beneath it, in every filter: no sessions, or only pinned ones", () => {
+    expect(treeOf(projects, workspaces, []).groups).toEqual([]);
+    const pinnedOnly = sessions.map((s) => (s.id === "engine" ? { ...s, pinned: true } : s));
+    expect(treeOf(projects, workspaces, pinnedOnly).groups.map((g) => g.key)).toEqual(["ersa"]);
+  });
+
+  it("keeps the heading of a project whose workspaces could not be read, to say so, with its sessions at the end", () => {
+    const tree = treeOf(projects, { "w-engine": { project_id: "engine" } }, sessions, { ...DEFAULT_ARRANGEMENT, now: new Date(), unread: new Set(["ersa"]) });
+    expect(byGroup(tree)).toEqual([
+      ["ersa", []],
+      ["engine", ["engine"]],
     ]);
+    expect(ids(tree.loose)).toEqual(["new", "mid", "old"]);
   });
 
   it("puts a session whose project it can't tell at the end, newest first, rather than drop it", () => {
@@ -91,7 +96,6 @@ describe("the rail's tree", () => {
     expect(byGroup(tree)).toEqual([
       ["ersa", ["new"]],
       ["engine", ["engine"]],
-      ["notes", []],
     ]);
     expect(tree.loose).toEqual([]);
     // Pinning changes neither its project nor its section: unpinned, a session is back under its project.
@@ -167,8 +171,8 @@ describe("the rail's tree as the user arranges it", () => {
       pinned(session("pinned-live", "w-engine", at(4))),
     ];
     const arranged = (show: "active" | "archived" | "all") => treeOf(projects, workspaces, sessions, { groupBy: "project", sortBy: "created", show, now });
-    expect([ids(arranged("active").pinned), byGroup(arranged("active"))]).toEqual([["pinned-live"], [["ersa", ["live"]], ["engine", []]]]);
-    // Showing archived or all, only projects with sessions shown have a heading (LAY-SHELL, Projects).
+    expect([ids(arranged("active").pinned), byGroup(arranged("active"))]).toEqual([["pinned-live"], [["ersa", ["live"]]]]);
+    // Only projects with sessions shown have a heading, whatever the filter (LAY-SHELL, Projects).
     expect([ids(arranged("archived").pinned), byGroup(arranged("archived"))]).toEqual([["pinned-gone"], [["ersa", ["gone"]]]]);
     expect([ids(arranged("all").pinned), byGroup(arranged("all"))]).toEqual([["pinned-live", "pinned-gone"], [["ersa", ["gone", "live"]]]]);
   });
@@ -363,7 +367,6 @@ describe("the tiles beneath a tile", () => {
     // lead keeps its place by its own date created, after other, though its started sessions are newer.
     expect(byGroup(tree)).toEqual([
       ["ersa", ["other", "lead"]],
-      ["engine", []],
     ]);
     expect(beneath(tree)).toEqual({ lead: ["second", "first"] });
   });

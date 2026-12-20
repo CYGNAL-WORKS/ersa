@@ -29,8 +29,8 @@ test("Archive inactive sessions is changed on the settings page and kept", async
   await expect(chip(page)).not.toHaveAttribute("aria-busy", "true");
   await ersa.shot("changed");
 
-  // Left for New session and opened again, it shows the value kept.
-  await rail(page).getByRole("button", { name: "New session" }).first().click();
+  // Closed and opened again, it shows the value kept.
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toHaveCount(0);
   await openSettings(page);
   await expect(chip(page)).toHaveAccessibleName("Archive inactive sessions: 7 days");

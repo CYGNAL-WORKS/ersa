@@ -139,7 +139,8 @@ const box = (name: string) => within(list()).getByRole("checkbox", { name }) as 
 /** All an item says beneath its name. */
 const said = (name: string) => box(name).closest("label")!.textContent ?? "";
 const cleanUpButton = () => within(list()).getByRole("button", { name: "Clean up…" }) as HTMLButtonElement;
-const question = () => screen.queryByRole("dialog");
+// The clean-up question, over the settings page, which is a dialog too.
+const question = () => document.querySelector<HTMLElement>(".dialog");
 
 describe("the list", () => {
   // verifies: FLOW-CLEAN-UP-R16
