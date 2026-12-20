@@ -168,6 +168,16 @@
   position-try-fallbacks: none;
 }
 
+/* A region standing in for the window beneath the title bar's band, for the settings page's veil: the veil, fixed to
+   the window, is fixed to this region instead, and nothing of it reaches past it. As tall as the dialog grows. */
+.gallery-settings-window {
+  position: relative;
+  height: var(--size-settings-height);
+  overflow: hidden;
+  contain: paint;
+  background: var(--material-wash);
+}
+
 /* A region standing in for the window beside the rail: the stage on the canvas, and the workbench at its right. */
 .gallery-workbench {
   display: flex;

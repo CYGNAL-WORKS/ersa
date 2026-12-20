@@ -93,7 +93,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Worktree checkbox**: the checkbox in the session controls, labeled Worktree, that gives a new session an isolated workspace of its own. Unchecked, the session runs in the root workspace. "Worktree" is the label; the thing it makes is an isolated workspace.
 - **Sessions page**: what the transcript area shows after View all: every session in one list, active or archived, with search. Choosing one opens it.
 - **Resume list**: what the transcript area shows after Resume a session is chosen in the title bar's File menu: the backend-only sessions of the user's projects, newest first, with search. Choosing one brings it in and opens it. The same act as resuming a session from the list in the backend's own apps.
-- **Settings page**: what the transcript area shows after Settings is chosen from its menu: Ersa's settings, in sections. Storage is the first.
+- **Settings page**: the dialog over the window that Settings in the title bar's File menu opens: Ersa's settings, in sections. Storage is the first.
 - **Clean up**: the list under Storage of what Ersa can remove and removes only once the user approves: the folders of sessions gone unused, the folders kept after archiving and the leftovers that hold unsaved work, branches no session uses, and folders Ersa can't identify.
 - **New-session screen**: what the transcript area shows while no session is active: the composer and the session controls, ready for the first message, which starts the session.
 - **Workbench**: the right-hand area holding panes.
