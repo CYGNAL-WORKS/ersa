@@ -109,7 +109,7 @@ The public interfaces the tests sit at, one line each: what each catches and wha
 
 ## Planning on this branch
 
-Each brief whose Built so far this ticket changes, and each brief change a Changes line promises for this ticket's branch, or "None". The ticket's session writes it before it opens the pull request.
+Each brief change a Changes line promises for this ticket's branch, or "None". The ticket's session writes it before it opens the pull request.
 
 ## Blocked by
 

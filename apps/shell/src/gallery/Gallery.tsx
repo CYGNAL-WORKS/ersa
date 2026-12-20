@@ -213,7 +213,10 @@ const pointerPair: Session[] = [
   session("p2", "The one in question", "2026-11-01T09:00:00Z", { state: "running", pending: [], cost_usd_total: 0.82, ...ring }),
 ];
 
-/** The rail's tree: ersa here with its sessions, a project on another machine with two, and two without any. */
+/**
+ * The rail's tree: ersa here with its sessions, a project on another machine with two, and stranger, not trusted, with
+ * one; engine, without any, has no heading (LAY-SHELL, Projects).
+ */
 const treeProjects: Project[] = [
   projects[0]!,
   { id: "p5", host_id: "devbox", path: "/home/me/runner", name: "runner", vcs: "git", trusted: true },
@@ -221,11 +224,12 @@ const treeProjects: Project[] = [
   projects[3]!,
 ];
 const treeWorkspaces = { w1: { project_id: "p1" }, "w-dev": { project_id: "p5" } };
+const strangerSession: Session = { ...session("s-p4", "Read the readme", "2026-11-01T08:00:00Z", { state: "idle", pending: [] }), workspace_id: "w-p4" };
 const treeSessions = sessions.map((s) => (s.id === "s4" || s.id === "s5" ? { ...s, workspace_id: "w-dev" } : s));
 const tree: Parameters<typeof RailTree>[0] = {
   projects: { state: "ready", projects: treeProjects },
-  sessions: { state: "ready", sessions: treeSessions },
-  workspaces: treeWorkspaces,
+  sessions: { state: "ready", sessions: [...treeSessions, strangerSession] },
+  workspaces: { ...treeWorkspaces, "w-p4": { project_id: "p4" } },
   activeId: "s2",
   onSelect: () => {},
   // The last call a heading made, kept on the page where the gallery test reads it; nothing shows it.
@@ -309,6 +313,8 @@ const cleanUp = (more: Partial<CleanUpView> = {}, props: Partial<Parameters<type
 // The archive setting's states, with nothing to clean up beneath it.
 const settingsPage = {
   onArchive: noop,
+  onClose: noop,
+  inline: true,
   cleanUp: cleanUpView({ list: { state: "ready", items: [], unread: [] }, ticked: new Set() }),
   onCleanUp: cleanUpActions,
   names: cleanUpNames,
@@ -389,7 +395,8 @@ const ersaOnly: Parameters<typeof RailTree>[0] = {
   projects: { state: "ready", projects: [projects[0]!] },
   sessions: { state: "ready", sessions: treeSessions.filter((s) => s.workspace_id === "w1") },
 };
-const strangerOnly: Parameters<typeof RailTree>[0] = { ...tree, projects: { state: "ready", projects: [projects[3]!] }, sessions: { state: "ready", sessions: [] } };
+/** A project not trusted, with its one session. */
+const strangerOnly: Parameters<typeof RailTree>[0] = { ...tree, projects: { state: "ready", projects: [projects[3]!] }, sessions: { state: "ready", sessions: [strangerSession] }, activeId: undefined };
 /** A resting tile above each forced one, so the two read apart in the screenshot. */
 const pairOnly: Parameters<typeof RailTree>[0] = { ...ersaOnly, sessions: { state: "ready", sessions: pointerPair }, activeId: undefined };
 /** p1 finished a turn while p2 was active, so Core reports it unseen (LAY-SHELL, Unseen). */
@@ -1100,6 +1107,13 @@ function FirstSend({ held, row = { step: "session" } }: { held?: number; row?: S
 
 /** Room beneath a specimen for a chip's open choices, which lie over what follows. */
 const room = (node: ReactNode) => <div className="gallery-room">{node}</div>;
+/** A region standing in for the window, holding what the settings page's veil lies over, with the page over it. */
+const settingsOver = (behind: ReactNode, page: ReactNode) => (
+  <div className="gallery-settings-window">
+    {behind}
+    {page}
+  </div>
+);
 /** Room beneath for the arrange menu, open. */
 const arrangeRoom = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** The workbench open at the right of a region standing in for the window beside the rail, in a resize edge's state. */
@@ -1782,6 +1796,7 @@ const entries: Entry[] = [
     name: "SettingsPage",
     wide: true,
     states: [
+      ["Over the window, veiled and slightly blurred", settingsOver(<SessionsPage {...sessionsPage} />, <SettingsPage archive={{ state: "ready", value: undefined }} {...settingsPage} veiled />)],
       ["Never, at rest", <SettingsPage archive={{ state: "ready", value: undefined }} {...settingsPage} />],
       ["With the Clean up list", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} cleanUp={cleanUpView()} now={galleryNow} />],
       ["After 7 days", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} />],
@@ -1790,6 +1805,8 @@ const entries: Entry[] = [
       ["The chip, pressed", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceChip="pressed" />],
       ["The chip, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceChip="focus" />],
       ["The chosen section name, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceSection="focus" />],
+      ["Close, pointer over it", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceClose="hover" />],
+      ["Close, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceClose="focus" />],
       ["Loading", <SettingsPage archive={{ state: "loading" }} {...settingsPage} />],
       ["Can't be read", <SettingsPage archive={{ state: "error", message: "The settings file is damaged." }} {...settingsPage} />],
       ["Changing, keyboard focus on it", <SettingsPage archive={{ state: "ready", value: 14 }} changing={{ state: "sending" }} {...settingsPage} forceChip="focus" />],
@@ -2034,11 +2051,9 @@ const entries: Entry[] = [
     wide: true,
     states: [
       ["Default", <Titled />],
-      ["Hover", <Titled force="hover" />],
       ["Focus", <Titled force="focus" />],
       ["Core not connected", <Titled disabled />],
       ["Editing", <Titled initialDraft={draft} />],
-      ["Editing, hover", <Titled initialDraft={draft} force="hover" />],
       ["Editing, focus", <Titled initialDraft={draft} force="focus" />],
       ["Blank", <Titled initialDraft="" force="focus" />],
       ["Saving", <Titled initialDraft={draft} renaming={{ state: "sending" }} />],

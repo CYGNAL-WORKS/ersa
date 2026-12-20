@@ -936,3 +936,42 @@ async fn a_start_that_fails_while_nobody_reads_lets_its_view_go() {
     let again = s.client.result("session.subscribe", again).await;
     assert_ne!(again["view"], opened["view"], "{again:#}");
 }
+
+// -- The path a workspace was made at (PROTO-CORE-API-R195) ----------------
+
+/// A workspace keeps the path it was made at whatever `workspaces.root`
+/// says later: one made with the root unset, in the project's own
+/// `.ersa/worktrees`, is listed and put back there after the root is set,
+/// while a new one goes under the root; one made under the root keeps its
+/// path once the root is unset again.
+// verifies: PROTO-CORE-API-R195
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workspace_keeps_its_path_when_the_root_changes() {
+    let mut s = setup().await;
+    let set_root = |root: Value| json!({ "patch": { "workspaces": { "root": root } } });
+    s.unset_root().await;
+    let inside = s.workspace().await;
+    let expected = s.own_worktrees().join(id(&inside));
+    assert_eq!(folder(&inside), expected);
+    let session = s.stopped_session(&inside).await;
+
+    let root = s.core.dir.path().join("worktrees");
+    let root_text = json!(root.display().to_string());
+    s.client.result("settings.set", set_root(root_text)).await;
+    assert_eq!(s.listed(&inside).await["path"], inside["path"]);
+    let under = s.workspace().await;
+    let name = s.project["name"].as_str().unwrap();
+    assert_eq!(folder(&under), root.join(name).join(id(&under)));
+
+    s.put_away(&inside).await.expect("put away");
+    assert!(!expected.exists());
+    s.client
+        .result("session.resume", json!({ "id": session }))
+        .await;
+    assert_back(&mut s, &inside).await;
+    assert_eq!(last_started_in(&s), inside["path"].as_str().unwrap());
+
+    s.unset_root().await;
+    assert_eq!(s.listed(&under).await["path"], under["path"]);
+    assert_eq!(s.listed(&inside).await["path"], inside["path"]);
+}

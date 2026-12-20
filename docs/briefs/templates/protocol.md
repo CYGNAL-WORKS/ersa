@@ -48,7 +48,3 @@ What a conforming implementation must pass. Recorded fixtures live beside the sc
 ## Out of scope
 
 ## Open questions
-
-## Changes
-
-- YYYY-MM-DD: created.

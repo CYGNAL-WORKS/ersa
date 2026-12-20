@@ -19,8 +19,3 @@ The user adds a pack source (a folder, a network share, or a URL). Ersa lists th
 - Whether applying a pack modifies tracked files in the repository (visible to teammates) or only local configuration.
 - Verification of packs from HTTP sources.
 - How a pack expresses something only one backend supports.
-
-## Changes
-
-- 2026-10-31: pack is a neutral definition rendered per backend.
-- 2026-10-31: created as draft.

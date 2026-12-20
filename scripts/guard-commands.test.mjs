@@ -65,8 +65,11 @@ test("refuses npx and an online package install, and says what to run instead", 
   }
 });
 
-test("refuses a command that sets the owner's variable for his real Claude Code, in any shell, quoted or in a heredoc", () => {
-  for (const c of [
+// Each backend has its own word under one reserved prefix.
+const OWNER_WORDS = ["ERSA_OWNER_ALLOWS_REAL_CLAUDE", "ERSA_OWNER_ALLOWS_REAL_ANTIGRAVITY"];
+
+test("refuses a command that sets the owner's variable for a real backend, in any shell, quoted or in a heredoc", () => {
+  for (const word of OWNER_WORDS) for (const raw of [
     "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1 pnpm exec playwright test live/shelf.live.ts",
     "export ERSA_OWNER_ALLOWS_REAL_CLAUDE=1",
     "ERSA_OWNER_ALLOWS_REAL_CLAUDE=1; export ERSA_OWNER_ALLOWS_REAL_CLAUDE",
@@ -92,12 +95,13 @@ test("refuses a command that sets the owner's variable for his real Claude Code,
     "node -e 'process.env[\"ERSA_OWNER_ALLOWS_REAL_CLAUDE\"] = \"1\"'",
     "node -e \"spawnSync('x', { env: { ...process.env, ERSA_OWNER_ALLOWS_REAL_CLAUDE: '1' } })\"",
   ]) {
-    assert.match(refusal(c) ?? "", /sets ERSA_OWNER_ALLOWS_REAL_CLAUDE, which only the owner sets.*search for the name alone.*git commit -F <file>/, c);
+    const c = raw.replaceAll("ERSA_OWNER_ALLOWS_REAL_CLAUDE", word);
+    assert.match(refusal(c) ?? "", new RegExp(`sets ${word}, which only the owner sets.*for one run on the real backend.*search for the name alone.*git commit -F <file>`), c);
   }
 });
 
-test("allows a command that only names the owner's variable, reads it, or names a longer one", () => {
-  for (const c of [
+test("allows a command that only names the owner's variable, reads it, or names one outside the prefix", () => {
+  for (const word of OWNER_WORDS) for (const raw of [
     'grep -rn "ERSA_OWNER_ALLOWS_REAL_CLAUDE" apps/shell/live',
     "rg ERSA_OWNER_ALLOWS_REAL_CLAUDE docs",
     "git log -S ERSA_OWNER_ALLOWS_REAL_CLAUDE --oneline",
@@ -108,8 +112,9 @@ test("allows a command that only names the owner's variable, reads it, or names 
     'test "$ERSA_OWNER_ALLOWS_REAL_CLAUDE" == 1',
     "Get-ChildItem env:ERSA_OWNER_ALLOWS_REAL_CLAUDE",
     "node -e \"console.log(process.env.ERSA_OWNER_ALLOWS_REAL_CLAUDE === '1')\"",
-    "echo ERSA_OWNER_ALLOWS_REAL_CLAUDE_NOT=1",
+    "echo ERSA_OWNER_ALLOWS_REALLY=1",
   ]) {
+    const c = raw.replaceAll("ERSA_OWNER_ALLOWS_REAL_CLAUDE", word);
     assert.equal(refusal(c), null, c);
   }
 });

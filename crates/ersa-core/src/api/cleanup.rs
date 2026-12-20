@@ -6,7 +6,7 @@
 //! An item is one of four kinds (FLOW-CLEAN-UP-R11): the folder of a
 //! workspace whose sessions are all archived or all inactive, a leftover
 //! workspace as the sweep judges one, an `ersa/…` branch nothing uses, and
-//! a folder under the worktrees root nothing names. Its `id` says which
+//! a folder in a project's worktrees folder nothing names. Its `id` says which
 //! thing it is, never which kind, so `cleanup.inspect` judges it again as
 //! it is now: a workspace whose sessions are all deleted turns from a
 //! `workspace` into a `leftover` and keeps its id.
@@ -171,13 +171,14 @@ pub(super) async fn inspect_held(core: &Core, id: &str) -> Result<CleanupInspect
     if let Some(rest) = id.strip_prefix(FOLDER_ID) {
         let (project_id, name) = rest.split_once(':').ok_or_else(gone)?;
         let project = world.project(project_id).ok_or_else(gone)?;
-        let root = worktrees_root(core).await?.ok_or_else(gone)?;
-        let sharing = leftover::sharing_folder(&world.projects, &root, &project.name);
+        let stored = core.store.settings().await?;
+        let folder = worktrees_folder(&stored, project).await?.ok_or_else(gone)?;
+        let root = settings::workspaces_root(&stored);
+        let sharing = leftover::sharing_folder(&world.projects, root.as_deref(), project);
         let mut surveys = Vec::new();
         for project in sharing.iter().filter(|p| p.vcs == Vcs::Git) {
             surveys.push(survey(core, project).await?);
         }
-        let folder = root.join(&project.name);
         let names = workspace::real_folders_in(&folder).await?;
         if !names.iter().any(|n| n == name) {
             return Err(gone());
@@ -565,9 +566,9 @@ fn checked_out(survey: &Survey) -> HashSet<String> {
         .collect()
 }
 
-/// The `folder` items: each real folder in a project's folder under the
-/// worktrees root that no workspace and no git worktree record names, and
-/// the projects whose folder could not be read.
+/// The `folder` items: each real folder in a project's worktrees folder
+/// that no workspace and no git worktree record names, and the projects
+/// whose folder could not be read.
 async fn folder_items(
     core: &Core,
     world: &World,
@@ -587,24 +588,35 @@ async fn folder_items(
             })
             .collect()
     };
-    let root = match worktrees_root(core).await {
-        Ok(Some(root)) => root,
-        Ok(None) => return (items, unread),
-        Err(e) => return (items, read_all(e)),
+    let stored = match core.store.settings().await {
+        Ok(stored) => stored,
+        Err(e) => return (items, read_all(e.into())),
     };
+    let root = settings::workspaces_root(&stored);
     let named = match world.workspace_keys().await {
         Ok(named) => named,
         Err(e) => return (items, read_all(e)),
     };
     let mut done: HashSet<String> = HashSet::new();
     for project in world.git_projects() {
-        let folder = root.join(&project.name);
+        let folder = match worktrees_folder(&stored, project).await {
+            Ok(Some(folder)) => folder,
+            // Not there, so nothing is in it.
+            Ok(None) => continue,
+            Err(e) => {
+                unread.push(CleanupUnread {
+                    project_id: project.id.clone(),
+                    message: e.0.message,
+                });
+                continue;
+            }
+        };
         if !done.insert(platform::path_key(&folder.display().to_string())) {
             continue;
         }
         // Every git project sharing the folder must have been read: a
         // record of any of them may name a folder there.
-        let sharing = leftover::sharing_folder(&world.projects, &root, &project.name);
+        let sharing = leftover::sharing_folder(&world.projects, root.as_deref(), project);
         let read: Option<Vec<Survey>> = sharing
             .iter()
             .filter(|p| p.vcs == Vcs::Git)
@@ -668,11 +680,18 @@ async fn unidentified(
     Ok(true)
 }
 
-/// The worktrees root, as `workspace.create` makes workspaces under it;
-/// `None` when it does not exist, so nothing is in it.
-pub(super) async fn worktrees_root(core: &Core) -> Result<Option<PathBuf>, ApiError> {
-    let root = settings::workspaces_root(&core.store.settings().await?, &core.config.data_dir);
-    Ok(workspace::canonical_folder(root).await?)
+/// `project`'s worktrees folder as `stored` settings place it, its base
+/// canonical as `workspace.create` makes it, so its paths match those
+/// stored; `None` when the base does not exist, so nothing is in it. The
+/// rest of the way is never followed through a link, since what one leads
+/// to is outside every worktrees folder (FLOW-CLEAN-UP-R14): `None` then
+/// too.
+pub(super) async fn worktrees_folder(
+    stored: &serde_json::Map<String, serde_json::Value>,
+    project: &Project,
+) -> Result<Option<PathBuf>, ApiError> {
+    let folder = settings::worktrees_folder(stored, &project.path, &project.name);
+    Ok(workspace::worktrees_folder_at(folder.base, folder.within).await?)
 }
 
 /// What the list reads of `project`'s repository, its git calls given 10

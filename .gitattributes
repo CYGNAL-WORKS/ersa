@@ -9,3 +9,6 @@
 docs/briefs/*.md merge=union
 docs/MANIFEST.md merge=union
 docs/adr/README.md merge=union
+
+# A brief's changes file takes lines from parallel branches the same way.
+docs/briefs/changes/*.md merge=union

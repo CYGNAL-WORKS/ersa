@@ -812,20 +812,30 @@ impl SessionManager {
             .await
             .is_ok_and(|s| matches!(&*s, Started::Ready(_)));
         if running {
-            // In tests, a backend ready and its start not yet projected.
-            self.holds.stop(Point::StartProjecting).await;
-            // Every line of its start projected too, so what the backend
-            // said as it started (the id it named the session by, for one
-            // that names its own) is Core's before the next step asks.
-            let target = live.sink.next_index();
-            let mut progress = live.progress.clone();
-            let _ = progress.wait_for(|p| p.lines >= target).await;
+            // Every line of its start projected too, so the id the backend
+            // named the session by is Core's before the next step asks.
+            self.caught_up(&live).await;
             return Ok(());
         }
         // The run ends just after a failed start: answered once it has, so
         // the failure's reason is known, as `session.send` answers one.
         let _ = wait_finished(&live, self.limits.stop).await;
         Err(handle.not_running())
+    }
+
+    /// Waits until the pipeline has projected every line `live`'s backend
+    /// has written so far. What the session's listing shows of them is then
+    /// stored too, above all the id a backend that names its sessions
+    /// itself announced as it started, which the pipeline writes after the
+    /// view shows the line and before it counts the line projected
+    /// (PROTO-CORE-API-R196). A pipeline that has ended counts as done.
+    async fn caught_up(&self, live: &Live) {
+        // In tests, a request that has its session, and the lines so far
+        // not yet projected.
+        self.holds.stop(Point::StartProjecting).await;
+        let target = live.sink.next_index();
+        let mut progress = live.progress.clone();
+        let _ = progress.wait_for(|p| p.lines >= target).await;
     }
 
     /// Whether session `id`'s backend is running: started and ready.
@@ -1057,8 +1067,10 @@ impl SessionManager {
             // PROTO-CORE-API-R51): its id was chosen and stored before it
             // started, so there is a session to name already.
             let session = live.wait_ready().await?;
-            // Read once ready: a backend without host-chosen ids names the
-            // session as it starts.
+            // Read once ready and its start's lines are projected: a
+            // backend without host-chosen ids names the session as it
+            // starts (PROTO-CORE-API-R196).
+            self.caught_up(&live).await;
             let backend_id = handle.row()?.backend_session_id.ok_or_else(unnamed)?;
             // The projector's count of the titles the stream announced, the
             // one tally of them, tells whether the backend's own word on the
@@ -2173,6 +2185,7 @@ mod tests {
             tiles: manager.tiles.clone(),
             adapter: Arc::clone(&adapter) as Arc<dyn Adapter>,
             transport: Arc::new(ersa_adapter::LocalTransport),
+            holds: Holds::default(),
         }));
 
         // Held on a thread of its own, the session's title cannot be
@@ -2240,6 +2253,7 @@ mod tests {
             tiles: manager.tiles.clone(),
             adapter: Arc::clone(&adapter) as Arc<dyn Adapter>,
             transport: Arc::new(ersa_adapter::LocalTransport),
+            holds: Holds::default(),
         }));
 
         // What a client reads: the raw log's lines, and the last event

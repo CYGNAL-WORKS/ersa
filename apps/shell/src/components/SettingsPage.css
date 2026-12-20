@@ -1,21 +1,98 @@
-/* The settings page (docs/design/SETTINGS.md). Its frame, heading and the look of a section name are Page.css's. */
+/* The settings page (docs/design/SETTINGS.md): a dialog over the window, as Claude Desktop's settings are. The look of
+   a section name is Page.css's. */
 
-.settings-page-column {
-  gap: var(--space-xl);
+/* The veil: from beneath the title bar, which stays in reach, to the window's foot, over the rail, the stage and the
+   workbench, and after them in the window. It has no stacking order of its own, so the title bar and its menus lie
+   over it and a question over the window lies over everything. It fades in over motion-settle. */
+.settings-veil {
+  position: fixed;
+  inset: var(--size-title-bar) 0 0;
+  /* One cell, as large as Desktop's dialog at most and smaller when the window is, centered; the dialog fills it. */
+  display: grid;
+  grid-template-columns: minmax(0, var(--size-settings));
+  grid-template-rows: minmax(0, var(--size-settings-height));
+  place-content: center;
+  padding: var(--space-xxl);
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
 }
 
-/* The section names, as wide as the longest of them, and the chosen section beside them. */
+/* The glass behind the dialog: the window veiled with the canvas and slightly blurred. A press on it closes the page. */
+.settings-glass {
+  position: absolute;
+  inset: 0;
+  background: var(--material-scrim);
+  backdrop-filter: blur(var(--blur-backdrop));
+}
+
+/* The dialog: filling the veil's cell, on the tile's material with a line edge, its head above the
+   section names and the chosen section. */
+.settings-page {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--material-tile);
+  border: var(--line-hairline) solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-transient);
+  color: var(--color-ink);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+}
+
+/* The gallery draws it in place, as tall as what it holds. */
+.settings-page[data-inline] {
+  max-width: var(--size-settings);
+}
+
+/* "Settings" and Close, above a hairline rule. */
+.settings-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg);
+  border-bottom: var(--line-hairline) solid var(--color-line);
+}
+
+.settings-page-heading {
+  margin: 0;
+  font-family: var(--type-heading-family);
+  font-size: var(--type-heading-size);
+  font-weight: var(--type-heading-weight);
+  line-height: var(--type-heading-leading);
+}
+
+/* The section names in their column, a hairline rule between it and the chosen section, which scrolls on its own. */
 .settings-page-body {
+  flex: 1 1 auto;
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-xxl);
-  align-items: start;
+  grid-template-columns: var(--size-settings-nav) minmax(0, 1fr);
+  min-height: 0;
 }
 
 .settings-page-sections {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
+  padding: var(--space-md);
+  border-right: var(--line-hairline) solid var(--color-line);
+}
+
+/* A section name: its icon, then its name. */
+.settings-page-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.settings-page-content {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-md) var(--space-xl) var(--space-xl);
 }
 
 .settings-section {
@@ -24,16 +101,17 @@
   min-width: 0;
 }
 
-/* A project heading's look (RAIL.md), as tall as a section name so their text lines up. */
+/* The section's heading in ui at the heading weight in ink, as Desktop's, as tall as a section name so their text
+   lines up. */
 .settings-section-heading {
   display: flex;
   align-items: center;
   height: var(--size-control);
   margin: 0;
-  color: var(--color-ink-muted);
-  font-size: var(--type-ui-small-size);
+  color: var(--color-ink);
+  font-size: var(--type-ui-size);
   font-weight: var(--type-heading-weight);
-  line-height: var(--type-ui-small-leading);
+  line-height: var(--type-ui-leading);
 }
 
 .setting {

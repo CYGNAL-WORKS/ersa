@@ -37,8 +37,9 @@ const OUTBOUND_QUEUE: usize = 256;
 const QUEUED_PER_CONNECTION: usize = 1024;
 
 /// How long a `session.stop` waits with none of the requests queued before
-/// it on its session answered before it starts stopping anyway.
-const STOP_OVERTAKE: Duration = Duration::from_secs(5);
+/// it on its session answered before it starts stopping anyway: this many
+/// waits of a second ([`stop_overtake`]).
+const STOP_OVERTAKE_SECONDS: u32 = 5;
 
 /// After Core decides to close a connection, how long it still tries to
 /// write what is queued, the response to the request in hand included.
@@ -442,7 +443,7 @@ async fn serve_connection(core: Arc<Core>, stream: BoxStream) {
                                     // This task holds a sender, so the
                                     // count never closes.
                                     Ok(()) = moved.changed() => {}
-                                    () = tokio::time::sleep(STOP_OVERTAKE) => {
+                                    () = stop_overtake() => {
                                         core.sessions.request_stop(session);
                                         break;
                                     }
@@ -528,6 +529,16 @@ async fn serve_connection(core: Arc<Core>, stream: BoxStream) {
     }
     if shutdown_after {
         core.request_shutdown();
+    }
+}
+
+/// Waits out a stop's grace a second at a time, so time in which Core could
+/// not run (the computer slept, the machine stalled) uses up one second of it
+/// at most. One long sleep would be over the moment Core runs again, before
+/// the request in hand had a chance to be answered.
+async fn stop_overtake() {
+    for _ in 0..STOP_OVERTAKE_SECONDS {
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
 

@@ -224,8 +224,8 @@ async fn branch_item(
 }
 
 /// A `folder` item. Judged again in the turns of every project whose
-/// workspaces go in the same folder under the worktrees root, so none adds a
-/// worktree there meanwhile; then deleted with the tries every removal of a
+/// workspaces go in the same worktrees folder, so none adds a worktree
+/// there meanwhile; then deleted with the tries every removal of a
 /// folder makes, the turns let go, since no worktree is in it.
 async fn folder_item(core: &Core, id: &str, token: &str, discard: bool) -> Result<(), ApiError> {
     let turns = sharing_turns(core, id).await?;
@@ -248,9 +248,9 @@ async fn folder_item(core: &Core, id: &str, token: &str, discard: bool) -> Resul
     Ok(())
 }
 
-/// The turns of every project whose workspaces go in the same folder under
-/// the worktrees root as the folder item `id`'s project, taken in the order
-/// of their ids, as the sweep takes them to tidy that folder.
+/// The turns of every project whose workspaces go in the same worktrees
+/// folder as the folder item `id`'s project, taken in the order of their
+/// ids, as the sweep takes them to tidy that folder.
 async fn sharing_turns(core: &Core, id: &str) -> Result<Vec<Box<dyn Send>>, ApiError> {
     let rest = id.strip_prefix(FOLDER_ID).ok_or_else(|| gone(id))?;
     let (project_id, _) = rest.split_once(':').ok_or_else(|| gone(id))?;
@@ -259,9 +259,9 @@ async fn sharing_turns(core: &Core, id: &str) -> Result<Vec<Box<dyn Send>>, ApiE
         .iter()
         .find(|p| p.id == project_id)
         .ok_or_else(|| gone(id))?;
-    let root = settings::workspaces_root(&core.store.settings().await?, &core.config.data_dir);
+    let root = settings::workspaces_root(&core.store.settings().await?);
     let mut turns = Vec::new();
-    for other in leftover::sharing_folder(&projects, &root, &project.name) {
+    for other in leftover::sharing_folder(&projects, root.as_deref(), project) {
         let asked = handlers::turns_of(core, &other.id);
         turns.push(asked.turn().await?);
     }

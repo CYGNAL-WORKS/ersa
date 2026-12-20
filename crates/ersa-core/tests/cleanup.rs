@@ -1043,3 +1043,27 @@ async fn a_dormant_session_its_backend_never_named_keeps_its_workspace_off_the_l
         .await;
     assert_eq!(kind(&error), "not_found", "{error}");
 }
+
+/// With `workspaces.root` unset, the folders the list looks in are the
+/// project's own worktrees folder, `.ersa/worktrees` in its folder: a
+/// folder there nothing names is listed; the project's other folders,
+/// `.ersa`'s other folders and a workspace's folder are not.
+// verifies: FLOW-CLEAN-UP-R11
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_root_set_the_list_looks_in_the_projects_own_worktrees_folder() {
+    let (mut s, _clock) = listing().await;
+    s.unset_root().await;
+    let project = s.project["id"].as_str().unwrap().to_string();
+    let workspace = s.workspace().await;
+    assert!(folder(&workspace).starts_with(s.own_worktrees()));
+    let here = s.own_worktrees();
+    std::fs::create_dir_all(here.join("stray").join("deep")).unwrap();
+    std::fs::create_dir_all(s.repo.join("elsewhere")).unwrap();
+    std::fs::create_dir_all(s.repo.join(".ersa").join("attachments").join("x")).unwrap();
+
+    let listed = list(&mut s, 30).await;
+    let stray = format!("f:{project}:stray");
+    assert_eq!(ids(&listed, "folder"), vec![stray.clone()], "{listed}");
+    let it = item(&listed, &stray).unwrap();
+    assert_eq!(it["path"], here.join("stray").display().to_string(), "{it}");
+}

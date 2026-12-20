@@ -1,5 +1,9 @@
 {
   "autoMemoryEnabled": true,
+  "env": {
+    "CARGO_BUILD_JOBS": "4",
+    "RUST_TEST_THREADS": "4"
+  },
   "attribution": {
     "commit": "",
     "pr": "",

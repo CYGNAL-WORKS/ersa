@@ -52,14 +52,16 @@ export interface TreeArrangement {
   now: Date;
   /** The sections, as Core lists them, in the order they were made: the groups when grouping by section. */
   sections?: readonly Section[];
+  /** The projects whose workspaces could not be read: each keeps its heading, with no tiles, to say so. */
+  unread?: ReadonlySet<string>;
 }
 
 /**
  * The tree. The filter leaves out what it does not show, pinned sessions too (R11). A pinned session is in the
  * Pinned group, wherever it belongs. Grouped by project, any other belongs to the project of its workspace; one whose
  * workspace is not known, or whose workspace's project is not listed, is loose, so a session is never missing from
- * the rail. While showing active sessions every project has its group, empty or not; otherwise only projects with
- * sessions shown (LAY-SHELL, Projects). Grouped by date, each is in its date group (R07), and only groups with
+ * the rail. Only a project with tiles beneath it has its group, or one whose workspaces could not be read, whose
+ * heading says so (LAY-SHELL, Projects). Grouped by date, each is in its date group (R07), and only groups with
  * sessions are there. Grouped by section, every section has its group, empty or not and whatever the filter, in
  * the order Core lists them, which is the order they were made; then "No section", while it holds a session, for one
  * in none or in a section Core no longer lists (R04). Pinning changes none of this: unpinned, a session is back where
@@ -69,7 +71,7 @@ export function treeOf(
   projects: readonly Project[],
   workspaces: Readonly<Record<string, Pick<Workspace, "project_id">>>,
   sessions: readonly Session[],
-  { groupBy, sortBy, show, now, sections = [] }: TreeArrangement = { ...DEFAULT_ARRANGEMENT, now: new Date() },
+  { groupBy, sortBy, show, now, sections = [], unread }: TreeArrangement = { ...DEFAULT_ARRANGEMENT, now: new Date() },
 ): Tree {
   const pinned: Session[] = [];
   const loose: Session[] = [];
@@ -110,7 +112,7 @@ export function treeOf(
     groupBy === "project"
       ? projects
           .map((project) => ({ kind: "project" as const, key: project.id, project, sessions: byProject.get(project.id) ?? [] }))
-          .filter((g) => show === "active" || g.sessions.length > 0)
+          .filter((g) => g.sessions.length > 0 || unread?.has(g.key))
       : groupBy === "date"
         ? DATE_KEYS.map((key) => ({ kind: "date" as const, key, sessions: byDate.get(key) ?? [] })).filter((g) => g.sessions.length > 0)
         : groupBy === "section"

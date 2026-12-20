@@ -416,6 +416,12 @@ pub struct FakeAdapter {
     /// one of the fake's own: a backend that reports one id for two
     /// sessions (FLOW-RESUME-SESSION-R45).
     pub names_new: Arc<Mutex<Option<String>>>,
+    /// When set, a new session's backend announces no id for it: it starts
+    /// and takes messages, and never says what it calls the session.
+    pub names_none: Arc<AtomicBool>,
+    /// When set, a backend says it is idle in the line that names the
+    /// session, as one that creates a session before any turn does.
+    pub starts_idle: Arc<AtomicBool>,
     /// The same for every read of a record's settings for a relaunch.
     pub settings_fail: Arc<AtomicBool>,
     /// Held by a test to hold every backend's start, before it is ready,
@@ -636,6 +642,8 @@ impl FakeAdapter {
             reads_fail: Arc::default(),
             versions_fail: Arc::default(),
             names_new: Arc::default(),
+            names_none: Arc::default(),
+            starts_idle: Arc::default(),
             settings_fail: Arc::default(),
             start_gate: Arc::default(),
             quiet_restart: false,
@@ -950,11 +958,13 @@ impl Adapter for FakeAdapter {
         // Claude Code, chooses a new session's id itself and names it here.
         let restart = config.resume.is_some()
             || (config.fork_of.is_some() && config.backend_session_id.is_some());
-        if !(self.quiet_restart && restart) {
-            sink.record(
-                Direction::Backend,
-                json!({ "t": "ready", "session_id": session_id }).to_string(),
-            );
+        let unnamed = config.resume.is_none() && self.names_none.load(Ordering::SeqCst);
+        if !(self.quiet_restart && restart) && !unnamed {
+            let mut ready = json!({ "t": "ready", "session_id": session_id });
+            if self.starts_idle.load(Ordering::SeqCst) {
+                ready["idle"] = json!(true);
+            }
+            sink.record(Direction::Backend, ready.to_string());
         }
         Ok(Box::new(FakeSession {
             schedule: Arc::clone(&self.schedule),
@@ -1700,7 +1710,11 @@ impl Projector for FakeProjector {
                     backend_session_id: Some(text("session_id")),
                 }),
                 Event::SessionState(SessionState {
-                    state: LifecycleState::Running,
+                    state: if value["idle"] == true {
+                        LifecycleState::Idle
+                    } else {
+                        LifecycleState::Running
+                    },
                     reason: None,
                 }),
             ],

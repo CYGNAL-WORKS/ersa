@@ -1,11 +1,20 @@
-// A small in-process MCP server for the session recorder's --mcp runs
-// (record-claude-session.mjs): the CLI reaches it over the control channel as
-// `mcp_message` requests, the way it will reach Ersa's harness tools server
-// (PROTO-HARNESS-TOOLS, ADR 0014). It answers from a table of canned tools,
-// so a recording shows the traffic and nothing of a real tool.
+// A small MCP server of canned tools, so a recording shows a tool server's
+// traffic and nothing of a real tool. Two recorders reach it:
+//   - the Claude Code session recorder's --mcp runs (record-claude-session.mjs),
+//     in process: the CLI sends `mcp_message` requests over its control
+//     channel, the way it will reach Ersa's harness tools server
+//     (PROTO-HARNESS-TOOLS, ADR 0014);
+//   - the Antigravity recorder (record-antigravity.mjs): over the Agent Client
+//     Protocol's own connection (`mcp/message`), or as a process the CLI
+//     starts, `node scripts/mcp-canned.mjs`, speaking MCP over stdio.
 //
-// `answerMcp(message, context)` takes one JSON-RPC message the CLI sent and
-// returns the JSON-RPC answer, or a promise of it for the slow tool.
+// `answerMcp(message, context)` takes one JSON-RPC message the client sent
+// and returns the JSON-RPC answer, or a promise of it for the slow tool.
+
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { PICTURE } from "./claude-invocation.mjs";
 
 // The server's name, as the run declares it in `initialize.sdkMcpServers`.
 export const MCP_SERVER = "ersa";
@@ -57,4 +66,32 @@ export function answerMcp(message, context) {
     }
   }
   return { jsonrpc: "2.0", id, error: { code: -32601, message: `method not found: ${method}` } };
+}
+
+// Run as a script: the same tools over stdio, newline-delimited JSON-RPC (MCP's
+// stdio transport), with the recordings' small picture and no delay.
+export const MCP_CANNED = fileURLToPath(import.meta.url);
+if (process.argv[1] && resolve(process.argv[1]) === MCP_CANNED) {
+  const context = { picture: PICTURE, delayFor: () => 0, wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
+  let buffer = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (text) => {
+    buffer += text;
+    let i;
+    while ((i = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, i).trim();
+      buffer = buffer.slice(i + 1);
+      if (!line) continue;
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      // A notification gets no answer over stdio.
+      if (message?.id === undefined || message?.id === null) continue;
+      Promise.resolve(answerMcp(message, context)).then((answer) => process.stdout.write(JSON.stringify(answer) + "\n"));
+    }
+  });
+  process.stdin.on("end", () => process.exit(0));
 }

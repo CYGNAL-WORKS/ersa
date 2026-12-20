@@ -30,7 +30,7 @@ Docket runs the merge review and the merge gate on the owner's machine, on each 
 
 ## Resolve inbox entries
 
-A planning pass for a ticket is a commit on its branch, its subject starting `Planning:`, by a session that is not building the ticket. Settle each entry or finding as `CLAUDE.md` (Decide the details) says, after searching the ADR index and `docs/design/` for a decision that already settles it, and record the call in the brief's Changes line. A call of yours that changes what a pushed pass says goes to the planning session in the same turn as to the implementing session. One pass at a time on a brief: a second waits for the first to push, or goes to the session running it. A planning session the app no longer finds is gone: give its pass, the same turn, to an idle session with room, else start or propose one.
+A planning pass for a ticket is a commit on its branch, its subject starting `Planning:`, by a session that is not building the ticket. Settle each entry or finding as `CLAUDE.md` (Decide the details) says, after searching the ADR index and `docs/design/` for a decision that already settles it, and record the call in the brief's Changes line (`docs/briefs/changes/<ID>.md`). A call of yours that changes what a pushed pass says goes to the planning session in the same turn as to the implementing session. One pass at a time on a brief: a second waits for the first to push, or goes to the session running it. A planning session the app no longer finds is gone: give its pass, the same turn, to an idle session with room, else start or propose one.
 
 Run a pass at once in each case:
 
@@ -39,18 +39,18 @@ Run a pass at once in each case:
 
 A separate planning pull request costs a review, a queue merge and a merge of main, so it is only for a shape two in-flight tickets share; whoever opens one drives it to merge as `implement-ticket` steps 4 to 6 do. For a pass on a ticket's branch, use a detached worktree:
 
-1. `git worktree add --detach ../ersa-plan origin/<branch>`, and `git merge origin/main` in it if the branch is behind. Briefs, `docs/MANIFEST.md` and the ADR index merge with the union driver, which keeps both sides: read the merged section once, then regenerate the manifest.
+1. `git worktree add --detach ../ersa-plan origin/<branch>`, and `git merge origin/main` in it if the branch is behind. Briefs, their changes files, `docs/MANIFEST.md` and the ADR index merge with the union driver, which keeps both sides: read the merged section once, then regenerate the manifest.
 2. Update the briefs as `docs/agents/briefs.md` says and delete the resolved inbox lines. When the pass adds or retires a requirement ID the ticket builds, edit the issue's Requirements list in the same step: the spec check runs on the IDs the issue lists. Run `node scripts/manifest.mjs --check`, `node scripts/open-ids.mjs` and `node scripts/manifest.mjs --verifies <the issue's list>`, and commit.
 3. When an ID fails `--verifies`, mark the pull request a draft (`gh pr ready <n> --undo`) so Docket reviews no head still missing it; Docket shows a draft as waiting on the owner, which is not his call. Then `git push origin HEAD:<branch>`.
 4. Tell the implementing session the pass is pushed, naming each requirement it added or changed (`implement-ticket` step 6), and remove the worktree.
 
 ## Merge
 
-- Docket enqueues a clean head when the gate passes: CI green, no open inbox entry, nothing pushed after the review but clean merges of `main`. The queue tests the merge and merges with a merge commit, so `Implements:` trailers stay (ADR 0030); a branch behind main needs no merge first. A head the queue removes needs a push, and CI and the review run again.
+- Docket enqueues a clean head when the gate passes: CI green, no open inbox entry, nothing pushed after the review but clean merges of `main`. The queue tests the merge and merges with a merge commit (ADR 0030); a branch behind main needs no merge first. A head the queue removes needs a push, and CI and the review run again.
 - A clean pull request that changes an owner-only path (`gate.ownerPaths` in `.claude/review.json`) is labeled for the owner, who merges it. A bot's dependency bump gets no review; a patch or minor one whose checks pass is not the owner's unless its version's leftmost non-zero part changes, as 0.61 to 0.62 does (ADR 0050). Docket labels every bump for him until it tells them apart, so queue such a bump yourself once Docket has marked it (`gh pr merge <n> --merge --auto`). A pull request labeled `hold` is reviewed and never enqueued, but the label does not take out a head already enqueued: ask Docket for the state before you report one held, and tell the owner at once when it is queued.
 - A pull request at `merging` for 20 minutes may never have entered the queue. Read its entry: `gh api graphql -f query='{repository(owner:"CYGNAL-WORKS",name:"ersa"){pullRequest(number:<n>){id mergeQueueEntry{position}}}}'`. With no entry, a passed `Merge review` status on its head, and neither `hold` nor an owner's label, enqueue it: `gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:"<id>"}){clientMutationId}}'`.
 - After a merge, `git pull` in the integration checkout, and keep what it gives the owner to try or overrule for the daily note (Each day).
-- When a batch's last ticket merges, run the live checks on `main` (`docs/agents/live-checks.md`) and file what fails. Then cut a retirement ticket for the surface the batch replaced, found by reading the batch's briefs' Built so far against the interface.
+- When a batch's last ticket merges, run the live checks on `main` (`docs/agents/live-checks.md`) and file what fails. Then cut a retirement ticket for the surface the batch replaced, found by reading the batch's briefs against the interface.
 
 ## Each day
 

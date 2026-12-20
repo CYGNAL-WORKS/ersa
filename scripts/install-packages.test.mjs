@@ -57,14 +57,21 @@ test("with no pnpm on disk for corepack to run, fails in plain words and install
   assert.match(printed.join("\n"), /never lets it download one/);
 });
 
-test("says in plain words that a changed lockfile waits for the owner's install", () => {
+test("with no record of the lockfile, sends a desktop-app session to the Terminal panel before blaming the owner", () => {
   const p = pnpm("12.23.0", { status: 1, output: "ERR_PNPM_NO_OFFLINE_META: Failed to resolve x" });
   assert.equal(install(p.opts), 1);
   const said = p.printed.join("\n");
   assert.match(said, /ERR_PNPM_NO_OFFLINE_META/, "pnpm's own output is shown");
-  assert.match(said, /until the owner has installed that lockfile/);
-  assert.match(said, /draft\s+pull request and let CI run/);
-  assert.match(said, /Don't install online, and don't lower\s+minimumReleaseAge/);
+  // The desktop app's tools see a private copy of pnpm's record; the Terminal panel sees the real one.
+  assert.match(said, /private copy of pnpm's record\s+under %LOCALAPPDATA%\\pnpm-cache/);
+  const terminal = said.search(/Run this same\s+command in the app's Terminal panel/);
+  const owner = said.search(/the owner\s+hasn't installed that lockfile/);
+  assert.ok(terminal >= 0, "names the Terminal panel");
+  assert.ok(owner > terminal, "blames the owner's install only after the Terminal panel");
+  assert.match(said, /If it fails there too/);
+  assert.match(said, /draft pull request and let CI run/);
+  assert.match(said, /Don't install online, don't lower minimumReleaseAge or turn the check off/);
+  assert.match(said, /don't\s+write pnpm's record by hand/);
 });
 
 test("any other failure fails, and passes nothing through as a success", () => {

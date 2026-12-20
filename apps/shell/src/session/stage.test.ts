@@ -42,8 +42,8 @@ describe("the sessions page on the stage", () => {
   });
 });
 
-// LAY-SHELL, The settings page: it fills the stage as the sessions page does, and a tile, New session or View all
-// leaves it.
+// LAY-SHELL, The settings page: it stands over the stage as the sessions page does, and New session, View all or its own
+// Close leaves it.
 describe("the settings page on the stage", () => {
   const onSettings = run([{ type: "listed", newest: "s1" }, { type: "settings" }]);
 
@@ -58,6 +58,17 @@ describe("the settings page on the stage", () => {
     expect(stage(onSettings, { type: "select", id: "s2" }).activeId).toBe("s2");
     expect(stage(onSettings, { type: "newSession" }).page).toBeUndefined();
     expect(stage(onSettings, { type: "allSessions" }).page).toBe("sessions");
+  });
+
+  it("closes to the session or the new-session screen behind it, never another page", () => {
+    const closed = stage(onSettings, { type: "closeSettings" });
+    expect(closed.page).toBeUndefined();
+    expect(closed.activeId).toBe("s1");
+    const fromPage = run([{ type: "listed", newest: "s1" }, { type: "allSessions" }, { type: "settings" }, { type: "closeSettings" }]);
+    expect(fromPage.page).toBeUndefined();
+    // Closing is the settings page's own: it leaves another page as it is.
+    const onPage = run([{ type: "allSessions" }]);
+    expect(stage(onPage, { type: "closeSettings" })).toBe(onPage);
   });
 
   it("takes the sessions page's place when chosen from it", () => {

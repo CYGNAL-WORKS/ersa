@@ -31,7 +31,7 @@ Requirements a change adds or alters (ADR 0054):
 Ersa abstracts what the backend CLIs do into one common shape; it never adds to or duplicates their concepts. If the backend owns it, Ersa asks the backend.
 
 - A change that keeps its own copy of something a backend owns, or adds to a concept a backend owns, is medium at least. Report it even when a brief asks for it, and say that it needs the owner.
-- Ersa's own concepts are outside this rule: a workspace, which Ersa makes for every backend even though a CLI may offer a worktree of its own, and the user's arrangement of sessions (ADR 0033).
+- Ersa's own concepts are outside this rule: a workspace, which Ersa makes for every backend even though a CLI may offer a worktree of its own, and the user's arrangement of sessions (ADR 0042).
 
 ## What counts as verified
 

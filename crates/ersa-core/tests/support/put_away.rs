@@ -105,6 +105,20 @@ impl Setup {
         }
     }
 
+    /// Unsets `workspaces.root`, which [`Setup::over`] sets, so new
+    /// workspaces go in the project's own worktrees folder, the default
+    /// (ADR 0056).
+    pub async fn unset_root(&mut self) {
+        let patch = json!({ "patch": { "workspaces": { "root": null } } });
+        self.client.result("settings.set", patch).await;
+    }
+
+    /// The project's own worktrees folder, `.ersa/worktrees` in its folder,
+    /// where workspaces go with `workspaces.root` unset.
+    pub fn own_worktrees(&self) -> PathBuf {
+        self.repo.join(".ersa").join("worktrees")
+    }
+
     pub async fn workspace(&mut self) -> Value {
         let params = json!({ "project_id": self.project["id"] });
         self.client.result("workspace.create", params).await
