@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // Paste and drop in the running window (#192; FLOW-SEND-MESSAGE-R08): an image pasted into the words attaches inline,
 // files and a folder dropped on the box attach with their details, and the agent gets them.
@@ -17,14 +17,8 @@ test("a pasted image and files dropped on the box attach, and the agent reads th
   const notes = path.join(folder, "notes.md");
   writeFileSync(notes, "The lighthouse keeper's cat is called Marmalade.\n");
   writeFileSync(path.join(folder, "docs", "readme.md"), "Docs.\n");
-  const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const added = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await added;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
   // A folder without git runs in the project folder itself, with no Worktree checkbox.
   await expect(page.getByRole("checkbox", { name: "Worktree" })).toHaveCount(0);
 

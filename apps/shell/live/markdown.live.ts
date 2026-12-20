@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 
 // The agent's words as formatted text in the running window (#320): a real Claude Code reply with a table, a list,
@@ -29,16 +29,9 @@ test("a reply with a table, a list, a link and a code block renders as formatted
   const { page } = ersa;
   const folder = path.join(ersa.dir, "markdown-check");
   mkdirSync(folder);
-  const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
-  await rail.getByRole("button", { name: /^New session in / }).click();
   await page
     .getByRole("textbox", { name: "Message" })
     .fill(`Reply with exactly the Markdown between the lines, character for character, and nothing else. Use no tools.\n-----\n${reply}\n-----`);

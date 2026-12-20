@@ -51,9 +51,8 @@ test("with reduced motion on, nothing moves or loops in the window", async ({ er
   expect(await running(page)).toEqual([]);
   await ersa.shot("trust-question");
   await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Project: still" })).toBeVisible();
 
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Hold still");
   await words.press("Enter");

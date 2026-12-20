@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 
 // Tool cards and the thinking row in the running window (#327): a real Claude Code turn's tool calls show as cards
@@ -14,7 +14,6 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
   const folder = path.join(ersa.dir, "tools-check");
   mkdirSync(path.join(folder, "docs"), { recursive: true });
   writeFileSync(path.join(folder, "docs", "notes.txt"), "The tool card check reads this line.\n");
-  const rail = page.getByRole("navigation", { name: "Rail" });
   // The screenshots are published: the temporary folder's path names the owner's account, so before each one the
   // page's text says "<temp>" in its place. Nothing asserted reads the page after it.
   const shot = async (name: string) => {
@@ -28,14 +27,8 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
     await ersa.shot(name);
   };
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
-  await rail.getByRole("button", { name: /^New session in / }).click();
   await page
     .getByRole("textbox", { name: "Message" })
     .fill(

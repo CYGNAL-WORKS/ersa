@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // Leaving a session while it starts again, in the running window with the stand-in backend (#778;
 // PROTO-AGENT-EVENTS-R27, PROTO-CORE-API-R173, FLOW-RESUME-SESSION Variations): a message sent to a stopped session,
@@ -12,7 +12,7 @@ import { expect, test } from "./harness";
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 
 async function newSession(page: Page, text: string) {
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
+  await rail(page).getByRole("button", { name: "New session", exact: true }).click();
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill(text);
   await words.press("Enter");
@@ -23,12 +23,7 @@ test("a session left while it starts again runs on and shows its run when opened
   const folder = path.join(ersa.dir, "left-check");
   mkdirSync(folder);
   let page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   await newSession(page, "first");
   await expect(rail(page).locator("[data-session-id]")).toHaveCount(1, { timeout: 60_000 });

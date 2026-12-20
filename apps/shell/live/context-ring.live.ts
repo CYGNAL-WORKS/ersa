@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // The context ring (#410, #949; LAY-SHELL, Tiles and Context; COMPOSER.md, The session controls) in the running app,
 // against a real Core and the stand-in backend, in both themes: the new-session screen shows the backend button above
@@ -127,12 +127,7 @@ test.describe("with Claude Code", () => {
     mkdirSync(folder);
     const rail = page.getByRole("navigation", { name: "Rail" });
 
-    await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-    const answered = ersa.answerDialog(folder);
-    await page.getByRole("option", { name: /Add project…/ }).click();
-    await answered;
-    await page.getByRole("button", { name: "Trust", exact: true }).click();
-    await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+    await addProject(ersa, folder);
 
     // A long answer, so the first turn is still working while the ring is read.
     const words = page.getByRole("textbox", { name: "Message" });
