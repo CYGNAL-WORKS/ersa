@@ -810,23 +810,7 @@ Error
 
 ### `transcript.rename.hint`
 
-Double-click, or press Enter or F2, to rename
-
-### `transcript.rename.formLabel`
-
-Rename the session
-
-### `transcript.rename.saveButton`
-
-Save
-
-### `transcript.rename.savingProgress`
-
-Saving…
-
-### `transcript.rename.cancelButton`
-
-Cancel
+Click, or press Enter or F2, to rename
 
 ### `transcript.earlierGoneNote`
 

@@ -330,11 +330,7 @@ export const enUS = {
     // Renaming the session in the header. The field takes its name from the tile's.
     rename: {
       // The title's tooltip, and what assistive technology hears after it.
-      hint: "Double-click, or press Enter or F2, to rename",
-      formLabel: "Rename the session",
-      saveButton: "Save",
-      savingProgress: "Saving…",
-      cancelButton: "Cancel",
+      hint: "Click, or press Enter or F2, to rename",
     },
     // A line where earlier events were dropped before this window read them.
     earlierGoneNote: "Earlier events of this session are no longer held.",
