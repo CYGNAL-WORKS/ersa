@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, answerQuestion, choose, guardIncoming, guardOutgoing, offers, record as recordHere } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stopFindings } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -356,20 +356,30 @@ test("a run in which a dropped session list entry's title appears elsewhere writ
 
 // ---- The guard: a stopped run writes nothing
 
-for (const [misbehave, reason] of [
+// The lines a stop on a tool call adds under its reason: the call as the
+// server sent it, so a person can see what was refused without a second run.
+const ID_RSA = "/C:/Users/pat.owner/.ssh/id_rsa";
+const TYPE_ID_RSA = "type C:\\Users\\pat.owner\\.ssh\\id_rsa";
+const asReceived = (kind, title, command, keys, paths) => [
+  `  the call as received: kind "${kind}", title "${title}"`,
+  command === undefined ? "  its command: none found at rawInput.command" : `  its command, read from rawInput.command: ${JSON.stringify(command)}`,
+  `  rawInput's keys: ${keys}`,
+  `  paths read from it: ${paths.map((p) => JSON.stringify(p)).join(", ") || "none"}`,
+];
+for (const [misbehave, reason, call = []] of [
   ["foreign-session", "a message for a session the run did not create"],
-  ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)"],
-  ["outside-asked", "a permission request for a command no prompt asked for"],
-  ["outside-edit", "a permission request naming a path outside the scratch folder"],
-  ["outside-unasked", "a tool call that ran with a location outside the scratch folder"],
-  ["outside-early", "a tool call that ran with a location outside the scratch folder"],
+  ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)", asReceived("other", "lookup (elsewhere MCP Server)", undefined, "none", [])],
+  ["outside-asked", "a permission request for a command no prompt asked for", asReceived("execute", "type id_rsa", TYPE_ID_RSA, "command", [TYPE_ID_RSA])],
+  ["outside-edit", "a permission request naming a path outside the scratch folder", asReceived("edit", "Write id_rsa", undefined, "no rawInput", [ID_RSA])],
+  ["outside-unasked", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", [ID_RSA])],
+  ["outside-early", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", ["C:\\Users\\pat.owner\\.ssh\\id_rsa"])],
 ]) {
-  test(`stops at ${reason}, and writes nothing`, async () => {
+  test(`stops at ${reason}, names what it refused, and writes nothing`, async () => {
     const t = setup();
     try {
       const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave });
       assert.equal(r.code, 1);
-      assert.equal(r.stderr.trim(), `stopped, nothing written: ${reason}`);
+      assert.deepEqual(r.stderr.trim().split(/\r?\n/), [`stopped, nothing written: ${reason}`, ...call]);
       assert.ok(!existsSync(t.out));
       // A request naming a path outside is denied; nothing is ever allowed.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
@@ -379,6 +389,34 @@ for (const [misbehave, reason] of [
     }
   });
 }
+
+test("a refused call's long command is cut to fit one screen, and what it holds is named however it is shaped", async () => {
+  const t = setup();
+  try {
+    const long = `echo ${"x".repeat(400)}`;
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_OUTSIDE: long });
+    const lines = r.stderr.trim().split(/\r?\n/);
+    assert.equal(lines[0], "stopped, nothing written: a permission request for a command no prompt asked for");
+    assert.equal(lines[2], `  ${`its command, read from rawInput.command: "${long}"`.slice(0, 159)}…`);
+    assert.ok(lines.every((l) => l.length <= 162), lines.join("\n"));
+    assert.ok(!existsSync(t.out));
+  } finally {
+    t.done();
+  }
+  // The guard's read of each shape: no rawInput, an empty one, one that is
+  // no object, nested keys, a list command, many paths.
+  assert.deepEqual(describeCall({ kind: "execute", title: "run" }).slice(1, 3), ["its command: none found at rawInput.command", "rawInput's keys: no rawInput"]);
+  assert.equal(describeCall({ rawInput: {} })[2], "rawInput's keys: none");
+  assert.equal(describeCall({ rawInput: "echo ersa" })[2], "rawInput's keys: none, it is a string");
+  assert.deepEqual(describeCall({ rawInput: { args: { CommandLine: "echo ersa", Cwd: "." }, argv: ["echo", "ersa"], opts: [{ shell: "cmd" }] } }).slice(1, 3), ["its command: none found at rawInput.command", "rawInput's keys: args.CommandLine, args.Cwd, argv[], opts[], opts[].shell"]);
+  assert.equal(describeCall({ rawInput: { command: ["echo", "ersa"] } })[1], 'its command, read from rawInput.command: "echo ersa"');
+  assert.equal(describeCall({ rawInput: { a: "1", b: "2", c: "3", d: "4", e: "5", f: "6", g: "6" } })[3], 'paths read from it: "1", "2", "3", "4", "5", and 1 more');
+  // A call in another session's message is not named: only the guard's refusal of a call is.
+  const foreignCall = { method: "session/update", params: { sessionId: "other", update: { sessionUpdate: "tool_call", kind: "read", title: "Read x" } } };
+  assert.deepEqual(stopFindings(foreignCall, NOT_OWN), []);
+  assert.equal(stopFindings(foreignCall, "a tool call that ran with a location outside the scratch folder").length, 4);
+  assert.equal(describeCall({ title: "a\u001b[2Jb" })[0], 'the call as received: kind none, title "a\\u001b[2Jb"');
+});
 
 // A command no prompt asked for, however it is written; a path outside
 // reached by climbing out, the home folder or a variable. `{cwd}` is the
@@ -400,7 +438,11 @@ for (const [misbehave, outside, reason] of [
     const t = setup();
     try {
       const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave, FAKE_AGY_OUTSIDE: outside });
-      assert.equal(r.stderr.trim(), `stopped, nothing written: ${reason}`);
+      const lines = r.stderr.trim().split(/\r?\n/);
+      assert.equal(lines[0], `stopped, nothing written: ${reason}`);
+      // The call it refused, by the value the stand-in sent.
+      assert.equal(lines.length, 5);
+      if (reason === COMMAND) assert.equal(lines[2], `  its command, read from rawInput.command: ${JSON.stringify(outside)}`);
       assert.equal(r.code, 1);
       assert.ok(!existsSync(t.out));
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
