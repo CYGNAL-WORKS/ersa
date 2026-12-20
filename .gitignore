@@ -19,3 +19,6 @@ Thumbs.db
 *.swp
 
 .claude/settings.local.json
+
+# A checkout's session role, written by scripts/role.mjs.
+.claude/role.local
