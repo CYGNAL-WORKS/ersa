@@ -39,7 +39,3 @@ If the flow has meaningful intermediate states, a Mermaid `stateDiagram-v2` here
 ## Out of scope
 
 ## Open questions
-
-## Changes
-
-- YYYY-MM-DD: created.

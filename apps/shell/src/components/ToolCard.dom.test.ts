@@ -245,6 +245,29 @@ describe("the thinking row", () => {
     expect(part?.hasAttribute("inert")).toBe(false);
     expect(part?.textContent).toBe("Checked the glossary first.");
   });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R11
+  it("shows thinking blocks that follow one another as one row", () => {
+    // Claude Code sends the model's withheld thinking, then a second block carrying its summary.
+    const first: Event = { type: "assistant.thinking", block_id: "m/0", final: true };
+    const second: Event = { type: "assistant.thinking", block_id: "m/1", final: false };
+    const thinking = show([first, second]);
+    expect(thinking.querySelectorAll(".thinking-row")).toHaveLength(1);
+    expect(thinking.querySelector(".thinking-row")?.textContent).toBe("Thinking…");
+    cleanup();
+
+    const summary = "Checked the glossary first.";
+    // The record carries the same blocks again: they stay one row.
+    const thought = show([first, second, { ...second, final: true, summary }, first, { ...second, final: true, summary }]);
+    expect(thought.querySelectorAll(".thinking-row")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Thought" }));
+    expect(thought.querySelector(".thinking-summary")?.textContent).toBe(summary);
+    cleanup();
+
+    // Thinking after something else is a row of its own.
+    const apart = show([first, { type: "assistant.text", block_id: "m/1", text: "Hi.", final: true }, { ...first, block_id: "m/2" }]);
+    expect(apart.querySelectorAll(".thinking-row")).toHaveLength(2);
+  });
 });
 
 // Diff cards and the stopped state (issue #333, Test seams).

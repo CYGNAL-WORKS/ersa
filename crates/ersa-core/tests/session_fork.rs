@@ -1480,3 +1480,105 @@ fn workspace_folders(workspace: &Value) -> Vec<std::path::PathBuf> {
     folders.sort();
     folders
 }
+
+/// A fork of a session in an isolated workspace makes its workspace in the
+/// project's worktrees folder, `.ersa/worktrees/<id>` in the project's own
+/// folder with `workspaces.root` unset, never inside the original's folder;
+/// with the root set, `<root>/<project name>/<id>`.
+// verifies: PROTO-CORE-API-R195
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forks_workspace_goes_in_the_projects_worktrees_folder() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let (core, mut client) = start(&fake).await;
+    let (project, workspace) = isolated_workspace(&mut client, core.dir.path()).await;
+    let repo = core.dir.path().join("repo");
+    let original = std::path::PathBuf::from(workspace["path"].as_str().unwrap());
+    let id = idle_in(&mut client, &workspace).await;
+
+    let fork = forked(&mut client, &id).await;
+    let fork_ws = fork["workspace_id"].as_str().unwrap();
+    let expected = repo.join(".ersa").join("worktrees").join(fork_ws);
+    let made = workspace_of(&mut client, &project, fork_ws).await;
+    assert_eq!(
+        made["path"],
+        json!(support::normalized(&expected)),
+        "{made}"
+    );
+    assert!(!expected.starts_with(&original));
+    assert!(expected.join("README.md").is_file());
+    assert_eq!(
+        fake.stats.started(2).await[1].cwd,
+        made["path"].as_str().unwrap()
+    );
+
+    let root = core.dir.path().join("elsewhere");
+    let patch = json!({ "patch": { "workspaces": { "root": root.display().to_string() } } });
+    client.result("settings.set", patch).await;
+    let again = forked(&mut client, &id).await;
+    let again_ws = again["workspace_id"].as_str().unwrap();
+    let expected = root.join(project["name"].as_str().unwrap()).join(again_ws);
+    let made = workspace_of(&mut client, &project, again_ws).await;
+    assert_eq!(
+        made["path"],
+        json!(support::normalized(&expected)),
+        "{made}"
+    );
+    assert!(expected.join("README.md").is_file());
+}
+
+/// Workspace `id` of `project` as `workspace.list` lists it.
+async fn workspace_of(client: &mut Client, project: &Value, id: &str) -> Value {
+    let workspaces = client
+        .result("workspace.list", json!({ "project_id": project["id"] }))
+        .await;
+    workspaces
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"] == id)
+        .cloned()
+        .expect("listed")
+}
+
+/// The fake names each new session itself as it starts, in the line that
+/// says it is idle. Once the session is listed idle its id may not be
+/// stored yet; a fork asked then waits for it and is not refused because
+/// the backend has not named the session.
+// verifies: PROTO-CORE-API-R196
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_once_the_session_is_listed_idle_finds_its_name() {
+    let projecting = Arc::new(ersa_core::Gate::default());
+    let storing = Arc::new(ersa_core::Gate::default());
+    let _let_go = (LetGo(Arc::clone(&projecting)), LetGo(Arc::clone(&storing)));
+    let fake = Arc::new(FakeAdapter::new(1));
+    fake.starts_idle
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (held_projecting, held_storing) = (Arc::clone(&projecting), Arc::clone(&storing));
+    let (core, mut client) = start_with(&fake, move |config| {
+        config
+            .holds
+            .set(ersa_core::Point::StartProjecting, held_projecting);
+        config
+            .holds
+            .set(ersa_core::Point::StoreBackendId, held_storing);
+    })
+    .await;
+    let id = create(&core, &mut client, json!({})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // The backend has named the session, which is listed idle; Core has
+    // not stored the id yet.
+    reached(&storing).await;
+    let listed = row(&mut client, &id).await;
+    assert_eq!(listed["state"], "idle", "{listed:#}");
+    assert!(listed.get("backend_session_id").is_none(), "{listed:#}");
+
+    let mut forking = core.client().await;
+    let fork = forking.request("session.fork", json!({ "id": id })).await;
+    reached(&projecting).await;
+    projecting.open();
+    storing.open();
+    let answer = forking.response(fork).await;
+    assert!(answer.get("result").is_some(), "{answer:#}");
+}

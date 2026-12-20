@@ -40,7 +40,3 @@ What this deliberately does not do, so agents do not wander into it.
 ## Open questions
 
 - ...
-
-## Changes
-
-- YYYY-MM-DD: created.

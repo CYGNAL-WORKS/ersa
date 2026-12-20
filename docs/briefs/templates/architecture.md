@@ -40,7 +40,3 @@ Ordered, each with a one-line definition of done. The first milestone the user c
 ## Out of scope
 
 ## Open questions
-
-## Changes
-
-- YYYY-MM-DD: created.

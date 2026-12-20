@@ -549,6 +549,7 @@ async fn removing_a_session_removes_its_scratch_folder_only() {
 }
 
 // verifies: PROTO-CORE-API-R24
+// verifies: PROTO-CORE-API-R194
 #[tokio::test]
 async fn inspect_reports_kind_size_and_lines() {
     let mut s = setup(FakeAdapter::new(1)).await;
@@ -567,6 +568,7 @@ async fn inspect_reports_kind_size_and_lines() {
     assert_eq!(inspected["name"], "a.txt");
     assert_eq!(inspected["size_bytes"], 13);
     assert_eq!(inspected["lines"], 3);
+    assert!(inspected.get("data").is_none());
 
     // Told by its first bytes, not its name.
     let inspected = s
@@ -580,6 +582,22 @@ async fn inspect_reports_kind_size_and_lines() {
     assert_eq!(inspected["media_type"], "image/png");
     assert_eq!(inspected["size_bytes"], PNG.len());
     assert!(inspected.get("lines").is_none());
+    // Its bytes, for the composer's preview.
+    assert_eq!(inspected["data"], BASE64.encode(PNG));
+
+    // One larger than a message carries inline gives none.
+    let mut large = PNG.to_vec();
+    large.resize(10 * 1024 * 1024 + 1, 0);
+    let large = file(&s.outside, "large.png", &large);
+    let inspected = s
+        .client
+        .result(
+            "attachment.inspect",
+            json!({ "host_id": "local", "path": path(&large) }),
+        )
+        .await;
+    assert_eq!(inspected["kind"], "image");
+    assert!(inspected.get("data").is_none());
 
     let inspected = s
         .client

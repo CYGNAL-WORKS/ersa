@@ -1,6 +1,6 @@
 # Harness lessons pass
 
-How a planning session trains the harness from the pull requests merged since the last pass; `docs/agents/orchestration.md` (Train the harness) says when. The aim is a harness that converges on rules in general language that cover the project well enough for most models, so each pass changes less than the last, and a pass that changes nothing is a good one.
+How a session trains the harness from the pull requests merged since the last pass; `docs/agents/orchestration.md` (Train the harness) says when. The aim is a harness that converges on rules in general language that cover the project well enough for most models, so each pass changes less than the last, and a pass that changes nothing is a good one.
 
 The last pass is the newest commit on `main` whose subject starts `Harness: lessons from`; `git log --first-parent --merges --oneline <that commit>..origin/main` lists the pull requests merged since.
 
