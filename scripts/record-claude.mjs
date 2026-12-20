@@ -52,7 +52,7 @@ if (existsSync(join(dir, stem + ".jsonl"))) {
   process.exit(1);
 }
 
-// Explicit flags: nothing here relies on a CLI default (ADR 0012).
+// Explicit flags: nothing here relies on a CLI default (ADR 0014).
 const args = [
   "-p",
   "--output-format", "stream-json",
