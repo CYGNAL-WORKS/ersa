@@ -1496,6 +1496,10 @@ Resets in {minutes} min
 
 Settings
 
+### `settings.closeButton`
+
+Close
+
 ### `settings.sectionsLabel`
 
 Settings sections

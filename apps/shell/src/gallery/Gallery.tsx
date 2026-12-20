@@ -311,6 +311,8 @@ const cleanUp = (more: Partial<CleanUpView> = {}, props: Partial<Parameters<type
 // The archive setting's states, with nothing to clean up beneath it.
 const settingsPage = {
   onArchive: noop,
+  onClose: noop,
+  inline: true,
   cleanUp: cleanUpView({ list: { state: "ready", items: [], unread: [] }, ticked: new Set() }),
   onCleanUp: cleanUpActions,
   names: cleanUpNames,
@@ -1094,6 +1096,13 @@ function FirstSend({ held }: { held?: number }) {
 
 /** Room beneath a specimen for a chip's open choices, which lie over what follows. */
 const room = (node: ReactNode) => <div className="gallery-room">{node}</div>;
+/** A region standing in for the window, holding what the settings page's veil lies over, with the page over it. */
+const settingsOver = (behind: ReactNode, page: ReactNode) => (
+  <div className="gallery-settings-window">
+    {behind}
+    {page}
+  </div>
+);
 /** Room beneath for the arrange menu, open. */
 const arrangeRoom = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** The workbench open at the right of a region standing in for the window beside the rail, in a resize edge's state. */
@@ -1776,6 +1785,7 @@ const entries: Entry[] = [
     name: "SettingsPage",
     wide: true,
     states: [
+      ["Over the window, veiled and slightly blurred", settingsOver(<SessionsPage {...sessionsPage} />, <SettingsPage archive={{ state: "ready", value: undefined }} {...settingsPage} veiled />)],
       ["Never, at rest", <SettingsPage archive={{ state: "ready", value: undefined }} {...settingsPage} />],
       ["With the Clean up list", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} cleanUp={cleanUpView()} now={galleryNow} />],
       ["After 7 days", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} />],
@@ -1784,6 +1794,8 @@ const entries: Entry[] = [
       ["The chip, pressed", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceChip="pressed" />],
       ["The chip, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceChip="focus" />],
       ["The chosen section name, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceSection="focus" />],
+      ["Close, pointer over it", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceClose="hover" />],
+      ["Close, keyboard focus", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} forceClose="focus" />],
       ["Loading", <SettingsPage archive={{ state: "loading" }} {...settingsPage} />],
       ["Can't be read", <SettingsPage archive={{ state: "error", message: "The settings file is damaged." }} {...settingsPage} />],
       ["Changing, keyboard focus on it", <SettingsPage archive={{ state: "ready", value: 14 }} changing={{ state: "sending" }} {...settingsPage} forceChip="focus" />],

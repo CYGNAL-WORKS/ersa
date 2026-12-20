@@ -124,10 +124,14 @@ size:
   workbench-max: 50%
   # A row of the developer pane's list: one line of `mono` with room to tell rows apart.
   log-row: 24px
+  # The settings page's dialog: the widest and the tallest it grows, as Claude Desktop's; and its column of section names.
+  settings: 1024px
+  settings-height: 800px
+  settings-nav: 220px
   # An image's preview in the composer, square: half an attached image's cap.
   attachment-preview: 112px
 stack:
-  # Custom group. Stacking orders, lowest first. The two lasting layers are the workbench's resize edge, which lies over the pane beside it, which is placed too, and the title bar, which lies over the tops of the rail, the transcript area and the workbench; both lie under every transient layer. They never meet, since the edge starts beneath the bar, so they share the lowest order. A menu sits above the page it opens over; a dialog above everything.
+  # Custom group. Stacking orders, lowest first. The two lasting layers are the workbench's resize edge, which lies over the pane beside it, which is placed too, and the title bar, which lies over the tops of the rail, the transcript area and the workbench; both lie under every transient layer. They never meet, since the edge starts beneath the bar, so they share the lowest order. A menu sits above the page it opens over; a question over the window, such as the delete question, above everything. The settings page's veil takes no order: it lies over the rail, the stage and the workbench by its place, and under the title bar and every layer here.
   edge: 1
   title-bar: 1
   menu: 10
@@ -158,6 +162,8 @@ material:
   # A diff card's added and removed lines: a faint tint of the role, so `ink` text keeps its contrast and the sign in the gutter carries the meaning.
   diff-added: "color-mix(in oklab, {colors.positive} 12%, transparent)"
   diff-removed: "color-mix(in oklab, {colors.danger} 12%, transparent)"
+  # The veil beneath the settings page: a veil of the canvas, so it dims the window in dark and lightens it in light.
+  scrim: "color-mix(in oklab, {colors.canvas} 40%, transparent)"
 glow:
   # Custom group. Accent glows as box shadows, built from color roles like `material`.
   # In dark a glow is a soft blur; in light a wide blur reads as a shadow, so light draws a tight tinted ring.
@@ -196,6 +202,9 @@ opacity:
   breath: 0.4
   # How far a disabled control fades as a whole, edge, fill, icon and words together: a cue beyond its text color.
   disabled: 0.6
+blur:
+  # Custom group. How far the window behind the settings page is blurred: slightly, so the session behind stays recognizable (owner, 2026-12-15).
+  backdrop: 6px
 ---
 
 # Ersa design
@@ -255,9 +264,10 @@ Depth comes from tone and light, not from drop shadows:
 - **Material.** Surfaces, cards and primary controls carry a soft top-lit tonal gradient between neighbouring surface steps. It should be felt more than seen.
 - **Wash.** The canvas carries a very faint wash of `wash-primary` from the top right and `wash-secondary` from the bottom left, so it is never purely flat. It is barely there; if it is noticed first, it is too strong.
 - **Focal glow.** The one focused or waiting element (an open permission request, a question the user answers before going on such as whether to trust a folder, or, when neither is open, the focused composer) glows in the accent and fades in as it arrives, over `motion-settle` with `motion-ease-out`. In dark it is a soft blur; in light a wide blur reads as a shadow, so it is a tight tinted ring instead.
+- **Veil.** The settings page alone lays a veil over the window behind it: `material-scrim`, the canvas at 40%, with the window blurred by `blur-backdrop`, slightly, as the owner asked (2026-12-15), so the session stays recognizable (`SETTINGS.md`). A question over the window, such as the delete question, lays none: the window beneath it is not dimmed, and over the settings page its veil stays as it is. The veil takes no `stack` token: it lies under the title bar, its menus and a question over the window, and the settings dialog on it carries `shadow-transient` as a transient layer does.
 - **Not a halo.** No luminous backdrop or halo around the window: tried, and too strong.
 
-Each of these is a token, built from color roles so it follows the theme and the palette. `material-wash` is the canvas. `material-tile` lights tiles and cards from the top, `material-rail` settles the rail toward the canvas at its foot, `material-primary` is the primary button, which under the pointer and pressed lays `material-primary-hover` and `material-primary-pressed` over it, a veil of black, and `material-composer` is the composer. The open session's tile is `material-open-session`, a quiet neutral highlight with no accent outline. `material-hover` and `material-pressed` are a veil of ink over whatever is beneath. `glow-focal` is the focal glow. Light and dark set their own glows; the materials are the same in both. While a permission request is open in the transcript it holds the focal glow (the shelf carries none: `RAIL.md`), and the focused composer shows its focus by its edge alone, so the screen keeps one focal glow.
+Each of these is a token, built from color roles so it follows the theme and the palette. `material-wash` is the canvas. `material-tile` lights tiles and cards from the top, `material-rail` settles the rail toward the canvas at its foot, `material-primary` is the primary button, which under the pointer and pressed lays `material-primary-hover` and `material-primary-pressed` over it, a veil of black, and `material-composer` is the composer. The open session's tile is `material-open-session`, a quiet neutral highlight with no accent outline. `material-hover` and `material-pressed` are a veil of ink over whatever is beneath. `material-scrim` is the settings page's veil. `glow-focal` is the focal glow. Light and dark set their own glows; the materials are the same in both. While a permission request is open in the transcript it holds the focal glow (the shelf carries none: `RAIL.md`), and the focused composer shows its focus by its edge alone, so the screen keeps one focal glow.
 
 **Pointer and press.** A control with an edge (a button) shows the pointer by its edge turning `ink-faint` and its fill stepping up a surface, and sinks to `canvas` when pressed, its edge turning `ink`. A control without an edge (a tile, a project heading, a quiet row, an icon button, a chip, an option in a chip's list) takes `material-hover` under the pointer and `material-pressed` when pressed, inside `radius-md` corners (a chip's are `radius-pill`), and with keyboard focus its edge turns `ink`. **Unavailable**, a button (the primary included), an icon button or a chip, the Worktree checkbox among them, reads `ink-faint` and fades as a whole to `opacity-disabled`, edge, fill, icon and chevron with it, as VS Code and Claude Desktop fade a disabled control, and does not change under the pointer. An unavailable option in a list reads `ink-faint` and does not fade, and a chip showing a session's value under a session is at rest, not unavailable. Send with nothing to send keeps its own look (`COMPOSER.md`).
 
