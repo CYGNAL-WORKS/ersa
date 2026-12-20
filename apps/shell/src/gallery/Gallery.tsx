@@ -1091,6 +1091,13 @@ function FirstSend({ held }: { held?: number }) {
 
 /** Room beneath a specimen for a chip's open choices, which lie over what follows. */
 const room = (node: ReactNode) => <div className="gallery-room">{node}</div>;
+/** A region standing in for the window, holding what the settings page's veil lies over, with the page over it. */
+const settingsOver = (behind: ReactNode, page: ReactNode) => (
+  <div className="gallery-settings-window">
+    {behind}
+    {page}
+  </div>
+);
 /** Room beneath for the arrange menu, open. */
 const arrangeRoom = (node: ReactNode) => <div className="gallery-room">{node}</div>;
 /** The workbench open at the right of a region standing in for the window beside the rail, in a resize edge's state. */
@@ -1772,6 +1779,7 @@ const entries: Entry[] = [
     name: "SettingsPage",
     wide: true,
     states: [
+      ["Over the window, veiled and slightly blurred", settingsOver(<SessionsPage {...sessionsPage} />, <SettingsPage archive={{ state: "ready", value: undefined }} {...settingsPage} veiled />)],
       ["Never, at rest", <SettingsPage archive={{ state: "ready", value: undefined }} {...settingsPage} />],
       ["With the Clean up list", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} cleanUp={cleanUpView()} now={galleryNow} />],
       ["After 7 days", <SettingsPage archive={{ state: "ready", value: 7 }} {...settingsPage} />],

@@ -39,6 +39,7 @@ export function SettingsPage({
   onClose,
   behind,
   inline = false,
+  veiled = false,
   forceClose,
   now,
   forceChip,
@@ -64,6 +65,8 @@ export function SettingsPage({
   behind?: boolean;
   /** For the gallery: drawn in place without the veil, taking no focus, rather than over the window. */
   inline?: boolean;
+  /** For the gallery, with `inline`: drawn with its veil over a region standing in for the window. */
+  veiled?: boolean;
   /** For the gallery: Close's pointer or keyboard state. */
   forceClose?: "hover" | "focus" | "pressed";
   /** For the gallery: the time the list counts "last active" from, and its first item's pointer or keyboard state. */
@@ -112,7 +115,7 @@ export function SettingsPage({
       role="dialog"
       aria-modal={!inline || undefined}
       aria-labelledby={headingId}
-      data-inline={inline || undefined}
+      data-inline={(inline && !veiled) || undefined}
       onKeyDown={onKeyDown}
     >
       <header className="settings-page-head">
@@ -185,7 +188,7 @@ export function SettingsPage({
     </section>
   );
 
-  if (inline) return dialog;
+  if (inline && !veiled) return dialog;
   // The glass veils and blurs the window and takes a press beside the dialog. It is the dialog's sibling, not its
   // ancestor: a blur on an ancestor would become the frame of the chip's list, which is placed against the window.
   return (
