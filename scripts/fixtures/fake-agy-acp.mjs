@@ -20,7 +20,7 @@
 // `foreign-question` (a question for another session),
 // `no-elicitation` (a question asked in plain text whatever the client declared), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
-// the session's folder), `outside-edit` (a permission request to write a
+// the session's folder), `no-command` (a permission request to run a command it does not name), `outside-edit` (a permission request to write a
 // file outside it), `outside-unasked` (a tool call that ran on one),
 // `foreign-echo` (a reply naming another folder's session's title),
 // `foreign-on-second` (an update for another session once a second session
@@ -234,7 +234,10 @@ async function prompt(id, { sessionId, prompt }) {
     if (!allowed) return end("end_turn");
   }
   for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
-    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa") } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
+    // The input's keys as agy 1.5.31 sent them, the summary the command with a
+    // capital; the wait's value is made up, since only its key was seen.
+    const call = (toolCallId, title, CommandLine) => ({ toolCallId, title, kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 500, toolSummary: title[0].toUpperCase() + title.slice(1) } });
+    const toolCall = MISBEHAVE === "outside-asked" ? call("call-1", "type id_rsa", outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa")) : call(`run-${command}`, command, MISBEHAVE === "no-command" ? undefined : command);
     update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
     session = find(sessionId);
     // An answer "always" or "never" holds for the same command after.
