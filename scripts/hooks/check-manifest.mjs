@@ -3,8 +3,7 @@
 // agent's `git commit`, so no commit carries a structural problem CI would fail
 // on, or a docs/MANIFEST.md or ADR index older than the briefs beside it.
 //
-// It blocks when the check reports a problem (open inbox entries are not one:
-// the merge gate holds those, ADR 0025), and when the check rewrote a
+// It blocks when the check reports a problem, and when the check rewrote a
 // generated file the commit would leave out. The repository is the one
 // `git -C <dir>` names, else the session's working directory, and the check
 // runs only when that is the session's own repository (any of its

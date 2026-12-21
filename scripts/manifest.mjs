@@ -3,9 +3,6 @@
 //
 //   node scripts/manifest.mjs          write both files
 //   node scripts/manifest.mjs --check  also exit 1 if there are problems
-//   node scripts/manifest.mjs --check --inbox  count open inbox entries as a
-//                                     problem too: CI does on the merge queue
-//                                     and main, so none reaches main (ADR 0025)
 //   node scripts/manifest.mjs --verifies ID,ID  also exit 1 if a listed ID
 //                                     has no `verifies:` line in a test file,
 //                                     naming the file that cites it when that
@@ -19,28 +16,12 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// An open inbox entry is a line starting `- [ ]`. The count and the wording
-// match Docket's merge gate, which holds a pull request on the same entries.
-// Every other list item (bulleted or numbered, with no checkbox or a ticked
-// one) reads as a finding and holds nothing at that gate.
-// A line is tried as an open entry first, by the gate's own pattern, so one
-// the gate holds on (`-[ ]`, with no space) is never taken for anything else.
-function inboxEntries(text) {
-  const isOpen = (l) => /^\s*-\s*\[ \]/.test(l);
-  const isItem = (l) => /^\s*(?:[-*+]|\d+[.)])(?:\s|\[)/.test(l);
-  const lines = text.split(/\r?\n/);
-  return { open: lines.filter(isOpen).length, other: lines.filter((l) => isItem(l) && !isOpen(l)) };
-}
-const inboxHold = (n) => `${n} open inbox entr${n === 1 ? "y needs" : "ies need"} a planning pass`;
-
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const BRIEFS_DIR = join(ROOT, "docs", "briefs");
 const ADR_DIR = join(ROOT, "docs", "adr");
-const INBOX = join(BRIEFS_DIR, "INBOX.md");
 const OUT = join(ROOT, "docs", "MANIFEST.md");
 const ADR_README = join(ADR_DIR, "README.md");
 const CHECK = process.argv.includes("--check");
-const INBOX_BLOCKS = process.argv.includes("--inbox");
 // The requirement IDs a ticket implements, each of which must be cited by a test.
 // Every argument after the flag up to the next flag counts, so an unquoted
 // "A, B" that the shell splits in two still lists both IDs.
@@ -132,7 +113,7 @@ const briefs = [];
 for (const file of walk(BRIEFS_DIR)) {
   if (!file.endsWith(".md") || file.startsWith(CHANGES_DIR + sep)) continue;
   const name = basename(file);
-  if (name === "README.md" || name === "INBOX.md") continue;
+  if (name === "README.md") continue;
   const text = readFileSync(file, "utf8");
   const fm = parseFrontMatter(text);
   if (!fm || !fm.id) {
@@ -287,24 +268,6 @@ for (const id of cited.keys()) {
   else if (!allActive.has(id)) problems.push(`tests cite ${id}, which no brief defines`);
 }
 
-// ---- Inbox -----------------------------------------------------------------
-
-let openInbox = 0;
-try {
-  const inbox = inboxEntries(readFileSync(INBOX, "utf8"));
-  openInbox = inbox.open;
-  for (const line of inbox.other) {
-    problems.push(`docs/briefs/INBOX.md: "${line.trim().slice(0, 60)}" is not an open entry (\`- [ ] …\`), so the merge gate does not hold for it`);
-  }
-} catch {
-  problems.push("docs/briefs/INBOX.md is missing");
-}
-// On a pull request open entries are not a problem: the merge gate holds it
-// while its inbox has any (ADR 0025), so CI stays green and the review runs.
-// On the merge queue and main they are, so a merge that skips the gate (the
-// owner's) still cannot carry one onto main.
-if (INBOX_BLOCKS && openInbox > 0) problems.push(inboxHold(openInbox));
-
 // ---- Vendored files ----------------------------------------------------------
 // .claude/skills/VENDORED.sha256 pins every third-party file we copied (after our
 // adaptations) to a SHA-256 of its text with line endings normalised to LF, so a
@@ -419,11 +382,6 @@ lines.push("");
 lines.push(unverified.length ? unverified.map((id) => `- ${id}${misplaced(id)}`).join("\n") : "None.");
 lines.push("");
 
-lines.push("## Inbox");
-lines.push("");
-lines.push(openInbox ? `${openInbox} open entries in docs/briefs/INBOX.md; the merge gate holds the pull request until a planning pass closes them.` : "Empty.");
-lines.push("");
-
 lines.push("## Problems");
 lines.push("");
 lines.push(problems.length ? problems.map((p) => `- ${p}`).join("\n") : "None.");
@@ -431,7 +389,7 @@ lines.push("");
 
 writeFileSync(OUT, lines.join("\n"));
 console.log(
-  `wrote docs/MANIFEST.md and the ADR index: ${briefs.length} briefs, ${allActive.size} requirements, ${cited.size} cited, ${adrs.length} ADRs, ${openInbox} inbox, ${problems.length} problems`
+  `wrote docs/MANIFEST.md and the ADR index: ${briefs.length} briefs, ${allActive.size} requirements, ${cited.size} cited, ${adrs.length} ADRs, ${problems.length} problems`
 );
 const uncited = REQUIRED.filter((id) => !cited.has(id));
 if (uncited.length) console.error(`no test file says verifies: for ${uncited.map((id) => `${id}${misplaced(id)}`).join(", ")}`);
