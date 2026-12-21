@@ -887,3 +887,20 @@ export async function titleMenuItem(page: Page, menu: "File" | "View", name: str
   const named = new RegExp(`^${name}`);
   return page.getByRole("menu", { name: menu, exact: true }).getByRole(name === "Developer pane" ? "menuitemcheckbox" : "menuitem", { name: named });
 }
+
+/**
+ * Adds `folder`, which the check has made, as a trusted project from the new-session screen shown with no project:
+ * the project chip's Add project…, the folder dialog answered with `folder`, then Trust. Resolves once the chip names
+ * the project, which the screen then has chosen (FLOW-NEW-SESSION-R27), so the next message sent there starts the
+ * project's first session. The rail shows the project only once it has a session (LAY-SHELL, The rail: Projects).
+ */
+export async function addProject(ersa: { page: Page; answerDialog(answer: string): Promise<unknown> }, folder: string): Promise<void> {
+  const { page } = ersa;
+  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
+  const added = ersa.answerDialog(folder);
+  await page.getByRole("option", { name: /Add project…/ }).click();
+  await added;
+  await page.getByRole("button", { name: "Trust", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Project: ${path.basename(folder)}` })).toBeVisible();
+}
+

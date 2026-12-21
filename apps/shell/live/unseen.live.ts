@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // Mark as unread in the running window, with the stand-in backend (#324; FLOW-ORGANIZE-SESSIONS-R24, R25): offered on
 // a session that isn't the active one and unavailable with its reason on the active one, and the mark kept by Core
@@ -10,7 +10,7 @@ import { expect, test } from "./harness";
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 
 async function newSession(page: Page, text: string) {
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
+  await rail(page).getByRole("button", { name: "New session", exact: true }).click();
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill(text);
   await words.press("Enter");
@@ -21,12 +21,7 @@ test("Mark as unread keeps a session unseen across a restart until it is opened"
   const folder = path.join(ersa.dir, "unseen-check");
   mkdirSync(folder);
   let page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   await newSession(page, "first");
   await expect(rail(page).locator("[data-session-id]")).toHaveCount(1, { timeout: 60_000 });
