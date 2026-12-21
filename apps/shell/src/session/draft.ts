@@ -26,6 +26,17 @@ export function answered(draft: Draft, sent: Draft, accepted: boolean, refused?:
   return { ...draft, attachments: draft.attachments.map((a) => (same(a.path, which.path) ? { ...a, problem: reason } : a)) };
 }
 
+/**
+ * The draft with a message given back to it, as a first message whose start failed or was stopped is
+ * (FLOW-NEW-SESSION-R59): the message's words, then anything written meanwhile after them on a new line; its
+ * attachments, then those attached meanwhile that it doesn't already hold.
+ */
+export function restaged(draft: Draft, sent: Draft): Draft {
+  const text = sent.text === "" ? draft.text : draft.text === "" ? sent.text : `${sent.text}\n${draft.text}`;
+  const more = draft.attachments.filter((a) => !sent.attachments.some((b) => same(a.path, b.path)));
+  return { text, attachments: [...sent.attachments, ...more] };
+}
+
 /** One draft, which a composer reads and writes, and hears change. */
 export interface DraftHandle {
   get(): Draft;
@@ -65,7 +76,7 @@ export interface MovingDraft extends DraftHandle {
   /**
    * From now on reads and writes `next`, seeded with `seed` of what this held, and tells who listens of each change
    * there: so what reaches the box after the session has taken the screen's place, such as an attachment picked
-   * while it started, lands in the session's composer (FLOW-NEW-SESSION-R56).
+   * while it started, lands in the session's composer (FLOW-NEW-SESSION-R59).
    */
   moveTo(next: DraftHandle, seed: (held: Draft) => Draft): void;
 }

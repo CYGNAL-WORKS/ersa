@@ -11,11 +11,14 @@ import {
 } from "../session/controls";
 import type { ShellControl } from "../core/shell";
 import type { Attached } from "../session/attachments";
-import type { DraftHandle } from "../session/draft";
+import type { Draft, DraftHandle } from "../session/draft";
+import type { StartRow } from "../session/start";
 import { pathName } from "../session/format";
 import type { Sending } from "../session/follow";
 import type { AttachWhat } from "./AttachMenu";
 import { BeforeCommit, type Exit, SizeEase, carry, shownTop, usePresence } from "../theme/motion";
+import { SessionTitle } from "./SessionTitle";
+import { SentBubble, StartRowSlot } from "./Transcript";
 import { type SignIns, noteBackend, noteState, signInKey } from "../session/signIn";
 import { Composer, type StatusMessage, StatusProblem, type Unavailable } from "./Composer";
 import { ContextRing } from "./ContextRing";
@@ -81,8 +84,13 @@ interface NewSessionScreenProps {
   rootWorkspaces?: Readonly<Record<string, string>>;
   starting?: Sending;
   /**
+   * The first message as sent, out of the box, with what its start row says, while the start is on its way: it stands
+   * above the composer as the session's first message will (FLOW-NEW-SESSION-R57, R58).
+   */
+  first?: { message: Draft; row: StartRow };
+  /**
    * The words and attachments in the box, held by App so that what is written while the session starts reaches the
-   * session's composer (FLOW-NEW-SESSION-R56); absent, as in the gallery, the composer holds its own.
+   * session's composer (FLOW-NEW-SESSION-R59); absent, as in the gallery, the composer holds its own.
    */
   draft?: DraftHandle;
   /**
@@ -142,8 +150,8 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   const busy = starting?.state === "sending";
 
   // The first send carries the column to the foot, where it sits in a session, and a start that fails, or is stopped,
-  // before the session exists carries it back beneath the wordmark (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The
-  // first send). The stylesheet puts it at either place by `data-sent`; the motion module's carry slides it from where
+  // before the session exists carries it back beneath the wordmark (FLOW-NEW-SESSION-R57, R59; docs/design/COMPOSER.md,
+  // The first send). The stylesheet puts it at either place by `data-sent`; the motion module's carry slides it from where
   // it showed just before the commit that moved it, read then, so a move cut short goes on from where the column is.
   // The wordmark fades where it stands: the row it stands in keeps the height it had, and the column takes the rest.
   const column = useRef<HTMLDivElement>(null);
@@ -164,6 +172,32 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     if (top.current) top.current.style.flex = busy && was ? `0 1 ${was.topHeight}px` : "";
     if (was && column.current) carry(column.current, was.shown);
   }, [busy]);
+
+  // The first message, out of the box, stands above the column as the session's first message will, with the start
+  // row beneath it, and fades out as the column goes back when the start fails or is stopped (FLOW-NEW-SESSION-R57 to
+  // R59). It reaches down to where the column stands, as the session's transcript reaches its composer, measured since
+  // the column's height is its contents'.
+  const sent = usePresence(busy ? props.first : undefined, SENT_LEAVES);
+  const [sentHeight, setSentHeight] = useState<number>();
+  const sentShown = sent.shown !== undefined;
+  // A message too long for the room shows its end, as the transcript keeps its reader at the end.
+  const sentScroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = sentScroll.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  });
+  useLayoutEffect(() => {
+    const el = column.current;
+    if (!sentShown || !el) return;
+    // The column's place in the screen as laid out, not as carried: the carry moves it by a transform.
+    const measure = () => setSentHeight(el.offsetTop || undefined);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    if (screen.current) watch.observe(screen.current);
+    return () => watch.disconnect();
+  }, [sentShown]);
 
   // The chosen host's backends, read again each time the screen is shown, and each time the window is shown or takes
   // the focus while it is (FLOW-NEW-SESSION-R50): a person who installed a backend comes back to the window, and it
@@ -582,9 +616,26 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
         </div>
         <div className="new-session-foot" aria-hidden="true" />
       </section>
+      {sent.shown && (
+        <div ref={sent.ref} className="new-session-sent" style={sentHeight ? { height: sentHeight } : undefined}>
+          {/* The session's header, unseen: it holds the first message where the transcript will show it. */}
+          <header className="transcript-header new-session-sent-header" aria-hidden="true" inert>
+            <SessionTitle title={t("rail.tile.untitledLabel")} untitled />
+          </header>
+          <div className="transcript-scroll new-session-sent-scroll" ref={sentScroll}>
+            <div className="transcript-page">
+              <SentBubble message={sent.shown.message} arrived />
+              <StartRowSlot row={sent.shown.row} />
+            </div>
+          </div>
+        </div>
+      )}
     </BeforeCommit>
   );
 }
+
+/** The first message and its start row fade out over motion-settle as the column goes back (COMPOSER.md, The first send). */
+const SENT_LEAVES: Exit = { motion: "fade", duration: "--motion-settle" };
 
 function Wordmark() {
   return <h1 className="new-session-wordmark">{t("newSession.wordmark")}</h1>;

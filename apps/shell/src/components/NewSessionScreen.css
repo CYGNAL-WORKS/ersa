@@ -8,6 +8,9 @@
    content is taller than its share it grows past it, the box moves down, and past that the screen scrolls. */
 
 .new-session {
+  /* Its column's place is read from here (offsetTop), for the first message standing above it. */
+  position: relative;
+  grid-area: 1 / 1;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -134,4 +137,26 @@
 
 .new-session[data-sent] .new-session-wordmark {
   opacity: 0;
+}
+
+/* The first message, out of the box, with the start row beneath it, while the session starts (FLOW-NEW-SESSION-R57,
+   R58): over the screen, laid out as the session's transcript is, an unseen header and then the reading column, so it
+   stands where the transcript will show it; it reaches down to the column (the screen sets its height) and takes no
+   pointer, so nothing meant for the column lands on it. */
+.new-session-sent {
+  grid-area: 1 / 1;
+  align-self: start;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.new-session-sent-header {
+  visibility: hidden;
+}
+
+/* The start row comes with the message, fading in as it does (DESIGN.md, Each moving thing: a sent message). */
+.new-session-sent .transcript-start-room {
+  animation: motion-fade var(--motion-slow) var(--motion-ease-out);
 }

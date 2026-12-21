@@ -2407,7 +2407,7 @@ describe("the attachments App gives the composer", () => {
     vi.restoreAllMocks();
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R16
+  // verifies: FLOW-SEND-MESSAGE-R29
   it("shows where a session's message is", async () => {
     const core = fakeCore({ "session.subscribe": () => ({ last_seq: -1 }), "session.send": () => new Promise(() => {}) });
     render(createElement(App, { client: core.client }));
@@ -2418,6 +2418,8 @@ describe("the attachments App gives the composer", () => {
     await settle();
     core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s2", phase: "copying", copied_bytes: 1, total_bytes: 2 } });
     expect(document.querySelector(".composer-status-line")?.textContent).toBe("Copying attachments, 50 percent done…");
+    core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s2", phase: "starting" } });
+    expect(document.querySelector(".composer-status-line")?.textContent).toBe("Starting the backend…");
     cleanup();
   });
 
@@ -2437,22 +2439,6 @@ describe("the attachments App gives the composer", () => {
     expect(line()?.querySelector(".context-ring[data-turning]")).toBeTruthy();
     core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s2", phase: "starting" } });
     expect(line()?.textContent).toBe("Starting the backend…");
-  });
-
-  // verifies: FLOW-SEND-MESSAGE-R16
-  it("shows where a new session's first message is", async () => {
-
-    const started = await screenWith([project("alpha")], undefined, {
-      "workspace.create": (params: { project_id: string }) => ({ ...root(params.project_id), id: "w-new", kind: "isolated", vcs_ref: "ersa/new" }),
-      "session.create": () => session("s-new", "alpha", "2026-11-03T09:00:00Z"),
-      "session.send": () => new Promise(() => {}),
-    });
-    fireEvent.change(words(), { target: { value: "Fix it" } });
-    fireEvent.keyDown(words(), { key: "Enter" });
-    await settle();
-    await settle();
-    started.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s-new", phase: "starting" } });
-    expect(document.querySelector(".composer-status-line")?.textContent).toBe("Starting the backend…");
   });
 
   // verifies: FLOW-SEND-MESSAGE-R10
@@ -2615,6 +2601,7 @@ describe("the attachments of a new session's first message", () => {
     expect(document.querySelector(".composer-status-line")?.textContent).toBe("the backend could not be started: it exited");
   });
 
+  // verifies: FLOW-NEW-SESSION-R58
   it("opens the session with why, and not the message, when the backend already has the first message", async () => {
     const internal = { kind: "rpc", error: { code: -32603, message: "session.send: the turn was not projected", data: { kind: "internal" } } };
     await screenWith([project("alpha")], shellWith(), start(() => Promise.reject(internal)));
@@ -2624,6 +2611,8 @@ describe("the attachments of a new session's first message", () => {
     expect(words().value).toBe("");
     expect(shown()).toEqual([]);
     expect(document.querySelector(".composer-status-line")?.textContent).toContain("the turn was not projected");
+    // The status line says why; the start row does not say the session is starting meanwhile (FLOW-NEW-SESSION-R58).
+    expect(document.querySelector(".transcript-start-row")).toBeNull();
   });
 
   // verifies: FLOW-SEND-MESSAGE-R15
@@ -2805,7 +2794,6 @@ describe("a send that settles while another session shows", () => {
     expect(line()).toBe("the backend could not be started: it exited");
   });
 
-  // verifies: FLOW-SEND-MESSAGE-R16
   // verifies: FLOW-SEND-MESSAGE-R25
   it("shows on return how far a message on its way got while the user was away", async () => {
     const { core } = await sendAndLeave();
@@ -3232,53 +3220,176 @@ describe("the quit question as it closes", () => {
   });
 });
 
-// The first send from the new-session screen (FLOW-NEW-SESSION-R56; docs/design/COMPOSER.md, The first send): the box
-// keeps focus and takes typing while the session starts, and what it holds goes on to the session's composer.
+// The first send from the new-session screen (FLOW-NEW-SESSION-R57 to R59; docs/design/COMPOSER.md, The first send):
+// at the press the message leaves the box for the transcript area, with the start row beneath it saying where the
+// start is; the box keeps focus and takes typing, and what it holds goes on to the session's composer.
 describe("what the box holds as a new session's first send hands over to the session", () => {
   const alphaRoot = { ...project("alpha"), vcs: "none" as const };
   const made = { ...session("s-new", "alpha", "2026-11-03T09:00:00Z"), state: "idle" as const };
-  /** A start Core holds until `create()` answers it. */
-  async function heldStart(send: () => unknown = () => ({ turn: 1 })) {
+  /** A start Core holds until `create()` answers it; `create` refused when `refuse` is given. */
+  async function heldStart(send: () => unknown = () => ({ turn: 1 }), more: Record<string, (params: never) => unknown> = {}, refuse?: string) {
     let create = () => {};
     const created = new Promise<void>((done) => (create = done));
     let listed = false;
     const core = await screenWith([alphaRoot], undefined, {
-      "session.create": () => created.then(() => ((listed = true), made)),
+      "session.create": () =>
+        created.then(() => {
+          if (refuse !== undefined) throw refusal(refuse);
+          listed = true;
+          return made;
+        }),
       "session.list": () => (listed ? [made] : []),
       "session.send": send,
+      "session.stop": () => ({}),
+      "session.remove": () => ({}),
+      ...more,
     });
     return { core, create: () => act(async () => create()) };
   }
   const shownTranscript = () => document.querySelector(".transcript");
-
-  // verifies: FLOW-NEW-SESSION-R56
-  it("carries what is typed while the session starts to the session's composer, keeping focus in the box", async () => {
-    const { create } = await heldStart();
+  const refusal = (message: string) => ({ kind: "rpc", error: { code: -32000, message, data: { kind: "invalid_state" } } });
+  /** The first message standing above the screen's composer, and its start row. */
+  const sentOnScreen = () => document.querySelector(".new-session-sent .transcript-user");
+  const startRow = () => document.querySelector(".transcript-start-room:not([data-leaving]) .transcript-start-row");
+  const send = async (text: string) => {
     words().focus();
-    fireEvent.change(words(), { target: { value: "Fix it" } });
+    fireEvent.change(words(), { target: { value: text } });
     fireEvent.keyDown(words(), { key: "Enter" });
     await settle();
-    // Still starting: the box takes more.
+  };
+  const event = (seq: number, inner: Envelope["event"]): CoreEvent =>
+    ({
+      kind: "notification",
+      method: "session.event",
+      params: {
+        event: { v: EVENT_VERSION, session_id: "s-new", seq, ts: "2026-11-14T09:00:00Z", source: { backend: "claude-code", backend_version: "2.1.302", input: "live" }, event: inner },
+      },
+    }) as CoreEvent;
+
+  // verifies: FLOW-NEW-SESSION-R57
+  it("takes the message out of the box at the press, as a sent message above the composer, the box empty and taking typing", async () => {
+    await heldStart();
+    await send("Fix it");
+    // Still starting: the message stands as a sent message, fading in, and the box is empty with focus.
+    expect(sentOnScreen()?.textContent).toBe("Fix it");
+    expect(sentOnScreen()?.getAttribute("aria-label")).toBe("You");
+    expect(sentOnScreen()?.hasAttribute("data-arrived")).toBe(true);
+    expect(words().closest(".new-session")).not.toBeNull();
+    expect(words().value).toBe("");
     expect(document.activeElement).toBe(words());
-    fireEvent.change(words(), { target: { value: "Fix it, and the tests" } });
+    fireEvent.change(words(), { target: { value: "and the tests" } });
+    expect(words().value).toBe("and the tests");
+    // The message is not in the box too.
+    expect(words().value).not.toContain("Fix it");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  // verifies: FLOW-SEND-MESSAGE-R29
+  it("says where the start is in the start row, Creating worktree then Starting session, and nothing of it in the status line", async () => {
+    let make: (w: Workspace) => void = () => {};
+    const isolated = { ...root("alpha"), id: "w-new", kind: "isolated" as const, vcs_ref: "ersa/new" };
+    const core = await screenWith([project("alpha")], undefined, {
+      "workspace.create": () => new Promise((done) => (make = done)),
+      "session.create": () => session("s-new", "alpha", "2026-11-03T09:00:00Z"),
+      "session.send": () => new Promise(() => {}),
+    });
+    await send("Fix it");
+    expect(startRow()?.textContent).toBe("Creating worktree…");
+    expect(startRow()?.getAttribute("role")).toBe("status");
+    // The status line says nothing of the start, and stop is offered.
+    expect(document.querySelector(".new-session .composer-status-line")).toBeNull();
+    expect(within(screen.getByRole("form", { name: "Composer" })).getByRole("button", { name: "Stop" })).toBeTruthy();
+    await act(async () => make(isolated));
+    await settle();
+    expect(startRow()?.textContent).toBe("Starting session…");
+    // Core reports the attachments' copy: the start row says how far, in the status line's words, not the status line.
+    await core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s-new", phase: "copying", copied_bytes: 1, total_bytes: 2 } });
+    expect(startRow()?.textContent).toBe("Copying attachments, 50 percent done…");
+    await core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s-new", phase: "copying", copied_bytes: 3, total_bytes: 4 } });
+    expect(startRow()?.textContent).toBe("Copying attachments, 75 percent done…");
+    await core.emit({ kind: "notification", method: "session.send_progress", params: { session_id: "s-new", phase: "starting" } });
+    expect(startRow()?.textContent).toBe("Starting session…");
+    expect(document.querySelector(".new-session .composer-status-line")).toBeNull();
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  it("says Starting session from the press with the project folder chosen", async () => {
+    await heldStart();
+    await send("Fix it");
+    expect(startRow()?.textContent).toBe("Starting session…");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R59
+  it("hands the message to the session's transcript without fading it in again, the start row giving way once events show", async () => {
+    const { core, create } = await heldStart(undefined, { "session.subscribe": () => ({ last_seq: -1 }) });
+    await send("Fix it");
+    fireEvent.change(words(), { target: { value: "and the tests" } });
     await create();
     await settle();
     await settle();
     expect(shownTranscript()).not.toBeNull();
-    // The session's composer, drawn in the screen's place: the words written meanwhile, and keyboard focus.
+    // The transcript has nothing yet: the message stands where it was, not fading in again, still saying the session
+    // starts, with stop offered and nothing said of loading.
+    const held = shownTranscript()?.querySelector(".transcript-user");
+    expect(held?.textContent).toBe("Fix it");
+    expect(held?.hasAttribute("data-arrived")).toBe(false);
+    expect(startRow()?.textContent).toBe("Starting session…");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(within(screen.getByRole("form", { name: "Composer" })).getByRole("button", { name: "Stop" })).toBeTruthy();
+    await core.emit(event(0, { type: "user.message", origin: "human", text: "Fix it" }));
+    await core.emit(event(1, { type: "turn.started", turn: 1 } as Envelope["event"]));
+    await settle();
+    // The transcript's own first message takes its place, as it stands, and the start row goes.
+    const own = shownTranscript()?.querySelectorAll(".transcript-user");
+    expect(own?.length).toBe(1);
+    expect(own?.[0]?.textContent).toBe("Fix it");
+    expect(own?.[0]?.hasAttribute("data-arrived")).toBe(false);
+    expect(startRow()).toBeNull();
+    // What was written meanwhile is in the session's composer, which has focus.
     expect(words().closest(".new-session")).toBeNull();
-    expect(words().value).toBe("Fix it, and the tests");
+    expect(words().value).toBe("and the tests");
     expect(document.activeElement).toBe(words());
-    // Shown as just started: its first catch-up fades in as watched.
-    expect(shownTranscript()?.hasAttribute("data-fresh")).toBe(true);
+    // A later message fades in as a sent message does.
+    await core.emit(event(2, { type: "user.message", origin: "human", text: "Then the docs" }));
+    expect(shownTranscript()?.querySelectorAll(".transcript-user")[1]?.hasAttribute("data-arrived")).toBe(true);
   });
 
-  // verifies: FLOW-NEW-SESSION-R56, FLOW-SEND-MESSAGE-R02
+  // verifies: FLOW-NEW-SESSION-R59
+  // verifies: FLOW-NEW-SESSION-R08
+  it("gives the message back to the box ahead of what was written meanwhile when the start fails, with why", async () => {
+    const { create } = await heldStart(undefined, {}, "session.create: model is not one this backend offers");
+    await send("Fix it");
+    fireEvent.change(words(), { target: { value: "and the tests" } });
+    await create();
+    await settle();
+    await settle();
+    expect(words().closest(".new-session")).not.toBeNull();
+    expect(words().value).toBe("Fix it\nand the tests");
+    expect(sentOnScreen()).toBeNull();
+    expect(startRow()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("model is not one this backend offers");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R59
+  it("gives the message back to the box ahead of what was written meanwhile when stop ends the start, saying nothing", async () => {
+    const { core, create } = await heldStart();
+    await send("Fix it");
+    fireEvent.change(words(), { target: { value: "and the tests" } });
+    fireEvent.click(within(screen.getByRole("form", { name: "Composer" })).getByRole("button", { name: "Stop" }));
+    await create();
+    await settle();
+    await settle();
+    expect(methods(core)).not.toContain("session.send");
+    expect(words().closest(".new-session")).not.toBeNull();
+    expect(words().value).toBe("Fix it\nand the tests");
+    expect(sentOnScreen()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // verifies: FLOW-SEND-MESSAGE-R02
   it("leaves the session's box empty when nothing was written meanwhile, the message having gone", async () => {
     const { create } = await heldStart();
-    fireEvent.change(words(), { target: { value: "Fix it" } });
-    fireEvent.keyDown(words(), { key: "Enter" });
-    await settle();
+    await send("Fix it");
     await create();
     await settle();
     await settle();
@@ -3286,29 +3397,27 @@ describe("what the box holds as a new session's first send hands over to the ses
     expect(words().value).toBe("");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56, FLOW-NEW-SESSION-R08
-  it("gives the message back in the session's box, with what was written meanwhile, when the first send fails after the session exists", async () => {
+  // verifies: FLOW-NEW-SESSION-R08
+  it("gives the message back in the session's box, ahead of what was written meanwhile, when the first send fails after the session exists", async () => {
     const { create } = await heldStart(() => {
       // Refused, not unknown: the session ran, so it is kept and the message is given back (FLOW-NEW-SESSION-R08).
       throw { message: "the backend refused it" };
     });
-    fireEvent.change(words(), { target: { value: "Fix it" } });
-    fireEvent.keyDown(words(), { key: "Enter" });
-    await settle();
-    fireEvent.change(words(), { target: { value: "Fix it now" } });
+    await send("Fix it");
+    fireEvent.change(words(), { target: { value: "now" } });
     await create();
     await settle();
     await settle();
     expect(shownTranscript()).not.toBeNull();
-    expect(words().value).toBe("Fix it now");
+    expect(words().value).toBe("Fix it\nnow");
+    // Back in the box, it no longer stands in the transcript.
+    expect(shownTranscript()?.querySelector(".transcript-user")).toBeNull();
+    expect(startRow()).toBeNull();
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("shows a session chosen from the rail afterwards as history, not as just started", async () => {
     const { create } = await heldStart();
-    fireEvent.change(words(), { target: { value: "Fix it" } });
-    fireEvent.keyDown(words(), { key: "Enter" });
-    await settle();
+    await send("Fix it");
     await create();
     await settle();
     await settle();
@@ -3321,7 +3430,6 @@ describe("what the box holds as a new session's first send hands over to the ses
 });
 
 describe("an attachment picked while a new session starts", () => {
-  // verifies: FLOW-NEW-SESSION-R56
   it("lands in the session's composer when it arrives after the session has taken the screen's place", async () => {
     const alphaRoot = { ...project("alpha"), vcs: "none" as const };
     const made = { ...session("s-new", "alpha", "2026-11-03T09:00:00Z"), state: "idle" as const };
