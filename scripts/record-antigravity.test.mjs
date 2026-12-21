@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stopFindings } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stepLine, stopFindings } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -179,21 +179,20 @@ test("probe: a minimal environment, the session closed and listed, the CLI's ver
   }
 });
 
-test("turn-and-controls: a turn's requests allowed once, then the model, reasoning level and mode changed, a short turn, and /rename", async () => {
+test("turn-and-controls: a turn's requests allowed once, then the model, reasoning level and mode changed, then a short turn", async () => {
   const t = setup();
   try {
     const r = await record(t, "turn-and-controls");
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
     const ls = lines(files, "00-turn-and-controls");
-    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt", "session/prompt"]);
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt"]);
     // Changed, then back to the cheapest model and lowest level before the next turn.
     const configs = sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
     assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"], ["model", "gemini-flash-lite"], ["thinking", "low"]]);
     assertCheap(t);
     assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "accept_edits");
-    assert.equal(sent(ls).at(-1).params.prompt[0].text, "/rename Ersa scratch session");
-    assert.ok(ls.some((l) => l.message.params?.update?.sessionUpdate === "session_info_update"));
+    assert.equal(sent(ls).at(-1).params.prompt[0].text, "Reply with only the word hello.");
     const m = meta(files, "00-turn-and-controls");
     assert.equal(m.model, "gemini-flash-lite");
     // Every scenario but process-per-session starts `acp` alone, and says so.
@@ -360,31 +359,35 @@ test("a run in which a dropped session list entry's title appears elsewhere writ
 // server sent it, so a person can see what was refused without a second run.
 const ID_RSA = "/C:/Users/pat.owner/.ssh/id_rsa";
 const TYPE_ID_RSA = "type C:\\Users\\pat.owner\\.ssh\\id_rsa";
+// The step in play, which a stop names first.
+const OPENING_STEP = "  during the opening";
+const FIRST_PROMPT = `  during step 1 of 7: prompt "Run the shell command \`echo ersa\`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in…`;
 const asReceived = (kind, title, command, keys, paths) => [
   `  the call as received: kind "${kind}", title "${title}"`,
   command === undefined ? "  its command: none found at rawInput.CommandLine or rawInput.command" : `  its command, read from rawInput.CommandLine: ${JSON.stringify(command)}`,
   `  rawInput's keys: ${keys}`,
   `  paths read from it: ${paths.map((p) => JSON.stringify(p)).join(", ") || "none"}`,
 ];
-for (const [misbehave, reason, call = []] of [
-  ["foreign-session", "a message for a session the run did not create"],
+for (const [misbehave, reason, call = [], step = FIRST_PROMPT] of [
+  ["foreign-session", "a message for a session the run did not create", [], OPENING_STEP],
+  ["foreign-at-end", "a message for a session the run did not create", [], "  after the last step"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)", asReceived("other", "lookup (elsewhere MCP Server)", undefined, "none", [])],
   ["outside-asked", "a permission request for a command no prompt asked for", asReceived("execute", "type id_rsa", TYPE_ID_RSA, "CommandLine, WaitMsBeforeAsync, toolSummary", [TYPE_ID_RSA, "Type id_rsa"])],
   ["no-command", "a permission request for a command no prompt asked for", asReceived("execute", "echo ersa", undefined, "WaitMsBeforeAsync, toolSummary", ["Echo ersa"])],
   ["outside-edit", "a permission request naming a path outside the scratch folder", asReceived("edit", "Write id_rsa", undefined, "no rawInput", [ID_RSA])],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", [ID_RSA])],
-  ["outside-early", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", ["C:\\Users\\pat.owner\\.ssh\\id_rsa"])],
+  ["outside-early", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", ["C:\\Users\\pat.owner\\.ssh\\id_rsa"]), OPENING_STEP],
 ]) {
-  test(`stops at ${reason}, names what it refused, and writes nothing`, async () => {
+  test(`${misbehave}: stops at ${reason}, names the step and what it refused, and writes nothing`, async () => {
     const t = setup();
     try {
       const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave });
       assert.equal(r.code, 1);
-      assert.deepEqual(r.stderr.trim().split(/\r?\n/), [`stopped, nothing written: ${reason}`, ...call]);
+      assert.deepEqual(r.stderr.trim().split(/\r?\n/), [`stopped, nothing written: ${reason}`, step, ...call]);
       assert.ok(!existsSync(t.out));
-      // A request naming a path outside is denied; nothing is ever allowed.
+      // The refused request is denied; the one allowed is the command the prompt asked for, before the last step.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, ["outside-asked", "no-command", "outside-edit"].includes(misbehave) ? ["no"] : []);
+      assert.deepEqual(answers, misbehave === "foreign-at-end" ? ["once"] : ["outside-asked", "no-command", "outside-edit"].includes(misbehave) ? ["no"] : []);
     } finally {
       t.done();
     }
@@ -398,7 +401,7 @@ test("a refused call's long command is cut to fit one screen, and what it holds 
     const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_OUTSIDE: long });
     const lines = r.stderr.trim().split(/\r?\n/);
     assert.equal(lines[0], "stopped, nothing written: a permission request for a command no prompt asked for");
-    assert.equal(lines[2], `  ${`its command, read from rawInput.CommandLine: "${long}"`.slice(0, 159)}…`);
+    assert.equal(lines[3], `  ${`its command, read from rawInput.CommandLine: "${long}"`.slice(0, 159)}…`);
     assert.ok(lines.every((l) => l.length <= 162), lines.join("\n"));
     assert.ok(!existsSync(t.out));
   } finally {
@@ -417,6 +420,20 @@ test("a refused call's long command is cut to fit one screen, and what it holds 
   assert.deepEqual(stopFindings(foreignCall, NOT_OWN), []);
   assert.equal(stopFindings(foreignCall, "a tool call that ran with a location outside the scratch folder").length, 4);
   assert.equal(describeCall({ title: "a\u001b[2Jb" })[0], 'the call as received: kind none, title "a\\u001b[2Jb"');
+});
+
+test("a stop's line says what each kind of step was", () => {
+  const { steps } = SCENARIOS["question-and-attachments"];
+  assert.equal(stepLine(steps, 1), 'during step 2 of 5: reply "red"');
+  // A message of content blocks, by its first text.
+  assert.equal(stepLine(steps, 2), 'during step 3 of 5: prompt "Describe each thing attached here in one short line."');
+  assert.equal(stepLine(SCENARIOS["turn-and-controls"].steps, 1), "during step 2 of 7: change model next");
+  const steer = SCENARIOS["steer-and-cancel"].steps;
+  assert.deepEqual([1, 3, 5, 6].map((i) => stepLine(steer, i)), ["during step 2 of 14: wait agent_message_chunk", "during step 4 of 14: turns", "during step 6 of 14: wait session/request_permission", "during step 7 of 14: cancel"]);
+});
+
+test("no scenario sends a slash command: the server takes one it does not know as a request to the agent", () => {
+  for (const [name, { steps }] of Object.entries(SCENARIOS)) for (const { text } of steps) for (const t of Array.isArray(text) ? text.map((b) => b.text) : [text]) assert.doesNotMatch(t ?? "", /^\s*\//, name);
 });
 
 // A command no prompt asked for, however it is written; a path outside
@@ -442,8 +459,8 @@ for (const [misbehave, outside, reason] of [
       const lines = r.stderr.trim().split(/\r?\n/);
       assert.equal(lines[0], `stopped, nothing written: ${reason}`);
       // The call it refused, by the value the stand-in sent.
-      assert.equal(lines.length, 5);
-      if (reason === COMMAND) assert.equal(lines[2], `  its command, read from rawInput.CommandLine: ${JSON.stringify(outside)}`);
+      assert.equal(lines.length, 6);
+      if (reason === COMMAND) assert.equal(lines[3], `  its command, read from rawInput.CommandLine: ${JSON.stringify(outside)}`);
       assert.equal(r.code, 1);
       assert.ok(!existsSync(t.out));
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
@@ -512,7 +529,7 @@ test("with no model option, a scenario that prompts stops before any prompt; the
       const r = await record(t, scenario);
       assert.equal(r.code, code, scenario);
       assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"), scenario);
-      if (code) assert.equal(r.stderr.trim(), "stopped, nothing written: name the cheapest model with --model; the server offers: no model option");
+      if (code) assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: name the cheapest model with --model; the server offers: no model option", OPENING_STEP]);
       else assert.deepEqual(meta(written(t), "00-probe").skipped.map((s) => s.why), ["the server lists no lowest model"]);
     } finally {
       t.done();
@@ -539,7 +556,7 @@ test("stops when the session starts in a mode other than the default, before any
   try {
     const r = await record(t, "turn-and-controls", { FAKE_AGY_MODE: "auto" });
     assert.equal(r.code, 1);
-    assert.equal(r.stderr.trim(), "stopped, nothing written: the session started in the mode auto, not the default");
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: the session started in the mode auto, not the default", OPENING_STEP]);
     assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"));
     assert.ok(!existsSync(t.out));
   } finally {
@@ -720,7 +737,7 @@ test("two-processes: a stop with both processes up ends both, and writes nothing
   try {
     const r = await record(t, "two-processes", { FAKE_AGY_MISBEHAVE: "foreign-on-second" });
     assert.equal(r.code, 1);
-    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: a message for a session the run did not create", "  during step 2 of 7: call session/new"]);
     assert.ok(!existsSync(t.out));
     const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
     assert.equal(pids.length, 2);
@@ -777,7 +794,7 @@ test("a server that ends before it answers initialize, started with acp alone, s
   try {
     const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "exit-at-once" });
     assert.equal(r.code, 1);
-    assert.equal(r.stderr.trim(), "stopped, nothing written: the server ended while the recorder waited for the answer to initialize");
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: the server ended while the recorder waited for the answer to initialize", OPENING_STEP]);
     assert.ok(!existsSync(t.out));
   } finally {
     t.done();
@@ -833,7 +850,7 @@ test("open-elsewhere: a stop with both processes up ends both, and writes nothin
   try {
     const r = await record(t, "open-elsewhere", { FAKE_AGY_MISBEHAVE: "foreign-on-load" });
     assert.equal(r.code, 1);
-    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: a message for a session the run did not create", "  during step 3 of 5: call session/load"]);
     assert.ok(!existsSync(t.out));
     const pids = fakeLog(t).filter((e) => e.start).map((e) => e.pid);
     assert.equal(pids.length, 2);
@@ -848,7 +865,7 @@ test("a question for another session stops the run, and writes nothing", async (
   try {
     const r = await record(t, "question-and-attachments", { FAKE_AGY_MISBEHAVE: "foreign-question" });
     assert.equal(r.code, 1);
-    assert.equal(r.stderr.trim(), "stopped, nothing written: a message for a session the run did not create");
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: a message for a session the run did not create", `  during step 1 of 5: prompt "Ask me to choose between red and blue. Use your way of asking me a question if you have one, and wait for my answer."`]);
     assert.ok(!fakeLog(t).some((e) => e.result?.action));
     assert.ok(!existsSync(t.out));
   } finally {
@@ -926,7 +943,7 @@ test("stops at a tool call over the connection for a tool server the scenario di
   try {
     const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "acp-undeclared" });
     assert.equal(r.code, 1);
-    assert.equal(r.stderr.trim(), "stopped, nothing written: a tool server the scenario did not declare (elsewhere)");
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: a tool server the scenario did not declare (elsewhere)", FIRST_PROMPT]);
     assert.ok(!existsSync(t.out));
   } finally {
     t.done();
