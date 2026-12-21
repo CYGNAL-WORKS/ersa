@@ -38,7 +38,9 @@
 // word for word, or whose call names a path outside its folder (denied
 // first), or a tool call that ran unasked with a location outside it (by
 // then the call has run: the guard stops the run and its writing, not the
-// call). A stop on a tool call names the call on the terminal, as the
+// call). Every stop names on the terminal the step in play (stepLine); a
+// prompt sent without waiting for it may run on into later steps, and be
+// what caused it. A stop on a tool call also names the call, as the
 // server sent it: its kind, its title, the command the guard read or that it
 // found none, rawInput's key names and the paths read from it. It declares no client capabilities, so the CLI does its own file
 // and command work; any other request from the server is answered with
@@ -136,7 +138,6 @@ export const SCENARIOS = {
       change("model", "lowest"),
       change("thought_level", "lowest"),
       prompt(HELLO),
-      prompt("/rename Ersa scratch session"),
     ],
   },
   "permissions-and-modes": {
@@ -444,6 +445,15 @@ const callOf = (message) => (message.method === "session/request_permission" ? m
 // The lines a stop on `message` adds: the call, when the guard refused it for
 // what the call holds (any refusal of a call but NOT_OWN).
 export const stopFindings = (message, refusal) => (refusal && refusal !== NOT_OWN && callOf(message) ? describeCall(callOf(message)) : []);
+
+// The step a stop came in, counted from 1: what it was, a message by its
+// first text.
+export function stepLine(steps, i) {
+  const s = steps[i];
+  const said = Array.isArray(s.text) ? s.text.find((b) => b.type === "text")?.text : s.text;
+  const what = said !== undefined ? shown(said) : (s.method ?? s.update ?? s.request ?? (s.setting && `${s.setting} ${s.pick}`));
+  return cut(`during step ${i + 1} of ${steps.length}: ${s.step}${what ? ` ${what}` : ""}`);
+}
 
 // Why a message from the server stops the run, or null.
 export const NOT_OWN = "a message for a session the run did not create";
@@ -858,6 +868,7 @@ async function play(run, latest, steps) {
   const owed = new Set();
   let since = run.lines.length;
   for (const [i, s] of steps.entries()) {
+    run.at = stepLine(steps, i);
     const skip = (why) => run.skipped.push({ step: i, ...(s.method && { method: s.method }), why });
     const server = s.in ? run.servers[s.in - 1] : latest;
     // A message of content blocks to the step's session, owed an answer, and
@@ -937,6 +948,7 @@ async function play(run, latest, steps) {
     // is never quiet, and the next step must land inside it.
     if (s.step !== "wait" && !(s.step === "prompt" && !s.wait) && s.step !== "cancel") await settle(run);
   }
+  run.at = "after the last step";
 }
 
 // One of the probe's one-shot commands, in the scratch folder with the
@@ -1002,6 +1014,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     unclaimed: [],
     // The commands the run's prompts asked for, in backticks.
     asked: new Set(),
+    // Where the run is, for a stop to name.
+    at: "during the opening",
     refused: null,
   };
   let stopped;
@@ -1009,9 +1023,10 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   const stopAll = () => {
     for (const s of run.servers) stopTree(s.child);
   };
-  // The first stop's reason, and the lines that name what caused it.
+  // The first stop's reason, and the lines that name where it came and what
+  // caused it.
   run.stop = (reason, findings = []) => {
-    if (!run.refused) [run.refused, run.findings] = [reason, findings];
+    if (!run.refused) [run.refused, run.findings] = [reason, [run.at, ...findings]];
     stopped(null);
     if (run.denial) run.denial.then(stopAll);
     else stopAll();

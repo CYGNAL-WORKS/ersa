@@ -23,7 +23,8 @@
 // the session's folder), `no-command` (a permission request to run a command it does not name), `outside-edit` (a permission request to write a
 // file outside it), `outside-unasked` (a tool call that ran on one),
 // `foreign-echo` (a reply naming another folder's session's title),
-// `foreign-on-second` (an update for another session once a second session
+// `foreign-at-end` (an update for another session once its input closes, and
+// it stays up until stopped), `foreign-on-second` (an update for another session once a second session
 // is made in the folder), `unknown-flag` and `exit-at-once` (see below).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
@@ -213,12 +214,6 @@ async function prompt(id, { sessionId, prompt }) {
     return end("end_turn");
   }
   if (MISBEHAVE === "acp-undeclared") await viaClient(sessionId, "elsewhere")("tools/list", {});
-  const rename = /^\/rename (.+)$/.exec(text)?.[1];
-  if (rename) {
-    save({ ...find(sessionId), title: rename });
-    update(sessionId, { sessionUpdate: "session_info_update", title: rename });
-    return end("end_turn");
-  }
   for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
   }
@@ -303,7 +298,7 @@ function handle(message) {
       save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", model: undefined, thinking: undefined, mcpServers: params.mcpServers });
       toolServers.set(sessionId, (params.mcpServers ?? []).filter((s) => !s.type).map(startToolServer));
       // The command list before the answer that names the session.
-      update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
+      update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "help", description: "Help" }] });
       if (MISBEHAVE === "outside-early") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "early", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }] });
       send({ id, result: { sessionId, configOptions: configOptions({}), modes: modes({}) } });
       // A question the client does not serve.
@@ -374,4 +369,8 @@ process.stdin.on("data", (text) => {
     handle(message);
   }
 });
-process.stdin.on("end", () => process.exit(0));
+process.stdin.on("end", () => {
+  if (MISBEHAVE !== "foreign-at-end") process.exit(0);
+  chunk(FOREIGN.sessionId, "hello from elsewhere");
+  setInterval(() => {}, 1000);
+});
