@@ -21,10 +21,10 @@ Tests:
 
 A known defect stays at its severity when it needs a repeat or a slow peer to show: a leak or a stall that needs a repeat still happens in use. A shape already fixed elsewhere in the code is not low here.
 
-Requirements a change adds or alters (ADR 0054):
+Requirements a change adds or alters (ADR 0054, ADR 0059):
 
 - A requirement the session added is reviewed like code, at the severity of what it would get wrong: the briefs, design pages and ADRs were silent on it, it agrees with them and with `PRD-ERSA`, and it says what Ersa should do, not what this code happens to do.
-- A change to what an existing requirement means, or its retirement, is medium when neither the issue nor a commit on the branch whose subject starts `Planning:` settles it: say that it needs a planning pass.
+- A change to what an existing requirement means, or its retirement, is reviewed as an added one is, and against what it replaces (ADR 0059). It is medium when the old wording could have been built and is what the issue, `PRD-ERSA` or Claude Desktop asks for, so the change fits the brief to the code; when it leaves another statement of the same rule, or code on `main` that relies on the old meaning, as it was; or when its Changes line does not say what was wrong with the old wording.
 
 ## What the backend owns
 
@@ -45,4 +45,4 @@ Ersa abstracts what the backend CLIs do into one common shape; it never adds to 
 - A first review reads the whole change against main. A re-review reads only the commits since the last reviewed head, and of a merge of main only its conflict resolution.
 - Leave style alone. Formatting, naming taste and lint that CI already runs are not findings.
 - A defect the change did not introduce, make reachable or make worse, and that is outside the requirements its ticket builds, does not block: report it as low, say the severity it would have in scope, and say that it is a follow-up. Confirm it as any finding (ADR 0032).
-- A finding the review loop cannot act on, such as a wrong existing requirement or a contradiction between harness rules, is still reported at its severity; say that it needs a planning pass, and that it needs the owner only when the call is one `CLAUDE.md` (Decide the details) leaves to the owner (ADR 0054).
+- A wrong existing requirement is reported at its severity: its session changes the brief (ADR 0059). A finding the review loop cannot act on, such as a contradiction between harness rules, is still reported at its severity; say that it needs the owner.
