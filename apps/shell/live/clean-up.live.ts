@@ -72,7 +72,8 @@ test("the list shows an unused branch ticked and a stray folder unticked, and on
   await ersa.shot("listed");
 
   await list.getByRole("button", { name: "Clean up…" }).click();
-  const question = page.getByRole("dialog");
+  // The settings page is a dialog too: find the question by its name.
+  const question = page.getByRole("dialog", { name: /^Clean up/ });
   await expect(question.getByRole("heading")).toHaveText("Clean up 1 branch?");
   await ersa.shot("asked");
   // Nothing is removed before the question is confirmed.
