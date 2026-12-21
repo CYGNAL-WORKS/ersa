@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test, titleMenuItem } from "./harness";
+import { addProject, expect, test, titleMenuItem } from "./harness";
 
 // The developer pane in the running window (#569, #570; FLOW-READ-RAW-LOG-R03, R07, R10, R12, R14, R17), against the
 // stand-in backend: a session's lines arrive as messages are sent and the list follows them; scrolled up, it stays where
@@ -9,7 +9,6 @@ import { expect, test, titleMenuItem } from "./harness";
 // detail and Copy puts it on the clipboard as it crossed; the keys move and clear the selection; the filter lists the
 // lines that contain its text while more arrive.
 
-const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 const pane = (page: Page) => page.getByRole("complementary", { name: "Developer" });
 const list = (page: Page) => pane(page).getByRole("listbox", { name: "Raw log" });
 
@@ -22,12 +21,7 @@ test("the raw log's lines arrive and the list follows them, stays once scrolled 
   const folder = path.join(ersa.dir, "raw-log-check");
   mkdirSync(folder);
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   // On the new-session screen the pane has no session to read.
   await (await titleMenuItem(page, "View", "Developer pane")).click();

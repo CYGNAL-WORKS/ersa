@@ -1,13 +1,12 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // The screen's one focal glow in the running window (DESIGN.md, Elevation & Depth): an open permission request in the
 // transcript holds it, fading in as it arrives over motion-settle, while the focused composer shows its focus by its
 // edge alone; once the request is answered, the card rests like any card and the focused composer takes the glow.
 
-const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 const OPEN = ".transcript-permission[data-open]";
 
 /** The computed shadow, and the shadow transition with its tokens, of the first element matching `selector`. */
@@ -35,12 +34,7 @@ async function askToWrite(ersa: { page: Page; dir: string; answerDialog: (answer
   const { page } = ersa;
   const folder = path.join(ersa.dir, name);
   mkdirSync(folder);
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const added = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await added;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
   // The stand-in asks permission to write the file, as Claude Code's Write tool does. Watched from before it is asked:
   // what the card's glow is doing a frame after the card arrives.
   const arrival = page.evaluate(

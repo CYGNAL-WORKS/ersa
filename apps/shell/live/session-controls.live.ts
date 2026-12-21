@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // A running session's controls (#339; FLOW-NEW-SESSION-R30) in the running app, against a real Core and the stand-in
 // backend, which accepts each change as Claude Code does: the permission mode and effort chips open under the session,
@@ -9,15 +9,8 @@ test("a running session's permission mode and effort change from its session con
   const { page } = ersa;
   const folder = path.join(ersa.dir, "controls-check");
   mkdirSync(folder);
-  const rail = page.getByRole("navigation", { name: "Rail" });
 
-  const screen = page.getByRole("region", { name: "New session" });
-  await screen.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await screen.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Hello");

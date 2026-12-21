@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // A message whose start fails while the person is on another session (#796; FLOW-SEND-MESSAGE-R05,
 // FLOW-RESUME-SESSION, The backend fails to start), in the running window with the stand-in backend: written to a
@@ -11,7 +11,7 @@ import { expect, test } from "./harness";
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 
 async function newSession(page: Page, text: string) {
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
+  await rail(page).getByRole("button", { name: "New session", exact: true }).click();
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill(text);
   await words.press("Enter");
@@ -22,12 +22,7 @@ test("a message whose start failed while away is in the composer on return, with
   const folder = path.join(ersa.dir, "away-check");
   mkdirSync(folder);
   let page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   await newSession(page, "first");
   await expect(rail(page).locator("[data-session-id]")).toHaveCount(1, { timeout: 60_000 });

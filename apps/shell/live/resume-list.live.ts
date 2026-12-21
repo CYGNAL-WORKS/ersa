@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { endTree, expect, test, titleMenuItem } from "./harness";
+import { addProject, endTree, expect, test, titleMenuItem } from "./harness";
 import { CHEAPEST_MODEL, claudeConfigDir, encodeCwd } from "./real-claude";
 
 /**
@@ -32,13 +32,8 @@ test("a session the CLI ran in a project's folder is on the Resume list, and cho
   mkdirSync(folder);
 
   const page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
+  await addProject(ersa, folder);
   const rail = page.getByRole("navigation", { name: "Rail" });
-  await expect(rail.getByText("resume-check", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
   // The CLI's own run, in print mode: one reply, no tools, on the cheapest model as every real-backend run (#836); the
   // harness removes its record with the check's others. Its record is given the entrypoint a run typed at the

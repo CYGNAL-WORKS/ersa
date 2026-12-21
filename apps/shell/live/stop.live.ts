@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // Stop in the running window with real Claude Code (#188, #338; FLOW-SEND-MESSAGE-R03, R18 to R20): send becomes stop
 // while the agent works, Enter sends meanwhile and the message waits, named on the status line, and stop ends only the
@@ -12,14 +12,8 @@ test("a message sent while the agent works waits, and stop ends only the running
   const { page } = ersa;
   const folder = path.join(ersa.dir, "stop-check");
   mkdirSync(folder);
-  const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   // A long answer, so the turn is still working when stop is chosen.
   const words = page.getByRole("textbox", { name: "Message" });

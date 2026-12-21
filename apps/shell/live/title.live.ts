@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, otherWindow, test } from "./harness";
+import { addProject, expect, otherWindow, test } from "./harness";
 
 // A session's title in the running window with real Claude Code (#329; PROTO-CORE-API-R83, R84): a new session's tile
 // shows the name the backend generated during its first turn, with no reload, and a rename from another client shows at
@@ -14,12 +14,7 @@ test("a new session's generated name and a rename from another window show witho
   mkdirSync(folder);
   const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Write a short haiku about lighthouses. Do not use any tools.");

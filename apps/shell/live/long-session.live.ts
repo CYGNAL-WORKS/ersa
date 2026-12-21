@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { CDPSession, Page } from "@playwright/test";
-import { type Ersa, expect, test } from "./harness";
+import { addProject, type Ersa, expect, test } from "./harness";
 
 // A long session in the real window (#747): how long it takes to open, to switch to and back, and how smooth the
 // window is while it streams, alone and with ten sessions in the rail. It measures and prints; it asserts nothing
@@ -309,7 +309,7 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 
 /** Starts a session in the project with `message` as its first, and waits for its first turn to end; its id. */
 async function newSession(page: Page, message: string, sessions: number): Promise<string> {
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
+  await rail(page).getByRole("button", { name: "New session", exact: true }).click();
   // Its own composer, not the one of the session shown before it, which has the same name.
   const words = page.getByRole("region", { name: "New session" }).getByRole("textbox", { name: "Message" });
   await expect(words).toBeVisible();
@@ -400,12 +400,7 @@ test("a long session: time to open, time to switch, and frame time while it stre
 
   const folder = path.join(ersa.dir, "long-session");
   mkdirSync(folder);
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   // The long session, and how many "You" messages it holds and its last.
   const built = Date.now();

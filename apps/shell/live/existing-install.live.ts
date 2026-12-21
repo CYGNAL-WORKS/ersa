@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test, titleMenuItem } from "./harness";
+import { addProject, expect, test, titleMenuItem } from "./harness";
 import { encodeCwd } from "./real-claude";
 
 // An install from before Ersa listed only its own sessions (#707; FLOW-RESUME-SESSION-R31): its store holds sessions an
@@ -48,13 +48,8 @@ test("an install from before keeps the sessions a person made their own, and off
   ];
 
   let page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
+  await addProject(ersa, folder);
   let rail = page.getByRole("navigation", { name: "Rail" });
-  await expect(rail.getByText("existing-check", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
   /** Opens the Resume list and waits for its rows to be read. */
   const openResumeList = async () => {
