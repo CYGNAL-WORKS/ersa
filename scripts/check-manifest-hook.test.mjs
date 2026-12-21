@@ -77,8 +77,6 @@ test("a -c or -C value is one value, however much of it is quoted", () => {
 
 test("every listed problem blocks", () => {
   assert.deepEqual(blockingProblems("## Problems\n\n- x: missing id\r\n- y: cycle\n"), ["- x: missing id", "- y: cycle"]);
-  // An open inbox entry, when --inbox lists it, blocks like any other problem.
-  assert.deepEqual(blockingProblems("## Problems\n\n- 1 open inbox entry needs a planning pass\n"), ["- 1 open inbox entry needs a planning pass"]);
   assert.deepEqual(blockingProblems("## Problems\n\nNone.\n"), []);
 });
 

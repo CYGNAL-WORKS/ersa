@@ -9,7 +9,6 @@
     { "name": "design", "instructions": ".claude/agents/design-reviewer.md", "tools": ["Read", "Grep", "Glob"], "when": { "paths": ["apps/shell/src/**", "apps/shell/*.html", "apps/shell/e2e/**"] } }
   ],
   "gate": {
-    "inboxFile": "docs/briefs/INBOX.md",
     "ownerPaths": [
       ".github/**",
       "scripts/hooks/**",
