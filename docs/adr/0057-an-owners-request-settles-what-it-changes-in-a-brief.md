@@ -1,6 +1,6 @@
 # 0057: The owner's request settles what it changes in a brief
 
-- Status: accepted
+- Status: accepted; superseded by 0059 in part
 - Date: 2026-12-16
 - Supersedes: 0054, in part: the planning pass for a change the owner asked for himself
 - Related briefs: none

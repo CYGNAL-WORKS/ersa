@@ -88,8 +88,8 @@ test("a body's calls and what its session should have been told are its Calls an
     "**Told at the start**",
     "- `docs/agents/live-checks.md` should say the stand-in can't sign in.",
     "- none",
-    "## Inbox entries",
-    "- [ ] 2026-12-04 FLOW-X: not a call.",
+    "## Follow-ups",
+    "- FLOW-X: not a call.",
   ].join("\r\n");
   assert.deepEqual(sections(text), {
     calls: ["The empty state says nothing (Claude Desktop). (may overrule)", "A nested line is an item too (judgment).", "A star item counts (PRD-ERSA)."],

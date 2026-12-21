@@ -5,7 +5,7 @@ description: Build any change to Ersa end to end, from a GitHub issue or a reque
 
 # Implement a ticket
 
-You are an implementing session, usually unattended. Docket reviews every head of your pull request and merges it when clean (ADR 0030); your job is a change built on checked assumptions, then fixing what the review finds. Nobody is there to answer a question: decide every call `CLAUDE.md` (Decide the details) leaves to you, and record it as `docs/briefs/INBOX.md` says.
+You are an implementing session, usually unattended. Docket reviews every head of your pull request and merges it when clean (ADR 0030); your job is a change built on checked assumptions, then fixing what the review finds. Nobody is there to answer a question: decide every call `CLAUDE.md` (Decide the details) leaves to you, and record it under the pull request's **Calls**.
 
 ## 1. Orient
 
@@ -30,11 +30,9 @@ A plan over about 500 changed lines, tests included, splits only as `docs/agents
 Write the issue to `.scratch/issue.md` with step 1's command, comments included, then start the `assumption-checker` agent in a fresh context with the checkout's path, the plan file and the issue file, never your reasoning about them. It reports each assumption as holds, false or open.
 
 - **False**: change the plan. When the plan was right and a brief is wrong, treat it as open.
-- **Open** where a brief is silent: decide, and write it in the brief with its test (`docs/agents/briefs.md`, Changing a brief). Open where a brief is wrong, on a point the owner's request does not settle: pick the most reasonable answer and carry on, as an inbox line (`docs/briefs/INBOX.md`).
+- **Open** where a brief is silent or wrong: decide, and write it in the brief with its test (`docs/agents/briefs.md`, Changing a brief).
 
 When the build turns up an assumption the plan did not name, add it, and before you push, run the checker on the new ones alone.
-
-Until your pull request is open, send each inbox line the moment you write it: commit, `git push -u origin HEAD`, and message the session that started you (`SendMessage`; `get_session` on `self` gives its id as `parentSessionId`) with the issue, the branch and the line verbatim, and build on the answer the line states while it runs the pass. Before each later push, and before you open the pull request, `git pull --no-rebase`, and handle a planning commit it brings as step 6 says. With no session that started you, start a fresh agent to run the pass (`docs/agents/orchestration.md`, Resolve inbox entries), giving it the line and the branch, never your reasoning.
 
 ## 3. Build
 
@@ -46,7 +44,7 @@ Until your pull request is open, send each inbox line the moment you write it: c
   - vary what the requirement varies (a time zone, a media type, a byte order, letter case), and have a fake's answer change where the requirement says the state changes; a test that builds its input by hand, or only reads a fixture, runs none of your change;
   - when the undone line is a guard that keeps something real from starting (a refusal, the owner's word, a check for a stand-in), first point every peer the guarded code can reach at a stand-in or at nothing, such as a `PATH` that holds no CLI.
 - Plain, idiomatic code with the why commented: the owner is learning Rust.
-- Every behavior a test of yours asserts is in a brief or a design page by the time you push, in the one `docs/agents/briefs.md` (Referencing) gives it and never in both, added by you where they were silent. What one of them says otherwise, and the owner's request does not settle, is an inbox line, sent as step 2 says. Any other call is a note in the pull request.
+- Every behavior a test of yours asserts is in a brief or a design page by the time you push, in the one `docs/agents/briefs.md` (Referencing) gives it and never in both, added by you where they were silent and changed by you where they were wrong (`docs/agents/briefs.md`, Changing a brief). Any other call is a note in the pull request: a choice a brief leaves to you under **Calls**, and a doubt about a brief you built as it reads, or a problem with the ticket, as a follow-up.
 - When interface code needs a token or a term `docs/design/DESIGN.md` or the glossary lacks, add it there.
 - When a change moves the gallery's screenshots, push the branch, then run `node scripts/render-baselines.mjs` in the background: it renders the baselines in CI's container on GitHub and copies them into `apps/shell/e2e/__screenshots__/`, and run again resumes the run already going. Open the changed images, delete those of gallery tests that no longer exist, and commit them. A change under Playwright's 0.2 per-pixel threshold leaves its baseline as it was: to show it, delete that baseline and render again. Docker is the owner's route, not a session's.
 - A dependency check that fails is the owner's (`CLAUDE.md`, Decide the details): report it and stop. Change `deps-policy.toml` only for an exception the issue names.
@@ -64,6 +62,6 @@ Once the pull request is open, read [`merge-review.md`](merge-review.md) and fol
 
 ## 6. End the turn
 
-End your turn only when the pull request merged, or it waits on a planning pass, or step 5 says to stop, or Docket or CI cannot run. Put the evidence and any diagnosis in the pull request body before the turn ends. Report the pull request link, the check results, and any call `CLAUDE.md` makes the owner's. When the pull request has merged, run `cargo clean` from the repository root: the app keeps your worktree, build output included, on the owner's disk.
+End your turn only when the pull request merged, or step 5 says to stop, or Docket or CI cannot run. Put the evidence and any diagnosis in the pull request body before the turn ends. Report the pull request link, the check results, and any call `CLAUDE.md` makes the owner's. When the pull request has merged, run `cargo clean` from the repository root: the app keeps your worktree, build output included, on the owner's disk.
 
-When told a planning pass was pushed, `git pull --no-rebase`, and delete any inbox line the pass removed that the union merge kept. Read what the pass changed in the briefs and the issue again (its Requirements list may have changed), build and cite each requirement it added or changed, run `node scripts/manifest.mjs --verifies` on the issue's list as it is now, push, mark the pull request ready if the pass made it a draft, and go back to step 5. If asked to change the branch later, `git pull` first: a planning commit may be on it.
+If asked to change the branch later, `git pull --no-rebase` first: someone may have pushed to it.
