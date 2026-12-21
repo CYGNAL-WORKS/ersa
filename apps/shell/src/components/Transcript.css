@@ -107,6 +107,35 @@
   animation: motion-fade var(--motion-slow) var(--motion-ease-out);
 }
 
+/* The start row beneath a new session's first message while the session starts (FLOW-NEW-SESSION-R58), drawn as the
+   thinking row is. As it fades out once the transcript shows, it takes no room: its place holds the page's gap above it
+   inside itself, so the agent's words come in where it stands (docs/design/COMPOSER.md, The first send). */
+.transcript-start-room[data-leaving] {
+  position: relative;
+  height: 0;
+  margin-top: calc(-1 * var(--space-md));
+}
+
+.transcript-start-room[data-leaving] > .transcript-start-row {
+  position: absolute;
+  top: var(--space-md);
+  left: 0;
+  right: 0;
+}
+
+/* Its words in one place: a change crossfades, the new words fading in over the old (DESIGN.md, Motion: Crossfade). */
+.transcript-start-words {
+  display: grid;
+}
+
+.transcript-start-words > * {
+  grid-area: 1 / 1;
+}
+
+.transcript-start-words > [data-arriving] {
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
+}
+
 /* What came with the message, above its words (FLOW-SEND-MESSAGE-R11): as the composer shows attachments, wrapping,
    space-sm apart; an image as itself, up to size-attachment-image either way. */
 .transcript-attachments {

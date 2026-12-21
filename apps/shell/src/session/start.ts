@@ -6,7 +6,7 @@
 import { t } from "../catalog";
 import { type CoreClient, describeError, refusalOf, stoppedBeforeSent } from "../core/client";
 import type { Attachment, BackendInfo, Session, SessionCreateParams, Workspace } from "../protocol/core-api.gen";
-import { type Sending, sendFailure } from "./follow";
+import { type SendProgress, type Sending, sendFailure } from "./follow";
 import type { SessionValues, WorkspaceKind } from "./controls";
 
 /** A host's backends as the new-session screen offers them. */
@@ -49,7 +49,7 @@ export type StartOutcome =
  */
 export class StartStop {
   stopped = false;
-  /** The session the start created, once it exists: where its first message's progress comes from (FLOW-SEND-MESSAGE-R16). */
+  /** The session the start created, once it exists: where its first message's copy is reported from (FLOW-NEW-SESSION-R58). */
   session?: string;
   constructor(private readonly client: Pick<CoreClient, "call">) {}
   /** The session the start created, so a stop can reach it. */
@@ -62,6 +62,23 @@ export class StartStop {
     // start sees `stopped` itself.
     if (this.session) this.client.call("session.interrupt", { id: this.session }).catch(() => {});
   }
+}
+
+/**
+ * Which step a start is at, as its start row says (FLOW-NEW-SESSION-R58): making the new isolated workspace, or, once
+ * that is made, or from the press for the root workspace, starting the session and sending its first message.
+ */
+export type StartStep = "worktree" | "session";
+
+/**
+ * What the start row says (FLOW-NEW-SESSION-R58): the step the start is at, or, while Core reports the first message's
+ * attachments being copied, how far they are copied, as a share from 0 to 1.
+ */
+export type StartRow = { step: StartStep } | { step: "copying"; share: number };
+
+/** The start row for `step`, with Core's report of where the first message is, if any. */
+export function startRowOf(step: StartStep, progress?: SendProgress): StartRow {
+  return progress?.phase === "copying" ? { step: "copying", share: progress.share } : { step };
 }
 
 /** Thrown inside `startSession` when a stop ends the start, so its cleanup runs. */
@@ -85,9 +102,13 @@ export async function startSession(
   attachments: Attachment[] = [],
   /** Told the session's workspace before the session exists, so the rail can place its tile as it appears (FLOW-NEW-SESSION-R13). */
   onWorkspace?: (workspace: Workspace) => void,
+  /** Told each step as the start reaches it, so the start row says where it is (FLOW-NEW-SESSION-R58). */
+  onStep?: (step: StartStep) => void,
 ): Promise<StartOutcome> {
   const { backend } = values;
   if (!backend) return { ok: false, message: t("composer.cantFindAnyError") };
+  // Told before the first call, so the start row says the first step from the press.
+  onStep?.(values.workspace === "isolated" ? "worktree" : "session");
 
   let made: Workspace | undefined;
   let session: Session | undefined;
@@ -96,6 +117,8 @@ export async function startSession(
     if (values.workspace === "isolated") {
       // With no base named, Core makes it from the repository's default branch (FLOW-NEW-SESSION-R04).
       workspace = made = await client.call("workspace.create", { project_id: values.project_id });
+      // The workspace is made: from here the start row says the session is starting.
+      if (!stop?.stopped) onStep?.("session");
     } else {
       const root = (await client.call("workspace.list", { project_id: values.project_id })).find((w) => w.kind === "root");
       if (!root) return { ok: false, message: t("newSession.noWorkspaceError") };

@@ -360,6 +360,13 @@ export const enUS = {
     // The agent's thinking row: while it thinks, and once it has thought (its summary opens beneath).
     thinkingProgress: "Thinking…",
     thoughtLabel: "Thought",
+    // The start row beneath a new session's first message, while the session starts (FLOW-NEW-SESSION-R58): making
+    // its isolated workspace, then starting the session. The attachments' copy says it in the status line's words
+    // (composer.copyingProgress).
+    start: {
+      creatingWorktreeProgress: "Creating worktree…",
+      startingSessionProgress: "Starting session…",
+    },
     // A tool card (docs/design/TRANSCRIPT.md, Tool cards).
     tool: {
       // Heard, not shown: the row's name, "Read docs/GLOSSARY.md, done", or without a target "Read, done".
@@ -512,7 +519,7 @@ export const enUS = {
     backendFailedError: "{label} isn't working on this host. Check that it's installed, then open New session again.",
     // The host could not list its backends at all: that detection failed, before the reason (FLOW-NEW-SESSION-R11).
     detectionFailedError: "Ersa couldn't detect the backends on this host.",
-    // The status line while a message is on its way (FLOW-SEND-MESSAGE-R16), and when Ersa can't tell whether it
+    // The status line while a message is on its way (FLOW-SEND-MESSAGE-R29), and when Ersa can't tell whether it
     // reached the agent (R15), which never says it failed.
     copyingProgress: "Copying attachments, {percent} percent done…",
     startingProgress: "Starting the backend…",

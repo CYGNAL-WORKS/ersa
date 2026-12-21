@@ -3,6 +3,9 @@ import { type StageAction, type StageState, initialStage, showsScreen, stage } f
 
 const run = (actions: StageAction[], from: StageState = initialStage) => actions.reduce(stage, from);
 
+/** The first message sent from the new-session screen. */
+const SENT = { text: "Fix the build", attachments: [] };
+
 describe("the sessions page on the stage", () => {
   const onPage = run([{ type: "listed", newest: "s1" }, { type: "allSessions" }]);
 
@@ -34,7 +37,7 @@ describe("the sessions page on the stage", () => {
 
   // verifies: FLOW-ORGANIZE-SESSIONS-R16
   it("waits for a start under way, which finishes on the screen it began on", () => {
-    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
+    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending", message: SENT }]);
     expect(stage(sending, { type: "allSessions" }).page).toBeUndefined();
   });
 });
@@ -79,7 +82,7 @@ describe("the settings page on the stage", () => {
   });
 
   it("waits for a start under way, as the sessions page does", () => {
-    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
+    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending", message: SENT }]);
     expect(stage(sending, { type: "settings" }).page).toBeUndefined();
   });
 });
@@ -97,7 +100,7 @@ describe("the stage", () => {
   // verifies: FLOW-NEW-SESSION-R08
   // verifies: FLOW-SEND-MESSAGE-R03
   it("keeps the screen as it was when stop ends a start, saying nothing", () => {
-    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
+    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending", message: SENT }]);
     const stopped = stage(sending, { type: "stopped" });
     expect(stopped.composing).toEqual(sending.composing);
     expect(stopped.starting).toBeUndefined();
@@ -105,7 +108,7 @@ describe("the stage", () => {
   });
 
   it("keeps the screen as it was when a start fails, with the failure shown", () => {
-    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
+    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending", message: SENT }]);
     const failed = stage(sending, { type: "failed", message: "the backend could not be started: not logged in" });
     // The same screen, not drawn afresh: its composer, and the message in it, stay.
     expect(failed.composing).toEqual(sending.composing);
@@ -118,8 +121,8 @@ describe("the stage", () => {
     const started = run([
       { type: "listed", newest: "s-old" },
       { type: "newSession", projectId: "p1" },
-      { type: "sending" },
-      { type: "started", id: "s-new" },
+      { type: "sending", message: SENT },
+      { type: "started", id: "s-new", held: true },
     ]);
     // Still the screen, sending, until the transcript can show: never an empty stage between them.
     expect(started).toMatchObject({ activeId: "s-new", opening: "s-new", starting: { state: "sending" } });
@@ -133,9 +136,9 @@ describe("the stage", () => {
   it("settles the first session ever started, whose tile arrives before its start does", () => {
     // No session yet: the default screen. While the first message is on its way, Core's tile for the new session
     // makes the window read the list again, which offers the newest session before the start has answered.
-    let state = run([{ type: "sending" }, { type: "listed", newest: "s-new" }]);
+    let state = run([{ type: "sending", message: SENT }, { type: "listed", newest: "s-new" }]);
     expect(state.activeId).toBeUndefined();
-    state = stage(state, { type: "started", id: "s-new" });
+    state = stage(state, { type: "started", id: "s-new", held: true });
     state = stage(state, { type: "followed", id: "s-new" });
     expect(state).toMatchObject({ activeId: "s-new", starting: undefined, opening: undefined, composing: undefined });
     // The stage is free again.
@@ -143,7 +146,7 @@ describe("the stage", () => {
   });
 
   it("settles a start at once when the window already follows the session", () => {
-    const state = run([{ type: "followed", id: "s1" }, { type: "newSession" }, { type: "sending" }, { type: "started", id: "s1" }]);
+    const state = run([{ type: "followed", id: "s1" }, { type: "newSession" }, { type: "sending", message: SENT }, { type: "started", id: "s1", held: true }]);
     expect(state).toMatchObject({ activeId: "s1", starting: undefined, opening: undefined, composing: undefined });
   });
 
@@ -151,7 +154,7 @@ describe("the stage", () => {
   it("keeps the screen, its failure and its text when the first session ever started fails", () => {
     // The failed start's tile reaches the window before the start answers.
     const state = run([
-      { type: "sending" },
+      { type: "sending", message: SENT },
       { type: "listed", newest: "s-doomed" },
       { type: "failed", message: "the backend could not be started: not logged in" },
       { type: "listed", newest: "s-doomed" },
@@ -164,7 +167,7 @@ describe("the stage", () => {
   it("leaves the screen for a chosen session, and stays while a start is on its way", () => {
     const composing = run([{ type: "newSession", projectId: "p1" }]);
     expect(stage(composing, { type: "select", id: "s1" })).toMatchObject({ activeId: "s1", composing: undefined });
-    const sending = stage(composing, { type: "sending" });
+    const sending = stage(composing, { type: "sending", message: SENT });
     expect(stage(sending, { type: "select", id: "s1" })).toBe(sending);
     // New session for another project waits too: the start's outcome belongs to the screen it began on.
     expect(stage(sending, { type: "newSession", projectId: "p2" })).toBe(sending);
@@ -202,7 +205,7 @@ describe("the stage", () => {
   // verifies: FLOW-NEW-SESSION-R08
   it("keeps the screen up through a lost connection while the first message is on its way or has failed", () => {
     // The first session ever, from the screen shown with no session: nothing chosen, nothing active.
-    const sending = run([{ type: "sending" }]);
+    const sending = run([{ type: "sending", message: SENT }]);
     expect(showsScreen(sending, false)).toBe(true);
     expect(showsScreen(stage(sending, { type: "failed", message: "Core is not connected." }), false)).toBe(true);
     // Without a start, the screen shown for having no session waits for Core.
@@ -275,7 +278,7 @@ describe("the Resume list on the stage", () => {
 
   // verifies: FLOW-RESUME-SESSION-R46
   it("does nothing while a first message is on its way", () => {
-    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending" }]);
+    const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending", message: SENT }]);
     expect(stage(sending, { type: "resume" })).toBe(sending);
   });
 
@@ -325,20 +328,18 @@ describe("a session this window has just started from the new-session screen", (
   const started = run([
     { type: "listed", newest: "s-old" },
     { type: "newSession", projectId: "p1" },
-    { type: "sending" },
-    { type: "started", id: "s-new" },
+    { type: "sending", message: SENT },
+    { type: "started", id: "s-new", held: true },
     { type: "followed", id: "s-new" },
   ]);
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is fresh once shown, so its first catch-up shows as watched", () => {
     expect(started).toMatchObject({ activeId: "s-new", fresh: "s-new" });
     // As fresh when the window already followed it by the time its start answered.
-    const followedFirst = run([{ type: "newSession" }, { type: "sending" }, { type: "followed", id: "s-new" }, { type: "started", id: "s-new" }]);
+    const followedFirst = run([{ type: "newSession" }, { type: "sending", message: SENT }, { type: "followed", id: "s-new" }, { type: "started", id: "s-new", held: true }]);
     expect(followedFirst).toMatchObject({ activeId: "s-new", fresh: "s-new" });
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is no longer fresh once the user leaves it, even for itself, nor after another way in", () => {
     expect(stage(started, { type: "select", id: "s-old" }).fresh).toBeUndefined();
     expect(stage(started, { type: "select", id: "s-new" }).fresh).toBeUndefined();
@@ -349,9 +350,64 @@ describe("a session this window has just started from the new-session screen", (
     expect(run([{ type: "allSessions" }], started).fresh).toBe("s-new");
   });
 
-  // verifies: FLOW-NEW-SESSION-R56
   it("is never set by a session chosen, resumed or listed", () => {
     expect(run([{ type: "listed", newest: "s1" }, { type: "select", id: "s2" }]).fresh).toBeUndefined();
     expect(run([{ type: "resume" }, { type: "broughtIn", id: "s3" }]).fresh).toBeUndefined();
+  });
+});
+
+describe("the first message of a session starting from the new-session screen", () => {
+  const sending = run([{ type: "newSession", projectId: "p1" }, { type: "sending", message: SENT }]);
+
+  // verifies: FLOW-NEW-SESSION-R57
+  // verifies: FLOW-NEW-SESSION-R58
+  it("stands in the transcript area from the press, with the step the start is at", () => {
+    expect(sending.first).toEqual({ message: SENT, step: "session" });
+    const worktree = stage(sending, { type: "step", step: "worktree" });
+    expect(worktree.first).toEqual({ message: SENT, step: "worktree" });
+    expect(stage(worktree, { type: "step", step: "session" }).first).toEqual({ message: SENT, step: "session" });
+    // A step told once no start is under way says nothing.
+    expect(stage(initialStage, { type: "step", step: "worktree" }).first).toBeUndefined();
+  });
+
+  // verifies: FLOW-NEW-SESSION-R59
+  it("goes when the start fails or is stopped, since the message goes back to the box", () => {
+    const worktree = stage(sending, { type: "step", step: "worktree" });
+    expect(stage(worktree, { type: "failed", message: "no" }).first).toBeUndefined();
+    expect(stage(worktree, { type: "stopped" }).first).toBeUndefined();
+    expect(stage(sending, { type: "failed", message: "no" }).first).toBeUndefined();
+    expect(stage(sending, { type: "stopped" }).first).toBeUndefined();
+  });
+
+  // verifies: FLOW-NEW-SESSION-R58
+  // verifies: FLOW-NEW-SESSION-R59
+  it("stays, saying the session is starting, once the session has started", () => {
+    const started = run([{ type: "step", step: "worktree" }, { type: "started", id: "s-new", held: true }, { type: "followed", id: "s-new" }], sending);
+    expect(started.first).toEqual({ message: SENT, step: "session" });
+  });
+
+  // verifies: FLOW-NEW-SESSION-R60
+  it("holds the screen, with the first message and its step, against every way off it until the start ends", () => {
+    const worktree = run([{ type: "listed", newest: "s-old" }, { type: "step", step: "worktree" }], sending);
+    // New session, a session's tile, View all, Settings and Resume a session change nothing on the stage.
+    for (const action of [{ type: "newSession" }, { type: "newSession", projectId: "p2" }, { type: "select", id: "s-old" }, { type: "allSessions" }, { type: "settings" }, { type: "resume" }] as StageAction[]) {
+      expect(stage(worktree, action)).toBe(worktree);
+    }
+    // Once the start ends, they act again.
+    const failed = stage(worktree, { type: "failed", message: "no" });
+    expect(stage(failed, { type: "select", id: "s-old" })).toMatchObject({ activeId: "s-old", composing: undefined });
+    expect(stage(failed, { type: "allSessions" }).page).toBe("sessions");
+  });
+
+  // verifies: FLOW-NEW-SESSION-R59
+  it("goes at the start when its first message was given back to the session's composer", () => {
+    expect(stage(sending, { type: "started", id: "s-new", held: false }).first).toBeUndefined();
+  });
+
+  it("goes when the session started is left", () => {
+    const started = run([{ type: "started", id: "s-new", held: true }, { type: "followed", id: "s-new" }], sending);
+    expect(stage(started, { type: "select", id: "s-old" }).first).toBeUndefined();
+    expect(stage(started, { type: "newSession" }).first).toBeUndefined();
+    expect(stage(started, { type: "activeLeft" }).first).toBeUndefined();
   });
 });
