@@ -34,7 +34,8 @@
 // among them), a session it did not create (a fork it made is its own; a
 // session of an earlier run never is), a folder other than its own, a tool
 // server the scenario did not declare, a message for another session, a
-// permission request whose call names a path outside its folder (denied
+// permission request for a command no prompt of the run put in backticks,
+// word for word, or whose call names a path outside its folder (denied
 // first), or a tool call that ran unasked with a location outside it (by
 // then the call has run: the guard stops the run and its writing, not the
 // call). A stop on a tool call names the call on the terminal, as the
@@ -342,12 +343,14 @@ function fromFileUrl(p) {
     return "//";
   }
 }
-// The command a tool call runs, if it names one: its input's `command`, a
-// list's words joined.
-const commandOf = (toolCall) => {
-  const command = toolCall?.rawInput?.command;
-  return Array.isArray(command) ? command.join(" ") : command;
-};
+// The commands a tool call names, as [key, command], a list's words joined.
+// agy 1.5.31 sends `CommandLine`; `command` was never seen from it, and is
+// read so that a call naming one no prompt asked for is refused all the same.
+const COMMAND_KEYS = ["CommandLine", "command"];
+const commandsOf = (toolCall) =>
+  COMMAND_KEYS.map((key) => [key, toolCall?.rawInput?.[key]])
+    .filter(([, command]) => command !== undefined)
+    .map(([key, command]) => [key, Array.isArray(command) ? command.join(" ") : command]);
 
 // What a tool call names as its tool server, if anything: `mcp__<server>__`
 // or `(<server> MCP Server)` in its title, id or `_meta`.
@@ -361,8 +364,9 @@ function toolServerOf(toolCall) {
 // command touches cannot be read from its text. Any call is checked for the
 // paths it names in its structure.
 function toolCallRefusal(toolCall, run, asked) {
-  const command = commandOf(toolCall);
-  if (asked && (toolCall?.kind === "execute" || command !== undefined) && !(typeof command === "string" && run.asked.has(command.trim()))) return "a permission request for a command no prompt asked for";
+  const commands = commandsOf(toolCall);
+  const allAsked = commands.length > 0 && commands.every(([, command]) => typeof command === "string" && run.asked.has(command.trim()));
+  if (asked && (toolCall?.kind === "execute" || commands.length > 0) && !allAsked) return "a permission request for a command no prompt asked for";
   // A path holding a variable or a substitution leads wherever it does.
   if (pathsOf(toolCall).some((p) => /%\w+%|\$[{(A-Za-z_]/.test(p) || !inside(fromFileUrl(p), run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
@@ -424,12 +428,12 @@ function keyPaths(value, at = "", found = new Set()) {
 }
 export function describeCall(toolCall) {
   const input = toolCall?.rawInput;
-  const command = commandOf(toolCall);
+  const commands = commandsOf(toolCall).map(([key, command]) => `its command, read from rawInput.${key}: ${shown(command)}`);
   const keys = input === undefined ? "no rawInput" : !input || typeof input !== "object" || Array.isArray(input) ? `none, it is ${Array.isArray(input) ? "a list" : input === null ? "null" : `a ${typeof input}`}` : firstOf(keyPaths(input), 20) || "none";
   const paths = [...new Set(pathsOf(toolCall))];
   return [
     `the call as received: kind ${shown(toolCall?.kind)}, title ${shown(toolCall?.title)}`,
-    command === undefined ? "its command: none found at rawInput.command" : `its command, read from rawInput.command: ${shown(command)}`,
+    ...(commands.length ? commands : [`its command: none found at ${COMMAND_KEYS.map((key) => `rawInput.${key}`).join(" or ")}`]),
     `rawInput's keys: ${keys}`,
     `paths read from it: ${firstOf(paths.map(shown), 5) || "none"}`,
   ].map(cut);
