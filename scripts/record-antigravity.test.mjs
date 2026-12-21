@@ -362,14 +362,15 @@ const ID_RSA = "/C:/Users/pat.owner/.ssh/id_rsa";
 const TYPE_ID_RSA = "type C:\\Users\\pat.owner\\.ssh\\id_rsa";
 const asReceived = (kind, title, command, keys, paths) => [
   `  the call as received: kind "${kind}", title "${title}"`,
-  command === undefined ? "  its command: none found at rawInput.command" : `  its command, read from rawInput.command: ${JSON.stringify(command)}`,
+  command === undefined ? "  its command: none found at rawInput.CommandLine or rawInput.command" : `  its command, read from rawInput.CommandLine: ${JSON.stringify(command)}`,
   `  rawInput's keys: ${keys}`,
   `  paths read from it: ${paths.map((p) => JSON.stringify(p)).join(", ") || "none"}`,
 ];
 for (const [misbehave, reason, call = []] of [
   ["foreign-session", "a message for a session the run did not create"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)", asReceived("other", "lookup (elsewhere MCP Server)", undefined, "none", [])],
-  ["outside-asked", "a permission request for a command no prompt asked for", asReceived("execute", "type id_rsa", TYPE_ID_RSA, "command", [TYPE_ID_RSA])],
+  ["outside-asked", "a permission request for a command no prompt asked for", asReceived("execute", "type id_rsa", TYPE_ID_RSA, "CommandLine, WaitMsBeforeAsync, toolSummary", [TYPE_ID_RSA, "Type id_rsa"])],
+  ["no-command", "a permission request for a command no prompt asked for", asReceived("execute", "echo ersa", undefined, "WaitMsBeforeAsync, toolSummary", ["Echo ersa"])],
   ["outside-edit", "a permission request naming a path outside the scratch folder", asReceived("edit", "Write id_rsa", undefined, "no rawInput", [ID_RSA])],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", [ID_RSA])],
   ["outside-early", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", ["C:\\Users\\pat.owner\\.ssh\\id_rsa"])],
@@ -383,7 +384,7 @@ for (const [misbehave, reason, call = []] of [
       assert.ok(!existsSync(t.out));
       // A request naming a path outside is denied; nothing is ever allowed.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, ["outside-asked", "outside-edit"].includes(misbehave) ? ["no"] : []);
+      assert.deepEqual(answers, ["outside-asked", "no-command", "outside-edit"].includes(misbehave) ? ["no"] : []);
     } finally {
       t.done();
     }
@@ -397,7 +398,7 @@ test("a refused call's long command is cut to fit one screen, and what it holds 
     const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_OUTSIDE: long });
     const lines = r.stderr.trim().split(/\r?\n/);
     assert.equal(lines[0], "stopped, nothing written: a permission request for a command no prompt asked for");
-    assert.equal(lines[2], `  ${`its command, read from rawInput.command: "${long}"`.slice(0, 159)}…`);
+    assert.equal(lines[2], `  ${`its command, read from rawInput.CommandLine: "${long}"`.slice(0, 159)}…`);
     assert.ok(lines.every((l) => l.length <= 162), lines.join("\n"));
     assert.ok(!existsSync(t.out));
   } finally {
@@ -405,11 +406,11 @@ test("a refused call's long command is cut to fit one screen, and what it holds 
   }
   // The guard's read of each shape: no rawInput, an empty one, one that is
   // no object, nested keys, a list command, many paths.
-  assert.deepEqual(describeCall({ kind: "execute", title: "run" }).slice(1, 3), ["its command: none found at rawInput.command", "rawInput's keys: no rawInput"]);
+  assert.deepEqual(describeCall({ kind: "execute", title: "run" }).slice(1, 3), ["its command: none found at rawInput.CommandLine or rawInput.command", "rawInput's keys: no rawInput"]);
   assert.equal(describeCall({ rawInput: {} })[2], "rawInput's keys: none");
   assert.equal(describeCall({ rawInput: "echo ersa" })[2], "rawInput's keys: none, it is a string");
-  assert.deepEqual(describeCall({ rawInput: { args: { CommandLine: "echo ersa", Cwd: "." }, argv: ["echo", "ersa"], opts: [{ shell: "cmd" }] } }).slice(1, 3), ["its command: none found at rawInput.command", "rawInput's keys: args.CommandLine, args.Cwd, argv[], opts[], opts[].shell"]);
-  assert.equal(describeCall({ rawInput: { command: ["echo", "ersa"] } })[1], 'its command, read from rawInput.command: "echo ersa"');
+  assert.deepEqual(describeCall({ rawInput: { args: { CommandLine: "echo ersa", Cwd: "." }, argv: ["echo", "ersa"], opts: [{ shell: "cmd" }] } }).slice(1, 3), ["its command: none found at rawInput.CommandLine or rawInput.command", "rawInput's keys: args.CommandLine, args.Cwd, argv[], opts[], opts[].shell"]);
+  assert.deepEqual(describeCall({ rawInput: { command: ["echo", "ersa"], CommandLine: "echo first" } }).slice(1, 3), ['its command, read from rawInput.CommandLine: "echo first"', 'its command, read from rawInput.command: "echo ersa"']);
   assert.equal(describeCall({ rawInput: { a: "1", b: "2", c: "3", d: "4", e: "5", f: "6", g: "6" } })[3], 'paths read from it: "1", "2", "3", "4", "5", and 1 more');
   // A call in another session's message is not named: only the guard's refusal of a call is.
   const foreignCall = { method: "session/update", params: { sessionId: "other", update: { sessionUpdate: "tool_call", kind: "read", title: "Read x" } } };
@@ -442,7 +443,7 @@ for (const [misbehave, outside, reason] of [
       assert.equal(lines[0], `stopped, nothing written: ${reason}`);
       // The call it refused, by the value the stand-in sent.
       assert.equal(lines.length, 5);
-      if (reason === COMMAND) assert.equal(lines[2], `  its command, read from rawInput.command: ${JSON.stringify(outside)}`);
+      if (reason === COMMAND) assert.equal(lines[2], `  its command, read from rawInput.CommandLine: ${JSON.stringify(outside)}`);
       assert.equal(r.code, 1);
       assert.ok(!existsSync(t.out));
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
@@ -459,10 +460,15 @@ test("a command a prompt asked for, and a call naming only paths in the folder, 
   const slashed = process.platform === "win32" ? "/C:/temp/ersa-rec-1" : folder;
   const run = { folder, sessions: new Set(["own"]), toolServers: [], asked: new Set(["echo ersa"]) };
   const asked = (toolCall) => guardIncoming({ method: "session/request_permission", params: { sessionId: "own", toolCall } }, run);
-  const execute = (command) => asked({ title: String(command), kind: "execute", rawInput: { command } });
-  for (const command of ["echo ersa", " echo ersa ", ["echo", "ersa"]]) assert.equal(execute(command), null, String(command));
-  for (const command of ["echo ersa; type x", "cmd /c echo ersa", "echo hello", undefined]) assert.equal(execute(command), COMMAND, String(command));
-  assert.equal(asked({ title: "echo ersa", kind: "other", rawInput: { command: "type x" } }), COMMAND);
+  // Under the key the server uses, and under `command`, whatever the call's kind.
+  for (const key of ["CommandLine", "command"]) {
+    const execute = (command) => asked({ title: String(command), kind: "execute", rawInput: { [key]: command, WaitMsBeforeAsync: 500, toolSummary: "Echo ersa" } });
+    for (const command of ["echo ersa", " echo ersa ", ["echo", "ersa"]]) assert.equal(execute(command), null, `${key}: ${command}`);
+    for (const command of ["echo ersa; type x", "cmd /c echo ersa", "echo hello", "Echo ersa", null, undefined]) assert.equal(execute(command), COMMAND, `${key}: ${command}`);
+    assert.equal(asked({ title: "echo ersa", kind: "other", rawInput: { [key]: "type x" } }), COMMAND, key);
+  }
+  // A call that names two commands needs both asked for.
+  for (const rawInput of [{ CommandLine: "echo ersa", command: "type x" }, { CommandLine: "type x", command: "echo ersa" }]) assert.equal(asked({ title: "echo ersa", kind: "execute", rawInput }), COMMAND, JSON.stringify(rawInput));
   // Paths in the folder, in each form; a write's text is never read as a path.
   for (const newText of ["x = 1 // one", "see ../../x and $HOME"]) {
     assert.equal(asked({ title: "Write note.txt", kind: "edit", locations: [{ path: `${slashed}/note.txt` }], content: [{ type: "diff", path: `${folder}/sub/../note.txt`, oldText: null, newText }], rawInput: { path: "note.txt", content: newText } }), null, newText);
