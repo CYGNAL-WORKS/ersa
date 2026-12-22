@@ -16,6 +16,8 @@
 // FAKE_AGY_REFUSE_MODEL: a model a change to it is answered with an error.
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
+// `tool-server-asked` (a permission request for one, at every turn),
+// `foreign-permission` (a permission request for another session),
 // `outside-early` (one before the answer that names its session),
 // `login-hangs` (a status command that never ends), `foreign-on-load`
 // (an update for another session once a process loads one), `acp-undeclared`
@@ -213,6 +215,8 @@ async function prompt(id, { sessionId, prompt }) {
       update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: result.isError || answer.error ? "failed" : "completed", content: (result.content ?? []).map((content) => ({ type: "content", content })) });
     }
     const listed = await call("tools/list", {});
+    // What each tool server listed, so a test sees what the CLI was told.
+    log({ toolsListed: server, tools: (listed.result ?? listed).tools });
     chunk(sessionId, (listed.result ?? listed).tools.map((t) => t.name).join(", "));
     return end("end_turn");
   }
@@ -230,6 +234,12 @@ async function prompt(id, { sessionId, prompt }) {
     update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" });
     // Denied, the turn ends: no second request races the client's stop.
     if (!allowed) return end("end_turn");
+  }
+  if (MISBEHAVE === "foreign-permission") await ask("session/request_permission", { sessionId: FOREIGN.sessionId, toolCall: { toolCallId: "elsewhere-1", title: "echo ersa", kind: "execute", status: "pending", rawInput: { CommandLine: "echo ersa" } }, options: PERMISSION_OPTIONS });
+  if (MISBEHAVE === "tool-server-asked") {
+    const toolCall = { toolCallId: "lookup-1", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} };
+    const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
+    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
   }
   for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
     // The input's keys as agy 1.5.31 sent them, the summary the command with a
