@@ -28,7 +28,7 @@ The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what
 ### Opening
 
 1. `initialize` with `protocolVersion` 1 and the client capability `elicitation: { form: {} }`, without which the agent's questions have no form to arrive in (Questions). The answer gives `agentInfo.version`, the CLI's version, and the session methods offered: `load`, `resume`, `list`, `fork`, `close`.
-2. `session/new`, or `session/load` for a session that exists, each with `cwd` and an empty `mcpServers`. The answer names the session (`sessionId`), its current model, thinking level and mode, and the values each can take (`configOptions`).
+2. `session/new`, or `session/load` for a session that exists, each with `cwd` and the tool servers the session gets (`mcpServers`, Tool servers). The answer names the session (`sessionId`), its current model, thinking level and mode, and the values each can take (`configOptions`).
 3. The model, the thinking level and the mode Core named, in that order, since the levels depend on the model (Controls). A value Core did not name is left to the server.
 
 A resume is a `session/load` in a new process: the conversation goes on from where it stood (fixtures 02 and 03). Load repeats the conversation before it answers; on a session's own stream those lines are history the view already has. Load does not bring back the model or the level: its answer has the server's defaults (fixture 03). Whether it brings back the mode is not recorded, so the adapter sets all three as for a new session. `session/resume` repeats nothing, but it is recorded only in a process that had already loaded the session (Not observed).
@@ -115,7 +115,7 @@ An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and
 
 ### Tool servers
 
-`session/new`, `session/load` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10). A server's tool is named `mcp_<server>_<tool>`. How Ersa's harness tools reach an Antigravity session is PROTO-HARNESS-TOOLS's open question. Until it is settled the adapter declares none, and an Antigravity session runs without them.
+`session/new`, `session/load` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10). A server's tool is named `mcp_<server>_<tool>`. Ersa's own tools are owed to every session (PRD-ERSA-R12, PROTO-HARNESS-TOOLS-R01), an Antigravity one included, and the server can take them as a process to start. How is not settled (Open questions), so no requirement here gives it yet, and those two stay unmet for Antigravity until one does.
 
 ## Session record
 
@@ -227,4 +227,4 @@ What a recording would settle. Each names what the adapter does until one does.
 ## Open questions
 
 - What Ersa offers where the server has no way to do it, or none recorded. Rename has none, though `session.set_title` promises it for every backend (PROTO-CORE-API-R12). Fork waits on a recording (Not observed), and Core refuses it until then. For Delete, the vendor's page on conversations (https://antigravity.google/docs/cli/conversations/, read 2026-12-22) has a command, `agy conversations clean`, which takes a session's id and is not recorded. Whether the window hides Rename and Delete for an Antigravity session, and whether Delete comes back through that command, is the owner's call.
-- How Ersa's harness tools reach an Antigravity session (PROTO-HARNESS-TOOLS), and whether an agent may start or message one, which the owner holds. Asked for its tools, the agent named `send_message` and tools for its own subagents, and none that lists sessions (fixture 10); whether `send_message` reaches another session is not recorded.
+- How Ersa's harness tools reach an Antigravity session: as a process the CLI starts, which then has to reach Core and say which session it speaks for, or over HTTP (PROTO-HARNESS-TOOLS, Open questions). It is planned before Antigravity is in the default build. And whether an agent may start or message one, which the owner holds. Asked for its tools, the agent named `send_message` and tools for its own subagents, and none that lists sessions (fixture 10); whether `send_message` reaches another session is not recorded.
