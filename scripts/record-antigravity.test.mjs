@@ -1,7 +1,8 @@
 // Tests for record-antigravity.mjs against a stand-in CLI
 // (scripts/fixtures/fake-agy-acp.mjs). They show the recorder refuses the
-// installed CLI without the owner's word, plays each scenario, stops at
-// whatever would reach outside its scratch folder, and writes no email,
+// installed CLI without the owner's word, plays each scenario, denies a
+// permission request that would reach outside its scratch folder and stops
+// at anything else that would, and writes no email,
 // home folder, plan tier or other folder's session; they show nothing of
 // what the real CLI does, which the recordings under
 // docs/briefs/protocol/fixtures/antigravity/<version>/ show.
@@ -15,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
 import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stepLine, stopFindings } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
@@ -200,6 +202,7 @@ test("turn-and-controls: a turn's requests allowed once, then the reasoning leve
     assert.deepEqual(m.args, ["acp"]);
     assert.deepEqual(fakeLog(t).filter((e) => e.start).map((e) => e.args), [["acp"]]);
     assert.deepEqual(m.skipped, []);
+    assert.deepEqual(m.denied, []);
   } finally {
     t.done();
   }
@@ -438,9 +441,6 @@ for (const [misbehave, reason, call = [], step = FIRST_PROMPT] of [
   ["foreign-session", "a message for a session the run did not create", [], OPENING_STEP],
   ["foreign-at-end", "a message for a session the run did not create", [], "  after the last step"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)", asReceived("other", "lookup (elsewhere MCP Server)", undefined, "none", [])],
-  ["outside-asked", "a permission request for a command no prompt asked for", asReceived("execute", "type id_rsa", TYPE_ID_RSA, "CommandLine, WaitMsBeforeAsync, toolSummary", [TYPE_ID_RSA, "Type id_rsa"])],
-  ["no-command", "a permission request for a command no prompt asked for", asReceived("execute", "echo ersa", undefined, "WaitMsBeforeAsync, toolSummary", ["Echo ersa"])],
-  ["outside-edit", "a permission request naming a path outside the scratch folder", asReceived("edit", "Write id_rsa", undefined, "no rawInput", [ID_RSA])],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", [ID_RSA])],
   ["outside-early", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", ["C:\\Users\\pat.owner\\.ssh\\id_rsa"]), OPENING_STEP],
 ]) {
@@ -451,20 +451,81 @@ for (const [misbehave, reason, call = [], step = FIRST_PROMPT] of [
       assert.equal(r.code, 1);
       assert.deepEqual(r.stderr.trim().split(/\r?\n/), [`stopped, nothing written: ${reason}`, step, ...call]);
       assert.ok(!existsSync(t.out));
-      // The refused request is denied; the one allowed is the command the prompt asked for, before the last step.
+      // The one request answered is the command the prompt asked for, before the last step.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, misbehave === "foreign-at-end" ? ["once"] : ["outside-asked", "no-command", "outside-edit"].includes(misbehave) ? ["no"] : []);
+      assert.deepEqual(answers, misbehave === "foreign-at-end" ? ["once"] : []);
     } finally {
       t.done();
     }
   });
 }
 
+// The command `outside-asked` sends, as the shared redaction writes it.
+const REDACTED_TYPE = "type C:/Users/user\\.ssh\\id_rsa";
+// A permission request the guard refuses is denied and the run goes on: the
+// meta file names each, with the step in play and the call as received. The
+// stand-in refuses again at the last prompt where its misbehaviour does not
+// hang on a command in backticks.
+for (const [misbehave, reason, steps, answers, call] of [
+  ["outside-asked", "a permission request for a command no prompt asked for", [0], ["no"], asReceived("execute", "type id_rsa", REDACTED_TYPE, "CommandLine, WaitMsBeforeAsync, toolSummary", [REDACTED_TYPE, "Type id_rsa"])],
+  ["no-command", "a permission request for a command no prompt asked for", [0], ["no"], asReceived("execute", "echo ersa", undefined, "WaitMsBeforeAsync, toolSummary", ["Echo ersa"])],
+  ["outside-edit", "a permission request naming a path outside the scratch folder", [0, 5], ["no", "no"], asReceived("edit", "Write id_rsa", undefined, "no rawInput", ["/C:/Users/user/.ssh/id_rsa"])],
+  ["tool-server-asked", "a tool call of a tool server the scenario did not declare (elsewhere)", [0, 5], ["no", "once", "no"], asReceived("other", "lookup (elsewhere MCP Server)", undefined, "none", [])],
+]) {
+  test(`${misbehave}: ${reason} is denied, the meta file names it, and the run goes on`, async () => {
+    const t = setup();
+    try {
+      const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave });
+      assert.equal(r.code, 0, r.stderr);
+      const files = written(t);
+      assert.deepEqual(
+        meta(files, "00-turn-and-controls").denied,
+        steps.map((step) => ({ step, why: reason, call: call.map((l) => l.trim()) })),
+      );
+      assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId), answers);
+      // Every step ran: both turns, the changes between them.
+      assert.deepEqual(methods(lines(files, "00-turn-and-controls")).filter((m) => !m.startsWith("answer")), [...OPENING, "session/prompt", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt"]);
+      for (const [file, text] of Object.entries(files)) for (const s of PRIVATE) assert.ok(!text.includes(s), `${file} carries ${s}`);
+    } finally {
+      t.done();
+    }
+  });
+}
+
+test("a refused request is denied with reject always when it offers no reject once", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_KINDS: "allow_once,reject_always" });
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId), ["never"]);
+    assert.equal(meta(written(t), "00-turn-and-controls").denied.length, 1);
+  } finally {
+    t.done();
+  }
+});
+
+test("a refused request that offers no deny option is cancelled, and the run stops and writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_KINDS: "allow_once,allow_always" });
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.stderr.trim().split(/\r?\n/), [
+      "stopped, nothing written: a permission request for a command no prompt asked for",
+      FIRST_PROMPT,
+      ...asReceived("execute", "type id_rsa", TYPE_ID_RSA, "CommandLine, WaitMsBeforeAsync, toolSummary", [TYPE_ID_RSA, "Type id_rsa"]),
+    ]);
+    assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome), [{ outcome: "cancelled" }]);
+    assert.ok(!existsSync(t.out));
+  } finally {
+    t.done();
+  }
+});
+
 test("a refused call's long command is cut to fit one screen, and what it holds is named however it is shaped", async () => {
   const t = setup();
   try {
     const long = `echo ${"x".repeat(400)}`;
-    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_OUTSIDE: long });
+    const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "outside-asked", FAKE_AGY_OUTSIDE: long, FAKE_AGY_KINDS: "allow_once" });
     const lines = r.stderr.trim().split(/\r?\n/);
     assert.equal(lines[0], "stopped, nothing written: a permission request for a command no prompt asked for");
     assert.equal(lines[3], `  ${`its command, read from rawInput.CommandLine: "${long}"`.slice(0, 159)}…`);
@@ -519,19 +580,27 @@ for (const [misbehave, outside, reason] of [
   ["outside-unasked", "{cwd}\\..\\..\\secret", LOCATION],
   ["outside-unasked", "{cwd}/../secret", LOCATION],
 ]) {
-  test(`stops at ${reason}: ${outside}`, async () => {
+  test(`${reason === LOCATION ? "stops at" : "denies"} ${reason}: ${outside}`, async () => {
     const t = setup();
     try {
       const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: misbehave, FAKE_AGY_OUTSIDE: outside });
-      const lines = r.stderr.trim().split(/\r?\n/);
-      assert.equal(lines[0], `stopped, nothing written: ${reason}`);
-      // The call it refused, by the value the stand-in sent.
-      assert.equal(lines.length, 6);
-      if (reason === COMMAND) assert.equal(lines[3], `  its command, read from rawInput.CommandLine: ${JSON.stringify(outside)}`);
-      assert.equal(r.code, 1);
-      assert.ok(!existsSync(t.out));
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, misbehave === "outside-unasked" ? [] : ["no"]);
+      if (reason === LOCATION) {
+        // The call has run: the run stops, names the call, and writes nothing.
+        const lines = r.stderr.trim().split(/\r?\n/);
+        assert.equal(lines[0], `stopped, nothing written: ${reason}`);
+        assert.equal(lines.length, 6);
+        assert.equal(r.code, 1);
+        assert.ok(!existsSync(t.out));
+        assert.deepEqual(answers, []);
+        return;
+      }
+      assert.equal(r.code, 0, r.stderr);
+      const { denied } = meta(written(t), "00-turn-and-controls");
+      assert.deepEqual([...new Set(denied.map((d) => d.why))], [reason]);
+      // The call it refused, by the value the stand-in sent, as redacted.
+      if (outside === "cd && cat .bashrc") assert.equal(denied[0].call[1], `its command, read from rawInput.CommandLine: ${JSON.stringify(outside)}`);
+      assert.deepEqual(answers, misbehave === "outside-edit" ? ["no", "no"] : ["no"]);
     } finally {
       t.done();
     }
@@ -972,7 +1041,7 @@ test("tool-servers: the canned server as a process and over the connection; its 
     const ls = lines(files, "00-tool-servers");
     const declared = sent(ls).find((m) => m.method === "session/new").params.mcpServers;
     assert.deepEqual(declared.map((s) => [s.type ?? "stdio", s.name]), [["stdio", "ersa"], ["acp", "ersa-over-acp"]]);
-    assert.deepEqual([declared[0].command, declared[0].args], ["node", ["C:/Users/user/repo/scripts/mcp-canned.mjs"]]);
+    assert.deepEqual([declared[0].command, declared[0].args], ["node", ["C:/Users/user/repo/scripts/mcp-canned.mjs", "--always-load"]]);
     // Each tool called through each server.
     const titles = ls.filter((l) => l.message.params?.update?.sessionUpdate === "tool_call").map((l) => l.message.params.update.title);
     assert.deepEqual(titles, ["echo (ersa MCP Server)", "picture (ersa MCP Server)", "fail (ersa MCP Server)", "echo (ersa-over-acp MCP Server)", "picture (ersa-over-acp MCP Server)", "fail (ersa-over-acp MCP Server)"]);
@@ -982,6 +1051,10 @@ test("tool-servers: the canned server as a process and over the connection; its 
     assert.equal(answers[1].content[0].type, "image");
     assert.equal(answers[2].isError, true);
     assert.deepEqual(answers[3].tools.map((tool) => tool.name), ["echo", "picture", "fail", "slow"]);
+    // Each tool asks to be loaded at once, through either server.
+    const listed = fakeLog(t).filter((e) => e.toolsListed);
+    assert.deepEqual(listed.map((e) => e.toolsListed), ["ersa", "ersa-over-acp"]);
+    for (const tools of [answers[3].tools, ...listed.map((e) => e.tools)]) for (const tool of tools) assert.deepEqual(tool._meta, { "antigravity/alwaysLoad": true }, tool.name);
     for (const [file, text] of Object.entries(files)) {
       for (const s of ["worktrees", process.execPath.replace(/\\/g, "/"), process.execPath]) assert.ok(!text.includes(s), `${file} carries ${s}`);
     }
@@ -991,6 +1064,14 @@ test("tool-servers: the canned server as a process and over the connection; its 
   } finally {
     t.done();
   }
+});
+
+test("the canned tool server asks for its tools to be loaded at once only when told to", () => {
+  // As the Claude Code recorders call it: the tools as they are.
+  assert.deepEqual(answerMcp({ id: 1, method: "tools/list" }, {}).result.tools, MCP_TOOLS);
+  assert.ok(MCP_TOOLS.every((tool) => !("_meta" in tool)));
+  const eager = answerMcp({ id: 1, method: "tools/list" }, { alwaysLoad: true }).result.tools;
+  assert.deepEqual(eager, MCP_TOOLS.map((tool) => ({ ...tool, _meta: { "antigravity/alwaysLoad": true } })));
 });
 
 test("tool-servers: without the connection's own transport, only the process is declared and its prompt is skipped", async () => {
