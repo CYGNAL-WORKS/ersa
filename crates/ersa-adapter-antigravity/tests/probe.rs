@@ -121,7 +121,8 @@ async fn the_probe_reports_each_model_with_its_own_levels() {
 // verifies: PROTO-ANTIGRAVITY-ACP-R22
 #[tokio::test]
 async fn the_probe_opens_one_session_in_an_empty_folder_and_closes_it() {
-    let cli = StandInCli::new(recorded_server());
+    let login = login_status(0);
+    let cli = StandInCli::with_login(login.clone(), recorded_server());
 
     probe(&cli).await.unwrap();
 
@@ -129,6 +130,8 @@ async fn the_probe_opens_one_session_in_an_empty_folder_and_closes_it() {
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].program, "stand-in");
     let folder = started[0].cwd.clone().expect("a folder of its own");
+    // The status command runs in it too, never in Core's.
+    assert_eq!(login.spawned()[0].cwd.as_ref(), Some(&folder));
     let requests: Vec<(Value, Value)> = sent(&cli.acp)
         .into_iter()
         .map(|mut m| (m["method"].take(), m["params"].take()))
@@ -214,7 +217,7 @@ async fn a_probe_that_goes_wrong_is_an_error_that_says_so() {
     let no_models = {
         let mut session = recorded_session();
         session["sessionId"] = json!(SESSION);
-        session["configOptions"] = json!([]);
+        session["configOptions"] = json!([{ "id": "model", "category": "model", "options": [] }]);
         answering(
             server(),
             [initialized(), answer(2, session), answer(3, json!({}))],

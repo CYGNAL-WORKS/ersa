@@ -35,22 +35,20 @@ pub(crate) async fn models(
         signed_out: true,
         ..ModelReport::default()
     };
-    if login_status(adapter, transport, deadline).await?.code == Some(1) {
-        return Ok(signed_out);
-    }
-
-    // An empty folder of the probe's own: the server runs the hooks of the
-    // folder a session opens in, and the one Core runs in may be a project
-    // the person does not trust (ADR 0028).
+    // An empty folder of the probe's own: the CLI runs the hooks of the folder
+    // it works in, and the one Core runs in may be a project the person does
+    // not trust (ADR 0028).
     let folder = tempfile::Builder::new()
         .prefix("ersa-antigravity-")
         .tempdir()
         // Never `NotFound`, which would say that the CLI is missing.
         .map_err(|e| io::Error::other(format!("could not make a folder for the probe: {e}")))?;
     let cwd = folder.path().to_string_lossy().into_owned();
-    let process = adapter
-        .spawn(transport, &["acp"], Some(cwd.clone()))
-        .await?;
+    if login_status(adapter, transport, &cwd, deadline).await?.code == Some(1) {
+        return Ok(signed_out);
+    }
+
+    let process = adapter.spawn(transport, &["acp"], &cwd).await?;
     let connection = Connection::open(process, Arc::new(ProbeSink), &[])?;
     let report = ask(&connection, &cwd, deadline).await;
     // Before `folder` is dropped, which removes it: Windows keeps a folder
@@ -70,10 +68,11 @@ pub(crate) async fn models(
 async fn login_status(
     adapter: &AntigravityAdapter,
     transport: &dyn Transport,
+    cwd: &str,
     deadline: Instant,
 ) -> Result<ProcessExit, AdapterError> {
     let mut process = adapter
-        .spawn(transport, &["login", "--status"], None)
+        .spawn(transport, &["login", "--status"], cwd)
         .await?;
     drop(process.take_stdin());
     let (stdout, stderr) = (process.take_stdout(), process.take_stderr());

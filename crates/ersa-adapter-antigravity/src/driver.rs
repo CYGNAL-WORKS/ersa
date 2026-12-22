@@ -36,17 +36,17 @@ impl AntigravityAdapter {
         }
     }
 
-    /// Starts the CLI with `args`, in `cwd` or else Core's working folder.
+    /// Starts the CLI with `args` in the folder `cwd`.
     pub(crate) async fn spawn(
         &self,
         transport: &dyn Transport,
         args: &[&str],
-        cwd: Option<String>,
+        cwd: &str,
     ) -> Result<Box<dyn Process>, AdapterError> {
         let spec = ProcessSpec {
             program: self.program.clone(),
             args: args.iter().map(|arg| arg.to_string()).collect(),
-            cwd,
+            cwd: Some(cwd.into()),
             ..ProcessSpec::default()
         };
         transport.spawn(spec).await.map_err(|e| {
