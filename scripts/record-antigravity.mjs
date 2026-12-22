@@ -18,7 +18,8 @@
 // else docs/briefs/protocol/fixtures/antigravity/<version>/:
 //   <NN>-<scenario>.jsonl       every message both ways: { t, process, from, message }
 //   <NN>-<scenario>.meta.json   the command line, the variables removed, the
-//                               steps, the model, what was skipped, each
+//                               steps, the model, what was skipped, the
+//                               permission requests denied, each
 //                               process's exit and stderr, the session list
 //                               entries dropped, and the probe's commands
 // The version is the one the server names in its `initialize` answer.
@@ -31,19 +32,23 @@
 // for before anything else, so a run without it starts nothing and makes
 // nothing.
 //
-// The guard. A run is stopped, and writes nothing, when it would reach
-// outside its scratch folder (guardOutgoing, guardIncoming): a method it
-// does not send (a sign-in, a sign-in method that takes a key, a sign-out
-// among them), a session it did not create (a fork it made is its own; a
-// session of an earlier run never is), a folder other than its own, a tool
-// server the scenario did not declare, a message for another session, a
-// permission request for a command no prompt of the run put in backticks,
-// word for word, or whose call names a path outside its folder (denied
-// first), or a tool call that ran unasked with a location outside it (by
-// then the call has run: the guard stops the run and its writing, not the
-// call). Every stop names on the terminal the step in play (stepLine); a
-// prompt sent without waiting for it may run on into later steps, and be
-// what caused it. A stop on a tool call also names the call, as the
+// The guard (guardOutgoing, guardIncoming). A permission request for a
+// command no prompt of the run put in backticks, word for word, or whose
+// call names a path outside the scratch folder or a tool server the
+// scenario did not declare, is answered with its deny option (reject once,
+// else reject always) and the run goes on; the meta file lists each, with
+// the step in play and the call as the guard read it. A request that offers
+// no deny option is cancelled, and the run stops. A run is also stopped, and
+// writes nothing, when it would otherwise reach outside its scratch folder:
+// a method it does not send (a sign-in, a sign-in method that takes a key, a
+// sign-out among them), a session it did not create (a fork it made is its
+// own; a session of an earlier run never is), a folder other than its own, a
+// tool server the scenario did not declare, a message for another session,
+// or a tool call that ran unasked with a location outside it (by then the
+// call has run: the guard stops the run and its writing, not the call).
+// Every stop names on the terminal the step in play (stepLine); a prompt
+// sent without waiting for it may run on into later steps, and be what
+// caused it or a denial. A stop on a tool call also names the call, as the
 // server sent it: its kind, its title, the command the guard read or that it
 // found none, rawInput's key names and the paths read from it. It declares no client capabilities, so the CLI does its own file
 // and command work; any other request from the server is answered with
@@ -249,7 +254,9 @@ export const SCENARIOS = {
     // Its paths with forward slashes, the spelling the shared redaction
     // rewrites (this Node to `node`, the checkout to its placeholder).
     toolServers: (init) => [
-      { name: "ersa", command: process.execPath.replace(/\\/g, "/"), args: [MCP_CANNED.replace(/\\/g, "/")], env: [] },
+      // --always-load: each tool asks the CLI to load it at once (agy reads
+      // a tool's `antigravity/alwaysLoad`), so the prompt finds it.
+      { name: "ersa", command: process.execPath.replace(/\\/g, "/"), args: [MCP_CANNED.replace(/\\/g, "/"), "--always-load"], env: [] },
       ...(init?.agentCapabilities?.mcpCapabilities?.acp ? [{ type: "acp", name: "ersa-over-acp", serverId: "ersa-over-acp" }] : []),
     ],
     steps: [prompt(useTools("ersa"), { answer: "allow_once" }), prompt(useTools("ersa-over-acp"), { answer: "allow_once", needs: "$ACP_SERVER" })],
@@ -632,12 +639,20 @@ function startServer(run) {
     // (session/new, session/fork): held until that answer, then checked.
     if (refusal === NOT_OWN && run.creating && message.method === "session/update") {
       run.unclaimed.push(message);
+    } else if (refusal && refusal !== NOT_OWN && message.method === "session/request_permission" && denyOption(message)) {
+      // A request the guard refuses for an own session is denied, and the run
+      // goes on: the guard refused it before anything ran. Another session's
+      // request stops the run, below.
+      answerPermission(run, server, message, denyOption(message).kind);
+      run.denied.push({ step: run.step, why: refusal, call: describeCall(message.params.toolCall) });
+      return;
     } else if (refusal) {
-      // A permission request is denied before the run stops, and the stop
-      // waits for the server's next message or its end, at most a short
-      // grace: a stop at once can end it with the denial unread in its pipe.
+      // A permission request is answered before the run stops (denied, or
+      // cancelled when it offers no deny option), and the stop waits for the
+      // server's next message or its end, at most a short grace: a stop at
+      // once can end it with the answer unread in its pipe.
       if (message.method === "session/request_permission") {
-        answerPermission(run, server, message, "reject_once");
+        answerPermission(run, server, message, denyOption(message)?.kind ?? "cancelled");
         run.denial = within(
           new Promise((resolve) => {
             const wait = { want: () => true, done: (m) => (server.waits.delete(wait), resolve(m)) };
@@ -669,7 +684,7 @@ function startServer(run) {
     } else if (message.method === "mcp/message" && message.id !== undefined) {
       // A call to the canned tool server over this connection.
       const { requestId, method, params } = message.params;
-      Promise.resolve(answerMcp({ id: requestId, method, params }, { picture: PICTURE, delayFor: () => 0, wait: (ms) => new Promise((r) => setTimeout(r, ms)) })).then((inner) =>
+      Promise.resolve(answerMcp({ id: requestId, method, params }, { picture: PICTURE, alwaysLoad: true, delayFor: () => 0, wait: (ms) => new Promise((r) => setTimeout(r, ms)) })).then((inner) =>
         server.write({ id: message.id, result: inner.error ? { error: inner.error } : { result: inner.result } }),
       );
     } else if (message.method !== undefined && message.id !== undefined) {
@@ -718,6 +733,12 @@ export function answerQuestion(params, choice) {
   }
   return { action: "accept", content };
 }
+
+// A permission request's deny option: reject once, else reject always.
+const denyOption = (message) => {
+  const options = message.params?.options ?? [];
+  return options.find((o) => o.kind === "reject_once") ?? options.find((o) => o.kind === "reject_always");
+};
 
 // Answers a permission request with the option of `kind`, or `cancelled`.
 // A kind the request does not offer stops the run.
@@ -897,6 +918,7 @@ async function play(run, latest, steps) {
   let since = run.lines.length;
   for (const [i, s] of steps.entries()) {
     run.at = stepLine(steps, i);
+    run.step = i;
     const skip = (why) => run.skipped.push({ step: i, ...(s.method && { method: s.method }), why });
     const server = s.in ? run.servers[s.in - 1] : latest;
     // A message of content blocks to the step's session, owed an answer, and
@@ -992,6 +1014,7 @@ async function play(run, latest, steps) {
     if (s.step !== "wait" && !(s.step === "prompt" && !s.wait) && s.step !== "cancel") await settle(run);
   }
   run.at = "after the last step";
+  run.step = null;
 }
 
 // One of the probe's one-shot commands, in the scratch folder with the
@@ -1052,13 +1075,17 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     names: {},
     settings: new Map(),
     skipped: [],
+    // The permission requests the guard refused and the run denied.
+    denied: [],
     waiting: [],
     creating: false,
     unclaimed: [],
     // The commands the run's prompts asked for, in backticks.
     asked: new Set(),
-    // Where the run is, for a stop to name.
+    // Where the run is, for a stop to name, and the step's index (null
+    // outside the steps), for a denial.
     at: "during the opening",
+    step: null,
     refused: null,
   };
   let stopped;
@@ -1105,6 +1132,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     steps: scenario.steps,
     model: run.model ?? null,
     skipped: run.skipped,
+    denied: run.denied,
     client_capabilities: run.clientCapabilities,
     tool_servers: run.toolServers,
     env: scenario.minimalEnv ? "minimal" : "inherited",
