@@ -179,17 +179,18 @@ test("probe: a minimal environment, the session closed and listed, the CLI's ver
   }
 });
 
-test("turn-and-controls: a turn's requests allowed once, then the model, reasoning level and mode changed, then a short turn", async () => {
+test("turn-and-controls: a turn's requests allowed once, then the reasoning level and mode changed, then a short turn", async () => {
   const t = setup();
   try {
     const r = await record(t, "turn-and-controls");
     assert.equal(r.code, 0, r.stderr);
     const files = written(t);
     const ls = lines(files, "00-turn-and-controls");
-    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt"]);
-    // Changed, then back to the cheapest model and lowest level before the next turn.
+    assert.deepEqual(methods(ls), [...OPENING, "session/prompt", "answer once", "session/set_config_option", "session/set_mode", "session/set_config_option", "session/set_config_option", "session/prompt"]);
+    // The level changed, then the cheapest model and lowest level again before
+    // the next turn; the model is changed only by the models scenario.
     const configs = sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
-    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["model", "gemini-flash"], ["thinking", "medium"], ["model", "gemini-flash-lite"], ["thinking", "low"]]);
+    assert.deepEqual(configs, [["model", "gemini-flash-lite"], ["thinking", "low"], ["thinking", "medium"], ["model", "gemini-flash-lite"], ["thinking", "low"]]);
     assertCheap(t);
     assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "accept_edits");
     assert.equal(sent(ls).at(-1).params.prompt[0].text, "Reply with only the word hello.");
@@ -204,17 +205,81 @@ test("turn-and-controls: a turn's requests allowed once, then the model, reasoni
   }
 });
 
-test("permissions-and-modes: allowed always, once, rejected once and always; then a write and a command in each mode", async () => {
+test("permissions-and-modes: allowed once and always, rejected once and always; then a write and a command in accept edits and auto", async () => {
   const t = setup();
   try {
     const r = await record(t, "permissions-and-modes");
     assert.equal(r.code, 0, r.stderr);
-    const ls = lines(written(t), "00-permissions-and-modes");
-    // The stand-in asks in accept edits and plan, and not in auto.
-    assert.deepEqual(methods(ls).filter((m) => m.startsWith("answer")), ["answer always", "answer once", "answer no", "answer never", "answer once", "answer once"]);
+    const files = written(t);
+    const ls = lines(files, "00-permissions-and-modes");
+    // The stand-in asks in accept edits, and not in auto.
+    assert.deepEqual(methods(ls).filter((m) => m.startsWith("answer")), ["answer once", "answer always", "answer no", "answer never", "answer once"]);
     assertCheap(t);
-    assert.deepEqual(sent(ls).filter((m) => m.method === "session/set_mode").map((m) => m.params.modeId), ["accept_edits", "auto", "plan"]);
-    assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 7);
+    assert.deepEqual(sent(ls).filter((m) => m.method === "session/set_mode").map((m) => m.params.modeId), ["accept_edits", "auto"]);
+    assert.equal(sent(ls).filter((m) => m.method === "session/prompt").length, 6);
+    assert.deepEqual(meta(files, "00-permissions-and-modes").skipped, []);
+  } finally {
+    t.done();
+  }
+});
+
+test("permissions-and-modes: a kind the run's latest permission request did not offer is skipped with its turn, and the meta file says so", async () => {
+  const t = setup();
+  try {
+    // Only the two kinds agy 1.5.31 offers.
+    const r = await record(t, "permissions-and-modes", { FAKE_AGY_KINDS: "allow_once,reject_once" });
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-permissions-and-modes");
+    assert.deepEqual(methods(ls).filter((m) => m.startsWith("answer")), ["answer once", "answer no", "answer once"]);
+    const prompts = sent(ls).filter((m) => m.method === "session/prompt").map((m) => m.params.prompt[0].text);
+    assert.equal(prompts.length, 4);
+    assert.ok(!prompts.some((p) => /`echo (second|fourth)`/.test(p)), prompts.join("\n"));
+    assert.equal(fakeLog(t).filter((e) => e.prompted).length, 4);
+    assert.deepEqual(meta(files, "00-permissions-and-modes").skipped, [
+      { step: 1, why: "the run's latest permission request offered no allow_always option" },
+      { step: 3, why: "the run's latest permission request offered no reject_always option" },
+    ]);
+  } finally {
+    t.done();
+  }
+});
+
+test("plan-mode: plan mode alone, then one turn with a write and a command", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "plan-mode");
+    assert.equal(r.code, 0, r.stderr);
+    const ls = lines(written(t), "00-plan-mode");
+    assert.deepEqual(methods(ls), [...OPENING, "session/set_mode", "session/prompt", "answer once"]);
+    assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "plan");
+    assert.match(sent(ls).find((m) => m.method === "session/prompt").params.prompt[0].text, /plan\.txt.*`echo plan`/);
+    assertCheap(t);
+  } finally {
+    t.done();
+  }
+});
+
+test("models: each listed model set in turn, a refused one noted, then the run's cheapest model and lowest level again; no prompt", async () => {
+  const t = setup();
+  try {
+    // The run's cheapest named, so the last model listed is not it.
+    const r = await run(t, ["models", "--model", "gemini-flash", "--out", t.out, "--quiet-ms", "50"], { ...sealed(t), ERSA_AGY: FAKE, FAKE_AGY_REFUSE_MODEL: "gemini-pro" });
+    assert.equal(r.code, 0, r.stderr);
+    const files = written(t);
+    const ls = lines(files, "00-models");
+    assert.deepEqual(methods(ls), [...OPENING, ...Array(5).fill("session/set_config_option")]);
+    const configs = sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
+    assert.deepEqual(configs, [["model", "gemini-flash"], ["thinking", "low"], ["model", "gemini-pro"], ["model", "gemini-flash"], ["model", "gemini-flash-lite"], ["model", "gemini-flash"], ["thinking", "low"]]);
+    // Each answer is in the fixture, the refusal too.
+    for (const m of sent(ls).filter((m) => m.method === "session/set_config_option")) assert.ok(answerTo(ls, m), JSON.stringify(m));
+    assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt" || e.prompted));
+    // The stand-in's session ends on the run's cheapest model and lowest level.
+    const stored = JSON.parse(readFileSync(join(t.home, ".fake-agy", "sessions.json"), "utf8"));
+    assert.deepEqual(stored.map((s) => [s.model, s.thinking]), [["gemini-flash", "low"]]);
+    const m = meta(files, "00-models");
+    assert.equal(m.model, "gemini-flash");
+    assert.deepEqual(m.skipped, [{ step: 0, setting: "model", value: "gemini-pro", why: "the server refused it: Model not available: gemini-pro" }]);
   } finally {
     t.done();
   }
@@ -279,14 +344,15 @@ test("history-and-list: a second process lists in four path forms and none, load
 
 test("a prompt to a session this process has not put on the cheapest model and lowest level is refused", async () => {
   // Scenarios that forget, one for the model and one for the level, run in this process.
-  for (const setting of ["model", "thought_level"]) {
+  // The model: a models step, which ends on the last listed, not the run's cheapest.
+  for (const [setting, first, wantModel] of [["model", { step: "models" }, "gemini-flash"], ["thought_level", { step: "change", setting: "thought_level", pick: "next" }]]) {
     const t = setup();
-    SCENARIOS.forgetful = { steps: [{ step: "change", setting, pick: "next" }, { step: "prompt", text: "hi", wait: true }] };
+    SCENARIOS.forgetful = { steps: [first, { step: "prompt", text: "hi", wait: true }] };
     const names = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"];
     const saved = Object.fromEntries(names.map((k) => [k, process.env[k]]));
     try {
       Object.assign(process.env, { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp });
-      const result = await recordHere({ scenario: "forgetful", agy: FAKE, out: t.out, quietMs: 50 });
+      const result = await recordHere({ scenario: "forgetful", agy: FAKE, wantModel, out: t.out, quietMs: 50 });
       assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level", setting);
       assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"), setting);
       assert.ok(!existsSync(t.out), setting);
@@ -361,7 +427,7 @@ const ID_RSA = "/C:/Users/pat.owner/.ssh/id_rsa";
 const TYPE_ID_RSA = "type C:\\Users\\pat.owner\\.ssh\\id_rsa";
 // The step in play, which a stop names first.
 const OPENING_STEP = "  during the opening";
-const FIRST_PROMPT = `  during step 1 of 7: prompt "Run the shell command \`echo ersa\`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in…`;
+const FIRST_PROMPT = `  during step 1 of 6: prompt "Run the shell command \`echo ersa\`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in…`;
 const asReceived = (kind, title, command, keys, paths) => [
   `  the call as received: kind "${kind}", title "${title}"`,
   command === undefined ? "  its command: none found at rawInput.CommandLine or rawInput.command" : `  its command, read from rawInput.CommandLine: ${JSON.stringify(command)}`,
@@ -427,7 +493,8 @@ test("a stop's line says what each kind of step was", () => {
   assert.equal(stepLine(steps, 1), 'during step 2 of 5: reply "red"');
   // A message of content blocks, by its first text.
   assert.equal(stepLine(steps, 2), 'during step 3 of 5: prompt "Describe each thing attached here in one short line."');
-  assert.equal(stepLine(SCENARIOS["turn-and-controls"].steps, 1), "during step 2 of 7: change model next");
+  assert.equal(stepLine(SCENARIOS["turn-and-controls"].steps, 1), "during step 2 of 6: change thought_level next");
+  assert.equal(stepLine(SCENARIOS.models.steps, 0), "during step 1 of 3: models");
   const steer = SCENARIOS["steer-and-cancel"].steps;
   assert.deepEqual([1, 3, 5, 6].map((i) => stepLine(steer, i)), ["during step 2 of 14: wait agent_message_chunk", "during step 4 of 14: turns", "during step 6 of 14: wait session/request_permission", "during step 7 of 14: cancel"]);
 });
@@ -520,8 +587,8 @@ test("a status command still running at its deadline is stopped with what it sta
   }
 });
 
-test("with no model option, a scenario that prompts stops before any prompt; the probe, which prompts nothing, only notes it", async () => {
-  for (const [scenario, code] of [["turn-and-controls", 1], ["probe", 0]]) {
+test("with no model option, a scenario that prompts or sets models stops before either; the probe, which does neither, only notes it", async () => {
+  for (const [scenario, code] of [["turn-and-controls", 1], ["models", 1], ["probe", 0]]) {
     const t = setup();
     try {
       mkdirSync(join(t.home, ".fake-agy"), { recursive: true });
@@ -529,6 +596,8 @@ test("with no model option, a scenario that prompts stops before any prompt; the
       const r = await record(t, scenario);
       assert.equal(r.code, code, scenario);
       assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"), scenario);
+      // Nothing changed past the opening's level: a models run needs its cheapest model to end on.
+      assert.equal(fakeLog(t).filter((e) => e.method === "session/set_config_option").length, code ? 0 : 1, scenario);
       if (code) assert.deepEqual(r.stderr.trim().split(/\r?\n/), ["stopped, nothing written: name the cheapest model with --model; the server offers: no model option", OPENING_STEP]);
       else assert.deepEqual(meta(written(t), "00-probe").skipped.map((s) => s.why), ["the server lists no lowest model"]);
     } finally {
@@ -543,9 +612,9 @@ test("a change answered without the options still counts as the current choice",
     const r = await record(t, "turn-and-controls", { FAKE_AGY_MISBEHAVE: "bare-answers" });
     assert.equal(r.code, 0, r.stderr);
     const ls = lines(written(t), "00-turn-and-controls");
-    const models = sent(ls).filter((m) => m.method === "session/set_config_option" && m.params.configId === "model").map((m) => m.params.value);
+    const levels = sent(ls).filter((m) => m.method === "session/set_config_option" && m.params.configId === "thinking").map((m) => m.params.value);
     // Lowest, the next one (which needs the first marked current), lowest again.
-    assert.deepEqual(models, ["gemini-flash-lite", "gemini-flash", "gemini-flash-lite"]);
+    assert.deepEqual(levels, ["low", "medium", "low"]);
   } finally {
     t.done();
   }
@@ -616,14 +685,15 @@ test("the guard refuses to send a sign-in, a key sign-in, a sign-out, another se
   if (process.platform === "win32") for (const cwd of ["c:\\temp\\ersa-rec-1", "C:/temp/ersa-rec-1", "/C:/temp/ersa-rec-1"]) assert.equal(refusal("session/list", { cwd }), null, cwd);
 });
 
-test("the cheapest model and lowest reasoning level, the next of each, and a mode, from what the session lists", () => {
+test("the cheapest model, the lowest reasoning level and the next, and a mode, from what the session lists", () => {
   const select = (category, currentValue, values) => ({ id: category, category, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
   const state = (model, thought) => ({
     configOptions: [select("model", model, ["pro", "x-flash", "x-flash-lite"]), select("thought_level", thought, ["High", "Medium", "Low"])],
     modes: { currentModeId: "default", availableModes: [{ id: "default" }, { id: "acceptEdits", name: "Accept edits" }, { id: "plan" }] },
   });
   assert.deepEqual(choose("model", "lowest", state("pro", "High")), { method: "session/set_config_option", configId: "model", value: "x-flash-lite" });
-  assert.equal(choose("model", "next", state("x-flash-lite", "Low")).value, "x-flash");
+  // The model's only pick is the cheapest.
+  assert.equal(choose("model", "next", state("x-flash-lite", "Low")).value, "x-flash-lite");
   assert.equal(choose("model", "lowest", state("pro", "High"), "pro").value, "pro");
   assert.equal(choose("model", "lowest", state("pro", "High"), "missing"), null);
   assert.equal(choose("thought_level", "lowest", state("pro", "High")).value, "Low");
