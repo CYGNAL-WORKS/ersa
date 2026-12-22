@@ -88,7 +88,7 @@ pub struct RecordingSink {
 
 impl RecordingSink {
     /// The lines the server wrote, in order.
-    pub fn from_server(&self) -> Vec<String> {
+    pub fn server_lines(&self) -> Vec<String> {
         let lines = self.lines.lock().unwrap();
         lines
             .iter()
