@@ -1,0 +1,173 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "history-and-list",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo history` and tell me what it printed.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {
+        "cwd": "$FOLDER"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {
+        "cwd": "$FOLDER_LOWER"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {
+        "cwd": "$FOLDER_SLASH"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {
+        "cwd": "$FOLDER_URL"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "call",
+      "method": "session/load",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "call",
+      "method": "session/fork",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "as": "$FORK"
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "session": "$FORK",
+      "wait": true
+    },
+    {
+      "step": "call",
+      "method": "session/set_title",
+      "params": {
+        "sessionId": "$SESSION",
+        "title": "Ersa scratch original"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/set_title",
+      "params": {
+        "sessionId": "$FORK",
+        "title": "Ersa scratch fork"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/delete",
+      "params": {
+        "sessionId": "$SESSION"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/delete",
+      "params": {
+        "sessionId": "$FORK"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {
+        "cwd": "$FOLDER"
+      }
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 12,
+      "method": "session/set_title",
+      "why": "the server's initialize answer does not offer it"
+    },
+    {
+      "step": 13,
+      "method": "session/set_title",
+      "why": "the server's initialize answer does not offer it"
+    },
+    {
+      "step": 14,
+      "method": "session/delete",
+      "why": "the server's initialize answer does not offer it"
+    },
+    {
+      "step": 15,
+      "method": "session/delete",
+      "why": "the server's initialize answer does not offer it"
+    }
+  ],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 90
+}
