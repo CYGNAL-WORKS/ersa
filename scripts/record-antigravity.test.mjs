@@ -626,6 +626,13 @@ test("delete-command: list, a dry run then the deletion of the run's own convers
     const { ls, meta: m } = await recorded(t, "delete-command");
     const id = answerTo(ls, sent(ls, 1).find((x) => x.method === "session/new")).result.sessionId;
     assert.deepEqual(cleans(t), [["--dry-run", id], ["--yes", id]]);
+    // Every `acp` process started before the dry run had ended by then: a
+    // conversation one holds open is skipped.
+    const log = fakeLog(t);
+    const dry = log.findIndex((e) => e.start && e.args[0] === "conversations");
+    const before = log.slice(0, dry);
+    const up = before.filter((e) => e.start && !before.some((x) => x.ended === e.pid));
+    assert.deepEqual(up, []);
     assert.deepEqual(stored(t), []);
     assert.deepEqual(m.commands.map((c) => [c.args, c.exit]), [[["conversations", "clean", "--dry-run", id], 0], [["conversations", "clean", "--yes", id], 0]]);
     assert.match(m.commands[0].stdout, /Dry run only; no changes made\./);

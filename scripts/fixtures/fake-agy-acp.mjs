@@ -495,6 +495,7 @@ process.stdin.on("data", (text) => {
   }
 });
 process.stdin.on("end", () => {
+  log({ ended: process.pid });
   if (MISBEHAVE !== "foreign-at-end") process.exit(0);
   chunk(FOREIGN.sessionId, "hello from elsewhere");
   setInterval(() => {}, 1000);
