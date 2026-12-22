@@ -19,7 +19,7 @@ The adapter is the client and `agy acp` the server. Each session has a server pr
 
 ## Transport and framing
 
-JSON-RPC 2.0 over stdio, one message a line, requests in both directions. The adapter numbers its own requests; the server's have string ids (`"1"`). Closing stdin ends the server, with exit code 0 (every fixture). A line that is not JSON projects to `backend.passthrough`.
+JSON-RPC 2.0 over stdio, one message a line, requests in both directions. The adapter numbers its own requests; the server's have string ids (`"1"`). Closing stdin ends the server, with exit code 0 (every fixture). A line that is not JSON projects to `backend.passthrough`. The server waits for the answer to each of its requests, so one the adapter does not serve is answered with JSON-RPC's own error, "Method not found" (-32601), and not left (R33).
 
 The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what `agy --version` prints (fixture 00). The server started with only a minimal environment (fixture 00), so the adapter adds nothing to the environment it inherits and removes nothing from it: the variables that choose a sign-in or a provider are the person's own configuration.
 
@@ -99,11 +99,11 @@ The agent asks with `elicitation/create`, `mode` `form` (fixture 09). `requested
 - **Models** are the server's own list. Each model's levels are in the answer to setting it: `low`, `medium`, `high`, and `xhigh` for the Gemini models but Carbon; the two Orchestrator models have no `thought_level` at all (fixture 07). The level carries over to the next model, but not across an Orchestrator model: the one after it came back at `medium` where `low` had been set (fixture 07). So the adapter sets the level again after a change of model.
 - **Modes** are `default`, `accept-edits`, `auto` and `plan`, each with the server's own description (fixture 00). Ersa shows its names and descriptions. The vendor's page says Auto is offered only where the CLI has it; where the server refuses a mode, the start or the change fails with the server's reason.
 
-The adapter states the modes and the levels' labels as its knowledge of the tested versions, as every adapter does (PROTO-CORE-API, `backend.list`). The models, each one's levels, and the default model and level come from a probe: a server in Core's own folder that opens a session, sets each model in turn, and closes the session with `session/close`. No prompt is sent, and a session closed without one is not listed afterward (fixture 00).
+The adapter states the modes and the levels' labels as its knowledge of the tested versions, as every adapter does (PROTO-CORE-API, `backend.list`). The models, each one's levels, and the default model and level come from a probe: a server that opens a session in a new empty folder, sets each model in turn, and closes the session with `session/close`. The folder is made for the probe and removed after it: Core's own can be whatever folder it was started from, a project the person does not trust among them, and the server runs a folder's hooks (ADR 0028). No prompt is sent, and a session closed without one is not listed afterward (fixture 00).
 
 ### Signed out
 
-The reference page says `agy login --status` exits 0 when signed in, which fixture 00 shows, and 1 when not. The vendor's page says a request without a sign-in fails with "Authentication required" (-32000). Until a recording shows the CLI's sign-in, the adapter has none to start (PROTO-CORE-API-R157), and the person signs in with `agy login` in a terminal.
+The reference page says `agy login --status` exits 0 when signed in, which fixture 00 shows, and 1 when not. The vendor's page says a request without a sign-in fails with "Authentication required" (-32000). The probe takes either as signed out, and any other exit of the status command as no answer, so it goes on to ask the server. Until a recording shows the CLI's sign-in, the adapter has none to start (PROTO-CORE-API-R157), and the person signs in with `agy login` in a terminal.
 
 ### Attachments
 
@@ -191,9 +191,9 @@ Asking the person:
 
 What the backend offers:
 
-- **PROTO-ANTIGRAVITY-ACP-R21**: The adapter shall state the modes `default`, `accept-edits`, `auto` and `plan` with the server's names and descriptions, `default` marked, and shall rank them from the one that asks most to the one that asks least as `plan`, `default`, `accept-edits`, `auto`.
-- **PROTO-ANTIGRAVITY-ACP-R22**: The adapter shall report the models the server lists, each with the levels the server gives once that model is set, and none for a model without `thought_level`, and the model and level a new session begins with as the defaults, from a session it opens in Core's own folder, sends no prompt, and closes.
-- **PROTO-ANTIGRAVITY-ACP-R23**: When `agy login --status` exits 1, the adapter shall report the backend signed out, with no models.
+- **PROTO-ANTIGRAVITY-ACP-R21**: The adapter shall state the modes `default`, `accept-edits`, `auto` and `plan` with the server's names and descriptions, `default` marked, and the levels `low`, `medium`, `high` and `xhigh` with the server's names, and shall rank the modes from the one that asks most to the one that asks least as `plan`, `default`, `accept-edits`, `auto`.
+- **PROTO-ANTIGRAVITY-ACP-R22**: The adapter shall report the models the server lists, each with the levels the server gives once that model is set, and none for a model without `thought_level`, and the model and level a new session begins with as the defaults, from a session it opens in a new empty folder, sends no prompt, and closes, removing the folder.
+- **PROTO-ANTIGRAVITY-ACP-R23**: When `agy login --status` exits 1, or the server answers a request of the probe with "Authentication required" (-32000), the adapter shall report the backend signed out, with no models.
 - **PROTO-ANTIGRAVITY-ACP-R24**: When Core changes a running session's model, level or mode, the adapter shall send the change at once, during a turn too, and return once the server has answered, failing with the server's reason when it refuses; after a change of model it shall also set again the level Core last named, when the new model has it.
 - **PROTO-ANTIGRAVITY-ACP-R25**: The adapter shall take PNG and GIF images of at most 20 MiB, sending each as an `image` block, and shall send a file or folder as a `resource_link` with the `file:///` address of its place in the workspace and its name, in the order the person added them, after the message's text.
 
@@ -206,6 +206,10 @@ The session record:
 - **PROTO-ANTIGRAVITY-ACP-R30**: A session the list does not hold shall have an empty history and no summary.
 - **PROTO-ANTIGRAVITY-ACP-R31**: When Core names a session to continue, or the id of one that has no record, the adapter shall load that session; only when Core says it has no record and the server answers that it does not know it shall the adapter start a new session in its place and report the new id, and otherwise a load the server refuses shall fail the start.
 - **PROTO-ANTIGRAVITY-ACP-R32**: The adapter shall end the process of a probe that has not finished in 60 seconds, and of a listing or a history read that has not finished in 30, and shall report the read as failed.
+
+The connection:
+
+- **PROTO-ANTIGRAVITY-ACP-R33**: When the server sends a request with a method the adapter does not serve, the adapter shall answer it at once with the error -32601, "Method not found".
 
 ## Not observed
 
