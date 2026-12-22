@@ -1,5 +1,6 @@
 # FLOW-RESUME-SESSION: changes
 
+- 2026-12-22: R01 points a session with no record to its own backend's protocol brief, where it named Claude Code's alone. Its meaning for Claude Code is unchanged.
 - 2026-12-18: the owner retired Built so far sections on 2026-12-18, since `docs/MANIFEST.md` says which requirements a test verifies; this brief's is removed. No requirement IDs changed.
 - 2026-12-18: the front matter cites the ADRs in force: ADR 0042 for ADRs 0033, 0041, 0044 and 0045. No requirement IDs changed.
 - 2026-12-15: for ADR 0055: Out of scope names the second backend's brief, PROTO-ANTIGRAVITY-ACP, where it named Copilot's. No requirement IDs changed.
