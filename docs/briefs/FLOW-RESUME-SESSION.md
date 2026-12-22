@@ -49,7 +49,7 @@ The user reopens Ersa, opens a session that is not running, and writes to it; ch
 
 ## Requirements
 
-- **FLOW-RESUME-SESSION-R01**: When `session.resume` names a session that is not running, Core shall start its backend again with the session's backend id, in the session's folder, so that the session continues in the same record and its transcript keeps everything before; a session whose backend has no record of it yet (a new session or a fork before its first message) starts again as `PROTO-CLAUDE-CODE-STREAM` (Invocation) says, and a session already running is left as it is.
+- **FLOW-RESUME-SESSION-R01**: When `session.resume` names a session that is not running, Core shall start its backend again with the session's backend id, in the session's folder, so that the session continues in the same record and its transcript keeps everything before; a session whose backend has no record of it yet (a new session or a fork before its first message) starts again as its backend's protocol brief says (`PROTO-CLAUDE-CODE-STREAM`, Invocation; `PROTO-ANTIGRAVITY-ACP`, Opening), and a session already running is left as it is.
 - **FLOW-RESUME-SESSION-R02**: When the user sends a message to a session that is not running and not archived, Core shall resume the session and then send the message as its first turn, reporting the backend starting as the send's phase.
 - ~~**FLOW-RESUME-SESSION-R03**~~: retired 2026-11-21 (a put-away workspace has no folder and is put back, not refused), replaced by R23.
 - ~~**FLOW-RESUME-SESSION-R04**~~: retired 2026-11-15 (sessions the backend's own list hides are left out), replaced by R12.
