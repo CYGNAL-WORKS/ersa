@@ -1,5 +1,6 @@
 // Pictures a recording attaches or a canned tool returns, made here so no
-// real image is ever needed: a PNG of any size, and a small GIF.
+// real image is ever needed: a PNG of any size, and a small GIF, JPEG and
+// WebP.
 
 import { deflateSync } from "node:zlib";
 
@@ -52,3 +53,8 @@ export function png(width, height, { noise = false } = {}) {
 
 // A 1 by 1 GIF89a, one colour.
 export const GIF = Buffer.from("R0lGODlhAQABAIAAACp64v///ywAAAAAAQABAAACAkQBADs=", "base64");
+
+// 8 by 8, one colour each, drawn on a browser's canvas, without its colour
+// profile.
+export const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJgD4h//2Q==", "base64");
+export const WEBP = Buffer.from("UklGRjYAAABXRUJQVlA4ICoAAACwAQCdASoIAAgAAsBMJaACdLoABDAAAP7fgD/yU/ru8ou1z/wG6+LZfAA=", "base64");

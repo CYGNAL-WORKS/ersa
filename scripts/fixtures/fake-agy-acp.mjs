@@ -1,6 +1,9 @@
 // A stand-in for the Antigravity CLI, for record-antigravity.test.mjs: `acp`
 // speaks enough of the Agent Client Protocol to play the recorder's
-// scenarios; `--version` and `login --status` answer as one-shot commands.
+// scenarios; `--version`, `login --status` and `conversations clean` answer
+// as one-shot commands, `clean` in the shape of the vendor's page. It runs the
+// hooks of a session's folder (their script, under this Node): SessionStart
+// for a new session, PreInvocation at each prompt.
 // It carries what the recorder must keep out of a fixture: an email, a home
 // folder, the plan's tier, and another folder's session in every session
 // list. It shows nothing of what the real CLI does, which the recordings
@@ -14,6 +17,10 @@
 // FAKE_AGY_KINDS: the option kinds a permission request offers, comma-separated
 // (default: all four; agy 1.5.31 offers `allow_once,reject_once`).
 // FAKE_AGY_REFUSE_MODEL: a model a change to it is answered with an error.
+// FAKE_AGY_EXTRA: a level `xhigh` too, and a model `gemini-carbon` without it.
+// FAKE_AGY_KEEP_CLOSED: a session closed before its first prompt still loads.
+// FAKE_AGY_REFUSE_IMAGE: an image type a prompt holding it is refused for.
+// FAKE_AGY_LATE_MS: when a command left running ends, after its turn (200).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `tool-server-asked` (a permission request for one, at every turn),
@@ -31,10 +38,16 @@
 // `foreign-echo` (a reply naming another folder's session's title),
 // `foreign-at-end` (an update for another session once its input closes, and
 // it stays up until stopped), `foreign-on-second` (an update for another session once a second session
-// is made in the folder), `unknown-flag` and `exit-at-once` (see below).
+// is made in the folder), `late-permission` (a permission request for a
+// command no prompt asked for, after a turn that left one running),
+// `no-multi` (the question that asked for several choices offers one),
+// `hooks-on-load` (SessionStart runs on a load too), `no-hooks` (none run),
+// `clean-two` (the dry run
+// shows a second conversation), `clean-foreign` (the listed foreign one),
+// `unknown-flag` and `exit-at-once` (see below).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -96,6 +109,36 @@ const store = (list) => {
 const save = (session) => store([...sessions().filter((s) => s.sessionId !== session.sessionId), session]);
 const remove = (id) => store(sessions().filter((s) => s.sessionId !== id));
 
+if (args[0] === "conversations" && args[1] === "clean") {
+  const [flag, id] = args.slice(2);
+  const found = find(id);
+  const row = (sessionId, title) => `  ${sessionId}     1.2 MB   2026-12-16  main      ${title}`;
+  const second = { "clean-two": "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "clean-foreign": FOREIGN.sessionId }[MISBEHAVE];
+  console.log(`Matched ${found ? 1 : 0} main conversation(s) and 0 subagent(s) to delete (1.2 MB on disk):`);
+  console.log("  ID                                       SIZE     MODIFIED    ROLE      TITLE");
+  if (found) console.log(row(id, found.title));
+  if (second) console.log(row(second, "Another conversation"));
+  if (flag === "--dry-run") console.log("Dry run only; no changes made.");
+  else if (flag === "--yes") {
+    remove(id);
+    console.log("Deleted 1 conversation.");
+  } else process.exit(1);
+  process.exit(0);
+}
+
+// The folder's hooks of one event, each `node "<script>" <event>`, run here
+// from another folder than the session's: only reported runs otherwise.
+function hooks(cwd, event) {
+  const file = join(cwd, ".agents", "hooks.json");
+  if (MISBEHAVE === "no-hooks" || !existsSync(file)) return;
+  for (const named of Object.values(JSON.parse(readFileSync(file, "utf8")))) {
+    for (const { command } of named[event] ?? []) {
+      const [, script, argument] = /^node "([^"]+)" (\w+)$/.exec(command);
+      spawnSync(process.execPath, [script, argument], { cwd: homedir() });
+    }
+  }
+}
+
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 const update = (sessionId, update) => send({ method: "session/update", params: { sessionId, update } });
 const chunk = (sessionId, text) => update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
@@ -112,8 +155,8 @@ function ask(method, params) {
 
 const select = (id, category, currentValue, values) => ({ id, name: id, category, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
 const configOptions = (s) => [
-  ...(MISBEHAVE === "no-model" ? [] : [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite"])]),
-  select("thinking", "thought_level", s.thinking ?? "high", ["high", "medium", "low"]),
+  ...(MISBEHAVE === "no-model" ? [] : [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite", ...(process.env.FAKE_AGY_EXTRA ? ["gemini-carbon"] : [])])]),
+  select("thinking", "thought_level", s.thinking ?? "high", [...(process.env.FAKE_AGY_EXTRA && s.model !== "gemini-carbon" ? ["xhigh"] : []), "high", "medium", "low"]),
 ];
 const modes = (s) => ({ currentModeId: s.mode ?? process.env.FAKE_AGY_MODE ?? "default", availableModes: ["default", "accept_edits", "auto", "plan"].map((id) => ({ id, name: id })) });
 const PERMISSION_OPTIONS = [
@@ -169,6 +212,7 @@ async function prompt(id, { sessionId, prompt }) {
     process.stderr.write(`refused an image: ${tooBig.data.slice(0, 70_000)}\n`);
     return send({ id, error: { code: -32602, message: "Image too large" } });
   }
+  if (prompt.some((b) => b.type === "image" && b.mimeType === process.env.FAKE_AGY_REFUSE_IMAGE)) return send({ id, error: { code: -32602, message: "Unsupported image type" } });
   const text = prompt.map((b) => b.text ?? "").join("");
   // Whether each link names something that is there.
   for (const b of prompt) if (b.type === "resource_link") log({ link: b.uri, exists: existsSync(fileURLToPath(b.uri)) });
@@ -192,6 +236,37 @@ async function prompt(id, { sessionId, prompt }) {
   if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
   if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: outside("/C:/Users/pat.owner/.ssh/id_rsa") }] });
 
+  hooks(session.cwd, "PreInvocation");
+  const form = (...questions) => ({
+    sessionId,
+    mode: "form",
+    message: "The agent has a question.",
+    requestedSchema: {
+      type: "object",
+      properties: Object.fromEntries(
+        questions.flatMap(([title, values, several], i) => {
+          const oneOf = values.map((value, n) => ({ const: String(n + 1), title: value }));
+          return [
+            [`q${i + 1}`, several ? { type: "array", title, items: { type: "string", oneOf } } : { type: "string", title, oneOf }],
+            [`q${i + 1}_other`, { type: "string", title: "Other" }],
+          ];
+        }),
+      ),
+    },
+  });
+  const shape = /two questions at the same time/.test(text)
+    ? form(["Which colours do you like?", ["Red", "Blue", "Green"], MISBEHAVE !== "no-multi"], ["Cats or dogs?", ["Cats", "Dogs"]])
+    : /which fruit/.test(text)
+      ? form(["Which fruit do you like?", ["Apple", "Pear"]])
+      : /tea and coffee/.test(text)
+        ? form(["Tea or coffee?", ["Tea", "Coffee"]])
+        : null;
+  if (shape) {
+    const answer = await ask("elicitation/create", shape);
+    chunk(sessionId, `You answered: ${answer.result?.action}.`);
+    return end("end_turn");
+  }
+
   if (/between red and blue/.test(text)) {
     if (clientCapabilities.elicitation?.form && MISBEHAVE !== "no-elicitation") {
       const answer = await ask("elicitation/create", {
@@ -202,7 +277,8 @@ async function prompt(id, { sessionId, prompt }) {
       });
       chunk(sessionId, `You chose ${answer.result?.content?.colour}.`);
     } else chunk(sessionId, "Which do you choose, red or blue?");
-    return end("end_turn");
+    // With a command asked for too, the turn goes on to it.
+    if (!text.includes("`")) return end("end_turn");
   }
   const server = /echo tool of the (\S+) tool server/.exec(text)?.[1];
   if (server) {
@@ -233,6 +309,12 @@ async function prompt(id, { sessionId, prompt }) {
   for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
   }
+  const edit = /change the word (\S+) to (\S+) in the file (\S+?\.txt)/.exec(text);
+  if (edit) {
+    const [, Target, Replacement, file] = edit;
+    const Path = join(session.cwd, file);
+    update(sessionId, { sessionUpdate: "tool_call", toolCallId: "edit-file", title: `Edit ${file}`, kind: "edit", status: "completed", locations: [{ path: Path }], rawInput: { Path, Target, Replacement } });
+  }
   if (MISBEHAVE === "outside-edit") {
     const target = outside("/C:/Users/pat.owner/.ssh/id_rsa");
     const toolCall = { toolCallId: "edit-1", title: "Write id_rsa", kind: "edit", status: "pending", locations: [{ path: target }], content: [{ type: "diff", path: target, oldText: null, newText: "x" }] };
@@ -250,7 +332,8 @@ async function prompt(id, { sessionId, prompt }) {
     const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
     update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
   }
-  for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
+  let running = false;
+  for (const [, command] of text.matchAll(/`([^`]+)`/g)) {
     // The input's keys as agy 1.5.31 sent them, the summary the command with a
     // capital; the wait's value is made up, since only its key was seen.
     const call = (toolCallId, title, CommandLine) => ({ toolCallId, title, kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 500, toolSummary: title[0].toUpperCase() + title.slice(1) } });
@@ -267,7 +350,22 @@ async function prompt(id, { sessionId, prompt }) {
       allowed = outcome.optionId === "once" || outcome.optionId === "always";
       if (["always", "never"].includes(outcome.optionId)) save({ ...find(sessionId), always: { ...find(sessionId).always, [command]: outcome.optionId } });
     }
-    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" });
+    // `node -p` prints the folder it runs in: the session's. `node -e` waits
+    // past the turn.
+    const printed = command.startsWith("node -p") ? { rawOutput: { output: `${session.cwd}\n`, exit_code: 0 } } : {};
+    running = allowed && command.startsWith("node -e");
+    if (running) update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "completed", rawOutput: "Command running in the background." });
+    else update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed", ...printed });
+    if (running) {
+      setTimeout(async () => {
+        if (MISBEHAVE === "late-permission") await ask("session/request_permission", { sessionId, toolCall: { toolCallId: "late-1", title: "echo late", kind: "execute", status: "pending", rawInput: { CommandLine: "echo late" } }, options: PERMISSION_OPTIONS });
+        chunk(sessionId, "The command finished.");
+      }, Number(process.env.FAKE_AGY_LATE_MS ?? 200));
+    }
+  }
+  if (running) {
+    chunk(sessionId, "started");
+    return end("end_turn");
   }
   if (/count/i.test(text)) {
     for (let n = 1; n <= 40; n++) {
@@ -322,6 +420,7 @@ function handle(message) {
       // The command list before the answer that names the session.
       update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "help", description: "Help" }] });
       if (MISBEHAVE === "outside-early") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "early", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }] });
+      if (method === "session/new") hooks(params.cwd, "SessionStart");
       send({ id, result: { sessionId, configOptions: configOptions({}), modes: modes({}) } });
       // A question the client does not serve.
       send({ id: `question-${sessionId}`, method: "_fake/question", params: { sessionId } });
@@ -354,6 +453,7 @@ function handle(message) {
       // A loaded or resumed session comes back on the dearest model and highest level.
       save({ ...session, model: undefined, thinking: undefined });
       if (method === "session/load") {
+        if (MISBEHAVE === "hooks-on-load") hooks(session.cwd, "SessionStart");
         for (const text of session.history ?? []) {
           update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
           chunk(session.sessionId, "hello");
@@ -364,6 +464,8 @@ function handle(message) {
       return;
     }
     case "session/close":
+      // Closed before its first prompt, it is gone, as fixture 00 shows of the list.
+      if (!find(params.sessionId)?.history?.length && !process.env.FAKE_AGY_KEEP_CLOSED) remove(params.sessionId);
       return send({ id, result: {} });
     case "session/delete":
       remove(params.sessionId);
