@@ -2,35 +2,229 @@
 id: PROTO-ANTIGRAVITY-ACP
 type: protocol
 title: Antigravity over the Agent Client Protocol
-status: draft
-references: [PROTO-AGENT-EVENTS, PROTO-HARNESS-TOOLS]
-adrs: [0004, 0031, 0042, 0047, 0055]
+status: ready
+references: [PROTO-AGENT-EVENTS, PROTO-CORE-API, PROTO-HARNESS-TOOLS]
+adrs: [0004, 0028, 0031, 0042, 0047, 0055]
 ---
 
 # Antigravity over the Agent Client Protocol
 
-## Intent
+How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: what a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one.
 
-How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: everything a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one. Covers: starting the server on a transport, one process per session, and the opening exchange; telling that the CLI is signed out and starting its own sign-in; starting, resuming and forking a session; a message with images, and a message during a turn; a permission request reaching the shelf and its answer going back; a question to the person; interrupting a turn; the model, reasoning level and mode of a running session; listing a folder's sessions and reading one's history, both by asking the server, since the session record is the backend's (ADR 0042); usage for the context ring; and the CLI versions Ersa is tested on. The brief is written from recordings of the real CLI. Until they exist, what the vendor's pages say is below, what research runs of 2026-12-15 showed is in `docs/reference/lessons/antigravity.md`, and each open question is answered from a recording.
+**Evidence.** Twelve recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps and what was skipped. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22. What no recording shows is under Not observed.
 
-What the vendor's pages say, read on 2026-12-15 from https://antigravity.google/docs/cli/acp.md, https://antigravity.google/docs/ide/extensions/acp and https://antigravity.google/docs/cli/reference: the server speaks protocol version 1 over stdio; it loads, resumes, lists, forks and closes sessions, and resuming reopens a conversation without replaying its history; a session's model, reasoning level and mode can be set, the modes being default, accept edits, auto and plan; a prompt can carry images; a permission request pauses the turn until it is allowed or denied; a prompt sent while a turn runs steers that turn; canceling abandons pending permission requests; without a sign-in a request fails with "Authentication required"; and the CLI's sign-in status command exits 0 when signed in and 1 otherwise.
+## Parties
+
+The adapter is the client and `agy acp` the server. Each session has a server process of its own, which the adapter starts and ends (ADR 0055). The probe, a listing and a read of a session's history each run on a process of their own that ends with the read. Two processes on one folder run side by side without disturbing each other (fixture 04). The CLI can also keep a process per session behind one server (`--process-per-session`, fixture 05); Ersa does not pass it, since each of its servers holds one session.
+
+## Transport and framing
+
+JSON-RPC 2.0 over stdio, one message a line, requests in both directions. The adapter numbers its own requests; the server's have string ids (`"1"`). Closing stdin ends the server, with exit code 0 (every fixture). A line that is not JSON projects to `backend.passthrough`.
+
+The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what `agy --version` prints (fixture 00). The server started with only a minimal environment (fixture 00), so the adapter adds nothing to the environment it inherits and removes nothing from it: the variables that choose a sign-in or a provider are the person's own configuration.
+
+## Messages
+
+### Opening
+
+1. `initialize` with `protocolVersion` 1 and the client capability `elicitation: { form: {} }`, without which the agent's questions have no form to arrive in (Questions). The answer gives `agentInfo.version`, the CLI's version, and the session methods offered: `load`, `resume`, `list`, `fork`, `close`.
+2. `session/new`, or `session/load` for a session that exists, each with `cwd` and an empty `mcpServers`. The answer names the session (`sessionId`), its current model, thinking level and mode, and the values each can take (`configOptions`).
+3. The model, the thinking level and the mode Core named, in that order, since the levels depend on the model (Controls). A value Core did not name is left to the server.
+
+A resume is a `session/load` in a new process: the conversation goes on from where it stood (fixtures 02 and 03). Load repeats the conversation before it answers; on a session's own stream those lines are history the view already has. Load does not bring back the model or the level: its answer has the server's defaults (fixture 03). Whether it brings back the mode is not recorded, so the adapter sets all three as for a new session. `session/resume` repeats nothing, but it is recorded only in a process that had already loaded the session (Not observed).
+
+The server names a new session itself and takes no id from Ersa. A session closed before its first message is not in the server's list (fixture 00), so Core can hold an id the server no longer knows. The adapter always asks to load a session Core names, and starts a new one in its place only when Core says the session has no record and the server says it does not know it, so a conversation is never replaced by an empty one without anyone being told (R31). The vendor's page gives that answer as error -32002.
+
+No step asked whether the folder is trusted, though each folder was new (every fixture). The vendor's page says the server runs the workspace's hooks, and names no switch that leaves the workspace's configuration out. So the adapter cannot run a session in a project the person does not trust without running what ADR 0028 keeps from running, and it opens none there, to read or to start (R08).
+
+### A turn
+
+| The server sends | Projects to |
+|---|---|
+| `agent_message_chunk` | `assistant.text`; chunks with one `messageId` are one block (fixture 01) |
+| `agent_thought_chunk` | `assistant.thinking`; it can share its `messageId` with the text that follows (fixture 09) |
+| `tool_call` | `tool.requested` |
+| `tool_call_update` with `status` `completed` or `failed` | `tool.result`; any other status is passed through |
+| `usage_update` | `usage.updated` |
+| `session_info_update` with `title` | the session's title, from the backend; it can arrive after the turn's end (fixture 03) |
+| `current_mode_update`, `config_option_update` | what the session reports as its mode and model |
+| `available_commands_update`, anything else | `backend.passthrough` |
+
+`messageId` is `step-<n>`, the message's place in the session. It is unique within one session only, and two processes that write one session give the same number to different messages (fixture 02).
+
+The answer to `session/prompt` ends the turn: `stopReason` is `end_turn` or `cancelled` in the recordings, and the protocol also has `max_tokens`, `max_turn_requests` and `refusal`.
+
+**A message during a turn** is a second `session/prompt`, and it steers the turn. The server answers the first prompt at once, with `end_turn` and no `usage`, finishes the text under way, then answers the second message and its prompt (fixture 06). It is one turn, and the server's token counts run on through it. An answer that ends a turn carries `usage`, a canceled one's too; the steered prompt's does not. That tells the two apart when a message is written just as a turn ends: the turn has ended, and the message starts the next. The text under way goes on in the same block after the message. The server takes the message at once, so nothing waits in the backend.
+
+**Interrupting** is the notification `session/cancel`. The turn ends within milliseconds with `cancelled`, a pending permission request is answered with the outcome `cancelled` and its tool call ends `failed`, and the next prompt works (fixture 06).
+
+### Tools
+
+A call carries `toolCallId`, `name`, `kind`, `title`, `rawInput` and, for one that touches files, `locations`; its end carries `content` and `rawOutput`. Recorded: `run_command` (kind `execute`), `write_file` (`edit`), `read_file` (`read`) (fixture 01), `ask_question` (`other`, fixture 09) and a tool server's tools (`other`, fixture 10).
+
+| Kind | `target` | `edits` |
+|---|---|---|
+| `execute` | `rawInput.CommandLine`, a `command` | none |
+| any other, with `locations` | the first location's path, a `path` | for `write_file`, one with `new_text` from `rawInput.Content` and no `old_text` |
+| any other | none | none |
+
+The result's `content` is the text blocks of the update's `content`; a write's is a diff, which the request already shows. A path comes with backslashes in a call's input and as `/C:/…` in its end, its title and the session list; the adapter gives every path in the host's own form.
+
+### Permission requests
+
+`session/request_permission` holds the tool call and two options: `allow` (`allow_once`) and `deny` (`reject_once`) (fixtures 01, 08, 10). No recording offers to allow from now on, and the vendor's page names only Allow and Deny. So the shelf offers the two, with no suggestions. The request's `description` is `rawInput.toolSummary`, the agent's own few words for the call. The answer has no place for a message or a changed input.
+
+A deny ends the turn: the call ends `failed`, the prompt is answered `end_turn`, and the agent says nothing more (fixture 08). The person writes what to do instead as the next message.
+
+What asks, in a new folder (fixtures 01, 08, 10, 11):
+
+| Mode | A command | A write in the folder | A tool server's tool |
+|---|---|---|---|
+| `default` | asks | does not ask | asks |
+| `accept-edits` | asks | does not ask | not recorded |
+| `auto` | did not ask (`echo`) | does not ask | not recorded |
+
+Reading a file did not ask. The server describes `default` as asking before edits, which no recording shows for a write inside the folder. The person's own rules in the CLI's settings apply first (the vendor's page).
+
+**Plan mode.** The agent writes its plan with `write_file`, unasked, to `implementation_plan.md` in the CLI's own folder for the session, then asks in its text for a review, and the turn ends (fixture 11). There is no request to approve and the mode stays `plan`. Ersa shows what the backend sends: the plan as that call's edit, and the text. The person approves in their next message, and leaves plan mode with the mode control.
+
+### Questions
+
+The agent asks with `elicitation/create`, `mode` `form` (fixture 09). `requestedSchema.properties` holds, for question n, `q<n>`, whose `title` is the question and whose `oneOf` lists each option's `const` and `title`, and `q<n>_other`, free text. The answer is `{ action: "accept", content }` with the chosen `const` under `q<n>` and the person's own words under `q<n>_other`. Declining is the protocol's `{ action: "decline" }`. The question also shows as a call of the tool `ask_question`.
+
+### Controls
+
+`session/set_config_option` sets `model` and `thought_level`, and `session/set_mode` the mode; each works on a running session, and the answer or the update after it gives the new state (fixtures 01, 07, 08, 11).
+
+- **Models** are the server's own list. Each model's levels are in the answer to setting it: `low`, `medium`, `high`, and `xhigh` for the Gemini models but Carbon; the two Orchestrator models have no `thought_level` at all (fixture 07). The level carries over to the next model, but not across an Orchestrator model: the one after it came back at `medium` where `low` had been set (fixture 07). So the adapter sets the level again after a change of model.
+- **Modes** are `default`, `accept-edits`, `auto` and `plan`, each with the server's own description (fixture 00). Ersa shows its names and descriptions. The vendor's page says Auto is offered only where the CLI has it; where the server refuses a mode, the start or the change fails with the server's reason.
+
+The adapter states the modes and the levels' labels as its knowledge of the tested versions, as every adapter does (PROTO-CORE-API, `backend.list`). The models, each one's levels, and the default model and level come from a probe: a server in Core's own folder that opens a session, sets each model in turn, and closes the session with `session/close`. No prompt is sent, and a session closed without one is not listed afterward (fixture 00).
+
+### Signed out
+
+The reference page says `agy login --status` exits 0 when signed in, which fixture 00 shows, and 1 when not. The vendor's page says a request without a sign-in fails with "Authentication required" (-32000). Until a recording shows the CLI's sign-in, the adapter has none to start (PROTO-CORE-API-R157), and the person signs in with `agy login` in a terminal.
+
+### Attachments
+
+An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09).
+
+### Usage
+
+`usage_update` carries `used`, the tokens the conversation holds, and `size`, the model's context window, which changes with the model (fixture 07). During a turn it also carries `_meta.antigravity.turnUsage`, the tokens of all the turn's model calls together, so its totals can exceed `used` (fixture 01). No recording has a cost, a usage window or a rate limit.
+
+### Tool servers
+
+`session/new`, `session/load` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10). A server's tool is named `mcp_<server>_<tool>`. How Ersa's harness tools reach an Antigravity session is PROTO-HARNESS-TOOLS's open question. Until it is settled the adapter declares none, and an Antigravity session runs without them.
+
+## Session record
+
+The record is the backend's (ADR 0042), and Ersa reads it only by asking the server.
+
+**The list.** `session/list` gives each session's id, `cwd`, `title` and `updatedAt`, the time of its last turn, and no creation time, model, level or mode (fixture 03). On 1.5.31 it does not filter by folder: whatever `cwd` it was given, and with none, it returned the folder's session among other folders' (fixture 03). So the adapter asks for the whole list and picks a folder's sessions itself. Core asks for many folders and sessions side by side, so one answer serves every ask that comes while it is on its way. The adapter keeps no copy after that: the list is the backend's. A first list took about 1.5 seconds with its process's start (fixture 03).
+
+**History.** A process loads the session, and the lines before load's answer are its history: `user_message_chunk` with neither an id nor a time, each tool call as one `tool_call` that is already `completed`, with its result and the same `toolCallId`, and each reply whole under its `messageId` (fixture 03). It has no times, no turn ends and no permission requests.
+
+**What the server cannot do.** It offers no way to rename or delete a session (fixture 03's notes list both as skipped), and nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
+
+## Sequencing
+
+```mermaid
+sequenceDiagram
+    participant A as Adapter
+    participant S as agy acp
+    A->>S: initialize
+    S-->>A: agentInfo, capabilities
+    A->>S: session/new or session/load
+    S-->>A: (load only) the history, then sessionId, configOptions
+    A->>S: model, thought_level, mode
+    A->>S: session/prompt (1)
+    S->>A: tool_call, session/request_permission
+    A-->>S: allow
+    S->>A: tool_call_update completed, agent_message_chunk
+    A->>S: session/prompt (2), a message during the turn
+    S-->>A: (1) end_turn, no usage: the turn goes on
+    S->>A: agent_message_chunk, usage_update
+    S-->>A: (2) end_turn with usage: the turn ends
+```
+
+A title, usage or settings update can come at any time, after a turn's end included.
+
+## Versioning
+
+Tested on 1.5.31, the minimum and the maximum. The protocol's version stays 1 while methods are added, so the version that counts is `agentInfo.version`.
+
+## Conformance
+
+The adapter's tests replay every fixture above through its projection, with a golden file for each, and drive a stand-in server that answers as the fixtures do.
+
+## Requirements
+
+Starting and stopping:
+
+- **PROTO-ANTIGRAVITY-ACP-R01**: The adapter shall run each session on an `agy acp` process of its own, sending `initialize` with protocol version 1 and the `elicitation.form` capability before anything else.
+- **PROTO-ANTIGRAVITY-ACP-R02**: When a session starts or is resumed, the adapter shall set the model, then the thinking level, then the mode that Core named, before it reports the session ready; it shall send no level for a model whose options hold no `thought_level`, and nothing for a value Core did not name.
+- **PROTO-ANTIGRAVITY-ACP-R03**: When a session is resumed, the adapter shall load it in the session's own process, and each line the server sends between that request and its answer shall project only to `backend.passthrough`.
+- **PROTO-ANTIGRAVITY-ACP-R04**: The answer to `session/new`, `session/load` or `session/fork` shall project to one `session.started` with the session's id, the CLI's version from `agentInfo` and the current model.
+- **PROTO-ANTIGRAVITY-ACP-R05**: When the server answers a request of the start with an error, or gives no answer to one within 60 seconds, the start shall fail with the server's message, or saying that it did not answer.
+- **PROTO-ANTIGRAVITY-ACP-R06**: When the server answers a request with "Authentication required" (-32000), the adapter shall report an `error` with code `authentication_failed` and action `log_in`.
+- **PROTO-ANTIGRAVITY-ACP-R07**: When Core stops a session, the adapter shall close the server's stdin and return once the process has exited, ending its process tree if it has not exited in time.
+- **PROTO-ANTIGRAVITY-ACP-R08**: When the session's project is not trusted, the adapter shall open none of the project's sessions, for a start or to read its history, and shall say that Antigravity runs a folder's own hooks, so it needs a project the person trusts.
+
+A turn:
+
+- **PROTO-ANTIGRAVITY-ACP-R09**: A prompt written while no prompt is unanswered shall project to `turn.started` and `user.message`; one written while a prompt is unanswered shall project to `user.message` alone, in the running turn.
+- **PROTO-ANTIGRAVITY-ACP-R10**: The answer to a prompt shall project to `turn.completed`, unless it is `end_turn` without `usage` while a later prompt is unanswered, which shall project to `backend.passthrough`; the outcome shall be `success` for `end_turn`, `interrupted` for `cancelled`, `max_turns` for `max_turn_requests`, and `error` for any other stop reason or an error answer; when a later prompt is still unanswered as a turn completes, a `turn.started` shall follow.
+- **PROTO-ANTIGRAVITY-ACP-R11**: Text chunks with one `messageId` shall project to `assistant.text` events of one block, whose text grows, ending with one `final: true` when a chunk with another `messageId` or a tool call comes or the turn ends, and by nothing else, a message the person sends included; thought chunks shall do the same as `assistant.thinking`, in a block of their own even when they share the text's `messageId`.
+- **PROTO-ANTIGRAVITY-ACP-R12**: A `tool_call` shall project to `tool.requested`, and its update with status `completed` or `failed`, or the `tool_call` itself when it already has that status, to one `tool.result`, an error when `failed`, with the target, edits and content that Tools gives.
+- **PROTO-ANTIGRAVITY-ACP-R13**: Every path in an event the adapter projects shall be in the host's own form, with none of the server's `/C:/` spelling, in `target`, `edits` and a session's folder alike.
+- **PROTO-ANTIGRAVITY-ACP-R14**: A `usage_update` shall project to `usage.updated` with `used` as `context_tokens`, `size` as `context_window` and, when it carries `turnUsage`, its `outputTokens` as `turn_output_tokens`.
+- **PROTO-ANTIGRAVITY-ACP-R15**: When the server sends a title, the adapter shall report it as the session's title, whether or not a turn is running.
+- **PROTO-ANTIGRAVITY-ACP-R16**: When Core interrupts a turn, the adapter shall send `session/cancel` and answer each pending permission request with the outcome `cancelled` and each pending question with the action `cancel`, projecting them as decided by the backend.
+
+Asking the person:
+
+- **PROTO-ANTIGRAVITY-ACP-R17**: A `session/request_permission` shall project to one `permission.requested` with the call's id, name and input, `rawInput.toolSummary` as its description when there is one, and one suggestion of kind `allow_rule` for each option of kind `allow_always`, and none otherwise.
+- **PROTO-ANTIGRAVITY-ACP-R18**: When the person allows, the adapter shall answer with the option of kind `allow_once`, or the `allow_always` option whose suggestion they applied; when they deny, with the option of kind `reject_once`; it shall send neither a message nor a changed input.
+- **PROTO-ANTIGRAVITY-ACP-R19**: An `elicitation/create` form shall project to one `question.asked` with each question's text and options, and `takes_text` true for one that has an `_other` field; the person's answers shall be sent as `accept` with the option's `const`, or their own words in the `_other` field, and their declining as `decline`.
+- **PROTO-ANTIGRAVITY-ACP-R20**: When an elicitation is not a form of the shape Questions gives, the adapter shall answer it `cancel` and project it to `backend.passthrough`.
+
+What the backend offers:
+
+- **PROTO-ANTIGRAVITY-ACP-R21**: The adapter shall state the modes `default`, `accept-edits`, `auto` and `plan` with the server's names and descriptions, `default` marked, and shall rank them from the one that asks most to the one that asks least as `plan`, `default`, `accept-edits`, `auto`.
+- **PROTO-ANTIGRAVITY-ACP-R22**: The adapter shall report the models the server lists, each with the levels the server gives once that model is set, and none for a model without `thought_level`, and the model and level a new session begins with as the defaults, from a session it opens in Core's own folder, sends no prompt, and closes.
+- **PROTO-ANTIGRAVITY-ACP-R23**: When `agy login --status` exits 1, the adapter shall report the backend signed out, with no models.
+- **PROTO-ANTIGRAVITY-ACP-R24**: When Core changes a running session's model, level or mode, the adapter shall send the change at once, during a turn too, and return once the server has answered, failing with the server's reason when it refuses; after a change of model it shall also set again the level Core last named, when the new model has it.
+- **PROTO-ANTIGRAVITY-ACP-R25**: The adapter shall take PNG and GIF images of at most 20 MiB, sending each as an `image` block, and shall send a file or folder as a `resource_link` with the `file:///` address of its place in the workspace and its name, in the order the person added them, after the message's text.
+
+The session record:
+
+- **PROTO-ANTIGRAVITY-ACP-R26**: The adapter shall list a folder's sessions from `session/list` asked with no folder, keeping only those whose `cwd` is that folder, compared as the host compares paths.
+- **PROTO-ANTIGRAVITY-ACP-R27**: One `session/list` answer shall serve every listing and summary asked for while it is on its way, and none asked for after it.
+- **PROTO-ANTIGRAVITY-ACP-R28**: The adapter shall give a session's title and last activity from its entry's `title` and `updatedAt`, and `updatedAt` as its record's version.
+- **PROTO-ANTIGRAVITY-ACP-R29**: The adapter shall read a session's history by loading it in a process of its own and projecting only the lines before load's answer: each user message, each tool call with its result, and each reply, with `toolCallId` or `messageId` as the message's id.
+- **PROTO-ANTIGRAVITY-ACP-R30**: A session the list does not hold shall have an empty history and no summary.
+- **PROTO-ANTIGRAVITY-ACP-R31**: When Core names a session to continue, or the id of one that has no record, the adapter shall load that session; only when Core says it has no record and the server answers that it does not know it shall the adapter start a new session in its place and report the new id, and otherwise a load the server refuses shall fail the start.
+- **PROTO-ANTIGRAVITY-ACP-R32**: The adapter shall end the process of a probe that has not finished in 60 seconds, and of a listing or a history read that has not finished in 30, and shall report the read as failed.
+
+## Not observed
+
+What a recording would settle. Each names what the adapter does until one does.
+
+- **`session/resume` in a new process.** The vendor's page says it reopens a conversation without repeating it. If a recording shows the conversation goes on, it replaces load in R03.
+- **A fork from a process that had not loaded the original, and into another folder**, which a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05). Fixture 03 forks in the original's folder, in a process that had loaded it. Until it is recorded the adapter does not fork.
+- **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
+- **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running.
+- **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
+- **A question with several choices or several questions, own words alone, and a decline.** R19 follows the protocol for them, and R20 covers a form it can't read.
+- **JPEG and WebP images.** Ersa refuses them until one is recorded.
+- **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
+- **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
+- **A cancel after a message during the turn**, and a message during a turn more than once.
+- **Loading a session closed before its first message.** R31 covers both answers.
+- **A level the next model does not have**, `xhigh` before Gemini Carbon.
 
 ## Open questions
 
-- Which messages carry assistant text, reasoning, tool calls with their inputs and results, and the end of a turn, and which id on them joins a session's history to its live stream.
-- What a permission request carries and which answers the server accepts: allowing once, allowing from now on, denying with a message, and changing the tool's input.
-- Whether the agent can ask the person a question, and how the answer returns.
-- Whether loading a session replays its whole history, and whether a session's title, last message and time can be read without replaying it, since Ersa asks for every session it lists.
-- Whether the session list matches a folder by its exact path form.
-- Whether a session can be renamed and deleted through the server. The vendor's pages name neither.
-- Which file writes and commands ask in each mode, since a write inside the session's folder did not ask in the default mode in a research run.
-- Whether cost or a usage window is reported, beside the context reading and token counts.
-- How files and folders go with a message, and which image types and sizes the server accepts.
-- Whether the client can hand the server tool servers when a session starts, and so how Ersa's harness tools reach an Antigravity session (PROTO-HARNESS-TOOLS's open question on a backend without an in-process channel).
-- Whether Antigravity has tools of its own for listing and messaging its other sessions, or Ersa supplies both.
-- How the adapter tells that a session is open in another program.
-- Whether Antigravity trusts a folder in a way a person must answer before a session starts there.
-- What the server sends when a rate limit is reached.
-- Which variables the process must be given, and which inherited ones it must not see.
-- How the CLI's sign-in is started so that the person finishes it in their browser, and what the server sends when it ends.
-- What a version mismatch looks like: the protocol's version stays 1 while methods are added, so which CLI version is the floor.
+- What Ersa offers where the server has no way to do it, or none recorded. Rename has none, though `session.set_title` promises it for every backend (PROTO-CORE-API-R12). Fork waits on a recording (Not observed), and Core refuses it until then. For Delete, the vendor's page on conversations (https://antigravity.google/docs/cli/conversations/, read 2026-12-22) has a command, `agy conversations clean`, which takes a session's id and is not recorded. Whether the window hides Rename and Delete for an Antigravity session, and whether Delete comes back through that command, is the owner's call.
+- How Ersa's harness tools reach an Antigravity session (PROTO-HARNESS-TOOLS), and whether an agent may start or message one, which the owner holds.

@@ -24,7 +24,7 @@ Every event is an object with:
 - `v`: event schema version, an integer. Bumped when any event's meaning or shape changes. Nothing projected is stored, so a fix to an adapter's projection applies the next time a session is opened.
 - `session_id`: Ersa's session identifier (not the backend's).
 - `seq`: a monotonically increasing integer within the session's view (see Opening a session), assigned by Core, gap-free: the session record's events first, then the live stream's. A new view numbers from the start again. Used for resubscribing (`from_seq`) and ordering.
-- `ts`: ISO 8601 time of the input the event came from: the time the session record gives the entry, or the time Core received the live line. Never the clock at projection time, so projecting the same input again yields the same value.
+- `ts`: ISO 8601 time of the input the event came from: the time the session record gives the entry, or the time Core received the live line. An entry whose record gives no time takes the time of the event before it in the view, and the first of a view, 1970-01-01T00:00:00.000Z, so the Interface shows no time read from history. Never the clock at projection time, so projecting the same input again yields the same value.
 - `source`: `{ backend, backend_version, input, message_id (optional) }`: which backend and version produced the event's input; `input` is `record` (the session record), `live` (the live stream) or `core` (Core's own lifecycle facts); `message_id` is the backend's id for the message the event came from, on which record and live input are merged.
 - `event`: the typed payload; `event.type` discriminates.
 
@@ -37,7 +37,7 @@ Names are `family.verb`. Fields listed are required unless marked optional.
 - `session.started`: `backend`, `backend_version`, `model`, `cwd`, `capabilities` (string list), `backend_session_id` (optional). Projected from the backend's first announcement (Claude Code `system/init`).
 - `session.state`: `state` one of `starting`, `running`, `waiting_user`, `idle`, `disconnected`, `ended`, `error`; `reason` (optional short string). Emitted by Core from what it knows of the backend process, and projected from live lines (a pending permission request means `waiting_user`). A fork's backend, or a resumed session's, reports nothing until its next message, so each goes from `starting` to `idle` when its backend process answers Core's first request (for Claude Code, `initialize`).
 - `session.ended`: `reason` one of `user_stopped`, `backend_exited`, `error`; `exit_code` (optional). Emitted by Core.
-- `session.notice`: `level` one of `info`, `warning`; `code` one of `backend_version_untested`, `session_open_elsewhere`, `session_open_check_failed`; `message`; `pid` (optional: with `session_open_elsewhere`, the process that has the session open). Something the user should know that is not an error, such as a backend newer than the newest version Ersa was tested against. Core emits `session_open_elsewhere` at `warning` when the adapter's live-session check finds another process with the session open, and `session_open_check_failed` at `info` when the check could not tell. It asks before it starts the backend to resume a session, and before it appends a title to the record of a session it is not running. The first is a known risk that two processes write one record; the second is a doubt, not a known risk.
+- `session.notice`: `level` one of `info`, `warning`; `code` one of `backend_version_untested`, `session_open_elsewhere`, `session_open_check_failed`; `message`; `pid` (optional: with `session_open_elsewhere`, the process that has the session open). Something the user should know that is not an error, such as a backend newer than the newest version Ersa was tested against. Core emits `session_open_elsewhere` at `warning` when the adapter's live-session check finds another process with the session open, and `session_open_check_failed` at `info` when the check could not tell. It asks before it starts the backend to resume a session, and before it appends a title to the record of a session it is not running. The first is a known risk that two processes write one record; the second is a doubt, not a known risk. A backend that keeps no register of its open sessions gives an adapter nothing to check, so its adapter reports a session as not open elsewhere and neither notice is sent; its protocol brief says so.
 
 ### Turn
 
@@ -121,7 +121,7 @@ A projection failure on one raw line or record entry yields an `error` event wit
 
 ## Conformance
 
-The implementing crate projects every fixture in `docs/briefs/protocol/fixtures/claude-code/*/`, live stream and session record alike, and the result validates against the schema; a golden file per fixture records the expected event list and is reviewed when it changes.
+Each adapter's crate projects every fixture of its own backend under `docs/briefs/protocol/fixtures/`, live stream and session record alike, and the result validates against the schema; a golden file per fixture records the expected event list and is reviewed when it changes.
 
 ## Requirements
 

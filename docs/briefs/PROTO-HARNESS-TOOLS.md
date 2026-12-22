@@ -15,7 +15,7 @@ The MCP tools Ersa exposes to every session's backend. This slice serves one: st
 
 ## Parties
 
-The backend of a session calls; Core serves. For Claude Code the server is declared in `initialize`'s `sdkMcpServers` under the name `ersa`, and the CLI carries its traffic over the stdio control channel as `mcp_message` requests (ADR 0014; PROTO-CLAUDE-CODE-STREAM, Control channel). It needs no socket, port or token, and the calling session is known by construction: Core answers each call as the session whose control channel carried it. A session on a remote host reaches it over the same connection that carries its stdio; which Core serves it there, and so which sessions its tools can reach, follows ARCH-CORE's open question on the remote design.
+The backend of a session calls; Core serves. For Claude Code the server is declared in `initialize`'s `sdkMcpServers` under the name `ersa`, and the CLI carries its traffic over the stdio control channel as `mcp_message` requests (ADR 0014; PROTO-CLAUDE-CODE-STREAM, Control channel). A backend whose adapter has no way to reach the server declares none, and its sessions run without these tools (Open questions). For Claude Code it needs no socket, port or token, and the calling session is known by construction: Core answers each call as the session whose control channel carried it. A session on a remote host reaches it over the same connection that carries its stdio; which Core serves it there, and so which sessions its tools can reach, follows ARCH-CORE's open question on the remote design.
 
 ## Messages
 
