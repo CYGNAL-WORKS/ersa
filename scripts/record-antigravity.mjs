@@ -46,6 +46,10 @@
 // tool server the scenario did not declare, a message for another session,
 // or a tool call that ran unasked with a location outside it (by then the
 // call has run: the guard stops the run and its writing, not the call).
+// A call's path may also lie in agy's own folder for one of the run's
+// sessions, <home>/.gemini/antigravity-cli/brain/<session id>/, where plan
+// mode writes its plan unasked; the recorder itself never reads or writes
+// there. Another session's folder there, and agy's other folders, are outside.
 // Every stop names on the terminal the step in play (stepLine); a prompt
 // sent without waiting for it may run on into later steps, and be what
 // caused it or a denial. A stop on a tool call also names the call, as the
@@ -63,6 +67,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -168,9 +173,11 @@ export const SCENARIOS = {
       ...["accept_edits", "auto"].flatMap((mode) => [change("mode", mode), prompt(writeAndEcho(mode), { answer: "allow_once" })]),
     ],
   },
-  // Plan mode alone: plan is a built-in skill of the agent, which may open its
-  // skill file, outside the folder, and stop the run; here that stop costs
-  // one turn and nothing else.
+  // Plan mode alone. agy writes its plan, unasked, in its own folder for the
+  // session, which the guard lets through; plan is also a built-in skill of
+  // the agent, which may open its skill file, outside the folder, and stop
+  // the run: here that stop costs one turn and nothing else. Whatever comes
+  // after the plan is recorded as it comes.
   "plan-mode": {
     steps: [change("mode", "plan"), prompt(writeAndEcho("plan"), { answer: "allow_once" })],
   },
@@ -341,6 +348,22 @@ const inside = (path, folder) => {
   const f = normal(folder);
   return p === f || p.startsWith(f + "/");
 };
+// agy's own folder for each of the run's sessions: in plan mode agy writes its
+// plan there unasked, and it keeps uploads and offloaded tool results there
+// (agy 1.5.31). The owner allowed a call there for a session the run created
+// ("Allow it"); another session's folder, and every other folder of agy's,
+// stays outside. A session id that is not one plain segment of a path names
+// no folder, so `..` or a separator in it leads nowhere. No home folder known,
+// none.
+const SEGMENT = /^[A-Za-z0-9_-]+$/;
+const brainsOf = (run) => (run.home ? [...run.sessions].filter((id) => SEGMENT.test(id)).map((id) => join(run.home, ".gemini", "antigravity-cli", "brain", id)) : []);
+// Whether a path a tool call names is the run's to reach: inside the scratch
+// folder or one of the run's sessions' folders of agy's. A relative path is
+// the scratch folder's.
+const reachable = (path, run) => {
+  const p = isPathLike(path) ? path : resolve(run.folder, String(path));
+  return inside(p, run.folder) || brainsOf(run).some((brain) => inside(p, brain));
+};
 
 // The paths a tool call names in its structure: its locations, its
 // content's (a diff's), and every string of its input but a file's text
@@ -394,7 +417,7 @@ function toolCallRefusal(toolCall, run, asked) {
   const allAsked = commands.length > 0 && commands.every(([, command]) => typeof command === "string" && run.asked.has(command.trim()));
   if (asked && (toolCall?.kind === "execute" || commands.length > 0) && !allAsked) return "a permission request for a command no prompt asked for";
   // A path holding a variable or a substitution leads wherever it does.
-  if (pathsOf(toolCall).some((p) => /%\w+%|\$[{(A-Za-z_]/.test(p) || !inside(fromFileUrl(p), run.folder))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  if (pathsOf(toolCall).some((p) => /%\w+%|\$[{(A-Za-z_]/.test(p) || !reachable(fromFileUrl(p), run))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
@@ -1072,6 +1095,9 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     servers: [],
     exits: [],
     sessions: new Set(),
+    // The home folder the server's process inherits, which holds agy's own
+    // folder for each session (brainsOf).
+    home: homedir(),
     names: {},
     settings: new Map(),
     skipped: [],

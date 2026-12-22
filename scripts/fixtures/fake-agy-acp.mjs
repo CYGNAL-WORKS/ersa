@@ -18,6 +18,7 @@
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `tool-server-asked` (a permission request for one, at every turn),
 // `foreign-permission` (a permission request for another session),
+// `foreign-brain` (plan mode's plan reported in another session's folder),
 // `outside-early` (one before the answer that names its session),
 // `login-hangs` (a status command that never ends), `foreign-on-load`
 // (an update for another session once a process loads one), `acp-undeclared`
@@ -37,7 +38,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Read from <home>/.fake-agy/misbehave when the variable cannot reach it (a
@@ -221,6 +222,14 @@ async function prompt(id, { sessionId, prompt }) {
     return end("end_turn");
   }
   if (MISBEHAVE === "acp-undeclared") await viaClient(sessionId, "elsewhere")("tools/list", {});
+  // In plan mode, the plan reported written, unasked, in agy's own folder for
+  // the session under the home folder, its input's keys as agy 1.5.31 sent
+  // them. Only reported: nothing is written there.
+  if (session.mode === "plan") {
+    const file = join(homedir(), ".gemini", "antigravity-cli", "brain", MISBEHAVE === "foreign-brain" ? FOREIGN.sessionId : sessionId, "implementation_plan.md");
+    const rawInput = { ArtifactMetadata: { RequestFeedback: true, Summary: "Implementation plan to write plan.txt", UserFacing: true }, Content: "# Plan\n\nWrite plan.txt, then run echo plan.\n", Overwrite: false, Path: file };
+    update(sessionId, { sessionUpdate: "tool_call", toolCallId: "plan-1", title: `File ${relative(session.cwd, file).replace(/\\/g, "/")}`, kind: "edit", status: "completed", rawInput });
+  }
   for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
   }
