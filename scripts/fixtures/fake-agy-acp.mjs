@@ -1,4 +1,5 @@
-// A stand-in for the Antigravity CLI, for record-antigravity.test.mjs: `acp`
+// A stand-in for the Antigravity CLI, for record-antigravity.test.mjs and the
+// adapter's tests (crates/ersa-adapter-antigravity/tests/through_core): `acp`
 // speaks enough of the Agent Client Protocol to play the recorder's
 // scenarios; `--version` and `login --status` answer as one-shot commands.
 // It carries what the recorder must keep out of a fixture: an email, a home
@@ -20,6 +21,7 @@
 // `foreign-permission` (a permission request for another session),
 // `foreign-brain` (plan mode's plan reported in another session's folder),
 // `outside-early` (one before the answer that names its session),
+// `signed-out` (a status command that finds no sign-in and exits 1),
 // `login-hangs` (a status command that never ends), `foreign-on-load`
 // (an update for another session once a process loads one), `acp-undeclared`
 // (an `mcp/message` for a tool server the client did not declare),
@@ -66,6 +68,10 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 if (args[0] === "login" && args[1] === "--status") {
+  if (MISBEHAVE === "signed-out") {
+    console.log("Not signed in");
+    process.exit(1);
+  }
   console.log("Signed in as pat.owner@gmail.com (Google AI Pro)");
   // A status command that opens something which outlives it and holds its
   // output: a recorder that stops only this process waits on forever.

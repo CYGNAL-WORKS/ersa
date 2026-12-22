@@ -1,0 +1,29 @@
+//! The Antigravity adapter. It drives the person's own Antigravity CLI
+//! through its Agent Client Protocol server, `agy acp` (ADR 0055).
+//!
+//! The protocol is described in `docs/briefs/PROTO-ANTIGRAVITY-ACP.md`, with
+//! recordings under `docs/briefs/protocol/fixtures/antigravity/` that the
+//! tests play. It starts the CLI through Core's transport interface, never a
+//! concrete transport.
+//!
+//! - [`AntigravityAdapter`] is what Core registers.
+//! - [`connection`] speaks JSON-RPC with one server process.
+//! - `controls` holds the modes and levels, and reads the server's settings.
+//! - `probe` asks the CLI whether it is signed in and which models it has.
+//! - `projector` turns a session's raw lines into Ersa events.
+
+pub mod connection;
+mod controls;
+mod driver;
+mod probe;
+mod projector;
+
+pub use driver::AntigravityAdapter;
+
+/// The backend's name in `source.backend` and the Core API.
+pub const BACKEND: &str = "antigravity";
+
+/// The oldest and the newest CLI version the recordings were made on
+/// (PROTO-ANTIGRAVITY-ACP, Versioning).
+pub const MIN_TESTED_VERSION: &str = "1.5.31";
+pub const MAX_TESTED_VERSION: &str = "1.5.31";
