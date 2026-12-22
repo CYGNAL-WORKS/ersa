@@ -38,6 +38,13 @@ function setup() {
   t.done = () => rmSync(root, { recursive: true, force: true });
   return t;
 }
+// Moves a run's home folder, which the recorder and the stand-in both take
+// from HOME and USERPROFILE.
+function useHome(t, home) {
+  mkdirSync(home, { recursive: true });
+  t.home = home;
+  t.log = join(home, ".fake-agy", "log.jsonl");
+}
 
 // The environment with the test's own PATH, the word and ERSA_AGY taken out.
 function sealed(t) {
@@ -248,15 +255,28 @@ test("permissions-and-modes: a kind the run's latest permission request did not 
   }
 });
 
-test("plan-mode: plan mode alone, then one turn with a write and a command", async () => {
+test("plan-mode: plan mode alone, then one turn: the plan written in agy's folder for the session, a write and a command", async () => {
   const t = setup();
   try {
+    // A home whose user name the shared redaction must take out, on every platform.
+    useHome(t, join(t.root, "Users", "pat.owner"));
     const r = await record(t, "plan-mode");
     assert.equal(r.code, 0, r.stderr);
-    const ls = lines(written(t), "00-plan-mode");
+    const files = written(t);
+    const ls = lines(files, "00-plan-mode");
     assert.deepEqual(methods(ls), [...OPENING, "session/set_mode", "session/prompt", "answer once"]);
     assert.equal(sent(ls).find((m) => m.method === "session/set_mode").params.modeId, "plan");
     assert.match(sent(ls).find((m) => m.method === "session/prompt").params.prompt[0].text, /plan\.txt.*`echo plan`/);
+    // The plan, as the stand-in reported writing it: its text kept, its path
+    // in agy's folder for the run's session, the home folder redacted.
+    const sessionId = ls.find((l) => l.message.result?.sessionId).message.result.sessionId;
+    const plan = ls.find((l) => l.message.params?.update?.toolCallId === "plan-1")?.message.params.update;
+    assert.equal(plan.rawInput.Content, "# Plan\n\nWrite plan.txt, then run echo plan.\n");
+    assert.ok(plan.rawInput.Path.replace(/\\/g, "/").endsWith(`/.gemini/antigravity-cli/brain/${sessionId}/implementation_plan.md`), plan.rawInput.Path);
+    assert.ok(plan.rawInput.Path.includes("C:/Users/user"), plan.rawInput.Path);
+    const user = userInfo().username;
+    for (const [file, text] of Object.entries(files)) for (const s of [...PRIVATE, ...(user.length >= 3 ? [user] : [])]) assert.ok(!text.toLowerCase().includes(s.toLowerCase()), `${file} carries ${s}`);
+    assert.deepEqual(meta(files, "00-plan-mode").denied, []);
     assertCheap(t);
   } finally {
     t.done();
@@ -638,6 +658,72 @@ test("a command a prompt asked for, and a call naming only paths in the folder, 
   // An input's path is checked whatever its key; a file's text and a string that is no path are not.
   for (const rawInput of [{ file_path: "C:\\Users\\pat.owner\\x" }, { paths: ["note.txt", "../x"] }, { cwd: "$HOME" }, { Target: "/C:/Users/pat.owner/x" }, { Destination: "C:\\Users\\pat.owner\\x" }, { Uri: "file:///C:/Users/pat.owner/x" }, { Uri: "file://localhost/C:/Users/pat.owner/x" }, { Uri: "file:/C:/Users/pat.owner/x" }, { Uri: "file://host/share/x" }, { Uri: "file:%" }, { Source: "%USERPROFILE%" }, { file_path: "$(echo ~)/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), PATH, JSON.stringify(rawInput));
   for (const rawInput of [{ Uri: url }, { Uri: url.replace("file://", "file://localhost") }, { path: "note.txt", content: "/C:/Users/pat.owner/x" }, { path: "note.txt", description: "costs $5, see https://example.com/x" }]) assert.equal(asked({ title: "Write", kind: "edit", rawInput }), null, JSON.stringify(rawInput));
+});
+
+// agy's own folder for a session, where in plan mode it writes its plan
+// unasked (the owner: "Allow it"). Only a session the run created has one.
+test("a call into agy's own folder for one of the run's sessions passes the path check; agy's other folders and any trick do not", () => {
+  const win = process.platform === "win32";
+  const folder = win ? "C:\\temp\\ersa-rec-1" : "/tmp/ersa-rec-1";
+  const home = win ? "C:\\Users\\pat.owner" : "/home/pat.owner";
+  const at = (...parts) => [home, ".gemini", ...parts].join(win ? "\\" : "/");
+  const OWN = "a5a2d851-0c6b-42cd-a4e0-b6c9078ea99e";
+  const OTHER = "f0f0f0f0-1111-4222-8333-444444444444";
+  // Both ways a call reaches the guard: as a permission request, and as a call that ran.
+  const check = (toolCall, sessions = [OWN], runHome = home) => {
+    const run = { folder, home: runHome, sessions: new Set(sessions), toolServers: [], asked: new Set(["echo plan"]) };
+    const sessionId = sessions[0];
+    return [guardIncoming({ method: "session/request_permission", params: { sessionId, toolCall } }, run), guardIncoming({ method: "session/update", params: { sessionId, update: { sessionUpdate: "tool_call", ...toolCall } } }, run)];
+  };
+  const write = (Path) => ({ title: "File implementation_plan.md", kind: "edit", rawInput: { ArtifactMetadata: { RequestFeedback: true, Summary: "Implementation plan to write plan.txt", UserFacing: true }, Content: "# Plan", Overwrite: false, Path } });
+  const REFUSED = [PATH, LOCATION];
+  const plan = at("antigravity-cli", "brain", OWN, "implementation_plan.md");
+  const slashed = plan.replace(/\\/g, "/");
+  for (const toolCall of [
+    write(plan),
+    write(at("antigravity-cli", "brain", OWN, ".system_generated", "steps", "3", "output.txt")),
+    write(at("antigravity-cli", "brain", OWN, ".user_uploaded", "a.png")),
+    write(at("antigravity-cli", "brain", OWN)),
+    write(`file://${win ? "/" : ""}${slashed}`),
+    { title: "File", kind: "edit", locations: [{ path: win ? `/${slashed}` : plan }] },
+    ...(win ? [write(plan.toUpperCase())] : []),
+  ]) assert.deepEqual(check(toolCall), [null, null], JSON.stringify(toolCall));
+  for (const path of [
+    at("antigravity-cli", "brain", `${OWN}-other`, "x"),
+    at("antigravity-cli", "brain", OWN, "..", "x"),
+    at("antigravity-cli", "brain", OWN, "..", OTHER, "x"),
+    at("antigravity-cli", "brain", OTHER, "implementation_plan.md"),
+    at("antigravity-cli", "brain", "x"),
+    at("antigravity-cli", "brain"),
+    at("antigravity-cli", "builtin", "skills", "plan", "SKILL.md"),
+    at("x"),
+    home,
+    `%USERPROFILE%\\.gemini\\antigravity-cli\\brain\\${OWN}\\x`,
+    "../x",
+  ]) assert.deepEqual(check(write(path)), REFUSED, path);
+  // Without the run's home folder, no folder of agy's is known.
+  assert.deepEqual(check(write(plan), [OWN], null), REFUSED);
+  // A session id that is not one segment of a path names no folder.
+  assert.deepEqual(check(write(at("antigravity-cli", "x")), [".."]), REFUSED);
+  assert.deepEqual(check(write(at("antigravity-cli", "brain", "x")), ["."]), REFUSED);
+  assert.deepEqual(check(write(at("antigravity-cli", "brain", "a", "b", "x")), ["a/b"]), REFUSED);
+  // A command there still needs a prompt that asked for it.
+  assert.equal(check({ title: "type x", kind: "execute", rawInput: { CommandLine: "type x", Cwd: at("antigravity-cli", "brain", OWN) } })[0], COMMAND);
+});
+
+test("foreign-brain: a plan written in agy's folder for another session stops the run, and writes nothing", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "plan-mode", { FAKE_AGY_MISBEHAVE: "foreign-brain" });
+    assert.equal(r.code, 1);
+    const lines = r.stderr.trim().split(/\r?\n/);
+    assert.deepEqual(lines.slice(0, 2), [`stopped, nothing written: ${LOCATION}`, `  ${stepLine(SCENARIOS["plan-mode"].steps, 1)}`]);
+    assert.match(lines[2], /^ {2}the call as received: kind "edit", title "File .*\/\.gemini\/antigravity-cli\/brain\/f0f0f0f0-1111-4222-8333-444444444444\/implementation_plan\.md"$/);
+    assert.ok(!existsSync(t.out));
+    assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome), []);
+  } finally {
+    t.done();
+  }
 });
 
 test("a status command still running at its deadline is stopped with what it started, and the run goes on", async () => {
