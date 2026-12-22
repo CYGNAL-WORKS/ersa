@@ -13,7 +13,7 @@ use ersa_adapter_antigravity::connection::{Connection, RequestError};
 use serde_json::{Value, json};
 
 /// Long enough that only a request that is never answered reaches it.
-const LIMIT: Duration = Duration::from_secs(60);
+const LIMIT: Duration = Duration::from_secs(20);
 
 /// A stand-in that has written nothing yet.
 fn server() -> FakeTransport {
@@ -242,7 +242,10 @@ async fn closing_kills_a_server_that_does_not_end() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         connection.close(grace).await;
     };
-    let (stuck, ()) = tokio::join!(connection.request("a", json!({}), LIMIT), close);
+    let both = async { tokio::join!(connection.request("a", json!({}), LIMIT), close) };
+    let (stuck, ()) = tokio::time::timeout(2 * LIMIT, both)
+        .await
+        .expect("it is killed");
 
     assert_eq!(stuck, Err(RequestError::Ended { method: "a" }));
     assert_eq!(*sink.exits.lock().unwrap(), [None]);
