@@ -184,8 +184,8 @@ A turn:
 
 Asking the person:
 
-- **PROTO-ANTIGRAVITY-ACP-R17**: A `session/request_permission` shall project to one `permission.requested` with the call's id, name and input, `rawInput.toolSummary` as its description when there is one, and one suggestion of kind `allow_rule` for each option of kind `allow_always`, and none otherwise.
-- **PROTO-ANTIGRAVITY-ACP-R18**: When the person allows, the adapter shall answer with the option of kind `allow_once`, or the `allow_always` option whose suggestion they applied; when they deny, with the option of kind `reject_once`; it shall send neither a message nor a changed input.
+- **PROTO-ANTIGRAVITY-ACP-R17**: A `session/request_permission` shall project to one `permission.requested` with the call's id, name and input, `rawInput.toolSummary` as its description when there is one, and no suggestions.
+- **PROTO-ANTIGRAVITY-ACP-R18**: When the person allows, the adapter shall answer with the option of kind `allow_once`; when they deny, with the option of kind `reject_once`; it shall send neither a message nor a changed input.
 - **PROTO-ANTIGRAVITY-ACP-R19**: An `elicitation/create` form shall project to one `question.asked` with each question's text and options, and `takes_text` true for one that has an `_other` field; the person's answers shall be sent as `accept` with the option's `const`, or their own words in the `_other` field, and their declining as `decline`.
 - **PROTO-ANTIGRAVITY-ACP-R20**: When an elicitation is not a form of the shape Questions gives, the adapter shall answer it `cancel` and project it to `backend.passthrough`.
 
