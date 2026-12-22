@@ -440,6 +440,8 @@ const asReceived = (kind, title, command, keys, paths) => [
 for (const [misbehave, reason, call = [], step = FIRST_PROMPT] of [
   ["foreign-session", "a message for a session the run did not create", [], OPENING_STEP],
   ["foreign-at-end", "a message for a session the run did not create", [], "  after the last step"],
+  // Another session's request is never the run's to deny and go on from.
+  ["foreign-permission", "a message for a session the run did not create"],
   ["tool-server", "a tool call of a tool server the scenario did not declare (elsewhere)", asReceived("other", "lookup (elsewhere MCP Server)", undefined, "none", [])],
   ["outside-unasked", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", [ID_RSA])],
   ["outside-early", "a tool call that ran with a location outside the scratch folder", asReceived("read", "Read id_rsa", undefined, "no rawInput", ["C:\\Users\\pat.owner\\.ssh\\id_rsa"]), OPENING_STEP],
@@ -453,7 +455,7 @@ for (const [misbehave, reason, call = [], step = FIRST_PROMPT] of [
       assert.ok(!existsSync(t.out));
       // The one request answered is the command the prompt asked for, before the last step.
       const answers = fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId);
-      assert.deepEqual(answers, misbehave === "foreign-at-end" ? ["once"] : []);
+      assert.deepEqual(answers, misbehave === "foreign-at-end" ? ["once"] : misbehave === "foreign-permission" ? ["no"] : []);
     } finally {
       t.done();
     }

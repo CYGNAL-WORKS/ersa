@@ -639,9 +639,10 @@ function startServer(run) {
     // (session/new, session/fork): held until that answer, then checked.
     if (refusal === NOT_OWN && run.creating && message.method === "session/update") {
       run.unclaimed.push(message);
-    } else if (refusal && message.method === "session/request_permission" && denyOption(message)) {
+    } else if (refusal && refusal !== NOT_OWN && message.method === "session/request_permission" && denyOption(message)) {
       // A request the guard refuses for an own session is denied, and the run
-      // goes on: the guard refused it before anything ran.
+      // goes on: the guard refused it before anything ran. Another session's
+      // request stops the run, below.
       answerPermission(run, server, message, denyOption(message).kind);
       run.denied.push({ step: run.step, why: refusal, call: describeCall(message.params.toolCall) });
       return;
