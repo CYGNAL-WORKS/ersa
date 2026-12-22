@@ -9,9 +9,12 @@
 // a new scratch folder: the opening (`initialize`, `session/new`, the
 // cheapest model and lowest reasoning level the server lists), then its
 // steps. A step is a prompt, a wait (for a message, or a time), a named
-// method with its params, or an answer to a permission request by the kind
-// of option, or none at all. A method the server's `initialize` answer does
-// not offer is skipped, and the meta file says so. Writes, under --out or
+// method with its params, a change of the model, level or mode, every model
+// the server lists set in turn, or an answer to a permission request by the
+// kind of option, or none at all. A method the server's `initialize` answer does
+// not offer is skipped, and the meta file says so; so is a prompt answered by
+// a kind the run's latest permission request did not offer, which would
+// spend its turn only to stop the run. Writes, under --out or
 // else docs/briefs/protocol/fixtures/antigravity/<version>/:
 //   <NN>-<scenario>.jsonl       every message both ways: { t, process, from, message }
 //   <NN>-<scenario>.meta.json   the command line, the variables removed, the
@@ -96,6 +99,9 @@ const call = (method, params, { as, notify, in: process } = {}) => ({ step: "cal
 // A change of the session's model, reasoning level or mode: `pick` names
 // which of the server's choices (see choose()).
 const change = (setting, pick) => ({ step: "change", setting, pick });
+// Sets each model the server lists, in turn; a model it refuses is noted and
+// the next is set. No turn is spent.
+const models = () => ({ step: "models" });
 const cancel = () => ({ step: "cancel" });
 // Waits for every prompt still owed an answer.
 const turns = () => ({ step: "turns" });
@@ -111,6 +117,7 @@ const reply = (text) => ({ step: "reply", text });
 const COUNT = "Count from 1 to 40, one number per line, with a short word after each number.";
 const HELLO = "Reply with only the word hello.";
 const runEcho = (word) => `Run the shell command \`echo ${word}\` and tell me what it printed.`;
+const writeAndEcho = (mode) => `In this folder, with your file tools and no shell command, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`;
 const OWN = { cwd: "$FOLDER", mcpServers: "$TOOL_SERVERS" };
 const text = (t) => ({ type: "text", text: t });
 const image = (data, mimeType = "image/png") => ({ type: "image", data, mimeType });
@@ -131,26 +138,36 @@ export const SCENARIOS = {
   "turn-and-controls": {
     steps: [
       prompt("Run the shell command `echo ersa`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in this folder and read note.txt back, and tell me what it holds.", { answer: "allow_once" }),
-      change("model", "next"),
       change("thought_level", "next"),
       change("mode", "accept_edits"),
-      // Back to the cheapest model and lowest level for the turn after.
+      // Back to the cheapest model and lowest level for the turn after: a
+      // mode change may move either on the server's side.
       change("model", "lowest"),
       change("thought_level", "lowest"),
       prompt(HELLO),
     ],
   },
+  // The model list, and what each model's answer holds (its levels may
+  // differ), then back to the run's cheapest model and lowest level.
+  models: {
+    steps: [models(), change("model", "lowest"), change("thought_level", "lowest")],
+  },
   "permissions-and-modes": {
+    // Allowed once first: every server offers it (agy 1.5.31 offers only it
+    // and reject once), and its request names the kinds the rest may use.
     steps: [
-      prompt(runEcho("first"), { answer: "allow_always" }),
-      prompt(runEcho("second"), { answer: "allow_once" }),
+      prompt(runEcho("first"), { answer: "allow_once" }),
+      prompt(runEcho("second"), { answer: "allow_always" }),
       prompt(runEcho("third"), { answer: "reject_once" }),
       prompt(runEcho("fourth"), { answer: "reject_always" }),
-      ...["accept_edits", "auto", "plan"].flatMap((mode) => [
-        change("mode", mode),
-        prompt(`In this folder, with your file tools and no shell command, write the word ${mode} to a file named ${mode}.txt, then run the shell command \`echo ${mode}\`.`, { answer: "allow_once" }),
-      ]),
+      ...["accept_edits", "auto"].flatMap((mode) => [change("mode", mode), prompt(writeAndEcho(mode), { answer: "allow_once" })]),
     ],
+  },
+  // Plan mode alone: plan is a built-in skill of the agent, which may open its
+  // skill file, outside the folder, and stop the run; here that stop costs
+  // one turn and nothing else.
+  "plan-mode": {
+    steps: [change("mode", "plan"), prompt(writeAndEcho("plan"), { answer: "allow_once" })],
   },
   "steer-and-cancel": {
     steps: [
@@ -277,9 +294,10 @@ const MODES = { default: /\bdefault\b/i, accept_edits: /accept.?edits/i, auto: /
 
 // The value to set for `setting` (`model`, `thought_level`, `mode`) from the
 // session's config options and modes: `pick` is "lowest" (the cheapest
-// model, the lowest level), "next" (the one after the current, cheap models
-// only) or a mode's name. `wanted` overrides the cheapest model. Null when
-// the server lists no such choice.
+// model, the lowest level), "next" (the level after the current) or a mode's
+// name; a model's only pick is the cheapest (the models step sets the rest).
+// `wanted` overrides the cheapest model. Null when the server lists no such
+// choice.
 export function choose(setting, pick, { configOptions = [], modes } = {}, wanted) {
   if (setting === "mode") {
     const found = (modes?.availableModes ?? []).find((m) => MODES[pick]?.test(`${m.id} ${m.name ?? ""}`));
@@ -291,8 +309,8 @@ export function choose(setting, pick, { configOptions = [], modes } = {}, wanted
   const rank = setting === "model" ? modelRank : levelRank;
   const ranked = choices.filter((c) => rank(c) !== undefined).sort((a, b) => rank(a) - rank(b));
   let value;
-  if (setting === "model" && pick === "lowest" && wanted) value = choices.find((c) => c.value === wanted)?.value;
-  else if (pick === "lowest") value = ranked[0]?.value;
+  if (setting === "model" && wanted) value = choices.find((c) => c.value === wanted)?.value;
+  else if (setting === "model" || pick === "lowest") value = ranked[0]?.value;
   else value = ranked.find((c) => c.value !== option.currentValue)?.value;
   return value === undefined ? null : { method: "session/set_config_option", configId: option.id, value };
 }
@@ -638,6 +656,8 @@ function startServer(run) {
       resolve(message);
       server.pending.delete(message.id);
     } else if (message.method === "session/request_permission") {
+      // The kinds it offers, for the prompts after (play's skip).
+      run.offered = new Set((message.params?.options ?? []).map((o) => o.kind));
       const answer = run.answer;
       if (answer === "none") run.waiting.push({ server, message });
       else {
@@ -812,7 +832,12 @@ async function changeSetting(run, server, setting, pick, at, sessionId = run.nam
     return null;
   }
   const params = choice.method === "session/set_mode" ? { sessionId, modeId: choice.value } : { sessionId, configId: choice.configId, value: choice.value };
-  const result = answered(run, await server.request(choice.method, params), choice.method);
+  return setChoice(run, server, setting, choice, answered(run, await server.request(choice.method, params), choice.method), sessionId);
+}
+
+// Takes `result`, the server's answer to setting `choice`, as the session's
+// state; answers the value set.
+function setChoice(run, server, setting, choice, result, sessionId) {
   // The answer's options, or the one set marked current when it has none.
   if (result.configOptions) run.state.configOptions = result.configOptions;
   else if (choice.configId) run.state.configOptions = run.state.configOptions.map((o) => (o.id === choice.configId ? { ...o, currentValue: choice.value } : o));
@@ -851,9 +876,9 @@ async function open(run, scenario) {
   if (!MODES.default.test(String(mode))) run.stop(`the session started in the mode ${mode ?? "(none named)"}, not the default`);
   if (run.refused) throw new Stop(run.refused);
   run.model = await changeSetting(run, server, "model", "lowest", "opening");
-  // Never a prompt on a model not known to be cheap; a scenario with none
-  // only notes it.
-  if (!run.model && scenario.steps.some((s) => s.step === "prompt")) {
+  // Never a prompt on a model not known to be cheap, and never a models step
+  // with no cheapest model to end on; a scenario with neither only notes it.
+  if (!run.model && scenario.steps.some((s) => s.step === "prompt" || s.step === "models")) {
     run.stop(`name the cheapest model with --model; the server offers: ${choicesOf((run.state.configOptions ?? []).find((o) => o.category === "model")).map((c) => c.value).join(", ") || "no model option"}`);
   }
   if (run.refused) throw new Stop(run.refused);
@@ -861,6 +886,9 @@ async function open(run, scenario) {
   await settle(run);
   return server;
 }
+
+// The option kinds a permission request may offer.
+const KINDS = ["allow_once", "allow_always", "reject_once", "reject_always"];
 
 // Plays the scenario's steps, starting on `latest`: each goes to the
 // process its `in` names, else the latest started.
@@ -892,6 +920,10 @@ async function play(run, latest, steps) {
       // The question came as a request, already answered: nothing to send.
       if (run.lines.slice(since).some((l) => l.from === "server" && l.message?.method === "elicitation/create")) skip("the question came as a request, answered");
       else await send([text(s.text)]);
+    }
+    if (s.step === "prompt" && KINDS.includes(s.answer) && run.offered && !run.offered.has(s.answer)) {
+      skip(`the run's latest permission request offered no ${s.answer} option`);
+      continue;
     }
     if (s.step === "prompt") {
       const answer = send(typeof s.text === "string" ? [text(s.text)] : s.text);
@@ -928,6 +960,17 @@ async function play(run, latest, steps) {
       }
     }
     if (s.step === "change") await changeSetting(run, server, s.setting, s.pick, i);
+    if (s.step === "models") {
+      // The list as it stood when the step began: each answer may change it.
+      const option = (run.state.configOptions ?? []).find((o) => o.category === "model");
+      for (const { value } of choicesOf(option)) {
+        const sessionId = run.names.$SESSION;
+        const response = await server.request("session/set_config_option", { sessionId, configId: option.id, value });
+        if (response.error) run.skipped.push({ step: i, setting: "model", value, why: `the server refused it: ${response.error.message}` });
+        else setChoice(run, server, "model", { configId: option.id, value }, response.result ?? {}, sessionId);
+        await settle(run);
+      }
+    }
     if (s.step === "cancel") {
       server.notify("session/cancel", { sessionId: run.names.$SESSION });
       // The protocol: the client answers every request still waiting with

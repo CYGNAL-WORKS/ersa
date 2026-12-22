@@ -11,6 +11,9 @@
 // home folder reaches it even in a minimal environment.
 // FAKE_AGY_WITHOUT: session capabilities it does not offer (`fork,delete`).
 // FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
+// FAKE_AGY_KINDS: the option kinds a permission request offers, comma-separated
+// (default: all four; agy 1.5.31 offers `allow_once,reject_once`).
+// FAKE_AGY_REFUSE_MODEL: a model a change to it is answered with an error.
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `outside-early` (one before the answer that names its session),
@@ -115,7 +118,7 @@ const PERMISSION_OPTIONS = [
   { optionId: "always", name: "Always allow", kind: "allow_always" },
   { optionId: "no", name: "Deny", kind: "reject_once" },
   { optionId: "never", name: "Never allow", kind: "reject_always" },
-];
+].filter((o) => !process.env.FAKE_AGY_KINDS || process.env.FAKE_AGY_KINDS.split(",").includes(o.kind));
 
 // The tool servers a session was started with: each stdio one is started
 // here and spoken to over its stdio; an `acp` one is reached through the
@@ -308,6 +311,7 @@ function handle(message) {
       return;
     }
     case "session/set_config_option": {
+      if (params.configId === "model" && params.value === process.env.FAKE_AGY_REFUSE_MODEL) return send({ id, error: { code: -32602, message: `Model not available: ${params.value}` } });
       const session = find(params.sessionId);
       const next = { ...session, [params.configId]: params.value };
       save(next);
