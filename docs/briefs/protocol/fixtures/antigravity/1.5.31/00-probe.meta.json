@@ -1,0 +1,94 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "probe",
+  "steps": [
+    {
+      "step": "call",
+      "method": "session/close",
+      "params": {
+        "sessionId": "$SESSION"
+      }
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {
+        "cwd": "$FOLDER"
+      }
+    }
+  ],
+  "model": null,
+  "skipped": [
+    {
+      "step": "opening",
+      "setting": "model",
+      "pick": "lowest",
+      "why": "the server lists no lowest model"
+    }
+  ],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "minimal",
+  "env_removed": [
+    "ALLUSERSPROFILE",
+    "CLAUDE_AGENT_SDK_VERSION",
+    "COLORTERM",
+    "COMPUTERNAME",
+    "ComSpec",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "DriverData",
+    "GIT_CEILING_DIRECTORIES",
+    "NUMBER_OF_PROCESSORS",
+    "NoDefaultCurrentDirectoryInExePath",
+    "OS",
+    "OneDrive",
+    "OneDriveConsumer",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_IDENTIFIER",
+    "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION",
+    "PSModulePath",
+    "PUBLIC",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "TERM",
+    "TERM_PROGRAM",
+    "USERDOMAIN_ROAMINGPROFILE"
+  ],
+  "commands": [
+    {
+      "args": [
+        "--version"
+      ],
+      "exit": 0,
+      "stdout": "1.5.31\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "login",
+        "--status"
+      ],
+      "exit": 0
+    }
+  ],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 10
+}

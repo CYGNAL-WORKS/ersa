@@ -1,0 +1,62 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "open-elsewhere",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "start"
+    },
+    {
+      "step": "call",
+      "method": "session/load",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "in": 1,
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}
