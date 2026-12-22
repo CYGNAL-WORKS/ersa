@@ -1,0 +1,73 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "two-processes",
+  "steps": [
+    {
+      "step": "start"
+    },
+    {
+      "step": "call",
+      "method": "session/new",
+      "params": {
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "as": "$SECOND"
+    },
+    {
+      "step": "prompt",
+      "text": "Count from 1 to 40, one number per line, with a short word after each number.",
+      "in": 1,
+      "wait": false
+    },
+    {
+      "step": "prompt",
+      "text": "Count from 1 to 40, one number per line, with a short word after each number.",
+      "session": "$SECOND",
+      "wait": false
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "in": 1,
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "session": "$SECOND",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

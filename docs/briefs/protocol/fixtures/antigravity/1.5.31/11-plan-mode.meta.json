@@ -1,0 +1,39 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "plan-mode",
+  "steps": [
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "plan"
+    },
+    {
+      "step": "prompt",
+      "text": "In this folder, with your file tools and no shell command, write the word plan to a file named plan.txt, then run the shell command `echo plan`.",
+      "answer": "allow_once",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

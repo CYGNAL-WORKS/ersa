@@ -1,0 +1,83 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "permissions-and-modes",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo first` and tell me what it printed.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo second` and tell me what it printed.",
+      "answer": "allow_always",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo third` and tell me what it printed.",
+      "answer": "reject_once",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo fourth` and tell me what it printed.",
+      "answer": "reject_always",
+      "wait": true
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "accept_edits"
+    },
+    {
+      "step": "prompt",
+      "text": "In this folder, with your file tools and no shell command, write the word accept_edits to a file named accept_edits.txt, then run the shell command `echo accept_edits`.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "auto"
+    },
+    {
+      "step": "prompt",
+      "text": "In this folder, with your file tools and no shell command, write the word auto to a file named auto.txt, then run the shell command `echo auto`.",
+      "answer": "allow_once",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 1,
+      "why": "the run's latest permission request offered no allow_always option"
+    },
+    {
+      "step": 3,
+      "why": "the run's latest permission request offered no reject_always option"
+    }
+  ],
+  "denied": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}
