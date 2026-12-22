@@ -17,6 +17,7 @@
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `tool-server-asked` (a permission request for one, at every turn),
+// `foreign-permission` (a permission request for another session),
 // `outside-early` (one before the answer that names its session),
 // `login-hangs` (a status command that never ends), `foreign-on-load`
 // (an update for another session once a process loads one), `acp-undeclared`
@@ -234,6 +235,7 @@ async function prompt(id, { sessionId, prompt }) {
     // Denied, the turn ends: no second request races the client's stop.
     if (!allowed) return end("end_turn");
   }
+  if (MISBEHAVE === "foreign-permission") await ask("session/request_permission", { sessionId: FOREIGN.sessionId, toolCall: { toolCallId: "elsewhere-1", title: "echo ersa", kind: "execute", status: "pending", rawInput: { CommandLine: "echo ersa" } }, options: PERMISSION_OPTIONS });
   if (MISBEHAVE === "tool-server-asked") {
     const toolCall = { toolCallId: "lookup-1", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} };
     const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
