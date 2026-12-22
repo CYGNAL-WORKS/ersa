@@ -97,7 +97,7 @@ async fn a_request_the_adapter_does_not_serve_is_refused_at_once() {
             "error": { "code": -32601, "message": "Method not found" },
         })]
     );
-    assert_eq!(sink.from_server(), [request.to_string()]);
+    assert_eq!(sink.server_lines(), [request.to_string()]);
 }
 
 #[tokio::test]
@@ -106,7 +106,7 @@ async fn a_served_request_waits_for_its_owner_and_is_answered_once() {
     let server = server().then_stdout([request.to_string()]).hold_open();
     let (connection, sink) = open(&server, &["session/request_permission"]).await;
     tokio::time::timeout(LIMIT, async {
-        while sink.from_server().is_empty() {
+        while sink.server_lines().is_empty() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -140,7 +140,7 @@ async fn a_line_that_is_not_json_is_recorded_and_disturbs_nothing() {
     let result = connection.request("a", json!({}), LIMIT).await;
 
     assert_eq!(result, Ok(json!("still here")));
-    assert_eq!(sink.from_server()[0], "warning: not JSON");
+    assert_eq!(sink.server_lines()[0], "warning: not JSON");
 }
 
 #[tokio::test]
