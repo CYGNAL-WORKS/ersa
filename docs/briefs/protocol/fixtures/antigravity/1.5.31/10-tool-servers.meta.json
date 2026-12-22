@@ -1,0 +1,56 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "tool-servers",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Call the echo tool of the ersa tool server with the text hi, then its picture tool, then its fail tool. Then list the names of every tool you have.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Call the echo tool of the ersa-over-acp tool server with the text hi, then its picture tool, then its fail tool. Then list the names of every tool you have.",
+      "answer": "allow_once",
+      "needs": "$ACP_SERVER",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 1,
+      "why": "$ACP_SERVER has no value"
+    }
+  ],
+  "denied": [],
+  "client_capabilities": {},
+  "tool_servers": [
+    {
+      "name": "ersa",
+      "command": "node",
+      "args": [
+        "C:/Users/user/repo/scripts/mcp-canned.mjs",
+        "--always-load"
+      ],
+      "env": []
+    }
+  ],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

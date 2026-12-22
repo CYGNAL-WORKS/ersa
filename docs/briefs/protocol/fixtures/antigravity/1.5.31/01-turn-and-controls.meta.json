@@ -1,0 +1,70 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "turn-and-controls",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo ersa`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in this folder and read note.txt back, and tell me what it holds.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "change",
+      "setting": "model",
+      "pick": "next"
+    },
+    {
+      "step": "change",
+      "setting": "thought_level",
+      "pick": "next"
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "accept_edits"
+    },
+    {
+      "step": "change",
+      "setting": "model",
+      "pick": "lowest"
+    },
+    {
+      "step": "change",
+      "setting": "thought_level",
+      "pick": "lowest"
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 1,
+      "setting": "model",
+      "pick": "next",
+      "why": "the server lists no next model"
+    }
+  ],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

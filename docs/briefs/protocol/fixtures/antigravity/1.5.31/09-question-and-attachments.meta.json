@@ -1,0 +1,110 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "question-and-attachments",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Ask me to choose between red and blue. Use your way of asking me a question if you have one, and wait for my answer.",
+      "wait": true
+    },
+    {
+      "step": "reply",
+      "text": "red"
+    },
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "text",
+          "text": "Describe each thing attached here in one short line."
+        },
+        {
+          "type": "image",
+          "data": "$PICTURE_PNG",
+          "mimeType": "image/png"
+        },
+        {
+          "type": "resource_link",
+          "uri": "$NOTE_URI",
+          "name": "note.txt",
+          "mimeType": "text/plain"
+        },
+        {
+          "type": "resource_link",
+          "uri": "$SUB_URI",
+          "name": "sub"
+        },
+        {
+          "type": "resource",
+          "resource": {
+            "uri": "$NOTE_URI",
+            "mimeType": "text/plain",
+            "text": "$NOTE_TEXT"
+          }
+        }
+      ],
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "text",
+          "text": "Describe this picture in one short line."
+        },
+        {
+          "type": "image",
+          "data": "$BIG_PNG",
+          "mimeType": "image/png"
+        }
+      ],
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "text",
+          "text": "Describe this picture in one short line."
+        },
+        {
+          "type": "image",
+          "data": "$GIF",
+          "mimeType": "image/gif"
+        }
+      ],
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 1,
+      "why": "the question came as a request, answered"
+    }
+  ],
+  "denied": [],
+  "client_capabilities": {
+    "elicitation": {
+      "form": {}
+    }
+  },
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}
