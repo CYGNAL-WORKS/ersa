@@ -33,7 +33,9 @@ const ok = (id, result) => ({ jsonrpc: "2.0", id, result });
 
 // `context`: `picture`, the PNG bytes; `delayFor()`, the next slow call's
 // delay in ms; `wait(ms)`, a promise that resolves after that long (the
-// recorder's, so it can drop a call the CLI cancels).
+// recorder's, so it can drop a call the CLI cancels); `alwaysLoad`, when the
+// Antigravity recorder starts it, so each listed tool asks agy to load it at
+// once rather than on demand.
 export function answerMcp(message, context) {
   // A notification has no id; the Agent SDK answers one with an empty
   // result, and the CLI's own schema says the same ("a response with an empty
@@ -45,7 +47,7 @@ export function answerMcp(message, context) {
     return ok(id, { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: MCP_SERVER, version: "0.0.0" } });
   }
   if (method === "ping") return ok(id, {});
-  if (method === "tools/list") return ok(id, { tools: MCP_TOOLS });
+  if (method === "tools/list") return ok(id, { tools: context.alwaysLoad ? MCP_TOOLS.map((tool) => ({ ...tool, _meta: { "antigravity/alwaysLoad": true } })) : MCP_TOOLS });
   if (method === "tools/call") {
     const text = (t) => [{ type: "text", text: t }];
     switch (params?.name) {
@@ -69,10 +71,11 @@ export function answerMcp(message, context) {
 }
 
 // Run as a script: the same tools over stdio, newline-delimited JSON-RPC (MCP's
-// stdio transport), with the recordings' small picture and no delay.
+// stdio transport), with the recordings' small picture and no delay;
+// `--always-load` sets `alwaysLoad`.
 export const MCP_CANNED = fileURLToPath(import.meta.url);
 if (process.argv[1] && resolve(process.argv[1]) === MCP_CANNED) {
-  const context = { picture: PICTURE, delayFor: () => 0, wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
+  const context = { picture: PICTURE, alwaysLoad: process.argv.includes("--always-load"), delayFor: () => 0, wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
   let buffer = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (text) => {
