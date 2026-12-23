@@ -9,12 +9,15 @@
 //! - [`AntigravityAdapter`] is what Core registers.
 //! - [`connection`] speaks JSON-RPC with one server process.
 //! - `controls` holds the modes and levels, and reads the server's settings.
+//! - `list` asks the CLI for its sessions, with their titles.
 //! - `probe` asks the CLI whether it is signed in and which models it has.
 //! - `projector` turns a session's raw lines into Ersa events.
 
 pub mod connection;
 mod controls;
 mod driver;
+mod list;
+mod platform;
 mod probe;
 mod projector;
 
