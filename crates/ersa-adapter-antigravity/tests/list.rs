@@ -11,7 +11,8 @@ use std::time::Duration;
 use common::{answer, fixture, recorded_session, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
-    Adapter, AdapterError, ListedRecord, Process, ProcessSpec, Transport, async_trait,
+    Adapter, AdapterError, LineReader, LineWriter, ListedRecord, Process, ProcessExit, ProcessSpec,
+    Transport, async_trait,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
 use serde_json::{Value, json};
@@ -28,18 +29,20 @@ const SESSION: &str = "73ebfc9f-8041-4abd-a110-79dda0d4b56b";
 const FORK: &str = "f4d6e51c-e7ea-4188-b051-34c57e308af6";
 
 /// A CLI whose servers are each played by a script of their own, in turn. It
-/// notes how many files each one's folder held as it started.
-#[derive(Clone)]
+/// notes how many files each one's folder held as it started, and which
+/// folders' servers have ended.
 struct Servers {
-    next: Arc<Mutex<VecDeque<FakeTransport>>>,
-    files_in_folder: Arc<Mutex<Vec<usize>>>,
+    next: Mutex<VecDeque<FakeTransport>>,
+    files_in_folder: Mutex<Vec<usize>>,
+    ended: Arc<Mutex<Vec<String>>>,
 }
 
 impl Servers {
     fn new(servers: impl IntoIterator<Item = FakeTransport>) -> Arc<Servers> {
         Arc::new(Servers {
-            next: Arc::new(Mutex::new(servers.into_iter().collect())),
-            files_in_folder: Arc::default(),
+            next: Mutex::new(servers.into_iter().collect()),
+            files_in_folder: Mutex::default(),
+            ended: Arc::default(),
         })
     }
 
@@ -53,11 +56,48 @@ impl Servers {
 impl Transport for Servers {
     async fn spawn(&self, spec: ProcessSpec) -> io::Result<Box<dyn Process>> {
         assert_eq!(spec.args, ["acp"]);
-        let folder = spec.cwd.as_deref().expect("the server is given a folder");
-        let files = std::fs::read_dir(folder)?.count();
+        let folder = spec.cwd.clone().expect("the server is given a folder");
+        let files = std::fs::read_dir(&folder)?.count();
         self.files_in_folder.lock().unwrap().push(files);
         let server = self.next.lock().unwrap().pop_front();
-        server.expect("a script for this server").spawn(spec).await
+        let server = server.expect("a script for this server");
+        Ok(Box::new(Watched {
+            process: server.spawn(spec).await?,
+            folder,
+            ended: Arc::clone(&self.ended),
+        }))
+    }
+}
+
+/// A server's process, which notes its folder in `ended` as it ends.
+struct Watched {
+    process: Box<dyn Process>,
+    folder: String,
+    ended: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl Process for Watched {
+    fn take_stdin(&mut self) -> Option<Box<dyn LineWriter>> {
+        self.process.take_stdin()
+    }
+
+    fn take_stdout(&mut self) -> Option<Box<dyn LineReader>> {
+        self.process.take_stdout()
+    }
+
+    fn take_stderr(&mut self) -> Option<Box<dyn LineReader>> {
+        self.process.take_stderr()
+    }
+
+    async fn wait(&mut self) -> io::Result<ProcessExit> {
+        let exit = self.process.wait().await;
+        self.ended.lock().unwrap().push(self.folder.clone());
+        exit
+    }
+
+    async fn kill(&mut self) -> io::Result<()> {
+        self.process.kill().await
     }
 }
 
@@ -248,14 +288,15 @@ async fn a_session_the_list_does_not_hold_has_no_history_and_no_summary() {
 }
 
 /// Six asks at once and one more while the server is still working share one
-/// process; an ask made as soon as they have their answer gets a process of
-/// its own, and what the list holds by then.
+/// process; an ask made as soon as they have their answer, that process still
+/// closing, gets one of its own, and what the list holds by then.
 // verifies: PROTO-ANTIGRAVITY-ACP-R27
 #[tokio::test(start_paused = true)]
 async fn one_answer_serves_every_ask_made_while_it_is_on_its_way_and_none_after() {
     let mut later = recorded_list();
     later[1]["title"] = json!("Renamed since");
-    let servers = Servers::new([listing(json!(recorded_list())), listing(json!(later))]);
+    let slow_to_close = listing(json!(recorded_list())).stdout_outlives_process();
+    let servers = Servers::new([slow_to_close, listing(json!(later))]);
     let transport = || Arc::clone(&servers) as Arc<dyn Transport>;
     let adapter = adapter();
     let title = async || {
@@ -309,7 +350,7 @@ async fn a_listing_not_finished_in_30_seconds_is_ended_with_its_process() {
             "protocol error: agy did not answer session/list in time"
         );
     }
-    folder_goes(&silent).await;
+    ends(&servers, &silent).await;
     let listed = adapter.list_records(transport(), FOLDER).await.unwrap();
     assert_eq!(listed.len(), 2);
 }
@@ -327,12 +368,11 @@ async fn a_listing_runs_in_an_empty_folder_that_is_removed_after() {
 
     assert_eq!(listed.unwrap(), []);
     assert_eq!(*servers.files_in_folder.lock().unwrap(), [0]);
-    folder_goes(&server).await;
+    ends(&servers, &server).await;
 }
 
-/// Waits until the folder `server` ran in is removed, which happens once its
-/// process has exited.
-async fn folder_goes(server: &FakeTransport) {
+/// Waits until the process of `server` has ended and its folder is removed.
+async fn ends(servers: &Servers, server: &FakeTransport) {
     let folder = server.spawned()[0].cwd.clone().unwrap();
     let gone = async {
         while std::path::Path::new(&folder).exists() {
@@ -341,6 +381,7 @@ async fn folder_goes(server: &FakeTransport) {
     };
     let waited = tokio::time::timeout(Duration::from_secs(60), gone).await;
     assert!(waited.is_ok(), "{folder} is left");
+    assert_eq!(*servers.ended.lock().unwrap(), [folder]);
 }
 
 /// A list that can't be read is never taken for an empty one.
