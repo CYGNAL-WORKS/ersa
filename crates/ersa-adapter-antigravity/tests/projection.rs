@@ -727,3 +727,23 @@ fn a_title_is_the_sessions_during_a_turn_and_after_it() {
     project_with(projector.as_mut(), &title(Value::Null));
     assert_eq!(projector.announced_title(), Some((2, "After")));
 }
+
+/// `project_with` writes JSON, so this line is given to the projector as is.
+#[test]
+fn a_line_that_is_not_json_passes_through() {
+    let line = RawLine {
+        index: 0,
+        ts: "2026-12-22T00:00:00Z".into(),
+        dir: Backend,
+        line: "not JSON".into(),
+    };
+    let projected = projector().project(&line);
+    let [one] = &projected[..] else {
+        panic!("{} events", projected.len());
+    };
+    let event = json!(one.event);
+    assert_eq!(event["type"], "backend.passthrough");
+    assert_eq!(event["backend"], "antigravity");
+    assert_eq!(event["kind"], "unknown");
+    assert_eq!(event["payload"], "not JSON");
+}
