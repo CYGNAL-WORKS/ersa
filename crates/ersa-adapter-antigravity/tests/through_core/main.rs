@@ -9,6 +9,9 @@
 #[path = "../../../ersa-core/tests/support/mod.rs"]
 mod support;
 
+#[path = "../common/mod.rs"]
+mod common;
+mod listing;
 mod session;
 
 use std::path::{Path, PathBuf};
@@ -18,10 +21,15 @@ use ersa_adapter_antigravity::AntigravityAdapter;
 use serde_json::{Value, json};
 use support::{detecting, start_with_adapters, tempdir};
 
-/// Writes a command into `folder` that runs the stand-in with a home of its
-/// own there, misbehaving as `misbehave` says. A path rather than a name, so
-/// Core never looks along the search path.
+/// [`install_with`], misbehaving as `misbehave` says.
 fn install(folder: &Path, misbehave: &str) -> PathBuf {
+    install_with(folder, "FAKE_AGY_MISBEHAVE", misbehave)
+}
+
+/// Writes a command into `folder` that runs the stand-in with a home of its
+/// own there, and with `variable`, one of those it reads, set to `value`. A
+/// path rather than a name, so Core never looks along the search path.
+fn install_with(folder: &Path, variable: &str, value: &str) -> PathBuf {
     let standin = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../scripts/fixtures/fake-agy-acp.mjs")
         .canonicalize()
@@ -34,14 +42,14 @@ fn install(folder: &Path, misbehave: &str) -> PathBuf {
     if cfg!(windows) {
         let file = folder.join("standin.cmd");
         let script = format!(
-            "@echo off\r\nset \"USERPROFILE={home}\"\r\nset \"FAKE_AGY_MISBEHAVE={misbehave}\"\r\nnode \"{standin}\" %*\r\n"
+            "@echo off\r\nset \"USERPROFILE={home}\"\r\nset \"{variable}={value}\"\r\nnode \"{standin}\" %*\r\n"
         );
         std::fs::write(&file, script).unwrap();
         file
     } else {
         let file = folder.join("standin");
         let script = format!(
-            "#!/bin/sh\nexport HOME='{home}' FAKE_AGY_MISBEHAVE='{misbehave}'\nexec node '{standin}' \"$@\"\n"
+            "#!/bin/sh\nexport HOME='{home}' {variable}='{value}'\nexec node '{standin}' \"$@\"\n"
         );
         std::fs::write(&file, script).unwrap();
         #[cfg(unix)]

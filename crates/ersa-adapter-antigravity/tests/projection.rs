@@ -116,7 +116,7 @@ fn sessions(recording: &[Recorded]) -> Vec<Log> {
             logs.push(
                 own.map(|m| {
                     let dir = if m.from_server { Backend } else { Host };
-                    (dir, m.t, m.message.clone())
+                    (dir, m.at, m.message.clone())
                 })
                 .collect(),
             );
@@ -256,7 +256,7 @@ fn a_new_a_loaded_and_a_forked_session_each_announce_themselves_once() {
         let log: Log = lines
             .map(|m| {
                 let dir = if m.from_server { Backend } else { Host };
-                (dir, m.t, m.message.clone())
+                (dir, m.at, m.message.clone())
             })
             .collect();
         let events = events(&log);
