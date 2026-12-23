@@ -25,6 +25,7 @@
 // FAKE_AGY_UNANSWERED_WORD: under `never-answers` and
 // `never-answers-cancel-ignored`, a prompt holding it is never answered (see
 // below).
+// FAKE_AGY_LIST_MS: how long the first session list of a process takes (0).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `tool-server-asked` (a permission request for one, at every turn),
@@ -54,7 +55,8 @@
 // shows a second conversation), `clean-foreign` (the listed foreign one),
 // `unknown-flag` and `exit-at-once` (see below), `never-answers` (the named
 // prompt gets one message chunk and no answer; on a cancel, a permission
-// request again when it asked one, then `cancelled`),
+// request again when it asked one, then `cancelled`, then that request once
+// more),
 // `never-answers-cancel-ignored` (no answer after the cancel either).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
@@ -273,6 +275,8 @@ async function prompt(id, { sessionId, prompt }) {
       turn.onCancel = async () => {
         if (toolCall) await permit();
         end("cancelled");
+        // A command of the canceled turn that asks again, the turn over.
+        if (toolCall) setTimeout(permit, 100);
       };
     }
     return;
@@ -427,6 +431,8 @@ async function prompt(id, { sessionId, prompt }) {
   return end("end_turn");
 }
 
+let firstListMs = Number(process.env.FAKE_AGY_LIST_MS ?? 0);
+
 function handle(message) {
   const { id, method, params } = message;
   if (method === undefined) {
@@ -523,8 +529,12 @@ function handle(message) {
     case "session/set_title":
       save({ ...find(params.sessionId), title: params.title });
       return send({ id, result: { title: params.title } });
-    case "session/list":
-      return send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
+    case "session/list": {
+      const list = () => send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
+      const wait = firstListMs;
+      firstListMs = 0;
+      return wait ? void setTimeout(list, wait) : list();
+    }
     default:
       return send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
   }

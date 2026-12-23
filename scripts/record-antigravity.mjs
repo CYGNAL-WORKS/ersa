@@ -666,8 +666,10 @@ export function stepLine(steps, i) {
 
 // What had arrived from `server` when a deadline passed, for the person at
 // the terminal: its lines since the step began by kind, its requests still
-// unanswered, its last lines and its stderr's. Redacted as a written file
-// is. Terminal only; a stopped run writes nothing.
+// unanswered, its last lines and its stderr's. Redacted by the shared rules,
+// with the tier values and the user name, but without a written file's
+// account words and token check: read it before passing it on. Terminal
+// only; a stopped run writes nothing.
 const DETAIL_CUT = 500;
 function arrived(run, server) {
   const tiers = tierValues(run.lines.map((l) => l.message));
@@ -1181,10 +1183,13 @@ async function promptOrCancel(run, server, params, step) {
   const inTime = await server.wait(answer, run.turnMs, what, { mayPass: true });
   if (inTime) return inTime;
   const waited = Date.now() - sent;
-  // A permission the turn still asks for is for a turn the client canceled.
+  // A permission the turn still asks for is for a turn the client canceled;
+  // once it is over, a request is answered as the step says again.
+  const stepAnswer = run.answer;
   run.answer = "cancelled";
   cancelTurn(run, server, params.sessionId);
   const late = await server.wait(answer, DEADLINE.cancel, what, { mayPass: true });
+  run.answer = stepAnswer;
   run.unanswered.push({ step, waited_ms: waited, answered_after_cancel: late !== null, stop_reason: late?.result?.stopReason ?? null });
   if (!late) await server.end();
   return late;

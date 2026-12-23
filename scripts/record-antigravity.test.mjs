@@ -1663,16 +1663,16 @@ test("a process that does not answer the cancel is ended before the next step", 
   }
 });
 
-test("a canceled long command: a request after the cancel is answered cancelled, and the recording is held open after it", async () => {
+test("a canceled long command: a request before the turn ends is answered cancelled, one after it as the step says", async () => {
   const { steps } = SCENARIOS["edit-and-long-command"];
-  SCENARIOS.shortened = { ...SCENARIOS["edit-and-long-command"], steps: [...steps.slice(0, -1), { step: "wait", ms: 200 }] };
+  SCENARIOS.shortened = { ...SCENARIOS["edit-and-long-command"], steps: [...steps.slice(0, -1), { step: "wait", ms: 1500 }] };
   const t = setup();
   try {
     const result = await inProcess(t, "shortened", silent("in the background"));
     assert.ok(!result.refused, result.refused);
     const m = meta(written(t), "00-shortened");
     assert.deepEqual(m.unanswered.map((u) => [u.step, u.answered_after_cancel, u.stop_reason]), [[1, true, "cancelled"]]);
-    assert.deepEqual(outcomes(t), ["once", "cancelled"]);
+    assert.deepEqual(outcomes(t), ["once", "cancelled", "once"]);
   } finally {
     delete SCENARIOS.shortened;
     t.done();
@@ -1720,8 +1720,8 @@ test("a deadline's detail names a permission request left unanswered", async () 
       "the server sent 2 lines since this step began: 1 session/update tool_call, 1 session/request_permission",
       "server requests not answered: session/request_permission",
       "the last server lines:",
-      // The server's own question, answered at the opening.
-      ...result.findings.slice(4, 5),
+      // The last line of the opening.
+      "  answer to session/set_config_option",
       '  session/update tool_call: title "echo waits", kind "execute", status "pending"',
       '  session/request_permission: tool call "echo waits", not answered',
       "no stderr line",

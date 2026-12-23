@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 
 /// One message of a recording.
 pub struct Recorded {
+    /// When it was recorded, in milliseconds from the recording's start.
+    pub at: u64,
     pub from_server: bool,
     pub message: Value,
 }
@@ -32,6 +34,7 @@ pub fn fixture(name: &str) -> Vec<Recorded> {
         .map(|line| {
             let mut line: Value = serde_json::from_str(line).unwrap();
             Recorded {
+                at: line["t"].as_u64().unwrap(),
                 from_server: line["from"] == "server",
                 message: line["message"].take(),
             }
