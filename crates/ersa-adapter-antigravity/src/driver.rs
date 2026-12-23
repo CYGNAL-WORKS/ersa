@@ -5,28 +5,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ModelReport,
-    PermissionDecision, Process, ProcessSpec, Projector, SessionConfig, TitleRules, Transport,
-    async_trait,
+    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ListedRecord, ModelReport,
+    PermissionDecision, Process, ProcessSpec, Projector, RecordEvent, RecordSummary, SessionConfig,
+    TitleRules, Transport, async_trait,
 };
 use serde_json::{Value, json};
 
 use crate::connection::{Connection, RequestError};
 use crate::controls::{LEVEL, MODEL, setting};
+use crate::probe::STOP_GRACE;
 use crate::projector::AntigravityProjector;
-use crate::{controls, probe};
+use crate::{controls, list, probe};
 
 /// How long the server has to answer each request of a session's start
 /// (PROTO-ANTIGRAVITY-ACP-R05).
 const START_LIMIT: Duration = Duration::from_secs(60);
 
-/// How long the server gets to exit once its stdin is closed.
-const STOP_GRACE: Duration = Duration::from_secs(3);
-
 /// The Antigravity adapter (backend `antigravity`).
 #[derive(Debug, Clone)]
 pub struct AntigravityAdapter {
     program: String,
+    /// The listing of the CLI's sessions on its way, shared by clones.
+    pub(crate) listing: list::OnItsWay,
 }
 
 impl AntigravityAdapter {
@@ -42,6 +42,7 @@ impl AntigravityAdapter {
     pub fn with_program(program: impl Into<String>) -> Self {
         AntigravityAdapter {
             program: program.into(),
+            listing: list::OnItsWay::default(),
         }
     }
 
@@ -168,6 +169,49 @@ impl Adapter for AntigravityAdapter {
 
     fn projector(&self) -> Box<dyn Projector> {
         Box::new(AntigravityProjector::default())
+    }
+
+    async fn list_records(
+        &self,
+        transport: Arc<dyn Transport>,
+        cwd: &str,
+    ) -> Result<Vec<ListedRecord>, AdapterError> {
+        list::in_folder(self, transport, cwd).await
+    }
+
+    async fn summarize_record(
+        &self,
+        transport: Arc<dyn Transport>,
+        _cwd: &str,
+        backend_session_id: &str,
+    ) -> Result<Option<RecordSummary>, AdapterError> {
+        list::summary(self, transport, backend_session_id).await
+    }
+
+    async fn record_version(
+        &self,
+        transport: Arc<dyn Transport>,
+        _cwd: &str,
+        backend_session_id: &str,
+    ) -> Result<Option<String>, AdapterError> {
+        list::version(self, transport, backend_session_id).await
+    }
+
+    /// A session the list does not hold has no history
+    /// (PROTO-ANTIGRAVITY-ACP-R30). One it holds has a history Ersa can't
+    /// read yet, which is said rather than shown as an empty one.
+    async fn read_record(
+        &self,
+        transport: Arc<dyn Transport>,
+        _cwd: &str,
+        backend_session_id: &str,
+    ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
+        if list::holds(self, transport, backend_session_id).await? {
+            return Err(AdapterError::Protocol(
+                "Ersa can't read an Antigravity session's history yet".into(),
+            ));
+        }
+        Ok(Arc::default())
     }
 }
 
