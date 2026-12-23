@@ -446,7 +446,7 @@ test("edit-and-long-command: an edit to a file in the folder, a command left run
   // The 60 seconds shortened, to past the stand-in's late command.
   SCENARIOS.shortened = { ...SCENARIOS["edit-and-long-command"], steps: [...steps.slice(0, -1), { step: "wait", ms: 1500 }] };
   try {
-    for (const misbehave of ["", "late-permission"]) {
+    for (const [misbehave, answers] of [["", ["once"]], ["late-permission", ["once", "no"]], ["edit-asks", ["once", "once"]]]) {
       const t = setup();
       try {
         const result = await inProcess(t, "shortened", { FAKE_AGY_MISBEHAVE: misbehave, FAKE_AGY_LATE_MS: "400" });
@@ -464,8 +464,8 @@ test("edit-and-long-command: an edit to a file in the folder, a command left run
         assert.ok(!after.some((l) => l.from === "client" && l.message.method));
         const { denied } = meta(files, "00-shortened");
         // A request in that window goes through the guard like any other.
-        assert.deepEqual(denied.map((d) => [d.step, d.why]), misbehave ? [[2, "a permission request for a command no prompt asked for"]] : []);
-        assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId), misbehave ? ["once", "no"] : ["once"]);
+        assert.deepEqual(denied.map((d) => [d.step, d.why]), misbehave === "late-permission" ? [[2, "a permission request for a command no prompt asked for"]] : []);
+        assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId), answers);
         assertCheap(t);
       } finally {
         t.done();
