@@ -1,0 +1,418 @@
+//! Starting, sending to and stopping a session against a stand-in server
+//! (PROTO-ANTIGRAVITY-ACP, Opening and A turn).
+
+mod common;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::{RecordingSink, answer, fixture, recorded_session, refusal, result_of, sent};
+use ersa_adapter::fake::FakeTransport;
+use ersa_adapter::{
+    Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingMessage, SessionConfig,
+};
+use ersa_adapter_antigravity::AntigravityAdapter;
+use serde_json::{Value, json};
+
+/// Far past what any answer here takes: only a hang reaches it.
+const HANG: Duration = Duration::from_secs(600);
+
+const REFUSED_UNTRUSTED: &str =
+    "Antigravity runs a folder's own hooks, so it needs a project you trust.";
+
+/// A stand-in that answers the adapter's requests in turn, the first with
+/// `answers[0]`, then stays up until its stdin closes.
+fn server(answers: impl IntoIterator<Item = String>) -> FakeTransport {
+    let quiet = FakeTransport::new(Vec::<String>::new());
+    let script = answers.into_iter().fold(quiet, |script, answer| {
+        script.wait_for_stdin(|_| Ok(())).then_stdout([answer])
+    });
+    script.hold_open()
+}
+
+/// The recorded answer to setting the model `id`, which holds its levels.
+fn model_set(id: &str) -> Value {
+    result_of(&fixture("07-models"), |m| m["params"]["value"] == id)
+}
+
+/// The answers to the handshake and to `session/new`.
+fn opening() -> Vec<String> {
+    let handshake = result_of(&fixture("00-probe"), |m| m["method"] == "initialize");
+    vec![answer(1, handshake), answer(2, recorded_session())]
+}
+
+fn trusted() -> SessionConfig {
+    SessionConfig {
+        cwd: "C:\\work".into(),
+        project_trusted: true,
+        ..SessionConfig::default()
+    }
+}
+
+async fn start_into(
+    server: &FakeTransport,
+    config: SessionConfig,
+    sink: &Arc<RecordingSink>,
+) -> Result<Box<dyn AdapterSession>, AdapterError> {
+    let adapter = AntigravityAdapter::with_program("stand-in");
+    let start = adapter.start(Arc::new(server.clone()), config, sink.clone());
+    tokio::time::timeout(HANG, start)
+        .await
+        .expect("the start ends")
+}
+
+async fn start(
+    server: &FakeTransport,
+    config: SessionConfig,
+) -> Result<Box<dyn AdapterSession>, AdapterError> {
+    start_into(server, config, &Arc::default()).await
+}
+
+/// Why the start failed, as Core hands it to the person.
+async fn failure(server: &FakeTransport, config: SessionConfig) -> String {
+    match start(server, config).await {
+        Err(error) => error.to_string(),
+        Ok(_) => panic!("the session started"),
+    }
+}
+
+/// What the adapter asked, without the JSON-RPC around it.
+fn asked(server: &FakeTransport) -> Vec<(String, Value)> {
+    let requests = sent(server).into_iter();
+    requests
+        .map(|m| (m["method"].as_str().unwrap().into(), m["params"].clone()))
+        .collect()
+}
+
+fn session_id() -> Value {
+    recorded_session()["sessionId"].clone()
+}
+
+fn option(id: &str, value: &str) -> (String, Value) {
+    let params = json!({ "sessionId": session_id(), "configId": id, "value": value });
+    ("session/set_config_option".into(), params)
+}
+
+fn mode(id: &str) -> (String, Value) {
+    let params = json!({ "sessionId": session_id(), "modeId": id });
+    ("session/set_mode".into(), params)
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R01
+#[tokio::test]
+async fn each_session_has_a_server_of_its_own_that_is_first_sent_the_handshake() {
+    let server = server(opening());
+
+    let _first = start(&server, trusted()).await.unwrap();
+    let spawned = server.spawned();
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0].program, "stand-in");
+    assert_eq!(spawned[0].args, ["acp"]);
+    assert_eq!(spawned[0].cwd.as_deref(), Some("C:\\work"));
+    let asked = asked(&server);
+    assert_eq!(asked[0].0, "initialize");
+    assert_eq!(asked[0].1["protocolVersion"], 1);
+    assert_eq!(
+        asked[0].1["clientCapabilities"],
+        json!({ "elicitation": { "form": {} } })
+    );
+    let new = json!({ "cwd": "C:\\work", "mcpServers": [] });
+    assert_eq!(asked[1..], [("session/new".into(), new)]);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R01
+#[tokio::test]
+async fn a_second_session_starts_a_second_server() {
+    let adapter = AntigravityAdapter::with_program("stand-in");
+    let servers = [server(opening()), server(opening())];
+    let mut running = Vec::new();
+    for server in &servers {
+        let sink = Arc::new(RecordingSink::default());
+        let transport = Arc::new(server.clone());
+        running.push(adapter.start(transport, trusted(), sink).await.unwrap());
+    }
+    running[0].stop().await.unwrap();
+
+    // The other is untouched.
+    running[1].send_user("hi").await.unwrap();
+    assert_eq!(asked(&servers[0]).len(), 2);
+    assert_eq!(asked(&servers[1]).len(), 3);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R02
+#[tokio::test]
+async fn the_model_the_level_and_the_mode_are_set_in_that_order() {
+    let mut answers = opening();
+    answers.push(answer(3, model_set("gemini-4-hydrogen")));
+    answers.push(answer(4, model_set("gemini-4-hydrogen")));
+    answers.push(answer(5, json!({})));
+    let server = server(answers);
+    let config = SessionConfig {
+        model: Some("gemini-4-hydrogen".into()),
+        effort: Some("low".into()),
+        permission_mode: "plan".into(),
+        ..trusted()
+    };
+
+    start(&server, config).await.unwrap();
+
+    assert_eq!(
+        asked(&server)[2..],
+        [
+            option("model", "gemini-4-hydrogen"),
+            option("thought_level", "low"),
+            mode("plan"),
+        ]
+    );
+}
+
+/// The mode is the last request, so the start is not over before its answer.
+// verifies: PROTO-ANTIGRAVITY-ACP-R02
+#[tokio::test(start_paused = true)]
+async fn a_session_is_not_ready_before_its_last_setting_is_answered() {
+    let answers = server(opening())
+        .wait_for_stdin(|_| Ok(()))
+        .then_pause(Duration::from_secs(20))
+        .then_stdout([answer(3, json!({}))]);
+    let config = SessionConfig {
+        permission_mode: "auto".into(),
+        ..trusted()
+    };
+
+    let began = tokio::time::Instant::now();
+    start(&answers, config).await.unwrap();
+
+    assert_eq!(began.elapsed(), Duration::from_secs(20));
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R02
+#[tokio::test]
+async fn a_model_without_levels_is_sent_none() {
+    let recording = fixture("07-models");
+    let orchestrator = recording
+        .iter()
+        .filter(|m| m.message["params"]["configId"] == "model")
+        .map(|m| m.message["params"]["value"].as_str().unwrap())
+        .find(|id| {
+            let options = model_set(id)["configOptions"].clone();
+            let options = options.as_array().unwrap().clone();
+            options.iter().all(|o| o["category"] != "thought_level")
+        })
+        .expect("a recorded model has no levels");
+    let mut answers = opening();
+    answers.push(answer(3, model_set(orchestrator)));
+    answers.push(answer(4, json!({})));
+    let server = server(answers);
+    let config = SessionConfig {
+        model: Some(orchestrator.into()),
+        effort: Some("low".into()),
+        permission_mode: "default".into(),
+        ..trusted()
+    };
+
+    start(&server, config).await.unwrap();
+
+    let set = [option("model", orchestrator), mode("default")];
+    assert_eq!(asked(&server)[2..], set);
+}
+
+/// With no model named, the level is the default model's, which has levels.
+// verifies: PROTO-ANTIGRAVITY-ACP-R02
+#[tokio::test]
+async fn what_core_did_not_name_is_not_sent() {
+    let bare = server(opening());
+    start(&bare, trusted()).await.unwrap();
+    assert_eq!(asked(&bare).len(), 2, "the handshake and the session");
+
+    let mut answers = opening();
+    answers.push(answer(3, recorded_session()));
+    let leveled = server(answers);
+    let config = SessionConfig {
+        effort: Some("high".into()),
+        ..trusted()
+    };
+    start(&leveled, config).await.unwrap();
+    assert_eq!(asked(&leveled)[2..], [option("thought_level", "high")]);
+}
+
+/// Whichever request is refused, the start fails with the server's words
+/// alone, and the server is ended.
+// verifies: PROTO-ANTIGRAVITY-ACP-R05
+#[tokio::test]
+async fn a_refused_request_fails_the_start_with_the_servers_message() {
+    for refused in 1..=5 {
+        let mut answers = opening();
+        answers.push(answer(3, model_set("gemini-4-hydrogen")));
+        answers.push(answer(4, model_set("gemini-4-hydrogen")));
+        answers.truncate(refused - 1);
+        answers.push(refusal(refused as u64, -32602, "Not on your plan"));
+        let server = server(answers);
+        let sink = Arc::new(RecordingSink::default());
+        let config = SessionConfig {
+            model: Some("gemini-4-hydrogen".into()),
+            effort: Some("low".into()),
+            permission_mode: "auto".into(),
+            ..trusted()
+        };
+
+        let Err(error) = start_into(&server, config, &sink).await else {
+            panic!("request {refused} was refused and the session started");
+        };
+
+        assert_eq!(error.to_string(), "Not on your plan", "request {refused}");
+        assert_eq!(asked(&server).len(), refused);
+        assert_eq!(*sink.exits.lock().unwrap(), [Some(0)], "it has exited");
+    }
+}
+
+/// The error the person signs in from is projected from the line, which is in
+/// the sink before the start fails.
+#[tokio::test]
+async fn a_start_without_a_sign_in_fails_with_the_servers_message() {
+    let server = server([
+        opening().remove(0),
+        refusal(2, -32000, "Authentication required"),
+    ]);
+    let sink = Arc::new(RecordingSink::default());
+
+    let started = start_into(&server, trusted(), &sink).await;
+
+    let Err(error) = started else {
+        panic!("the session started");
+    };
+    assert_eq!(error.to_string(), "Authentication required");
+    let last = sink.server_lines().pop().unwrap();
+    assert!(last.contains("-32000"), "{last}");
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R05
+#[tokio::test(start_paused = true)]
+async fn a_request_with_no_answer_in_sixty_seconds_fails_the_start() {
+    for answered in 0..=2 {
+        let mut answers = opening();
+        answers.truncate(answered);
+        let server = server(answers);
+        let config = SessionConfig {
+            permission_mode: "auto".into(),
+            ..trusted()
+        };
+
+        let began = tokio::time::Instant::now();
+        let why = failure(&server, config).await;
+
+        assert_eq!(why, "Antigravity did not answer within 60 seconds.");
+        assert_eq!(began.elapsed(), Duration::from_secs(60));
+        assert_eq!(asked(&server).len(), answered + 1);
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_ends_during_the_start_fails_it() {
+    let ends = FakeTransport::new(Vec::<String>::new()).wait_for_stdin(|_| Ok(()));
+    let why = failure(&ends, trusted()).await;
+    assert_eq!(why, "Antigravity ended before it was ready.");
+}
+
+/// The start's part of PROTO-ANTIGRAVITY-ACP's rule for a project that is not
+/// trusted.
+#[tokio::test]
+async fn a_project_that_is_not_trusted_starts_no_process() {
+    let server = server(opening());
+    let config = SessionConfig {
+        project_trusted: false,
+        ..trusted()
+    };
+
+    assert_eq!(failure(&server, config).await, REFUSED_UNTRUSTED);
+    assert!(server.spawned().is_empty());
+}
+
+/// A new conversation never takes the place of the one Core asked for.
+#[tokio::test]
+async fn a_session_to_continue_or_to_fork_starts_no_process() {
+    let resumed = SessionConfig {
+        resume: Some("s".into()),
+        ..trusted()
+    };
+    let forked = SessionConfig {
+        fork_of: Some(ForkOf::default()),
+        ..trusted()
+    };
+    for (config, why) in [
+        (resumed, "Ersa can't continue an Antigravity session yet."),
+        (forked, "Ersa can't fork an Antigravity session yet."),
+    ] {
+        let server = server(opening());
+        assert_eq!(failure(&server, config).await, why);
+        assert!(server.spawned().is_empty());
+    }
+}
+
+/// Neither message waits for the other's answer, nor for its own: a prompt is
+/// answered when its turn ends.
+#[tokio::test]
+async fn a_message_is_written_at_once_during_a_turn_too() {
+    let server = server(opening());
+    let sink = Arc::new(RecordingSink::default());
+    let session = start_into(&server, trusted(), &sink).await.unwrap();
+
+    for text in ["first", "second"] {
+        let message = OutgoingMessage {
+            text: text.into(),
+            attachments: Vec::new(),
+        };
+        let send = session.send_message(&message);
+        tokio::time::timeout(HANG, send).await.unwrap().unwrap();
+    }
+
+    let prompts = sent(&server).split_off(2);
+    let prompt = |id: u64, text: &str| {
+        let prompt = json!([{ "type": "text", "text": text }]);
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "session/prompt",
+            "params": { "sessionId": session_id(), "prompt": prompt },
+        })
+    };
+    assert_eq!(prompts, [prompt(3, "first"), prompt(4, "second")]);
+    // The projector reads them from the sink.
+    let lines = sink.lines.lock().unwrap();
+    let host = lines.iter().filter(|(dir, _)| *dir == Direction::Host);
+    assert_eq!(host.count(), 4);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R07
+#[tokio::test]
+async fn stopping_closes_stdin_and_waits_for_the_exit() {
+    let server = server(opening());
+    let sink = Arc::new(RecordingSink::default());
+    let session = start_into(&server, trusted(), &sink).await.unwrap();
+
+    session.stop().await.unwrap();
+
+    // Its own exit code: a killed process has none.
+    assert_eq!(*sink.exits.lock().unwrap(), [Some(0)]);
+    let late = session.send_user("too late").await;
+    assert!(matches!(late, Err(AdapterError::NotRunning)), "{late:?}");
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R07
+#[tokio::test(start_paused = true)]
+async fn stopping_kills_a_server_that_does_not_exit() {
+    // It stops reading after the start, so the message holds its stdin.
+    let server = server(opening()).wedge_stdin_after(2);
+    let sink = Arc::new(RecordingSink::default());
+    let session = start_into(&server, trusted(), &sink).await.unwrap();
+
+    let stop = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        session.stop().await
+    };
+    let both = async { tokio::join!(session.send_user("stuck"), stop) };
+    let (stuck, stopped) = tokio::time::timeout(HANG, both).await.unwrap();
+
+    assert!(stuck.is_err(), "it was never taken");
+    stopped.unwrap();
+    assert_eq!(*sink.exits.lock().unwrap(), [None], "it was killed");
+}

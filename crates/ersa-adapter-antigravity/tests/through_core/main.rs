@@ -12,6 +12,7 @@ mod support;
 #[path = "../common/mod.rs"]
 mod common;
 mod listing;
+mod session;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -56,6 +56,8 @@ The answer to `session/prompt` ends the turn: `stopReason` is `end_turn` or `can
 
 **A message during a turn** is a second `session/prompt`, and it steers the turn. The server answers the first prompt at once, with `end_turn` and no `usage`, finishes the text under way, then answers the second message and its prompt (fixture 06). It is one turn, and the server's token counts run on through it. An answer that ends a turn carries `usage`, a canceled one's too; the steered prompt's does not. That tells the two apart when a message is written just as a turn ends: the turn has ended, and the message starts the next. The text under way goes on in the same block after the message. The server takes the message at once, so nothing waits in the backend.
 
+A turn runs for as long as a prompt is unanswered, so a session is working or idle by its prompts alone. No recording has a prompt answered with an error; the person needs the server's reason then, since the turn's end has no words of its own.
+
 **Interrupting** is the notification `session/cancel`. The turn ends within milliseconds with `cancelled`, a pending permission request is answered with the outcome `cancelled` and its tool call ends `failed`, and the next prompt works (fixture 06).
 
 ### Tools
@@ -180,6 +182,10 @@ A turn:
 - **PROTO-ANTIGRAVITY-ACP-R13**: Every path in an event the adapter projects shall be in the host's own form, with none of the server's `/C:/` spelling, in `target`, `edits` and a session's folder alike.
 - **PROTO-ANTIGRAVITY-ACP-R14**: A `usage_update` shall project to `usage.updated` with `used` as `context_tokens`, `size` as `context_window` and, when it carries `turnUsage`, its `outputTokens` as `turn_output_tokens`.
 - **PROTO-ANTIGRAVITY-ACP-R15**: When the server sends a title, the adapter shall report it as the session's title, whether or not a turn is running.
+- **PROTO-ANTIGRAVITY-ACP-R34**: When a turn starts, the adapter shall report `session.state` `running`; when one completes with no prompt unanswered, `idle`.
+- **PROTO-ANTIGRAVITY-ACP-R35**: A text or thought chunk that comes while no prompt is unanswered shall project to `backend.passthrough`.
+- **PROTO-ANTIGRAVITY-ACP-R36**: When the server answers a prompt with an error other than R06's, the adapter shall report a recoverable `error` with code `backend_error` and the server's message before the turn's `turn.completed`.
+- **PROTO-ANTIGRAVITY-ACP-R37**: When a turn completes while an earlier prompt is still unanswered, a `turn.started` shall follow, as for a later one (R10).
 - **PROTO-ANTIGRAVITY-ACP-R16**: When Core interrupts a turn, the adapter shall send `session/cancel` and answer each pending permission request with the outcome `cancelled` and each pending question with the action `cancel`, projecting them as decided by the backend.
 
 Asking the person:
@@ -219,7 +225,7 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A fork from a process that had not loaded the original, and into another folder**, which a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05). Fixture 03 forks in the original's folder, in a process that had loaded it. Until it is recorded the adapter does not fork.
 - **A folder whose name an address escapes**, such as one with a space, and a list long enough for a second page. The adapter reads an entry's `cwd` as written and the one answer as the whole list; no recorded answer names a next page.
 - **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
-- **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running.
+- **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
 - **A question with several choices or several questions, own words alone, and a decline.** R19 follows the protocol for them, and R20 covers a form it can't read.
 - **JPEG and WebP images.** Ersa refuses them until one is recorded.

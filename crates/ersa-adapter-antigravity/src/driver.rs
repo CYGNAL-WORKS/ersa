@@ -6,14 +6,20 @@ use std::time::Duration;
 
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ListedRecord, ModelReport,
-    Process, ProcessSpec, Projector, RecordEvent, RecordSummary, SessionConfig, TitleRules,
-    Transport, async_trait,
+    PermissionDecision, Process, ProcessSpec, Projector, RecordEvent, RecordSummary, SessionConfig,
+    TitleRules, Transport, async_trait,
 };
 use serde_json::{Value, json};
 
 use crate::connection::{Connection, RequestError};
+use crate::controls::{LEVEL, MODEL, setting};
+use crate::probe::STOP_GRACE;
 use crate::projector::AntigravityProjector;
 use crate::{controls, list, probe};
+
+/// How long the server has to answer each request of a session's start
+/// (PROTO-ANTIGRAVITY-ACP-R05).
+const START_LIMIT: Duration = Duration::from_secs(60);
 
 /// The Antigravity adapter (backend `antigravity`).
 #[derive(Debug, Clone)]
@@ -128,17 +134,41 @@ impl Adapter for AntigravityAdapter {
 
     async fn start(
         &self,
-        _transport: Arc<dyn Transport>,
-        _config: SessionConfig,
-        _sink: Arc<dyn AdapterSink>,
+        transport: Arc<dyn Transport>,
+        config: SessionConfig,
+        sink: Arc<dyn AdapterSink>,
     ) -> Result<Box<dyn AdapterSession>, AdapterError> {
-        Err(AdapterError::Protocol(
-            "Ersa can't start an Antigravity session yet".into(),
-        ))
+        let refuse = |why: &str| Err(AdapterError::NotStarted(why.into()));
+        // The server runs the hooks of the folder it works in, and has no
+        // switch that leaves them out (ADR 0028).
+        if !config.project_trusted {
+            return refuse(
+                "Antigravity runs a folder's own hooks, so it needs a project you trust.",
+            );
+        }
+        // Never a new conversation in the place of the one asked for.
+        if config.resume.is_some() {
+            return refuse("Ersa can't continue an Antigravity session yet.");
+        }
+        if config.fork_of.is_some() {
+            return refuse("Ersa can't fork an Antigravity session yet.");
+        }
+        let process = self
+            .spawn(transport.as_ref(), &["acp"], &config.cwd)
+            .await?;
+        let connection = Connection::open(process, sink, &[])?;
+        match open_session(&connection, &config).await {
+            Ok(id) => Ok(Box::new(AntigravitySession { connection, id })),
+            Err(error) => {
+                // Gone before the failure is reported, so none is left behind.
+                connection.close(STOP_GRACE).await;
+                Err(AdapterError::NotStarted(why_not_started(error)))
+            }
+        }
     }
 
     fn projector(&self) -> Box<dyn Projector> {
-        Box::new(AntigravityProjector)
+        Box::new(AntigravityProjector::default())
     }
 
     async fn list_records(
@@ -182,5 +212,114 @@ impl Adapter for AntigravityAdapter {
             ));
         }
         Ok(Arc::default())
+    }
+}
+
+/// Opens a new session with the settings Core named, and returns its id. The
+/// model comes first, since the levels depend on it
+/// (PROTO-ANTIGRAVITY-ACP-R02).
+async fn open_session(
+    connection: &Connection,
+    config: &SessionConfig,
+) -> Result<String, RequestError> {
+    initialize(connection, START_LIMIT).await?;
+    let new = "session/new";
+    let params = json!({ "cwd": config.cwd, "mcpServers": [] });
+    let mut settings = connection.request(new, params, START_LIMIT).await?;
+    let missing = |missing| RequestError::Unreadable {
+        method: new,
+        missing,
+    };
+    let session = settings["sessionId"].as_str();
+    let session = session.ok_or(missing("a session id"))?.to_string();
+
+    if let Some(model) = &config.model {
+        let id = setting(&settings, MODEL)
+            .ok_or(missing("a list of models"))?
+            .id;
+        settings = set_option(connection, &session, id, model).await?;
+    }
+    // From the latest answer: a model without levels has no such setting.
+    if let Some(level) = &config.effort
+        && let Some(setting) = setting(&settings, LEVEL)
+    {
+        set_option(connection, &session, setting.id, level).await?;
+    }
+    if !config.permission_mode.is_empty() {
+        let params = json!({ "sessionId": session, "modeId": config.permission_mode });
+        connection
+            .request("session/set_mode", params, START_LIMIT)
+            .await?;
+    }
+    Ok(session)
+}
+
+/// Sets one of the session's settings; the answer holds them all as they are
+/// then.
+async fn set_option(
+    connection: &Connection,
+    session: &str,
+    setting: &str,
+    value: &str,
+) -> Result<Value, RequestError> {
+    let params = json!({ "sessionId": session, "configId": setting, "value": value });
+    connection
+        .request("session/set_config_option", params, START_LIMIT)
+        .await
+}
+
+/// Why a session did not start, as the person reads it
+/// (PROTO-ANTIGRAVITY-ACP-R05).
+fn why_not_started(error: RequestError) -> String {
+    match error {
+        // The server's own words.
+        RequestError::Refused { message, .. } => message,
+        RequestError::NoAnswer { .. } => format!(
+            "Antigravity did not answer within {} seconds.",
+            START_LIMIT.as_secs()
+        ),
+        RequestError::Ended { .. } => "Antigravity ended before it was ready.".into(),
+        RequestError::Unreadable { missing, .. } => {
+            format!("Antigravity opened a session without {missing}.")
+        }
+    }
+}
+
+/// A running session: one server process that holds this session alone
+/// (PROTO-ANTIGRAVITY-ACP, Parties). Dropping it kills the process.
+struct AntigravitySession {
+    connection: Connection,
+    /// The server's id for the session.
+    id: String,
+}
+
+#[async_trait]
+impl AdapterSession for AntigravitySession {
+    /// One `session/prompt`, during a turn too: the server takes it into the
+    /// turn. Its answer comes when the turn ends, and the projector reads it.
+    async fn send_user(&self, text: &str) -> Result<(), AdapterError> {
+        let prompt = json!([{ "type": "text", "text": text }]);
+        let params = json!({ "sessionId": self.id, "prompt": prompt });
+        self.connection.post("session/prompt", params).await
+    }
+
+    /// None can be pending: the connection refuses the server's requests.
+    async fn decide_permission(
+        &self,
+        request_id: &str,
+        _decision: PermissionDecision,
+    ) -> Result<(), AdapterError> {
+        Err(AdapterError::UnknownRequest(request_id.to_string()))
+    }
+
+    async fn interrupt(&self) -> Result<(), AdapterError> {
+        Err(AdapterError::Protocol(
+            "Ersa can't interrupt an Antigravity turn yet".into(),
+        ))
+    }
+
+    async fn stop(&self) -> Result<(), AdapterError> {
+        self.connection.close(STOP_GRACE).await;
+        Ok(())
     }
 }
