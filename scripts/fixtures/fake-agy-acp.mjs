@@ -44,6 +44,7 @@
 // `edit-asks` (an edit asks permission first),
 // `hooks-on-load` (SessionStart runs on a load too), `no-hooks` (none run),
 // `clean-after` (the real deletion's output shows a second conversation),
+// `clean-fails` (the real deletion exits 1),
 // `clean-two` (the dry run
 // shows a second conversation), `clean-foreign` (the listed foreign one),
 // `unknown-flag` and `exit-at-once` (see below).
@@ -122,6 +123,10 @@ if (args[0] === "conversations" && args[1] === "clean") {
   if (second) console.log(row(second, "Another conversation"));
   if (MISBEHAVE === "clean-after" && flag === "--yes") console.log(row("0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "Another conversation"));
   if (flag === "--dry-run") console.log("Dry run only; no changes made.");
+  else if (MISBEHAVE === "clean-fails") {
+    console.log("Could not delete the conversation.");
+    process.exit(1);
+  }
   else if (flag === "--yes") {
     remove(id);
     console.log("Deleted 1 conversation.");

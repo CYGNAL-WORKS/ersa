@@ -673,9 +673,24 @@ test("delete-command: a dry run that names a second conversation leaves the dele
 test("delete-command: a deletion whose output names a second conversation is recorded without that output", async () => {
   const t = setup();
   try {
-    const { files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-after" });
+    const { r, files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-after" });
     assert.deepEqual(m.commands.map((c) => [c.args[2], "stdout" in c]), [["--dry-run", true], ["--yes", false]]);
     assertNoOther(files);
+    const why = "the deletion's output named another conversation, so it is not written: check your Antigravity session list";
+    assert.deepEqual(m.skipped.map((s) => s.why), [why]);
+    assert.ok(r.stderr.includes(why) && r.stderr.includes("0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08"), r.stderr);
+  } finally {
+    t.done();
+  }
+});
+
+test("delete-command: a deletion that fails is said at the terminal and in the meta file", async () => {
+  const t = setup();
+  try {
+    const { r, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-fails" });
+    assert.deepEqual(m.commands.map((c) => c.exit), [0, 1]);
+    assert.deepEqual(m.skipped.map((s) => s.why), ["the deletion exited 1"]);
+    assert.match(r.stderr, /the deletion exited 1\. It printed:[\s\S]*Could not delete the conversation\./);
   } finally {
     t.done();
   }
