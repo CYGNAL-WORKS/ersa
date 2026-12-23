@@ -1,12 +1,71 @@
 //! The projection of a session's raw lines (PROTO-ANTIGRAVITY-ACP, A turn).
 
-use ersa_adapter::{Projected, Projector, RawLine};
-use ersa_protocol::events::{BackendPassthrough, Event};
-use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
 
-/// Passes every line through: no session starts yet, so no line has a
-/// meaning to project.
-pub(crate) struct AntigravityProjector;
+use ersa_adapter::{Direction, Projected, Projector, RawLine};
+use ersa_protocol::events::{
+    AssistantText, AssistantThinking, BackendPassthrough, ErrorAction, ErrorCode, ErrorEvent,
+    Event, LifecycleState, MessageOrigin, SessionStarted, SessionState, TurnCompleted, TurnOutcome,
+    TurnStarted, TurnTrigger, UsageUpdated, UserMessage,
+};
+use serde_json::Value;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+use crate::connection::AUTHENTICATION_REQUIRED;
+use crate::controls::{MODEL, setting};
+
+/// Turns one session's lines, in both directions, into events.
+///
+/// The server's answers carry only the id of the request they answer, so the
+/// projector remembers each request the adapter wrote until its answer comes.
+/// A turn runs for exactly as long as a prompt is unanswered.
+#[derive(Default)]
+pub(crate) struct AntigravityProjector {
+    /// Requests of the adapter's with no answer yet, prompts apart.
+    asked: HashMap<u64, Asked>,
+    /// Prompts with no answer yet, in the order they were written.
+    prompts: VecDeque<u64>,
+    /// The CLI's version, once `initialize` is answered.
+    version: String,
+    /// The number of the current or last turn; 0 before the first.
+    turn: u32,
+    /// The time of the line that started it.
+    turn_began: String,
+    text: Option<Block>,
+    thinking: Option<Block>,
+    /// The latest title, and how many the server has sent.
+    title: Option<(u64, String)>,
+}
+
+/// A request whose answer the projector reads.
+enum Asked {
+    Initialize,
+    /// `session/new`, `session/load` or `session/fork`.
+    Open {
+        cwd: String,
+        /// The session to load, or to fork from.
+        session: Option<String>,
+        loads: bool,
+    },
+    /// Any other: only a refusal says something.
+    Other,
+}
+
+/// Which of the agent's two kinds of words a chunk carries.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Text,
+    Thinking,
+}
+
+/// A block of the agent's words that may still grow.
+struct Block {
+    /// The server's `messageId`; chunks without one belong together.
+    message_id: Option<String>,
+    block_id: String,
+    text: String,
+}
 
 impl Projector for AntigravityProjector {
     fn version(&self) -> u32 {
@@ -15,15 +74,344 @@ impl Projector for AntigravityProjector {
 
     fn project(&mut self, line: &RawLine) -> Vec<Projected> {
         // A line that is not JSON is carried as it is.
-        let payload =
-            serde_json::from_str(&line.line).unwrap_or_else(|_| Value::String(line.line.clone()));
-        let event = Event::BackendPassthrough(BackendPassthrough {
+        let Ok(message) = serde_json::from_str::<Value>(&line.line) else {
+            return vec![passthrough(line, Value::String(line.line.clone()))];
+        };
+        let events = match line.dir {
+            Direction::Host => self.host(line, &message),
+            Direction::Backend => self.server(line, &message),
+        };
+        if events.is_empty() {
+            return vec![passthrough(line, message)];
+        }
+        events
+    }
+
+    fn announced_title(&self) -> Option<(u64, &str)> {
+        self.title
+            .as_ref()
+            .map(|(count, title)| (*count, title.as_str()))
+    }
+}
+
+/// Each method returns no events for a line that projects to nothing but
+/// `backend.passthrough`.
+impl AntigravityProjector {
+    /// A line the adapter wrote.
+    fn host(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
+        // The adapter's own requests have number ids; its answers to the
+        // server repeat the server's string ones.
+        let (Some(id), Some(method)) = (message["id"].as_u64(), message["method"].as_str()) else {
+            return Vec::new();
+        };
+        let params = &message["params"];
+        let asked = match method {
+            "session/prompt" => return self.prompt(line, id, params),
+            "initialize" => Asked::Initialize,
+            "session/new" | "session/load" | "session/fork" => Asked::Open {
+                cwd: params["cwd"].as_str().unwrap_or_default().to_string(),
+                session: params["sessionId"].as_str().map(String::from),
+                loads: method == "session/load",
+            },
+            _ => Asked::Other,
+        };
+        self.asked.insert(id, asked);
+        Vec::new()
+    }
+
+    /// A message from the person: it starts a turn, or joins the running one
+    /// (PROTO-ANTIGRAVITY-ACP-R09).
+    fn prompt(&mut self, line: &RawLine, id: u64, params: &Value) -> Vec<Projected> {
+        let mut out = Vec::new();
+        if self.prompts.is_empty() {
+            out.push(self.start_turn(line));
+            out.push(state(line, LifecycleState::Running));
+        }
+        self.prompts.push_back(id);
+        let blocks = params["prompt"].as_array().into_iter().flatten();
+        let words: Vec<&str> = blocks.filter_map(|block| block["text"].as_str()).collect();
+        out.push(at(
+            line,
+            Event::UserMessage(UserMessage {
+                text: words.join("\n"),
+                origin: MessageOrigin::Human,
+                peer: None,
+                attachments: Vec::new(),
+            }),
+        ));
+        out
+    }
+
+    /// A line the server wrote.
+    fn server(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
+        if message["method"] == "session/update" {
+            return self.update(line, message);
+        }
+        match message["id"].as_u64() {
+            Some(id) if message.get("method").is_none() => self.answer(line, id, message),
+            _ => Vec::new(),
+        }
+    }
+
+    fn update(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
+        let update = &message["params"]["update"];
+        match update["sessionUpdate"].as_str() {
+            Some("agent_message_chunk") => self.chunk(line, Kind::Text, update),
+            Some("agent_thought_chunk") => self.chunk(line, Kind::Thinking, update),
+            Some("tool_call") => {
+                // It ends the words before it (PROTO-ANTIGRAVITY-ACP-R11).
+                let mut out = self.end_blocks(line);
+                out.push(passthrough(line, message.clone()));
+                out
+            }
+            Some("usage_update") => vec![at(
+                line,
+                Event::UsageUpdated(UsageUpdated {
+                    context_tokens: update["used"].as_u64(),
+                    context_window: update["size"].as_u64(),
+                    turn_output_tokens: update
+                        .pointer("/_meta/antigravity/turnUsage/outputTokens")
+                        .and_then(Value::as_u64),
+                    ..UsageUpdated::default()
+                }),
+            )],
+            Some("session_info_update") => {
+                // An update can carry other facts and no title.
+                if let Some(title) = update["title"].as_str().filter(|title| !title.is_empty()) {
+                    let count = self.title.as_ref().map_or(0, |(count, _)| *count);
+                    self.title = Some((count + 1, title.to_string()));
+                }
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// One chunk of the agent's words (PROTO-ANTIGRAVITY-ACP-R11).
+    fn chunk(&mut self, line: &RawLine, kind: Kind, update: &Value) -> Vec<Projected> {
+        // With no turn running there is nothing for the words to belong to:
+        // a load repeating the conversation, above all (R35).
+        if self.prompts.is_empty() {
+            return Vec::new();
+        }
+        let Some(words) = update["content"]["text"].as_str() else {
+            return Vec::new();
+        };
+        let message_id = update["messageId"].as_str();
+        let mut out = Vec::new();
+        // Another message ends the last one's blocks, of both kinds.
+        for ended in [Kind::Thinking, Kind::Text] {
+            let open = self.open(ended);
+            if open
+                .as_ref()
+                .is_some_and(|b| b.message_id.as_deref() != message_id)
+            {
+                out.extend(open.take().map(|block| block.event(line, ended, true)));
+            }
+        }
+        let block = self.open(kind).get_or_insert_with(|| Block {
+            message_id: message_id.map(String::from),
+            // The raw line's index, which one view never sees twice, whatever
+            // runs of the backend it holds; `messageId` is shared by the
+            // thinking and the text of one message.
+            block_id: format!("block-{}", line.index),
+            text: String::new(),
+        });
+        block.text.push_str(words);
+        out.push(block.event(line, kind, false));
+        out
+    }
+
+    fn open(&mut self, kind: Kind) -> &mut Option<Block> {
+        match kind {
+            Kind::Text => &mut self.text,
+            Kind::Thinking => &mut self.thinking,
+        }
+    }
+
+    /// The final events of the blocks still open.
+    fn end_blocks(&mut self, line: &RawLine) -> Vec<Projected> {
+        let mut out = Vec::new();
+        for kind in [Kind::Thinking, Kind::Text] {
+            let block = self.open(kind).take();
+            out.extend(block.map(|block| block.event(line, kind, true)));
+        }
+        out
+    }
+
+    /// The server's answer to the adapter's request `id`.
+    fn answer(&mut self, line: &RawLine, id: u64, message: &Value) -> Vec<Projected> {
+        let error = message.get("error");
+        let prompt = self.prompts.iter().position(|prompt| *prompt == id);
+        let asked = self.asked.remove(&id);
+        if prompt.is_none() && asked.is_none() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if let Some(error) = error {
+            let signed_out = error["code"].as_i64() == Some(AUTHENTICATION_REQUIRED);
+            // Any other refusal of a request that is no prompt fails the call
+            // that made it, which says why.
+            if signed_out || prompt.is_some() {
+                out.push(at(line, Event::Error(refusal(error, signed_out))));
+            }
+        }
+        if let Some(place) = prompt {
+            out.extend(self.prompt_answered(line, place, message));
+            return out;
+        }
+        let result = &message["result"];
+        match asked {
+            Some(Asked::Initialize) => {
+                if let Some(version) = result["agentInfo"]["version"].as_str() {
+                    self.version = version.to_string();
+                }
+            }
+            Some(Asked::Open {
+                cwd,
+                session,
+                loads,
+            }) if error.is_none() => {
+                // A load may leave out the id it was asked for; a new session
+                // or a fork has one of its own, never the original's.
+                let named = result["sessionId"].as_str().map(String::from);
+                let model = setting(result, MODEL).and_then(|model| model.current);
+                out.push(at(
+                    line,
+                    Event::SessionStarted(SessionStarted {
+                        backend: crate::BACKEND.into(),
+                        backend_version: self.version.clone(),
+                        model: model.unwrap_or_default().to_string(),
+                        cwd,
+                        capabilities: Vec::new(),
+                        backend_session_id: named.or(session.filter(|_| loads)),
+                    }),
+                ));
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// The answer to the prompt at `place` among the unanswered ones
+    /// (PROTO-ANTIGRAVITY-ACP-R10).
+    fn prompt_answered(&mut self, line: &RawLine, place: usize, message: &Value) -> Vec<Projected> {
+        self.prompts.remove(place);
+        let later = place < self.prompts.len();
+        let result = &message["result"];
+        let reason = result["stopReason"].as_str();
+        if later && reason == Some("end_turn") && result.get("usage").is_none() {
+            // Steered: the turn goes on, under the later message's prompt.
+            return Vec::new();
+        }
+        let outcome = match reason {
+            Some("end_turn") => TurnOutcome::Success,
+            Some("cancelled") => TurnOutcome::Interrupted,
+            Some("max_turn_requests") => TurnOutcome::MaxTurns,
+            _ => TurnOutcome::Error,
+        };
+        let mut out = self.end_blocks(line);
+        out.push(at(
+            line,
+            Event::TurnCompleted(TurnCompleted {
+                turn: self.turn,
+                outcome,
+                duration_ms: millis_between(&self.turn_began, &line.ts),
+                is_error: outcome == TurnOutcome::Error,
+                final_text: None,
+            }),
+        ));
+        out.push(if self.prompts.is_empty() {
+            state(line, LifecycleState::Idle)
+        } else {
+            self.start_turn(line)
+        });
+        out
+    }
+
+    fn start_turn(&mut self, line: &RawLine) -> Projected {
+        self.turn += 1;
+        self.turn_began.clone_from(&line.ts);
+        at(
+            line,
+            Event::TurnStarted(TurnStarted {
+                turn: self.turn,
+                trigger: TurnTrigger::User,
+            }),
+        )
+    }
+}
+
+impl Block {
+    fn event(&self, line: &RawLine, kind: Kind, is_final: bool) -> Projected {
+        let block_id = self.block_id.clone();
+        match kind {
+            // The session record gives a reply the same id.
+            Kind::Text => Projected::of_message(
+                self.message_id.clone(),
+                Event::AssistantText(AssistantText {
+                    block_id,
+                    text: self.text.clone(),
+                    is_final,
+                }),
+            ),
+            // The record has no thinking.
+            Kind::Thinking => at(
+                line,
+                Event::AssistantThinking(AssistantThinking {
+                    block_id,
+                    summary: (!self.text.is_empty()).then(|| self.text.clone()),
+                    is_final,
+                }),
+            ),
+        }
+    }
+}
+
+/// The `error` event for a refusal, in the server's words
+/// (PROTO-ANTIGRAVITY-ACP-R06, R36). The session lives on: signing in, or
+/// another message, can work.
+fn refusal(error: &Value, signed_out: bool) -> ErrorEvent {
+    let message = error["message"].as_str().unwrap_or("no reason given");
+    ErrorEvent {
+        code: if signed_out {
+            ErrorCode::AuthenticationFailed
+        } else {
+            ErrorCode::BackendError
+        },
+        message: message.to_string(),
+        recoverable: true,
+        action: signed_out.then_some(ErrorAction::LogIn),
+    }
+}
+
+/// The time between two lines; 0 when it can't be told.
+fn millis_between(from: &str, to: &str) -> u64 {
+    let read = |ts: &str| OffsetDateTime::parse(ts, &Rfc3339).ok();
+    let between = read(from).zip(read(to)).map(|(from, to)| to - from);
+    between.map_or(0, |time| {
+        u64::try_from(time.whole_milliseconds()).unwrap_or(0)
+    })
+}
+
+fn at(line: &RawLine, event: Event) -> Projected {
+    Projected::from_line(line, event)
+}
+
+fn state(line: &RawLine, state: LifecycleState) -> Projected {
+    let reason = None;
+    at(line, Event::SessionState(SessionState { state, reason }))
+}
+
+fn passthrough(line: &RawLine, payload: Value) -> Projected {
+    at(
+        line,
+        Event::BackendPassthrough(BackendPassthrough {
             backend: crate::BACKEND.into(),
             kind: kind_of(&payload),
             payload,
-        });
-        vec![Projected::from_line(line, event)]
-    }
+        }),
+    )
 }
 
 /// The message's method, joined with the kind of update it carries, such as

@@ -135,7 +135,9 @@ impl From<SessionError> for ApiError {
                 AdapterError::UnknownRequest(id) => {
                     ApiError::not_found(format!("no pending request {id}"))
                 }
-                AdapterError::Protocol(message) => ApiError::invalid_state(message),
+                AdapterError::Protocol(message) | AdapterError::NotStarted(message) => {
+                    ApiError::invalid_state(message)
+                }
                 AdapterError::Io(e) => ApiError::new(ErrorKind::TransportError, e.to_string()),
             },
             SessionError::Internal(message) => {

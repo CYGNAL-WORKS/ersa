@@ -13,6 +13,8 @@ ersa-protocol = { path = "../ersa-protocol" }
 serde_json.workspace = true
 # The empty folder the model probe opens its session in.
 tempfile.workspace = true
+# How long a turn took, from its lines' times.
+time = { workspace = true, features = ["parsing"] }
 tokio.workspace = true
 tracing.workspace = true
 
@@ -27,6 +29,8 @@ rusqlite.workspace = true
 tracing-subscriber.workspace = true
 # A paused clock, so the probe's 60-second limit is tested without waiting.
 tokio = { workspace = true, features = ["test-util"] }
+# The times of a hand-written log's lines.
+time = { workspace = true, features = ["formatting"] }
 
 [lints]
 workspace = true

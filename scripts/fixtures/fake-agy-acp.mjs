@@ -426,6 +426,8 @@ async function prompt(id, { sessionId, prompt }) {
     }
     return end(turn.cancelled ? "cancelled" : "end_turn");
   }
+  // A new session is named just before the reply, as in most recordings.
+  if (!session.title) update(sessionId, { sessionUpdate: "session_info_update", title: text.slice(0, 30) });
   chunk(sessionId, /done/i.test(text) ? "done" : MISBEHAVE === "foreign-echo" ? `hello, as in ${FOREIGN.title}` : "hello");
   update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
