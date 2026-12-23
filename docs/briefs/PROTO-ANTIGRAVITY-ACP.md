@@ -217,6 +217,7 @@ What a recording would settle. Each names what the adapter does until one does.
 
 - **`session/resume` in a new process.** The vendor's page says it reopens a conversation without repeating it. If a recording shows the conversation goes on, it replaces load in R03.
 - **A fork from a process that had not loaded the original, and into another folder**, which a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05). Fixture 03 forks in the original's folder, in a process that had loaded it. Until it is recorded the adapter does not fork.
+- **A folder whose name an address escapes**, such as one with a space, and a list long enough for a second page. The adapter reads an entry's `cwd` as written and the one answer as the whole list; no recorded answer names a next page.
 - **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
 - **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running.
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
