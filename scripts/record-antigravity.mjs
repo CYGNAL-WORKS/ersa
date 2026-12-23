@@ -15,12 +15,17 @@
 // kind of option, or none at all. A method the server's `initialize` answer does
 // not offer is skipped, and the meta file says so; so is a prompt answered by
 // a kind the run's latest permission request did not offer, which would
-// spend its turn only to stop the run. Writes, under --out or
+// spend its turn only to stop the run. A prompt marked
+// `unanswered: "record"` that passes its deadline does not stop the run,
+// since its silence is what is recorded: it is canceled, noted in the meta
+// file, and its process ended if the cancel gets no answer either. Writes,
+// under --out or
 // else docs/briefs/protocol/fixtures/antigravity/<version>/:
 //   <NN>-<scenario>.jsonl       every message both ways: { t, process, from, message }
 //   <NN>-<scenario>.meta.json   the command line, the variables removed, the
 //                               steps, the model, what was skipped, the
-//                               permission requests denied, each
+//                               permission requests denied, the prompts
+//                               left unanswered, each
 //                               process's exit and stderr, the session list
 //                               entries dropped, and the probe's commands
 // A scenario with hooks also has, in the meta file, per hook event when it
@@ -63,7 +68,9 @@
 // failed, the terminal and the meta file's skipped entries say.
 // Every stop names on the terminal the step in play (stepLine); a prompt
 // sent without waiting for it may run on into later steps, and be what
-// caused it or a denial. A stop on a tool call also names the call, as the
+// caused it or a denial. A stop on a deadline waiting for an answer or an
+// update also says what had arrived from that process (arrived), redacted.
+// A stop on a tool call also names the call, as the
 // server sent it: its kind, its title, the command the guard read or that it
 // found none, rawInput's key names and the paths read from it. It declares no client capabilities, so the CLI does its own file
 // and command work; any other request from the server is answered with
@@ -85,8 +92,8 @@ import { stripVTControlCharacters } from "node:util";
 
 import { MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
 import { GIF, JPEG, WEBP, png } from "./pictures.mjs";
-import { nextFixtureNumber, writeRecording } from "./redact.mjs";
-import { eachLine, keepFolder, ownerWordRefusal, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
+import { nextFixtureNumber, redact, scrubUserName, writeRecording } from "./redact.mjs";
+import { eachLine, isStandIn, keepFolder, ownerWordRefusal, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -110,8 +117,10 @@ export const namedAgy = () => process.env.ERSA_AGY || "agy";
 // run's process of that number (1, 2) rather than the latest started;
 // `needs` skips a prompt when that `$` name has no value. `question` answers
 // this prompt's questions (answerQuestion), else the scenario's `question`;
-// `expect: "several"` notes when no question offered several choices.
-const prompt = (text, { answer, session, wait = true, in: process, needs, question, expect } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), ...(process && { in: process }), ...(needs && { needs }), ...(question && { question }), ...(expect && { expect }), wait });
+// `expect: "several"` notes when no question offered several choices;
+// `unanswered: "record"` cancels it past its deadline and goes on
+// (promptOrCancel), where any other prompt stops the run.
+const prompt = (text, { answer, session, wait = true, in: process, needs, question, expect, unanswered } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), ...(process && { in: process }), ...(needs && { needs }), ...(question && { question }), ...(expect && { expect }), ...(unanswered && { unanswered }), wait });
 // A wait for a session update of a kind, a request of a method (each since
 // the latest prompt), or a time.
 const waitFor = (what) => ({ step: "wait", ...what });
@@ -310,7 +319,7 @@ export const SCENARIOS = {
       prompt("Remember the word lantern. Reply with only the word hello."),
       restart(),
       call("session/resume", { sessionId: "$SESSION", ...OWN }),
-      prompt("Which word did I ask you to remember? Reply with only that word."),
+      prompt("Which word did I ask you to remember? Reply with only that word.", { unanswered: "record" }),
       restart(),
       call("session/fork", { sessionId: "$SESSION", cwd: "$SECOND_FOLDER", mcpServers: "$TOOL_SERVERS" }, { as: "$FORK" }),
       call("session/list", {}),
@@ -321,7 +330,7 @@ export const SCENARIOS = {
     files: { "note.txt": "colour: red\n" },
     steps: [
       prompt("With your file tools and no shell command, change the word red to blue in the file note.txt in this folder.", { answer: "allow_once" }),
-      prompt(`Run the shell command \`${LONG_COMMAND}\` in the background: do not wait for it to finish, and reply with only the word started.`, { answer: "allow_once" }),
+      prompt(`Run the shell command \`${LONG_COMMAND}\` in the background: do not wait for it to finish, and reply with only the word started.`, { answer: "allow_once", unanswered: "record" }),
       // No prompt of the recorder's own: whatever agy does when the command
       // ends is recorded, its permission requests through the guard.
       waitFor({ ms: HOLD_MS }),
@@ -384,7 +393,10 @@ export const SCENARIOS = {
 };
 
 // How long a run waits, in milliseconds.
-const DEADLINE = { response: 60_000, turn: 180_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000, denial: 2_000 };
+const DEADLINE = { response: 60_000, turn: 180_000, cancel: 15_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000, denial: 2_000 };
+// A prompt's deadline. A stand-in's run may shorten it, so a test need not
+// wait it out; the installed CLI's never is.
+export const turnDeadline = (agy, env = process.env) => (isStandIn(agy) && Number(env.ERSA_RECORDER_STANDIN_TURN_MS)) || DEADLINE.turn;
 
 // The variables `probe`'s process gets, matched without regard to case. On
 // Windows, Node's start of a process copies a further few from this one
@@ -607,7 +619,7 @@ export function cleanRefusal(result, id) {
 // sent it: what the guard read from it, cut to fit one screen. Terminal only;
 // a stopped run writes nothing.
 const CUT = 160;
-const cut = (line) => (line.length > CUT ? `${line.slice(0, CUT - 1)}…` : line);
+const cut = (line, at = CUT) => (line.length > at ? `${line.slice(0, at - 1)}…` : line);
 // JSON's quoting, so a control character the server sent prints escaped.
 const shown = (value) => (value === undefined ? "none" : JSON.stringify(value));
 const firstOf = (list, n) => (list.length > n ? [...list.slice(0, n), `and ${list.length - n} more`] : list).join(", ");
@@ -634,7 +646,7 @@ export function describeCall(toolCall) {
     ...(commands.length ? commands : [`its command: none found at ${COMMAND_KEYS.map((key) => `rawInput.${key}`).join(" or ")}`]),
     `rawInput's keys: ${keys}`,
     `paths read from it: ${firstOf(paths.map(shown), 5) || "none"}`,
-  ].map(cut);
+  ].map((line) => cut(line));
 }
 // The tool call a refused message carries: a permission request's, or a
 // tool call update's.
@@ -650,6 +662,51 @@ export function stepLine(steps, i) {
   const said = Array.isArray(s.text) ? s.text.find((b) => b.type === "text")?.text : s.text;
   const what = said !== undefined ? shown(said) : (s.method ?? s.update ?? s.request ?? (s.setting && `${s.setting} ${s.pick}`));
   return cut(`during step ${i + 1} of ${steps.length}: ${s.step}${what ? ` ${what}` : ""}`);
+}
+
+// What had arrived from `server` when a deadline passed, for the person at
+// the terminal: its lines since the step began by kind, its requests still
+// unanswered, its last lines and its stderr's. Redacted as a written file
+// is. Terminal only; a stopped run writes nothing.
+const DETAIL_CUT = 500;
+function arrived(run, server) {
+  const tiers = tierValues(run.lines.map((l) => l.message));
+  // Redacted before anything is cut, so a cut never leaves part of a name.
+  const clean = (value) => scrubUserName(redact(replaceAll(String(value), tiers)));
+  const quoted = (value) => (value === undefined || value === null ? "none" : JSON.stringify(clean(value)));
+  const word = (value) => quoted(value).replace(/^"|"$/g, "");
+  const of = (from) => run.lines.filter((l) => l.process === server.n && l.from === from);
+  // The client's answers by the server's ids, and its requests' methods by
+  // its own.
+  const answers = new Map(of("client").filter((l) => l.message.method === undefined).map((l) => [l.message.id, l.message]));
+  const asked = new Map(of("client").filter((l) => l.message.method !== undefined && l.message.id !== undefined).map((l) => [l.message.id, l.message.method]));
+  const kind = (m) => {
+    if (typeof m !== "object" || m === null) return "a line that is not JSON";
+    if (m.method === "session/update") return `session/update ${word(m.params?.update?.sessionUpdate)}`;
+    return m.method === undefined ? `answer to ${asked.get(m.id) ?? "no request of the recorder's"}` : word(m.method);
+  };
+  const describe = (m) => {
+    const update = m?.method === "session/update" ? m.params?.update : undefined;
+    if (/^tool_call/.test(update?.sessionUpdate)) return `${kind(m)}: title ${quoted(update.title)}, kind ${quoted(update.kind)}, status ${quoted(update.status)}`;
+    if (/_chunk$/.test(update?.sessionUpdate)) return `${kind(m)}: ${JSON.stringify(clean(update.content?.text ?? "").slice(0, 80))}`;
+    if (m?.method === "session/request_permission") {
+      const outcome = answers.get(m.id)?.result?.outcome;
+      const how = outcome ? `answered ${word((m.params?.options ?? []).find((o) => o.optionId === outcome.optionId)?.kind ?? outcome.outcome)}` : "not answered";
+      return `${kind(m)}: tool call ${quoted(m.params?.toolCall?.title)}, ${how}`;
+    }
+    return kind(m);
+  };
+  const counts = new Map();
+  const since = run.lines.slice(run.mark).filter((l) => l.process === server.n && l.from === "server");
+  for (const l of since) counts.set(kind(l.message), (counts.get(kind(l.message)) ?? 0) + 1);
+  const open = of("server").filter((l) => l.message?.method !== undefined && l.message.id !== undefined && !answers.has(l.message.id));
+  return [
+    since.length ? `the server sent ${since.length} lines since this step began: ${[...counts].map(([name, n]) => `${n} ${name}`).join(", ")}` : "the server sent no line since this step began",
+    `server requests not answered: ${open.map((l) => kind(l.message)).join(", ") || "none"}`,
+    "the last server lines:",
+    ...of("server").slice(-3).map((l) => `  ${describe(l.message)}`),
+    ...(server.stderr.length ? ["the last stderr lines:", ...server.stderr.slice(-5).map((l) => `  ${quoted(l.line)}`)] : ["no stderr line"]),
+  ].map((line) => cut(line, DETAIL_CUT));
 }
 
 // Why a message from the server stops the run, or null.
@@ -771,20 +828,26 @@ function startServer(run) {
     record("client", full);
     child.stdin.write(JSON.stringify(full) + "\n");
   };
-  // A request, answered with its response, or a stop after `ms`.
-  server.request = (method, params, ms = DEADLINE.response) => {
+  // A request's answer, not yet waited for.
+  server.send = (method, params) => {
     const id = server.nextId++;
     const answer = new Promise((resolve) => server.pending.set(id, { resolve, method }));
     server.write({ id, method, params });
-    return server.wait(answer, ms, `the answer to ${method}`);
+    return answer;
   };
+  // A request, answered with its response, or a stop after `ms`.
+  server.request = (method, params, ms = DEADLINE.response) => server.wait(server.send(method, params), ms, `the answer to ${method}`);
   server.notify = (method, params) => server.write({ method, params });
   // `promise`'s value, or a stop when the run is stopped, the process ends,
-  // or `ms` passes.
-  server.wait = async (promise, ms, what) => {
+  // or `ms` passes. With `mayPass`, a deadline passed answers null instead.
+  server.wait = async (promise, ms, what, { mayPass } = {}) => {
     const value = await within(Promise.race([promise, run.stopped, server.exited.then(() => null)]), ms);
     if (run.refused) throw new Stop(run.refused);
-    if (value === null || value === undefined) run.stop(server.closed ? `the server ended while the recorder waited for ${what}` : `the deadline passed waiting for ${what}`);
+    if (value === null || value === undefined) {
+      if (server.closed) run.stop(`the server ended while the recorder waited for ${what}`);
+      else if (mayPass) return null;
+      else run.stop(`the deadline passed waiting for ${what}`, arrived(run, server));
+    }
     if (run.refused) throw new Stop(run.refused);
     return value;
   };
@@ -1101,6 +1164,32 @@ async function open(run, scenario) {
 // The option kinds a permission request may offer.
 const KINDS = ["allow_once", "allow_always", "reject_once", "reject_always"];
 
+// `session/cancel`, and the protocol's answer to every permission request
+// still waiting: cancelled.
+function cancelTurn(run, server, sessionId) {
+  server.notify("session/cancel", { sessionId });
+  for (const w of run.waiting.splice(0)) answerPermission(run, w.server, w.message, "cancelled");
+}
+
+// A prompt whose silence is itself a finding: past its deadline it is
+// canceled, noted for the meta file, and the run goes on. A process that does
+// not answer the cancel either is ended, as a restart ends one.
+async function promptOrCancel(run, server, params, step) {
+  const sent = Date.now();
+  const answer = server.send("session/prompt", params);
+  const what = "the answer to session/prompt";
+  const inTime = await server.wait(answer, run.turnMs, what, { mayPass: true });
+  if (inTime) return inTime;
+  const waited = Date.now() - sent;
+  // A permission the turn still asks for is for a turn the client canceled.
+  run.answer = "cancelled";
+  cancelTurn(run, server, params.sessionId);
+  const late = await server.wait(answer, DEADLINE.cancel, what, { mayPass: true });
+  run.unanswered.push({ step, waited_ms: waited, answered_after_cancel: late !== null, stop_reason: late?.result?.stopReason ?? null });
+  if (!late) await server.end();
+  return late;
+}
+
 // Plays the scenario's steps, starting on `latest`: each goes to the
 // process its `in` names, else the latest started.
 async function play(run, latest, steps) {
@@ -1109,6 +1198,7 @@ async function play(run, latest, steps) {
   for (const [i, s] of steps.entries()) {
     run.at = stepLine(steps, i);
     run.step = i;
+    run.mark = run.lines.length;
     const skip = (why) => run.skipped.push({ step: i, ...(s.method && { method: s.method }), why });
     const server = s.in ? run.servers[s.in - 1] : latest;
     // A message of content blocks to the step's session, owed an answer, and
@@ -1125,7 +1215,7 @@ async function play(run, latest, steps) {
       // The commands a text block asks for, in backticks: the only ones a
       // permission request may run.
       for (const block of params.prompt) if (block?.type === "text") for (const [, command] of block.text.matchAll(/`([^`]+)`/g)) run.asked.add(command.trim());
-      const answer = server.request("session/prompt", params, DEADLINE.turn);
+      const answer = s.unanswered === "record" ? promptOrCancel(run, server, params, i) : server.request("session/prompt", params, run.turnMs);
       owed.add(answer);
       return answer;
     };
@@ -1205,12 +1295,7 @@ async function play(run, latest, steps) {
         await settle(run);
       }
     }
-    if (s.step === "cancel") {
-      server.notify("session/cancel", { sessionId: run.names.$SESSION });
-      // The protocol: the client answers every request still waiting with
-      // the cancelled outcome.
-      for (const w of run.waiting.splice(0)) answerPermission(run, w.server, w.message, "cancelled");
-    }
+    if (s.step === "cancel") cancelTurn(run, server, run.names.$SESSION);
     if (s.step === "turns") {
       await Promise.all([...owed]);
       owed.clear();
@@ -1341,6 +1426,11 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     skipped: [],
     // The permission requests the guard refused and the run denied.
     denied: [],
+    // The marked prompts canceled for want of an answer.
+    unanswered: [],
+    turnMs: turnDeadline(agy),
+    // Where the lines of the step under way begin.
+    mark: 0,
     waiting: [],
     creating: false,
     unclaimed: [],
@@ -1398,6 +1488,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     model: run.model ?? null,
     skipped: run.skipped,
     denied: run.denied,
+    unanswered: run.unanswered,
     client_capabilities: run.clientCapabilities,
     tool_servers: run.toolServers,
     env: scenario.minimalEnv ? "minimal" : "inherited",
