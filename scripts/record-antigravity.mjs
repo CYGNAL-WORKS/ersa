@@ -57,7 +57,10 @@
 // Beside `acp` it starts only `--version`, `login --status` and `conversations
 // clean` with `--dry-run` or `--yes` and the whole id of one session the run
 // made (guardCommand); the real deletion only when the dry run shows that
-// conversation alone (cleanRefusal). Each needs the owner's word.
+// conversation alone (cleanRefusal). Each needs the owner's word. What
+// `clean` printed is written only when it shows no other conversation, whose
+// title is the person's prompt: a dry run that is refused goes to the terminal
+// alone.
 // Every stop names on the terminal the step in play (stepLine); a prompt
 // sent without waiting for it may run on into later steps, and be what
 // caused it or a denial. A stop on a tool call also names the call, as the
@@ -583,15 +586,20 @@ export function guardCommand(args, run) {
   return null;
 }
 
+// What `clean` printed, without colour codes, and the ids in it.
+const printed = (result) => stripVTControlCharacters(`${result.stdout}\n${result.stderr}`);
+const showsOther = (result, id) => (printed(result).match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? []).some((other) => other !== id);
+// A command's result without what it printed.
+const unprinted = ({ stdout: _stdout, stderr: _stderr, ...result }) => result;
+
 // Why `id` may not be deleted on what the dry run `result` showed, or null:
 // it exited 0, matched one main conversation and no subagent, and every id in
 // its output is `id` (https://antigravity.google/docs/cli/conversations/).
 export function cleanRefusal(result, id) {
   if (result.exit !== 0) return `the dry run exited ${result.exit}`;
-  const shown = stripVTControlCharacters(`${result.stdout}\n${result.stderr}`);
+  const shown = printed(result);
   if (!/Matched 1 main conversation\(s\) and 0 subagent\(s\)/.test(shown)) return "the dry run did not match 1 main conversation and 0 subagents";
-  const ids = shown.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? [];
-  if (!ids.length || ids.some((other) => other !== id)) return "the dry run did not show this session's id and no other";
+  if (!shown.includes(id) || showsOther(result, id)) return "the dry run did not show this session's id and no other";
   return null;
 }
 
@@ -1217,10 +1225,15 @@ async function play(run, latest, steps) {
       for (const each of run.servers) if (!each.ended) await each.end();
       const id = resolveParams(s.session, run).params;
       const preview = await oneShot(run, ["conversations", "clean", "--dry-run", id]);
-      run.commands.push(preview);
       const why = cleanRefusal(preview, id);
-      if (why) skip(`not deleted: ${why}`);
-      else run.commands.push(await oneShot(run, ["conversations", "clean", "--yes", id]));
+      if (why) {
+        run.commands.push(unprinted(preview));
+        skip(`not deleted: ${why}`);
+        console.error(`not deleted: ${why}. What the dry run printed, which is not written:\n${printed(preview)}`);
+      } else {
+        const done = await oneShot(run, ["conversations", "clean", "--yes", id]);
+        run.commands.push(preview, showsOther(done, id) ? unprinted(done) : done);
+      }
     }
     if (run.refused) throw new Stop(run.refused);
     // A quiet wait only once nothing is under way: during a turn the server

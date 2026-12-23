@@ -646,26 +646,36 @@ test("delete-command: list, a dry run then the deletion of the run's own convers
   }
 });
 
-test("delete-command: a dry run that names a second conversation leaves the deletion unrun, and says why", async () => {
-  const t = setup();
-  try {
-    const { meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-two" });
-    assert.deepEqual(cleans(t).map(([flag]) => flag), ["--dry-run"]);
-    assert.equal(stored(t).length, 1);
-    assert.deepEqual(m.skipped.map((s) => s.why), ["not deleted: the dry run did not show this session's id and no other"]);
-  } finally {
-    t.done();
+// Another conversation's id and title, which its prompt made, are never
+// written.
+const assertNoOther = (files) => {
+  for (const [file, text] of Object.entries(files)) for (const s of ["0f6f107f", "f0f0f0f0", "Another conversation"]) assert.ok(!text.includes(s), `${file} carries ${s}`);
+};
+
+test("delete-command: a dry run that names a second conversation leaves the deletion unrun, says why, and writes nothing it printed", async () => {
+  for (const [misbehave, other] of [["clean-two", "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08"], ["clean-foreign", "f0f0f0f0-1111-4222-8333-444444444444"]]) {
+    const t = setup();
+    try {
+      const { r, files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: misbehave });
+      assert.deepEqual(cleans(t).map(([flag]) => flag), ["--dry-run"]);
+      assert.equal(stored(t).length, 1);
+      assert.deepEqual(m.skipped.map((s) => s.why), ["not deleted: the dry run did not show this session's id and no other"]);
+      assert.deepEqual(m.commands.map((c) => Object.keys(c)), [["args", "exit"]]);
+      assertNoOther(files);
+      // The owner sees it at the terminal.
+      assert.ok(r.stderr.includes(other), r.stderr);
+    } finally {
+      t.done();
+    }
   }
 });
 
-test("delete-command: a dry run naming another folder's listed session deletes nothing and writes nothing", async () => {
+test("delete-command: a deletion whose output names a second conversation is recorded without that output", async () => {
   const t = setup();
   try {
-    const r = await record(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-foreign" });
-    assert.equal(r.code, 1);
-    assert.match(r.stderr, /dropped session list entry/);
-    assert.deepEqual(cleans(t).map(([flag]) => flag), ["--dry-run"]);
-    assert.ok(!existsSync(t.out));
+    const { files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-after" });
+    assert.deepEqual(m.commands.map((c) => [c.args[2], "stdout" in c]), [["--dry-run", true], ["--yes", false]]);
+    assertNoOther(files);
   } finally {
     t.done();
   }
