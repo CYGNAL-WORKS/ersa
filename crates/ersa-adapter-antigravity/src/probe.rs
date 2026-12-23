@@ -10,6 +10,7 @@ use ersa_adapter::{
 };
 use ersa_protocol::core_api::ModelChoice;
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use tokio::time::Instant;
 
 use crate::connection::{AUTHENTICATION_REQUIRED, Connection, RequestError};
@@ -21,7 +22,7 @@ use crate::driver::{AntigravityAdapter, initialize};
 const PROBE_LIMIT: Duration = Duration::from_secs(60);
 
 /// How long the server gets to exit once its stdin is closed.
-const STOP_GRACE: Duration = Duration::from_secs(3);
+pub(crate) const STOP_GRACE: Duration = Duration::from_secs(3);
 
 /// The backend's report: signed out with no models
 /// (PROTO-ANTIGRAVITY-ACP-R23), or its models with their levels and the
@@ -35,21 +36,14 @@ pub(crate) async fn models(
         signed_out: true,
         ..ModelReport::default()
     };
-    // An empty folder of the probe's own: the CLI runs the hooks of the folder
-    // it works in, and the one Core runs in may be a project the person does
-    // not trust (ADR 0028).
-    let folder = tempfile::Builder::new()
-        .prefix("ersa-antigravity-")
-        .tempdir()
-        // Never `NotFound`, which would say that the CLI is missing.
-        .map_err(|e| io::Error::other(format!("could not make a folder for the probe: {e}")))?;
+    let folder = empty_folder()?;
     let cwd = folder.path().to_string_lossy().into_owned();
     if login_status(adapter, transport, &cwd, deadline).await?.code == Some(1) {
         return Ok(signed_out);
     }
 
     let process = adapter.spawn(transport, &["acp"], &cwd).await?;
-    let connection = Connection::open(process, Arc::new(ProbeSink), &[])?;
+    let connection = Connection::open(process, Arc::new(NoSession), &[])?;
     let report = ask(&connection, &cwd, deadline).await;
     // Before `folder` is dropped, which removes it: Windows keeps a folder
     // that a process runs in.
@@ -61,6 +55,17 @@ pub(crate) async fn models(
         }) => Ok(signed_out),
         report => Ok(report?),
     }
+}
+
+/// A new empty folder for a server that holds no session of Ersa's, removed
+/// when dropped: the CLI runs the hooks of the folder it works in, and the
+/// one Core runs in may be a project the person does not trust (ADR 0028).
+pub(crate) fn empty_folder() -> io::Result<TempDir> {
+    tempfile::Builder::new()
+        .prefix("ersa-antigravity-")
+        .tempdir()
+        // Never `NotFound`, which would say that the CLI is missing.
+        .map_err(|e| io::Error::other(format!("could not make a folder to run agy in: {e}")))
 }
 
 /// How `agy login --status` exits. What it prints names the person's
@@ -174,14 +179,15 @@ async fn read_models(
     })
 }
 
-/// The probe is no session: its lines go nowhere, its stderr to the log.
-struct ProbeSink;
+/// For a server that holds no session of Ersa's: its lines go nowhere, its
+/// stderr to the log.
+pub(crate) struct NoSession;
 
-impl AdapterSink for ProbeSink {
+impl AdapterSink for NoSession {
     fn record(&self, _dir: Direction, _line: String) {}
 
     fn stderr_line(&self, line: String) {
-        tracing::debug!(%line, "Antigravity model probe stderr");
+        tracing::debug!(%line, "agy stderr, outside a session");
     }
 
     fn process_exited(&self, _exit: io::Result<ProcessExit>) {}
