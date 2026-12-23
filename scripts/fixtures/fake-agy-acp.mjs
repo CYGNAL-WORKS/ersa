@@ -41,6 +41,7 @@
 // is made in the folder), `late-permission` (a permission request for a
 // command no prompt asked for, after a turn that left one running),
 // `no-multi` (the question that asked for several choices offers one),
+// `edit-asks` (an edit asks permission first),
 // `hooks-on-load` (SessionStart runs on a load too), `no-hooks` (none run),
 // `clean-two` (the dry run
 // shows a second conversation), `clean-foreign` (the listed foreign one),
@@ -313,7 +314,10 @@ async function prompt(id, { sessionId, prompt }) {
   if (edit) {
     const [, Target, Replacement, file] = edit;
     const Path = join(session.cwd, file);
-    update(sessionId, { sessionUpdate: "tool_call", toolCallId: "edit-file", title: `Edit ${file}`, kind: "edit", status: "completed", locations: [{ path: Path }], rawInput: { Path, Target, Replacement } });
+    const toolCall = { toolCallId: "edit-file", title: `Edit ${file}`, kind: "edit", locations: [{ path: Path }], rawInput: { Path, Target, Replacement } };
+    // Unasked, as a write is in the default mode; `edit-asks` asks first.
+    update(sessionId, { sessionUpdate: "tool_call", ...toolCall, status: MISBEHAVE === "edit-asks" ? "pending" : "completed" });
+    if (MISBEHAVE === "edit-asks") await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
   }
   if (MISBEHAVE === "outside-edit") {
     const target = outside("/C:/Users/pat.owner/.ssh/id_rsa");
