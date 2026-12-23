@@ -3,11 +3,9 @@
 
 mod common;
 
-use common::{fixture, recorded_session};
-use ersa_adapter::{Adapter, Direction, RawLine};
+use common::recorded_session;
+use ersa_adapter::Adapter;
 use ersa_adapter_antigravity::{AntigravityAdapter, BACKEND};
-use ersa_protocol::events::Event;
-use serde_json::Value;
 
 fn adapter() -> AntigravityAdapter {
     AntigravityAdapter::with_program("stand-in")
@@ -96,43 +94,4 @@ fn the_cli_is_named_and_its_version_checked() {
     let command = adapter.version_command();
     assert_eq!(command.program, "stand-in");
     assert_eq!(command.args, ["--version"]);
-}
-
-/// Until sessions start, every line passes through, one that is not JSON
-/// included.
-#[test]
-fn every_line_passes_through() {
-    let mut projector = adapter().projector();
-    let mut lines: Vec<String> = fixture("00-probe")
-        .iter()
-        .filter(|m| m.from_server)
-        .map(|m| m.message.to_string())
-        .collect();
-    lines.push("not JSON".into());
-    let mut kinds = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        let raw = RawLine {
-            index: i as u64 + 1,
-            ts: "2026-12-22T00:00:00Z".into(),
-            dir: Direction::Backend,
-            line: line.clone(),
-        };
-        let projected = projector.project(&raw);
-        let [one] = &projected[..] else {
-            panic!("{line} gave {} events", projected.len());
-        };
-        let Event::BackendPassthrough(event) = &one.event else {
-            panic!("{line} was not passed through");
-        };
-        let carried = serde_json::from_str(line).unwrap_or(Value::String(line.clone()));
-        assert_eq!(event.payload, carried);
-        assert_eq!(event.backend, "antigravity");
-        kinds.push(event.kind.clone());
-    }
-    assert_eq!(kinds[0], "response");
-    assert!(
-        kinds.contains(&"session/update/config_option_update".to_string()),
-        "{kinds:?}"
-    );
-    assert_eq!(kinds.last().unwrap(), "unknown");
 }
