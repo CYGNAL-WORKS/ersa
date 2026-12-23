@@ -255,8 +255,6 @@ async function prompt(id, { sessionId, prompt }) {
   }
   const turn = { id };
   turns.set(sessionId, turn);
-  // Named during its first turn, as agy 1.5.31 did.
-  if (!session.title) update(sessionId, { sessionUpdate: "session_info_update", title: text.slice(0, 30) });
   const end = (stopReason) => {
     if (turns.get(sessionId) === turn) turns.delete(sessionId);
     if (!turn.steered) send({ id, result: { stopReason } });
@@ -428,6 +426,8 @@ async function prompt(id, { sessionId, prompt }) {
     }
     return end(turn.cancelled ? "cancelled" : "end_turn");
   }
+  // A new session is named just before the reply, as in most recordings.
+  if (!session.title) update(sessionId, { sessionUpdate: "session_info_update", title: text.slice(0, 30) });
   chunk(sessionId, /done/i.test(text) ? "done" : MISBEHAVE === "foreign-echo" ? `hello, as in ${FOREIGN.title}` : "hello");
   update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
