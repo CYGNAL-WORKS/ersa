@@ -869,6 +869,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ersa-adapter-antigravity"
+version = "0.1.0"
+dependencies = [
+ "ersa-adapter",
+ "ersa-core",
+ "ersa-protocol",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "ersa-adapter-claude"
 version = "0.1.0"
 dependencies = [
@@ -893,6 +908,7 @@ name = "ersa-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "ersa-adapter-antigravity",
  "ersa-adapter-claude",
  "ersa-core",
  "serde_json",

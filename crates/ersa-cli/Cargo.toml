@@ -13,14 +13,17 @@ repository.workspace = true
 name = "ersa-core"
 path = "src/main.rs"
 
-# One feature per adapter, each on by default: building without one leaves
-# its backend out, and its sessions dormant (ADR 0031).
+# One feature per adapter: building without one leaves its backend out, and
+# its sessions dormant (ADR 0031). Each is on by default but `antigravity`,
+# which can't run a session yet; issue #1059 turns it on.
 [features]
 default = ["claude-code"]
+antigravity = ["dep:ersa-adapter-antigravity"]
 claude-code = ["dep:ersa-adapter-claude"]
 
 [dependencies]
 clap.workspace = true
+ersa-adapter-antigravity = { path = "../ersa-adapter-antigravity", optional = true }
 ersa-adapter-claude = { path = "../ersa-adapter-claude", optional = true }
 ersa-core = { path = "../ersa-core" }
 # The replay server's private, throwaway data directory.
