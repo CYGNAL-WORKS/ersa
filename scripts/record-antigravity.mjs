@@ -59,8 +59,8 @@
 // made (guardCommand); the real deletion only when the dry run shows that
 // conversation alone (cleanRefusal). Each needs the owner's word. What
 // `clean` printed is written only when it shows no other conversation, whose
-// title is the person's prompt: a dry run that is refused goes to the terminal
-// alone.
+// title is the person's prompt. What is not written, and a deletion that
+// failed, the terminal and the meta file's skipped entries say.
 // Every stop names on the terminal the step in play (stepLine); a prompt
 // sent without waiting for it may run on into later steps, and be what
 // caused it or a denial. A stop on a tool call also names the call, as the
@@ -1225,14 +1225,21 @@ async function play(run, latest, steps) {
       for (const each of run.servers) if (!each.ended) await each.end();
       const id = resolveParams(s.session, run).params;
       const preview = await oneShot(run, ["conversations", "clean", "--dry-run", id]);
+      // What the owner has to know of: noted, and shown to him at the terminal.
+      const report = (why, result) => {
+        skip(why);
+        console.error(`${why}. It printed:\n${printed(result)}`);
+      };
       const why = cleanRefusal(preview, id);
       if (why) {
         run.commands.push(unprinted(preview));
-        skip(`not deleted: ${why}`);
-        console.error(`not deleted: ${why}. What the dry run printed, which is not written:\n${printed(preview)}`);
+        report(`not deleted: ${why}`, preview);
       } else {
         const done = await oneShot(run, ["conversations", "clean", "--yes", id]);
-        run.commands.push(preview, showsOther(done, id) ? unprinted(done) : done);
+        const other = showsOther(done, id);
+        run.commands.push(preview, other ? unprinted(done) : done);
+        if (other) report("the deletion's output named another conversation, so it is not written: check your Antigravity session list", done);
+        else if (done.exit !== 0) report(`the deletion exited ${done.exit}`, done);
       }
     }
     if (run.refused) throw new Stop(run.refused);
