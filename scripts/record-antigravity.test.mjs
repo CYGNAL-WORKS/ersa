@@ -1647,6 +1647,22 @@ for (const [misbehave, answered] of [["never-answers", true], ["never-answers-ca
   });
 }
 
+test("a process that does not answer the cancel is ended before the next step", async () => {
+  SCENARIOS.ends = { steps: [{ step: "prompt", text: "Reply with only the word hello.", unanswered: "record", wait: true }, { step: "start" }] };
+  const t = setup();
+  try {
+    const result = await inProcess(t, "ends", silent("hello", "never-answers-cancel-ignored"));
+    assert.ok(!result.refused, result.refused);
+    const log = fakeLog(t);
+    const [first, second] = log.filter((e) => e.start);
+    const ended = log.findIndex((e) => e.ended === first.pid);
+    assert.ok(ended !== -1 && ended < log.indexOf(second), JSON.stringify(log.map((e) => e.ended ?? e.method ?? (e.start && "start"))));
+  } finally {
+    delete SCENARIOS.ends;
+    t.done();
+  }
+});
+
 test("a canceled long command: a request after the cancel is answered cancelled, and the recording is held open after it", async () => {
   const { steps } = SCENARIOS["edit-and-long-command"];
   SCENARIOS.shortened = { ...SCENARIOS["edit-and-long-command"], steps: [...steps.slice(0, -1), { step: "wait", ms: 200 }] };
