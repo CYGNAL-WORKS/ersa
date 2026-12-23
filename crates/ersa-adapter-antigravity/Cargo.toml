@@ -1,0 +1,32 @@
+[package]
+name = "ersa-adapter-antigravity"
+description = "The Antigravity adapter: drives the Antigravity CLI through its Agent Client Protocol server."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+ersa-adapter = { path = "../ersa-adapter" }
+ersa-protocol = { path = "../ersa-protocol" }
+serde_json.workspace = true
+# The empty folder the model probe opens its session in.
+tempfile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# The fake transport, for the stand-in servers.
+ersa-adapter = { path = "../ersa-adapter", features = ["test-support"] }
+# Core and its socket test harness, for tests/through_core/.
+ersa-core = { path = "../ersa-core", features = ["test-support"] }
+ersa-protocol = { path = "../ersa-protocol", features = ["schema-validation"] }
+# Core's harness is included as a file, and names these two.
+rusqlite.workspace = true
+tracing-subscriber.workspace = true
+# A paused clock, so the probe's 60-second limit is tested without waiting.
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

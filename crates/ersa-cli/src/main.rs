@@ -19,6 +19,8 @@ fn registered_adapters() -> Vec<Arc<dyn Adapter>> {
     vec![
         #[cfg(feature = "claude-code")]
         Arc::new(ersa_adapter_claude::ClaudeAdapter::new()),
+        #[cfg(feature = "antigravity")]
+        Arc::new(ersa_adapter_antigravity::AntigravityAdapter::new()),
     ]
 }
 
@@ -331,6 +333,22 @@ mod tests {
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    /// Antigravity is listed only in a build that asks for it, and after
+    /// Claude Code, which stays a new session's default backend.
+    #[test]
+    fn each_adapter_is_registered_with_its_feature() {
+        let adapters = registered_adapters();
+        let registered: Vec<&str> = adapters.iter().map(|a| a.backend()).collect();
+        let built: Vec<&str> = [
+            ("claude-code", cfg!(feature = "claude-code")),
+            ("antigravity", cfg!(feature = "antigravity")),
+        ]
+        .into_iter()
+        .filter_map(|(name, built)| built.then_some(name))
+        .collect();
+        assert_eq!(registered, built);
     }
 
     #[test]
