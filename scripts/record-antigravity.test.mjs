@@ -17,7 +17,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
-import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stepLine, stopFindings } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stepLine, stopFindings, turnDeadline } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -1597,3 +1597,138 @@ test("a question's answer fits its form: the scripted choice, else a first optio
   assert.deepEqual(answerQuestion(form({ sure: { type: "boolean" }, n: { type: "integer" }, why: { type: "string" } }), "red"), { action: "accept", content: { sure: true, n: 1, why: "red" } });
   assert.deepEqual(answerQuestion({ mode: "url", url: "https://example.com", message: "?" }, "red"), { action: "decline" });
 });
+
+// ---- A prompt that is never answered
+
+// The stand-in that never answers the prompt holding `word`, with the
+// recorder's deadline for a prompt shortened: long enough for every other one.
+const TURN_MS = 4000;
+const silent = (word, misbehave = "never-answers") => ({ FAKE_AGY_MISBEHAVE: misbehave, FAKE_AGY_UNANSWERED_WORD: word, ERSA_RECORDER_STANDIN_TURN_MS: String(TURN_MS) });
+const outcomes = (t) => fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId ?? e.result.outcome.outcome);
+
+test("a prompt's deadline is 180 s, and only a stand-in's run takes a shorter one", () => {
+  const env = { ERSA_RECORDER_STANDIN_TURN_MS: "50" };
+  assert.equal(turnDeadline("agy", env), 180_000);
+  assert.equal(turnDeadline("C:\\agy\\agy.exe", env), 180_000);
+  assert.equal(turnDeadline(FAKE, env), 50);
+  assert.equal(turnDeadline(FAKE, {}), 180_000);
+});
+
+test("two prompts record a silence: resume-and-fork's question and edit-and-long-command's long command", () => {
+  const marked = Object.entries(SCENARIOS).flatMap(([name, { steps }]) => steps.filter((s) => s.unanswered !== undefined).map((s) => [name, s.unanswered, s.text.slice(0, 21)]));
+  assert.deepEqual(marked, [
+    ["resume-and-fork", "record", "Which word did I ask "],
+    ["edit-and-long-command", "record", "Run the shell command"],
+  ]);
+  assert.match(SCENARIOS["edit-and-long-command"].steps[1].text, /in the background/);
+});
+
+for (const [misbehave, answered] of [["never-answers", true], ["never-answers-cancel-ignored", false]]) {
+  test(`${misbehave}: the marked prompt is canceled after its deadline, noted in the meta file, and the run goes on`, async () => {
+    const t = setup();
+    try {
+      const { ls, meta: m } = await recorded(t, "resume-and-fork", silent("Which word", misbehave));
+      const [{ waited_ms, ...noted }, ...more] = m.unanswered;
+      assert.deepEqual([noted, more], [{ step: 3, answered_after_cancel: answered, stop_reason: answered ? "cancelled" : null }, []]);
+      assert.ok(waited_ms >= TURN_MS - 100 && waited_ms < TURN_MS + 10_000, String(waited_ms));
+      const cancel = ls.find((l) => l.message.method === "session/cancel");
+      assert.equal(cancel.process, 2);
+      assert.equal(cancel.message.params.sessionId, sent(ls, 1).find((x) => x.method === "session/prompt").params.sessionId);
+      // What the server sent is recorded, and the steps after it ran.
+      assert.ok(ls.some((l) => l.process === 2 && /Still looking/.test(l.message.params?.update?.content?.text)));
+      assert.ok(sent(ls, 3).some((x) => x.method === "session/prompt"));
+      // The wait after the cancel is 15 s, then the process is ended.
+      const gap = ls.find((l) => l.process === 3).t - cancel.t;
+      if (!answered) assert.ok(gap >= 14_900, String(gap));
+      else assert.ok(gap < 14_900, String(gap));
+    } finally {
+      t.done();
+    }
+  });
+}
+
+test("a process that does not answer the cancel is ended before the next step", async () => {
+  SCENARIOS.ends = { steps: [{ step: "prompt", text: "Reply with only the word hello.", unanswered: "record", wait: true }, { step: "start" }] };
+  const t = setup();
+  try {
+    const result = await inProcess(t, "ends", silent("hello", "never-answers-cancel-ignored"));
+    assert.ok(!result.refused, result.refused);
+    const log = fakeLog(t);
+    const [first, second] = log.filter((e) => e.start);
+    const ended = log.findIndex((e) => e.ended === first.pid);
+    assert.ok(ended !== -1 && ended < log.indexOf(second), JSON.stringify(log.map((e) => e.ended ?? e.method ?? (e.start && "start"))));
+  } finally {
+    delete SCENARIOS.ends;
+    t.done();
+  }
+});
+
+test("a canceled long command: a request before the turn ends is answered cancelled, one after it as the step says", async () => {
+  const { steps } = SCENARIOS["edit-and-long-command"];
+  SCENARIOS.shortened = { ...SCENARIOS["edit-and-long-command"], steps: [...steps.slice(0, -1), { step: "wait", ms: 1500 }] };
+  const t = setup();
+  try {
+    const result = await inProcess(t, "shortened", silent("in the background"));
+    assert.ok(!result.refused, result.refused);
+    const m = meta(written(t), "00-shortened");
+    assert.deepEqual(m.unanswered.map((u) => [u.step, u.answered_after_cancel, u.stop_reason]), [[1, true, "cancelled"]]);
+    assert.deepEqual(outcomes(t), ["once", "cancelled", "once"]);
+  } finally {
+    delete SCENARIOS.shortened;
+    t.done();
+  }
+});
+
+test("an unmarked prompt past its deadline stops, writes nothing, and says what had arrived, redacted", async () => {
+  const t = setup();
+  try {
+    const r = await record(t, "turn-and-controls", silent("note.txt"));
+    assert.equal(r.code, 1, r.stdout);
+    assert.deepEqual(written(t), {});
+    const said = r.stderr.split(/\r?\n/);
+    assert.equal(said[0], "stopped, nothing written: the deadline passed waiting for the answer to session/prompt");
+    assert.match(said[1], /^ {2}during step 1 of 6: prompt /);
+    assert.deepEqual(said.slice(2, 6), [
+      "  the server sent 4 lines since this step began: 1 session/update tool_call, 1 session/request_permission, 1 session/update tool_call_update, 1 session/update agent_message_chunk",
+      "  server requests not answered: none",
+      "  the last server lines:",
+      '    session/request_permission: tool call "echo ersa", answered allow_once',
+    ]);
+    assert.equal(said[6], '    session/update tool_call_update: title none, kind none, status "in_progress"');
+    const chunk = /^ {4}session\/update agent_message_chunk: (".*")$/.exec(said[7]);
+    assert.ok(chunk, said[7]);
+    const text = JSON.parse(chunk[1]);
+    assert.equal(text.length, 80);
+    assert.ok(text.startsWith("Still looking through C:/Users/user\\notes for user@example.com, and then x"), text);
+    assert.equal(said[8], "  the last stderr lines:");
+    assert.deepEqual(said.slice(9, 13), ['    "stuck 2"', '    "stuck 3"', '    "stuck 4"', '    "stuck 5"']);
+    assert.match(said[13], /^ {4}"waiting as .* for user@example\.com \(Example Tier\) in C:\/Users\/user\\\\notes"$/);
+    assert.deepEqual(said.slice(14), [""]);
+    for (const secret of [...PRIVATE, ...(userInfo().username.length >= 3 ? [`as ${userInfo().username} `] : [])]) assert.ok(!r.stderr.includes(secret), secret);
+  } finally {
+    t.done();
+  }
+});
+
+test("a deadline's detail names a permission request left unanswered", async () => {
+  SCENARIOS.asks = { steps: [{ step: "prompt", text: "Run the shell command `echo waits`.", answer: "none", wait: true }] };
+  const t = setup();
+  try {
+    const result = await inProcess(t, "asks", { ERSA_RECORDER_STANDIN_TURN_MS: String(TURN_MS) });
+    assert.equal(result.refused, "the deadline passed waiting for the answer to session/prompt");
+    assert.deepEqual(result.findings.slice(1), [
+      "the server sent 2 lines since this step began: 1 session/update tool_call, 1 session/request_permission",
+      "server requests not answered: session/request_permission",
+      "the last server lines:",
+      // The last line of the opening.
+      "  answer to session/set_config_option",
+      '  session/update tool_call: title "echo waits", kind "execute", status "pending"',
+      '  session/request_permission: tool call "echo waits", not answered',
+      "no stderr line",
+    ]);
+  } finally {
+    delete SCENARIOS.asks;
+    t.done();
+  }
+});
+
