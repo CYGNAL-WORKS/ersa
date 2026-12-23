@@ -1,0 +1,72 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"435ceebb-638a-43ce-a26a-ee56a54e51c2","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-gmvLI7","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"Count from 1 to 40, one number per line, with a short word after each number.","type":"user.message"}}
+{"raw":15,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball","type":"assistant.text"}}
+{"raw":16,"event":{"origin":"human","text":"Stop counting now and reply with only the word done.","type":"user.message"}}
+{"raw":17,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":19,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite","type":"assistant.text"}}
+{"raw":20,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite\n12 leaf\n13 moon\n14 nest\n15 owl\n16 pear\n17 queen","type":"assistant.text"}}
+{"raw":21,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite\n12 leaf\n13 moon\n14 nest\n15 owl\n16 pear\n17 queen\n18 rain\n19 sun\n20 tree\n21 urn\n22 van\n23 wolf\n24","type":"assistant.text"}}
+{"raw":22,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite\n12 leaf\n13 moon\n14 nest\n15 owl\n16 pear\n17 queen\n18 rain\n19 sun\n20 tree\n21 urn\n22 van\n23 wolf\n24 xray\n25 yarn\n26 zebra\n27 ant\n28 bear\n29 cow\n30 duck\n31","type":"assistant.text"}}
+{"raw":23,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite\n12 leaf\n13 moon\n14 nest\n15 owl\n16 pear\n17 queen\n18 rain\n19 sun\n20 tree\n21 urn\n22 van\n23 wolf\n24 xray\n25 yarn\n26 zebra\n27 ant\n28 bear\n29 cow\n30 duck\n31 elk\n32 frog\n33 grape\n34 hill\n35 ink\n36 jar\n37 key\n38","type":"assistant.text"}}
+{"raw":24,"message_id":"step-1","event":{"block_id":"block-15","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite\n12 leaf\n13 moon\n14 nest\n15 owl\n16 pear\n17 queen\n18 rain\n19 sun\n20 tree\n21 urn\n22 van\n23 wolf\n24 xray\n25 yarn\n26 zebra\n27 ant\n28 bear\n29 cow\n30 duck\n31 elk\n32 frog\n33 grape\n34 hill\n35 ink\n36 jar\n37 key\n38 lamp\n39 map\n40 nut","type":"assistant.text"}}
+{"raw":25,"event":{"context_tokens":10544,"context_window":1048576,"turn_output_tokens":192,"type":"usage.updated"}}
+{"raw":26,"message_id":"step-1","event":{"block_id":"block-15","final":true,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9 ice\n10 jam\n11 kite\n12 leaf\n13 moon\n14 nest\n15 owl\n16 pear\n17 queen\n18 rain\n19 sun\n20 tree\n21 urn\n22 van\n23 wolf\n24 xray\n25 yarn\n26 zebra\n27 ant\n28 bear\n29 cow\n30 duck\n31 elk\n32 frog\n33 grape\n34 hill\n35 ink\n36 jar\n37 key\n38 lamp\n39 map\n40 nut","type":"assistant.text"}}
+{"raw":26,"message_id":"step-3","event":{"block_id":"block-26","final":false,"text":"\n\ndone","type":"assistant.text"}}
+{"raw":27,"event":{"context_tokens":10653,"context_window":1048576,"turn_output_tokens":219,"type":"usage.updated"}}
+{"raw":28,"message_id":"step-3","event":{"block_id":"block-26","final":true,"text":"\n\ndone","type":"assistant.text"}}
+{"raw":28,"event":{"duration_ms":3265,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":28,"event":{"state":"idle","type":"session.state"}}
+{"raw":29,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":29,"event":{"state":"running","type":"session.state"}}
+{"raw":29,"event":{"origin":"human","text":"Run the shell command `echo cancelled` and tell me what it printed.","type":"user.message"}}
+{"raw":30,"event":{"context_tokens":10807,"context_window":1048576,"turn_output_tokens":68,"type":"usage.updated"}}
+{"raw":31,"event":{"backend":"antigravity","kind":"session/update/tool_call","type":"backend.passthrough"}}
+{"raw":32,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":33,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
+{"raw":34,"event":{"backend":"antigravity","kind":"session/cancel","type":"backend.passthrough"}}
+{"raw":35,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":36,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":37,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":38,"event":{"duration_ms":1225,"is_error":false,"outcome":"interrupted","turn":2,"type":"turn.completed"}}
+{"raw":38,"event":{"state":"idle","type":"session.state"}}
+{"raw":39,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
+{"raw":39,"event":{"state":"running","type":"session.state"}}
+{"raw":39,"event":{"origin":"human","text":"Reply with only the word hello.","type":"user.message"}}
+{"raw":40,"message_id":"step-8","event":{"block_id":"block-40","final":false,"text":"hello","type":"assistant.text"}}
+{"raw":41,"event":{"context_tokens":10929,"context_window":1048576,"turn_output_tokens":23,"type":"usage.updated"}}
+{"raw":42,"message_id":"step-8","event":{"block_id":"block-40","final":true,"text":"hello","type":"assistant.text"}}
+{"raw":42,"event":{"duration_ms":1298,"is_error":false,"outcome":"success","turn":3,"type":"turn.completed"}}
+{"raw":42,"event":{"state":"idle","type":"session.state"}}
+{"raw":43,"event":{"trigger":"user","turn":4,"type":"turn.started"}}
+{"raw":43,"event":{"state":"running","type":"session.state"}}
+{"raw":43,"event":{"origin":"human","text":"Count from 1 to 40, one number per line, with a short word after each number.","type":"user.message"}}
+{"raw":44,"message_id":"step-10","event":{"block_id":"block-44","final":false,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9","type":"assistant.text"}}
+{"raw":45,"event":{"backend":"antigravity","kind":"session/cancel","type":"backend.passthrough"}}
+{"raw":46,"event":{"context_tokens":11073,"context_window":1048576,"turn_output_tokens":51,"type":"usage.updated"}}
+{"raw":47,"message_id":"step-10","event":{"block_id":"block-44","final":true,"text":"1 apple\n2 ball\n3 cat\n4 dog\n5 egg\n6 fish\n7 goat\n8 hat\n9","type":"assistant.text"}}
+{"raw":47,"event":{"duration_ms":1280,"is_error":false,"outcome":"interrupted","turn":4,"type":"turn.completed"}}
+{"raw":47,"event":{"state":"idle","type":"session.state"}}
+{"raw":48,"event":{"trigger":"user","turn":5,"type":"turn.started"}}
+{"raw":48,"event":{"state":"running","type":"session.state"}}
+{"raw":48,"event":{"origin":"human","text":"Reply with only the word hello.","type":"user.message"}}
+{"raw":49,"message_id":"step-12","event":{"block_id":"block-49","final":false,"text":"hello","type":"assistant.text"}}
+{"raw":50,"event":{"context_tokens":11110,"context_window":1048576,"turn_output_tokens":24,"type":"usage.updated"}}
+{"raw":51,"message_id":"step-12","event":{"block_id":"block-49","final":true,"text":"hello","type":"assistant.text"}}
+{"raw":51,"event":{"duration_ms":1172,"is_error":false,"outcome":"success","turn":5,"type":"turn.completed"}}
+{"raw":51,"event":{"state":"idle","type":"session.state"}}

@@ -1004,6 +1004,9 @@ pub enum AdapterError {
     /// The backend said something the adapter did not expect, such as a
     /// failed handshake.
     Protocol(String),
+    /// The session could not be started, for a reason in words a person
+    /// reads: Core shows them after its own words for a failed start.
+    NotStarted(String),
     /// The session's backend process is no longer running.
     NotRunning,
     /// `decide_permission` or `answer_question` named a request the backend
@@ -1018,6 +1021,7 @@ impl fmt::Display for AdapterError {
         match self {
             AdapterError::Io(e) => write!(f, "transport error: {e}"),
             AdapterError::Protocol(detail) => write!(f, "protocol error: {detail}"),
+            AdapterError::NotStarted(reason) => f.write_str(reason),
             AdapterError::NotRunning => write!(f, "the backend is not running"),
             AdapterError::UnknownRequest(id) => write!(f, "no pending request with id {id}"),
         }

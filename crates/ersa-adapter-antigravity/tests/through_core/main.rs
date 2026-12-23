@@ -9,6 +9,8 @@
 #[path = "../../../ersa-core/tests/support/mod.rs"]
 mod support;
 
+mod session;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
