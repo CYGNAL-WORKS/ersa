@@ -185,6 +185,16 @@ impl Connection {
         }
     }
 
+    /// Sends a request whose answer nobody here waits for: it reaches the
+    /// sink, as every line does, and the projector reads it. Returns once the
+    /// request is written.
+    pub async fn post(&self, method: &str, params: Value) -> Result<(), AdapterError> {
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
+        self.shared
+            .write(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+            .await
+    }
+
     /// Sends a notification, which the server does not answer.
     pub async fn notify(&self, method: &str, params: Value) -> Result<(), AdapterError> {
         self.shared

@@ -1,0 +1,729 @@
+//! The projection of a session's raw lines (PROTO-ANTIGRAVITY-ACP, A turn):
+//! recordings against golden files, and hand-written logs for what no
+//! recording shows.
+//!
+//! When a change to the projection is intended, rewrite the golden files with
+//! `ERSA_BLESS=1 cargo test -p ersa-adapter-antigravity --test projection` and
+//! review the diff like code (PROTO-AGENT-EVENTS, Conformance).
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::{Recorded, fixture};
+use ersa_adapter::Direction::{Backend, Host};
+use ersa_adapter::{Adapter, Direction, Projected, Projector, RawLine};
+use ersa_adapter_antigravity::AntigravityAdapter;
+use ersa_protocol::schema::validate_event;
+use serde_json::{Value, json};
+use time::format_description::well_known::Rfc3339;
+use time::{Duration, OffsetDateTime};
+
+/// A log of one session: each line's direction, its time in milliseconds,
+/// and its message.
+type Log = Vec<(Direction, u64, Value)>;
+
+/// Projects `log` as Core does, and checks every event against the schema.
+/// Each event comes with the index of the line it came from.
+fn project_with(projector: &mut dyn Projector, log: &Log) -> Vec<(usize, Projected)> {
+    let mut out = Vec::new();
+    for (index, (dir, t, message)) in log.iter().enumerate() {
+        let ts = OffsetDateTime::UNIX_EPOCH + Duration::milliseconds(*t as i64);
+        let line = RawLine {
+            index: index as u64,
+            ts: ts.format(&Rfc3339).unwrap(),
+            dir: *dir,
+            line: message.to_string(),
+        };
+        let projected = projector.project(&line);
+        assert!(!projected.is_empty(), "line {index} projects to nothing");
+        for one in projected {
+            let event = serde_json::to_value(&one.event).unwrap();
+            validate_event(&event).unwrap_or_else(|e| panic!("line {index}: {e:?}\n{event}"));
+            if event["type"] == "backend.passthrough" {
+                assert_eq!(event["payload"], *message, "the whole line is carried");
+            }
+            out.push((index, one));
+        }
+    }
+    out
+}
+
+fn projector() -> Box<dyn Projector> {
+    AntigravityAdapter::with_program("never-run").projector()
+}
+
+/// The events of `log`, as JSON, without the lines that only pass through.
+fn events(log: &Log) -> Vec<Value> {
+    let projected = project_with(projector().as_mut(), log);
+    let events = projected.iter().map(|(_, one)| json!(one.event));
+    events
+        .filter(|event| event["type"] != "backend.passthrough")
+        .collect()
+}
+
+/// The events' types, with a state's or an outcome's value.
+fn types(events: &[Value]) -> Vec<String> {
+    let name = |event: &Value| {
+        let detail = event.get("state").or(event.get("outcome"));
+        let kind = event["type"].as_str().unwrap();
+        detail.map_or(kind.to_string(), |d| {
+            format!("{kind} {}", d.as_str().unwrap())
+        })
+    };
+    events.iter().map(name).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Recordings
+
+/// The recording's sessions as Ersa would have run them, one log for each
+/// session of each process. A process that held two, which Ersa's never do
+/// (fixture 05), gives each session the lines that name it, the answers to
+/// them, and the handshake.
+fn sessions(recording: &[Recorded]) -> Vec<Log> {
+    let mut logs = Vec::new();
+    let processes = recording.iter().map(|m| m.process).max().unwrap();
+    for process in 1..=processes {
+        let lines: Vec<&Recorded> = recording.iter().filter(|m| m.process == process).collect();
+        let answer_to = |id: &Value| {
+            let mut answers = lines.iter().filter(|m| m.message.get("method").is_none());
+            answers.find(|m| m.from_server && m.message["id"] == *id)
+        };
+        // The session a line of the client's or the server's belongs to;
+        // none for the handshake.
+        let session_of = |m: &Recorded| -> Option<String> {
+            let request = match m.message.get("method") {
+                Some(_) => m,
+                None => lines.iter().find(|r| {
+                    r.from_server != m.from_server
+                        && r.message.get("method").is_some()
+                        && r.message["id"] == m.message["id"]
+                })?,
+            };
+            let named = request.message["params"]["sessionId"].as_str();
+            let opened =
+                || answer_to(&request.message["id"])?.message["result"]["sessionId"].as_str();
+            named.or_else(opened).map(String::from)
+        };
+        let mut ids: Vec<String> = lines.iter().filter_map(|m| session_of(m)).collect();
+        let mut seen = std::collections::HashSet::new();
+        ids.retain(|id| seen.insert(id.clone()));
+        for id in ids {
+            let own = lines
+                .iter()
+                .filter(|m| session_of(m).is_none_or(|session| session == id));
+            logs.push(
+                own.map(|m| {
+                    let dir = if m.from_server { Backend } else { Host };
+                    (dir, m.t, m.message.clone())
+                })
+                .collect(),
+            );
+        }
+    }
+    logs
+}
+
+/// One JSON object per event, led by the index of its raw line. A line that
+/// passes through is given by its kind alone: `project_with` has checked
+/// that it is carried whole.
+fn render(projected: &[(usize, Projected)]) -> String {
+    let mut text = String::new();
+    for (raw, one) in projected {
+        let mut event = json!(one.event);
+        if event["type"] == "backend.passthrough" {
+            event.as_object_mut().unwrap().remove("payload");
+        }
+        let message_id = one.message_id.as_ref();
+        let message_id = message_id.map_or(String::new(), |id| {
+            format!(r#""message_id":{},"#, json!(id))
+        });
+        text.push_str(&format!(r#"{{"raw":{raw},{message_id}"event":{event}}}"#));
+        text.push('\n');
+    }
+    text
+}
+
+fn golden(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/1.5.31/{name}.events.jsonl"))
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R09
+// verifies: PROTO-ANTIGRAVITY-ACP-R10
+#[test]
+fn each_recording_projects_to_its_golden_files() {
+    let bless = std::env::var("ERSA_BLESS").is_ok_and(|v| v == "1");
+    let mut differing = Vec::new();
+    for (name, count) in [
+        ("02-open-elsewhere", 2),
+        ("04-two-processes", 2),
+        ("05-process-per-session", 2),
+        ("06-steer-and-cancel", 1),
+    ] {
+        let logs = sessions(&fixture(name));
+        assert_eq!(logs.len(), count, "{name}: a log for each session it ran");
+        for (n, log) in logs.iter().enumerate() {
+            let rendered = render(&project_with(projector().as_mut(), log));
+            let again = render(&project_with(projector().as_mut(), log));
+            assert_eq!(rendered, again, "the same log gives the same events");
+            let file = golden(&format!("{name}.{}", n + 1));
+            if bless {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(&file, &rendered).unwrap();
+            }
+            let expected = std::fs::read_to_string(&file).unwrap_or_default();
+            if expected.replace("\r\n", "\n") != rendered {
+                differing.push(file);
+            }
+        }
+    }
+    assert!(
+        differing.is_empty(),
+        "the projection differs from {differing:?}; if intended, rerun with ERSA_BLESS=1 and review the diff"
+    );
+}
+
+/// Fixture 06's first turn: a message during it, and the answer to the first
+/// prompt, end nothing.
+// verifies: PROTO-ANTIGRAVITY-ACP-R09
+// verifies: PROTO-ANTIGRAVITY-ACP-R11
+#[test]
+fn a_recorded_steered_turn_is_one_turn_and_its_text_goes_on_in_one_block() {
+    let events = events(&sessions(&fixture("06-steer-and-cancel"))[0]);
+    let end = events.iter().position(|e| e["type"] == "turn.completed");
+    let turn = &events[..=end.unwrap()];
+
+    let count = |kind: &str| turn.iter().filter(|e| e["type"] == kind).count();
+    assert_eq!(count("turn.started"), 1);
+    assert_eq!(count("user.message"), 2);
+    let text: Vec<&Value> = turn
+        .iter()
+        .filter(|e| e["type"] == "assistant.text")
+        .collect();
+    let finals: Vec<&&Value> = text.iter().filter(|e| e["final"] == true).collect();
+    assert_eq!(finals.len(), 2, "the counting, then `done`");
+    let counted = finals[0]["text"].as_str().unwrap();
+    assert!(counted.starts_with("1 apple\n2 ball\n3 cat"), "{counted}");
+    assert!(counted.ends_with("40 nut"), "{counted}");
+    assert_eq!(finals[1]["text"], "\n\ndone");
+    let of_first = text
+        .iter()
+        .filter(|e| e["block_id"] == finals[0]["block_id"]);
+    assert_eq!(of_first.count(), 8, "seven chunks and the end");
+}
+
+/// Fixture 09's second prompt: a thought and the text after it are both
+/// `step-5`.
+// verifies: PROTO-ANTIGRAVITY-ACP-R11
+#[test]
+fn a_thought_and_the_text_that_shares_its_message_id_are_two_blocks() {
+    let log = &sessions(&fixture("09-question-and-attachments"))[0];
+    let events = events(log);
+    let thinking: Vec<&Value> = events
+        .iter()
+        .filter(|e| e["type"] == "assistant.thinking")
+        .collect();
+    let [thought, ended] = thinking[..] else {
+        panic!("{thinking:?}");
+    };
+    assert_eq!(thought["final"], false);
+    let summary = thought["summary"].as_str().unwrap();
+    assert!(summary.starts_with("Reviewing the attached items"));
+    assert_eq!(ended["final"], true);
+    assert_eq!(ended["summary"], thought["summary"]);
+    assert_eq!(ended["block_id"], thought["block_id"]);
+
+    let text = events.iter().find(|e| {
+        e["type"] == "assistant.text" && e["text"].as_str().unwrap().starts_with("- [note.txt]")
+    });
+    assert_ne!(text.unwrap()["block_id"], thought["block_id"]);
+}
+
+/// Fixture 03 makes a session, loads it in a second process, and forks it
+/// there.
+// verifies: PROTO-ANTIGRAVITY-ACP-R04
+#[test]
+fn a_new_a_loaded_and_a_forked_session_each_announce_themselves_once() {
+    let recording = fixture("03-history-and-list");
+    let asked = |method: &str| {
+        common::result_of(&recording, |m| m["method"] == method)["sessionId"].clone()
+    };
+    let (new, forked) = (asked("session/new"), asked("session/fork"));
+    let mut started = Vec::new();
+    for process in [1, 2] {
+        let lines = recording.iter().filter(|m| m.process == process);
+        let log: Log = lines
+            .map(|m| {
+                let dir = if m.from_server { Backend } else { Host };
+                (dir, m.t, m.message.clone())
+            })
+            .collect();
+        let events = events(&log);
+        started.extend(
+            events
+                .into_iter()
+                .filter(|e| e["type"] == "session.started"),
+        );
+    }
+
+    let ids: Vec<&Value> = started.iter().map(|e| &e["backend_session_id"]).collect();
+    assert_eq!(ids, [&new, &new, &forked]);
+    for event in &started {
+        assert_eq!(event["backend"], "antigravity");
+        assert_eq!(event["backend_version"], "1.5.31");
+        let cwd = event["cwd"].as_str().unwrap();
+        assert!(cwd.contains("ersa-rec-"), "{cwd}");
+        let model = event["model"].as_str().unwrap();
+        assert!(model.starts_with("gemini-"), "{model}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hand-written logs
+
+fn sent(id: u64, method: &str, params: Value) -> (Direction, u64, Value) {
+    let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+    (Host, 0, message)
+}
+
+fn prompt(id: u64, text: &str) -> (Direction, u64, Value) {
+    let prompt = json!([{ "type": "text", "text": text }]);
+    sent(
+        id,
+        "session/prompt",
+        json!({ "sessionId": "s", "prompt": prompt }),
+    )
+}
+
+fn answer(id: u64, result: Value) -> (Direction, u64, Value) {
+    (
+        Backend,
+        0,
+        json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+    )
+}
+
+/// An answer that ends a turn, as the server's do.
+fn ended(id: u64, reason: &str) -> (Direction, u64, Value) {
+    let usage = json!({ "outputTokens": 1 });
+    answer(id, json!({ "stopReason": reason, "usage": usage }))
+}
+
+fn refused(id: u64, code: i64, message: &str) -> (Direction, u64, Value) {
+    let error = json!({ "code": code, "message": message });
+    (
+        Backend,
+        0,
+        json!({ "jsonrpc": "2.0", "id": id, "error": error }),
+    )
+}
+
+fn update(update: Value) -> (Direction, u64, Value) {
+    let params = json!({ "sessionId": "s", "update": update });
+    let message = json!({ "jsonrpc": "2.0", "method": "session/update", "params": params });
+    (Backend, 0, message)
+}
+
+fn chunk(kind: &str, message_id: &str, text: &str) -> (Direction, u64, Value) {
+    let content = json!({ "type": "text", "text": text });
+    update(json!({ "sessionUpdate": kind, "content": content, "messageId": message_id }))
+}
+
+fn text(message_id: &str, words: &str) -> (Direction, u64, Value) {
+    chunk("agent_message_chunk", message_id, words)
+}
+
+fn thought(message_id: &str, words: &str) -> (Direction, u64, Value) {
+    chunk("agent_thought_chunk", message_id, words)
+}
+
+/// The words events: which kind, the text so far, and whether it ended.
+fn words(events: &[Value]) -> Vec<(&str, &str, bool)> {
+    let words = events.iter().filter_map(|event| {
+        let (kind, field) = match event["type"].as_str()? {
+            "assistant.text" => ("text", "text"),
+            "assistant.thinking" => ("thinking", "summary"),
+            _ => return None,
+        };
+        Some((kind, event[field].as_str()?, event["final"].as_bool()?))
+    });
+    words.collect()
+}
+
+/// The start's own order: the handshake gives the version, the session's
+/// answer the id and the model, the request the folder.
+// verifies: PROTO-ANTIGRAVITY-ACP-R04
+#[test]
+fn session_started_joins_what_three_lines_say() {
+    let model = json!({ "id": "model", "category": "model", "currentValue": "gemini-x", "options": [{ "value": "gemini-x", "name": "X" }] });
+    let opened = json!({ "sessionId": "s", "configOptions": [model] });
+    let events = events(&vec![
+        sent(1, "initialize", json!({})),
+        answer(1, json!({ "agentInfo": { "version": "3.2.1" } })),
+        sent(2, "session/new", json!({ "cwd": "C:\\work" })),
+        answer(2, opened),
+    ]);
+
+    assert_eq!(
+        events,
+        [json!({
+            "type": "session.started",
+            "backend": "antigravity",
+            "backend_version": "3.2.1",
+            "model": "gemini-x",
+            "cwd": "C:\\work",
+            "capabilities": [],
+            "backend_session_id": "s",
+        })]
+    );
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R06
+#[test]
+fn a_request_refused_for_want_of_a_sign_in_asks_the_person_to_sign_in() {
+    let wanted = json!({
+        "type": "error",
+        "code": "authentication_failed",
+        "message": "Authentication required",
+        "recoverable": true,
+        "action": "log_in",
+    });
+    for method in ["initialize", "session/new", "session/set_mode"] {
+        let log = vec![
+            sent(1, method, json!({})),
+            refused(1, -32000, "Authentication required"),
+        ];
+        assert_eq!(events(&log), std::slice::from_ref(&wanted), "{method}");
+    }
+
+    let turn = events(&vec![
+        prompt(1, "hi"),
+        refused(1, -32000, "Authentication required"),
+    ]);
+    assert_eq!(turn[3], wanted);
+    assert_eq!(
+        types(&turn[4..]),
+        ["turn.completed error", "session.state idle"]
+    );
+}
+
+/// Only a refusal of ours that is about the sign-in says so: the start that
+/// made any other gives its reason itself.
+#[test]
+fn another_refusal_of_a_setting_passes_through() {
+    let log = vec![
+        sent(1, "session/set_mode", json!({})),
+        refused(1, -32602, "Unknown mode"),
+        // Nobody asked for this one.
+        refused(9, -32000, "Authentication required"),
+    ];
+    assert_eq!(events(&log), [] as [Value; 0]);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R09
+// verifies: PROTO-ANTIGRAVITY-ACP-R34
+#[test]
+fn a_message_starts_a_turn_and_one_sent_during_it_joins_it() {
+    let events = events(&vec![
+        prompt(1, "first"),
+        prompt(2, "second"),
+        answer(1, json!({ "stopReason": "end_turn" })),
+        ended(2, "end_turn"),
+        prompt(3, "third"),
+    ]);
+
+    assert_eq!(
+        types(&events),
+        [
+            "turn.started",
+            "session.state running",
+            "user.message",
+            "user.message",
+            "turn.completed success",
+            "session.state idle",
+            "turn.started",
+            "session.state running",
+            "user.message",
+        ]
+    );
+    let started = json!({ "type": "turn.started", "turn": 1, "trigger": "user" });
+    assert_eq!(events[0], started);
+    let message = json!({ "type": "user.message", "text": "second", "origin": "human" });
+    assert_eq!(events[3], message);
+    assert_eq!(events[6]["turn"], 2);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R10
+#[test]
+fn each_stop_reason_has_its_outcome() {
+    for (reason, outcome, is_error) in [
+        ("end_turn", "success", false),
+        ("cancelled", "interrupted", false),
+        ("max_turn_requests", "max_turns", false),
+        ("max_tokens", "error", true),
+        ("refusal", "error", true),
+        ("something_new", "error", true),
+    ] {
+        let mut log = vec![prompt(1, "hi"), ended(1, reason)];
+        log[0].1 = 1_000;
+        log[1].1 = 3_250;
+        let completed = &events(&log)[3];
+        assert_eq!(
+            *completed,
+            json!({
+                "type": "turn.completed",
+                "turn": 1,
+                "outcome": outcome,
+                "duration_ms": 2250,
+                "is_error": is_error,
+            }),
+            "{reason}"
+        );
+    }
+}
+
+/// A turn with no later message ends whatever its answer lacks.
+// verifies: PROTO-ANTIGRAVITY-ACP-R10
+#[test]
+fn an_end_without_usage_and_no_later_message_ends_the_turn() {
+    let log = vec![
+        prompt(1, "hi"),
+        answer(1, json!({ "stopReason": "end_turn" })),
+    ];
+    let completed = &events(&log)[3];
+    assert_eq!(completed["outcome"], "success");
+}
+
+/// The message was written before the end of the turn reached the adapter:
+/// the answer has `usage`, so the turn ended and the message starts the next.
+// verifies: PROTO-ANTIGRAVITY-ACP-R10
+#[test]
+fn a_message_written_just_as_a_turn_ends_starts_the_next() {
+    for reason in ["end_turn", "cancelled"] {
+        let mut log = vec![
+            prompt(1, "first"),
+            prompt(2, "second"),
+            ended(1, reason),
+            text("step-2", "hello"),
+            ended(2, "end_turn"),
+        ];
+        log[2].1 = 500;
+        log[4].1 = 800;
+        let events = events(&log);
+        let completed = events.iter().position(|e| e["type"] == "turn.completed");
+        let completed = completed.unwrap();
+        assert_eq!(events[completed]["duration_ms"], 500);
+        assert_eq!(events[completed + 1]["type"], "turn.started");
+        assert_eq!(events[completed + 1]["turn"], 2);
+        let last = &events[events.len() - 2];
+        assert_eq!(last["type"], "turn.completed");
+        assert_eq!(last["turn"], 2);
+        assert_eq!(last["duration_ms"], 300);
+    }
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R10
+// verifies: PROTO-ANTIGRAVITY-ACP-R36
+#[test]
+fn a_refused_message_says_why_and_ends_its_turn() {
+    let events = events(&vec![
+        prompt(1, "hi"),
+        refused(1, -32602, "Image too large"),
+    ]);
+
+    let why = json!({
+        "type": "error",
+        "code": "backend_error",
+        "message": "Image too large",
+        "recoverable": true,
+    });
+    assert_eq!(events[3], why);
+    assert_eq!(
+        types(&events[4..]),
+        ["turn.completed error", "session.state idle"]
+    );
+}
+
+/// The server refuses the message sent during a turn, and the turn it was to
+/// join goes on.
+// verifies: PROTO-ANTIGRAVITY-ACP-R37
+#[test]
+fn an_earlier_message_still_unanswered_has_a_turn_to_go_on_in() {
+    let events = events(&vec![
+        prompt(1, "first"),
+        text("step-1", "one"),
+        prompt(2, "second"),
+        refused(2, -32602, "Image too large"),
+        text("step-1", " two"),
+        ended(1, "end_turn"),
+    ]);
+
+    assert_eq!(
+        types(&events[4..]),
+        [
+            "user.message",
+            "error",
+            "assistant.text",
+            "turn.completed error",
+            "turn.started",
+            "assistant.text",
+            "assistant.text",
+            "turn.completed success",
+            "session.state idle",
+        ]
+    );
+    // The block ended with the turn, so what follows is another.
+    assert_ne!(events[6]["block_id"], events[9]["block_id"]);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R11
+#[test]
+fn chunks_of_one_message_grow_one_block_until_another_message_comes() {
+    let log = vec![
+        prompt(1, "hi"),
+        text("step-1", "a"),
+        text("step-1", "b"),
+        text("step-2", "c"),
+        thought("step-3", "d"),
+        text("step-3", "e"),
+        thought("step-3", "f"),
+        ended(1, "end_turn"),
+    ];
+    let events = events(&log);
+
+    assert_eq!(
+        words(&events),
+        [
+            ("text", "a", false),
+            ("text", "ab", false),
+            ("text", "ab", true),
+            ("text", "c", false),
+            ("text", "c", true),
+            ("thinking", "d", false),
+            ("text", "e", false),
+            ("thinking", "df", false),
+            ("thinking", "df", true),
+            ("text", "e", true),
+        ]
+    );
+    let ids: std::collections::HashSet<&str> = events
+        .iter()
+        .filter_map(|e| e["block_id"].as_str())
+        .collect();
+    assert_eq!(ids.len(), 4, "a block for each message and kind");
+    // Text carries the id the server's own history gives it; thinking is in
+    // no history.
+    for (_, one) in project_with(projector().as_mut(), &log) {
+        let event = json!(one.event);
+        match event["type"].as_str().unwrap() {
+            "assistant.text" => assert!(one.message_id.unwrap().starts_with("step-")),
+            _ => assert_eq!(one.message_id, None),
+        }
+    }
+}
+
+/// What comes between two chunks: only a tool call ends the block.
+// verifies: PROTO-ANTIGRAVITY-ACP-R11
+#[test]
+fn only_a_tool_call_ends_a_block_part_way_through_a_message() {
+    let one_block = [
+        prompt(2, "more"),
+        update(json!({ "sessionUpdate": "usage_update", "used": 1, "size": 2 })),
+        update(json!({ "sessionUpdate": "session_info_update", "title": "T" })),
+        update(json!({ "sessionUpdate": "tool_call_update", "status": "in_progress" })),
+        update(json!({ "sessionUpdate": "available_commands_update" })),
+    ];
+    let around = |between: (Direction, u64, Value)| {
+        events(&vec![
+            prompt(1, "hi"),
+            thought("step-1", "t"),
+            text("step-1", "a"),
+            between,
+            text("step-1", "b"),
+        ])
+    };
+    let whole = [
+        ("thinking", "t", false),
+        ("text", "a", false),
+        ("text", "ab", false),
+    ];
+    for between in one_block {
+        let label = between.2.to_string();
+        assert_eq!(words(&around(between)), whole, "{label}");
+    }
+
+    let call = json!({ "sessionUpdate": "tool_call", "toolCallId": "c", "status": "pending" });
+    let events = around(update(call));
+    assert_eq!(
+        words(&events),
+        [
+            ("thinking", "t", false),
+            ("text", "a", false),
+            ("thinking", "t", true),
+            ("text", "a", true),
+            ("text", "b", false),
+        ]
+    );
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R35
+#[test]
+fn words_that_come_with_no_turn_running_pass_through() {
+    let log = vec![
+        text("step-1", "before"),
+        prompt(1, "hi"),
+        ended(1, "end_turn"),
+        text("step-2", "after"),
+        thought("step-3", "after"),
+    ];
+    assert_eq!(words(&events(&log)), []);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R14
+#[test]
+fn usage_gives_the_context_and_the_turns_output() {
+    let turn = json!({ "antigravity": { "turnUsage": { "inputTokens": 9, "outputTokens": 22 } } });
+    let events = events(&vec![
+        update(json!({ "sessionUpdate": "usage_update", "used": 0, "size": 1_048_576 })),
+        update(
+            json!({ "sessionUpdate": "usage_update", "used": 10_368, "size": 200, "_meta": turn }),
+        ),
+    ]);
+    assert_eq!(
+        events,
+        [
+            json!({ "type": "usage.updated", "context_tokens": 0, "context_window": 1_048_576 }),
+            json!({
+                "type": "usage.updated",
+                "context_tokens": 10_368,
+                "context_window": 200,
+                "turn_output_tokens": 22,
+            }),
+        ]
+    );
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R15
+#[test]
+fn a_title_is_the_sessions_during_a_turn_and_after_it() {
+    let title = |title: Value| {
+        vec![update(
+            json!({ "sessionUpdate": "session_info_update", "title": title }),
+        )]
+    };
+    let mut projector = projector();
+    assert_eq!(projector.announced_title(), None);
+
+    project_with(projector.as_mut(), &vec![prompt(1, "hi")]);
+    project_with(projector.as_mut(), &title(json!("During")));
+    assert_eq!(projector.announced_title(), Some((1, "During")));
+
+    project_with(projector.as_mut(), &vec![ended(1, "end_turn")]);
+    project_with(projector.as_mut(), &title(json!("After")));
+    assert_eq!(projector.announced_title(), Some((2, "After")));
+
+    // An update about something else leaves it.
+    project_with(projector.as_mut(), &title(Value::Null));
+    assert_eq!(projector.announced_title(), Some((2, "After")));
+}

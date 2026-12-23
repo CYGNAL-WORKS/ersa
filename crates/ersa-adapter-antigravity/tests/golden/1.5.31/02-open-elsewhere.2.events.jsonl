@@ -1,0 +1,25 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/load","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","kind":"session/update/user_message_chunk","type":"backend.passthrough"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/update/agent_message_chunk","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","backend_session_id":"e1511798-fd7f-4a02-b10a-3976d7d91368","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-e5XBTd","model":"gemini-4-neon","type":"session.started"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"context_tokens":10368,"context_window":1048576,"type":"usage.updated"}}
+{"raw":14,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":16,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":17,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":17,"event":{"state":"running","type":"session.state"}}
+{"raw":17,"event":{"origin":"human","text":"Reply with only the word hello.","type":"user.message"}}
+{"raw":18,"message_id":"step-4","event":{"block_id":"block-18","final":false,"text":"hello","type":"assistant.text"}}
+{"raw":19,"event":{"context_tokens":10600,"context_window":1048576,"turn_output_tokens":22,"type":"usage.updated"}}
+{"raw":20,"message_id":"step-4","event":{"block_id":"block-18","final":true,"text":"hello","type":"assistant.text"}}
+{"raw":20,"event":{"duration_ms":1046,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":20,"event":{"state":"idle","type":"session.state"}}

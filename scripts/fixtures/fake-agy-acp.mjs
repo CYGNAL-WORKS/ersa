@@ -242,6 +242,8 @@ async function prompt(id, { sessionId, prompt }) {
   }
   const turn = { id };
   turns.set(sessionId, turn);
+  // Named during its first turn, as agy 1.5.31 did.
+  if (!session.title) update(sessionId, { sessionUpdate: "session_info_update", title: text.slice(0, 30) });
   const end = (stopReason) => {
     if (turns.get(sessionId) === turn) turns.delete(sessionId);
     if (!turn.steered) send({ id, result: { stopReason } });
