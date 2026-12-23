@@ -1,0 +1,217 @@
+//! The CLI's session list, which is all Ersa reads of a session it has not
+//! opened: its folder, title and last activity (PROTO-ANTIGRAVITY-ACP,
+//! Session record, The list).
+//!
+//! Core asks for many folders and sessions side by side, and the server only
+//! gives the whole list, so asks that come while a listing is on its way
+//! share it. Nothing is kept once it has answered: the list is the backend's.
+
+use std::io;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
+
+use ersa_adapter::{AdapterError, ListedRecord, RecordSummary, Transport, path_key};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::sync::watch;
+use tokio::time::Instant;
+
+use crate::connection::{Connection, RequestError};
+use crate::driver::{AntigravityAdapter, initialize};
+use crate::platform::host_path;
+use crate::probe::{NoSession, STOP_GRACE, empty_folder};
+
+/// How long a listing may take before its process is ended and it fails
+/// (PROTO-ANTIGRAVITY-ACP, Requirements, The session record).
+const LIST_LIMIT: Duration = Duration::from_secs(30);
+
+/// What a listing found, shared by everyone who waited for it.
+type Answer = Result<Arc<Vec<Entry>>, Arc<AdapterError>>;
+
+/// Where a listing puts its answer: `None` until it has one.
+type Listing = watch::Sender<Option<Answer>>;
+
+/// The listing on its way, if there is one. Only the listing's own task
+/// keeps it alive, so it is gone from here, answer and all, as soon as the
+/// task lets go of it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OnItsWay(Arc<Mutex<Weak<Listing>>>);
+
+/// One session, as the server lists it.
+#[derive(Debug, Clone)]
+pub(crate) struct Entry {
+    id: String,
+    /// In the host's own form; `None` when the entry names no folder.
+    cwd: Option<String>,
+    title: Option<String>,
+    updated_at: Option<String>,
+}
+
+impl Entry {
+    /// `None` for an entry without an id, which nothing could ask for.
+    fn read(entry: &Value) -> Option<Entry> {
+        let text = |field: &str| entry[field].as_str().map(String::from);
+        Some(Entry {
+            id: text("sessionId")?,
+            cwd: text("cwd").map(|cwd| host_path(&cwd)),
+            title: text("title"),
+            updated_at: text("updatedAt"),
+        })
+    }
+}
+
+/// The sessions of the folder `cwd`. The server's own filter by folder does
+/// not filter, so they are picked here (PROTO-ANTIGRAVITY-ACP-R26).
+pub(crate) async fn in_folder(
+    adapter: &AntigravityAdapter,
+    transport: Arc<dyn Transport>,
+    cwd: &str,
+) -> Result<Vec<ListedRecord>, AdapterError> {
+    let entries = entries(adapter, transport).await?;
+    let folder = path_key(cwd);
+    let of_folder = entries.iter().filter_map(|entry| {
+        let cwd = entry.cwd.clone().filter(|cwd| path_key(cwd) == folder)?;
+        Some(ListedRecord {
+            backend_session_id: entry.id.clone(),
+            cwd,
+            // The server carries no session on in another.
+            earlier_records: Vec::new(),
+        })
+    });
+    Ok(of_folder.collect())
+}
+
+/// What the list says of session `id`; `None` when it does not hold it
+/// (PROTO-ANTIGRAVITY-ACP-R28, R30). It gives no creation time and no
+/// settings.
+pub(crate) async fn summary(
+    adapter: &AntigravityAdapter,
+    transport: Arc<dyn Transport>,
+    id: &str,
+) -> Result<Option<RecordSummary>, AdapterError> {
+    let entry = entry(adapter, transport, id).await?;
+    Ok(entry.map(|entry| RecordSummary {
+        title: entry.title,
+        last_activity_at: entry.updated_at,
+        ..RecordSummary::default()
+    }))
+}
+
+/// The version of session `id`'s record: the time of its last turn. `None`
+/// when the list does not hold it.
+pub(crate) async fn version(
+    adapter: &AntigravityAdapter,
+    transport: Arc<dyn Transport>,
+    id: &str,
+) -> Result<Option<String>, AdapterError> {
+    let entry = entry(adapter, transport, id).await?;
+    Ok(entry.and_then(|entry| entry.updated_at))
+}
+
+/// Whether the list holds session `id`.
+pub(crate) async fn holds(
+    adapter: &AntigravityAdapter,
+    transport: Arc<dyn Transport>,
+    id: &str,
+) -> Result<bool, AdapterError> {
+    Ok(entry(adapter, transport, id).await?.is_some())
+}
+
+async fn entry(
+    adapter: &AntigravityAdapter,
+    transport: Arc<dyn Transport>,
+    id: &str,
+) -> Result<Option<Entry>, AdapterError> {
+    let entries = entries(adapter, transport).await?;
+    Ok(entries.iter().find(|entry| entry.id == id).cloned())
+}
+
+/// Every session the server lists: the answer of the listing on its way, or
+/// of one started now (PROTO-ANTIGRAVITY-ACP-R27).
+///
+/// Core has one transport for each host and reaches only the local one, so a
+/// listing is every asker's, whichever transport it came with.
+async fn entries(
+    adapter: &AntigravityAdapter,
+    transport: Arc<dyn Transport>,
+) -> Result<Arc<Vec<Entry>>, AdapterError> {
+    let mut answer = {
+        // Looked for and started under one lock, so two asks never both
+        // start one. The `Weak` behind it is always whole.
+        let OnItsWay(slot) = &adapter.listing;
+        let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        match slot.upgrade() {
+            Some(listing) => listing.subscribe(),
+            None => {
+                let listing = Arc::new(watch::channel(None).0);
+                *slot = Arc::downgrade(&listing);
+                let answer = listing.subscribe();
+                // On a task of its own, so an asker that goes away takes it
+                // from nobody else.
+                tokio::spawn(run(adapter.clone(), transport, listing));
+                answer
+            }
+        }
+    };
+    // Fails only when the task died without an answer.
+    let answer = answer
+        .wait_for(Option::is_some)
+        .await
+        .map_err(|_| AdapterError::Protocol("listing Antigravity's sessions failed".into()))?;
+    match answer.as_ref().expect("waited for") {
+        Ok(entries) => Ok(Arc::clone(entries)),
+        // The error is everyone's, so each gets its own of the same kind.
+        Err(error) => Err(match error.as_ref() {
+            AdapterError::Io(e) => AdapterError::Io(io::Error::new(e.kind(), e.to_string())),
+            AdapterError::Protocol(detail) => AdapterError::Protocol(detail.clone()),
+            other => AdapterError::Protocol(other.to_string()),
+        }),
+    }
+}
+
+/// Runs one listing and gives `listing` its answer.
+async fn run(adapter: AntigravityAdapter, transport: Arc<dyn Transport>, listing: Arc<Listing>) {
+    let deadline = Instant::now() + LIST_LIMIT;
+    let answer = move |found: Result<Vec<Entry>, AdapterError>| {
+        listing.send_replace(Some(found.map(Arc::new).map_err(Arc::new)));
+        // Before the process is closed: whoever asks from here on gets a
+        // listing of their own (PROTO-ANTIGRAVITY-ACP-R27).
+        drop(listing);
+    };
+    let (folder, connection) = match open(&adapter, transport.as_ref()).await {
+        Ok(server) => server,
+        Err(error) => return answer(Err(error)),
+    };
+    answer(ask(&connection, deadline).await.map_err(Into::into));
+    connection.close(STOP_GRACE).await;
+    // Only now: Windows keeps a folder that a process runs in.
+    drop(folder);
+}
+
+/// Starts a server in an empty folder of the listing's own, for the reason
+/// [`empty_folder`] gives.
+async fn open(
+    adapter: &AntigravityAdapter,
+    transport: &dyn Transport,
+) -> Result<(TempDir, Connection), AdapterError> {
+    let folder = empty_folder()?;
+    let cwd = folder.path().to_string_lossy();
+    let process = adapter.spawn(transport, &["acp"], &cwd).await?;
+    let connection = Connection::open(process, Arc::new(NoSession), &[])?;
+    Ok((folder, connection))
+}
+
+/// Asks for the whole list: 1.5.31 returns it whatever folder it is given.
+async fn ask(connection: &Connection, deadline: Instant) -> Result<Vec<Entry>, RequestError> {
+    let left = || deadline.saturating_duration_since(Instant::now());
+    initialize(connection, left()).await?;
+    let method = "session/list";
+    let answer = connection.request(method, json!({}), left()).await?;
+    let sessions = answer["sessions"]
+        .as_array()
+        .ok_or(RequestError::Unreadable {
+            method,
+            missing: "a list of sessions",
+        })?;
+    Ok(sessions.iter().filter_map(Entry::read).collect())
+}

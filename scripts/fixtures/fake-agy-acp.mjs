@@ -22,6 +22,7 @@
 // FAKE_AGY_KEEP_CLOSED: a session closed before its first prompt still loads.
 // FAKE_AGY_REFUSE_IMAGE: an image type a prompt holding it is refused for.
 // FAKE_AGY_LATE_MS: when a command left running ends, after its turn (200).
+// FAKE_AGY_LIST_MS: how long the first session list of a process takes (0).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `tool-server-asked` (a permission request for one, at every turn),
@@ -397,6 +398,8 @@ async function prompt(id, { sessionId, prompt }) {
   return end("end_turn");
 }
 
+let firstListMs = Number(process.env.FAKE_AGY_LIST_MS ?? 0);
+
 function handle(message) {
   const { id, method, params } = message;
   if (method === undefined) {
@@ -490,8 +493,12 @@ function handle(message) {
     case "session/set_title":
       save({ ...find(params.sessionId), title: params.title });
       return send({ id, result: { title: params.title } });
-    case "session/list":
-      return send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
+    case "session/list": {
+      const list = () => send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
+      const wait = firstListMs;
+      firstListMs = 0;
+      return wait ? void setTimeout(list, wait) : list();
+    }
     default:
       return send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
   }
