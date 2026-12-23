@@ -43,6 +43,7 @@
 // `no-multi` (the question that asked for several choices offers one),
 // `edit-asks` (an edit asks permission first),
 // `hooks-on-load` (SessionStart runs on a load too), `no-hooks` (none run),
+// `clean-after` (the real deletion's output shows a second conversation),
 // `clean-two` (the dry run
 // shows a second conversation), `clean-foreign` (the listed foreign one),
 // `unknown-flag` and `exit-at-once` (see below).
@@ -119,6 +120,7 @@ if (args[0] === "conversations" && args[1] === "clean") {
   console.log("  ID                                       SIZE     MODIFIED    ROLE      TITLE");
   if (found) console.log(row(id, found.title));
   if (second) console.log(row(second, "Another conversation"));
+  if (MISBEHAVE === "clean-after" && flag === "--yes") console.log(row("0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "Another conversation"));
   if (flag === "--dry-run") console.log("Dry run only; no changes made.");
   else if (flag === "--yes") {
     remove(id);
