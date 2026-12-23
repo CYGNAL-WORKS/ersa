@@ -22,6 +22,9 @@
 // FAKE_AGY_KEEP_CLOSED: a session closed before its first prompt still loads.
 // FAKE_AGY_REFUSE_IMAGE: an image type a prompt holding it is refused for.
 // FAKE_AGY_LATE_MS: when a command left running ends, after its turn (200).
+// FAKE_AGY_UNANSWERED_WORD: under `never-answers` and
+// `never-answers-cancel-ignored`, a prompt holding it is never answered (see
+// below).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
 // `tool-server-asked` (a permission request for one, at every turn),
@@ -49,13 +52,16 @@
 // `clean-fails` (the real deletion exits 1),
 // `clean-two` (the dry run
 // shows a second conversation), `clean-foreign` (the listed foreign one),
-// `unknown-flag` and `exit-at-once` (see below).
+// `unknown-flag` and `exit-at-once` (see below), `never-answers` (the named
+// prompt gets one message chunk and no answer; on a cancel, a permission
+// request again when it asked one, then `cancelled`),
+// `never-answers-cancel-ignored` (no answer after the cancel either).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -214,6 +220,11 @@ const viaClient = (sessionId, serverId) => (method, params) =>
 // What the client declared in `initialize`.
 let clientCapabilities = {};
 
+// What a turn that is never answered says first: a message and stderr lines
+// that carry what no terminal line may show.
+const STUCK_TEXT = `Still looking through C:\\Users\\pat.owner\\notes for pat.owner@gmail.com, and then ${"x".repeat(100)}`;
+const STUCK_STDERR = ["stuck 1", "stuck 2", "stuck 3", "stuck 4", "stuck 5", `waiting as ${userInfo().username} for pat.owner@gmail.com (Google AI Pro) in C:\\Users\\pat.owner\\notes`];
+
 // The turn under way in each session: its prompt request's id, and whether
 // it was cancelled or steered, and the permission it waits on.
 const turns = new Map();
@@ -247,6 +258,25 @@ async function prompt(id, { sessionId, prompt }) {
     if (!turn.steered) send({ id, result: { stopReason } });
   };
 
+  if (MISBEHAVE.startsWith("never-answers") && text.includes(process.env.FAKE_AGY_UNANSWERED_WORD)) {
+    const command = /`([^`]+)`/.exec(text)?.[1];
+    const toolCall = command && { toolCallId: "hung-run", title: command, kind: "execute", status: "pending", rawInput: { CommandLine: command } };
+    const permit = () => ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
+    if (toolCall) {
+      update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+      await permit();
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "in_progress" });
+    }
+    for (const line of STUCK_STDERR) process.stderr.write(`${line}\n`);
+    chunk(sessionId, STUCK_TEXT);
+    if (MISBEHAVE === "never-answers") {
+      turn.onCancel = async () => {
+        if (toolCall) await permit();
+        end("cancelled");
+      };
+    }
+    return;
+  }
   if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
   if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: outside("/C:/Users/pat.owner/.ssh/id_rsa") }] });
 
@@ -460,7 +490,10 @@ function handle(message) {
       return void prompt(id, params);
     case "session/cancel": {
       const turn = turns.get(params.sessionId);
-      if (turn) turn.cancelled = true;
+      if (turn) {
+        turn.cancelled = true;
+        turn.onCancel?.();
+      }
       return;
     }
     case "session/load":
