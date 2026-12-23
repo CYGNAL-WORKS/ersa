@@ -14,10 +14,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
-import { SCENARIOS, WORD, answerQuestion, choose, describeCall, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stepLine, stopFindings } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, stepLine, stopFindings } from "./record-antigravity.mjs";
 import { ownerWordRefusal } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -363,6 +363,393 @@ test("history-and-list: a second process lists in four path forms and none, load
   } finally {
     t.done();
   }
+});
+
+// A run in this process, for a scenario a test adds or shortens: the
+// stand-in gets the test's folders, an empty PATH and `env`.
+async function inProcess(t, scenario, env = {}) {
+  const set = { HOME: t.home, USERPROFILE: t.home, TEMP: t.temp, TMP: t.temp, TMPDIR: t.temp, ...env };
+  const saved = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, set);
+    return await recordHere({ scenario, agy: FAKE, out: t.out, quietMs: 50 });
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+}
+
+// ---- The scenarios the brief's Not observed list asks for
+
+const promptsOf = (ls) => sent(ls).filter((m) => m.method === "session/prompt").map((m) => m.params.prompt);
+const configsOf = (ls) => sent(ls).filter((m) => m.method === "session/set_config_option").map((m) => [m.params.configId, m.params.value]);
+
+// The recording of one CLI run against the stand-in, which must succeed.
+async function recorded(t, scenario, extra) {
+  const r = await record(t, scenario, extra);
+  assert.equal(r.code, 0, r.stderr);
+  const files = written(t);
+  return { r, files, ls: lines(files, `00-${scenario}`), meta: meta(files, `00-${scenario}`) };
+}
+
+test("resume-and-fork: a second process resumes with no load; a third forks into a second folder, lists, then runs a command there", async () => {
+  const t = setup();
+  try {
+    const { ls, meta: m } = await recorded(t, "resume-and-fork");
+    const cheapen = ["session/set_config_option", "session/set_config_option"];
+    assert.deepEqual(methods(ls, 2), ["initialize", "session/resume", ...cheapen, "session/prompt"]);
+    assert.deepEqual(methods(ls, 3), ["initialize", "session/fork", ...cheapen, "session/list", "session/prompt", "answer once"]);
+    assert.match(promptsOf(ls)[0][0].text, /lantern/);
+    assert.doesNotMatch(promptsOf(ls)[1][0].text, /lantern/);
+    const at = (method) => fakeLog(t).find((e) => e.method === method).params;
+    const [first, second] = [at("session/new").cwd, at("session/fork").cwd];
+    assert.notEqual(second, first);
+    assert.match(second, /[\\/]ersa-rec-[^\\/]+$/);
+    // Every process runs in the first folder, so the command shows whose
+    // folder the fork got.
+    for (const e of fakeLog(t).filter((e) => e.start)) assert.equal(e.cwd, first);
+    const fork = answerTo(ls, sent(ls, 3).find((x) => x.method === "session/fork"), 3).result.sessionId;
+    assert.equal(sent(ls, 3).find((x) => x.method === "session/prompt").params.sessionId, fork);
+    const printed = ls.find((l) => l.message.params?.update?.rawOutput?.output)?.message.params.update.rawOutput.output;
+    assert.ok(printed.includes(second.split(/[\\/]/).at(-1)), printed);
+    assert.deepEqual([m.skipped, m.denied], [[], []]);
+    assertCheap(t);
+    assert.deepEqual(readdirSync(t.temp), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("only the second folder the run made counts beside its own: not its parent, a neighbour or a folder of its name elsewhere", () => {
+  const root = process.platform === "win32" ? "C:\\temp" : "/tmp";
+  const [folder, second] = [join(root, "ersa-rec-1"), join(root, "ersa-rec-2")];
+  const run = { folder, second, sessions: new Set(["own"]), toolServers: [], asked: new Set() };
+  const outgoing = (cwd) => guardOutgoing({ method: "session/fork", params: { sessionId: "own", cwd } }, run);
+  const call = (path, r = run) => guardIncoming({ method: "session/update", params: { sessionId: "own", update: { sessionUpdate: "tool_call", locations: [{ path }] } } }, r);
+  const link = (path) => guardOutgoing({ method: "session/prompt", params: { sessionId: "own", prompt: [{ type: "resource_link", uri: pathToFileURL(path).href }] } }, run);
+  for (const ok of [folder, second]) assert.equal(outgoing(ok), null, ok);
+  assert.equal(call(join(second, "x")), null);
+  assert.equal(link(join(second, "x")), null);
+  for (const no of [root, join(root, "ersa-rec-3"), `${second}-other`, join(folder, "..", "..", "ersa-rec-2")]) {
+    assert.equal(outgoing(no), "a folder other than the run's scratch folder", no);
+    assert.equal(call(join(no, "x")), "a tool call that ran with a location outside the scratch folder", no);
+    assert.equal(link(join(no, "x")), "a link to something outside the scratch folder", no);
+  }
+  // A run that made no second folder has none.
+  assert.equal(call(join(second, "x"), { ...run, second: undefined }), "a tool call that ran with a location outside the scratch folder");
+});
+
+test("edit-and-long-command: an edit to a file in the folder, a command left running, and what arrives after its turn, with no prompt of the recorder's", async () => {
+  const { steps } = SCENARIOS["edit-and-long-command"];
+  assert.deepEqual(steps.at(-1), { step: "wait", ms: 60_000 });
+  assert.equal(SCENARIOS["edit-and-long-command"].files["note.txt"], "colour: red\n");
+  // The 60 seconds shortened, to past the stand-in's late command.
+  SCENARIOS.shortened = { ...SCENARIOS["edit-and-long-command"], steps: [...steps.slice(0, -1), { step: "wait", ms: 1500 }] };
+  try {
+    for (const [misbehave, answers] of [["", ["once"]], ["late-permission", ["once", "no"]], ["edit-asks", ["once", "once"]]]) {
+      const t = setup();
+      try {
+        const result = await inProcess(t, "shortened", { FAKE_AGY_MISBEHAVE: misbehave, FAKE_AGY_LATE_MS: "400" });
+        assert.ok(!result.refused, result.refused);
+        const files = written(t);
+        const ls = lines(files, "00-shortened");
+        const edit = ls.find((l) => l.message.params?.update?.toolCallId === "edit-file").message.params.update;
+        assert.match(edit.rawInput.Path, /note\.txt$/);
+        assert.deepEqual([edit.rawInput.Target, edit.rawInput.Replacement], ["red", "blue"]);
+        const prompts = sent(ls).filter((x) => x.method === "session/prompt");
+        assert.equal(prompts.length, 2);
+        assert.match(prompts[1].params.prompt[0].text, /`node -e "setTimeout\(\(\) => console\.log\('done'\), 30000\)"`/);
+        const after = ls.slice(ls.findIndex((l) => l.message === answerTo(ls, prompts[1])) + 1);
+        assert.ok(after.some((l) => l.message.params?.update?.content?.text === "The command finished."));
+        assert.ok(!after.some((l) => l.from === "client" && l.message.method));
+        const { denied } = meta(files, "00-shortened");
+        // A request in that window goes through the guard like any other.
+        assert.deepEqual(denied.map((d) => [d.step, d.why]), misbehave === "late-permission" ? [[2, "a permission request for a command no prompt asked for"]] : []);
+        assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId), answers);
+        assertCheap(t);
+      } finally {
+        t.done();
+      }
+    }
+  } finally {
+    delete SCENARIOS.shortened;
+  }
+});
+
+test("history-shapes: an image, a question, a denied command, a steered then canceled turn, a canceled one; then list, load as answered, list", async () => {
+  const t = setup();
+  try {
+    const { ls, meta: m } = await recorded(t, "history-shapes");
+    const [first, ...counts] = promptsOf(ls);
+    assert.deepEqual(first.map((b) => b.type), ["text", "image"]);
+    assert.equal(counts.length, 3);
+    assert.equal(sent(ls).filter((x) => x.method === "session/cancel").length, 2);
+    assert.deepEqual(fakeLog(t).filter((e) => e.result?.outcome).map((e) => e.result.outcome.optionId), ["no"]);
+    assert.equal(ls.filter((l) => l.message.method === "elicitation/create").length, 1);
+    assert.deepEqual(methods(ls, 2), ["initialize", "session/list", "session/load", "session/list"]);
+    assert.deepEqual(m.skipped.map((s) => s.why), ["the model and level are left as answered, so updatedAt shows the load alone"]);
+    assert.deepEqual(Object.keys(m.hooks), ["SessionStart", "PreInvocation"]);
+    assert.equal(m.hooks.SessionStart.length, 1);
+    assert.equal(m.hooks.PreInvocation.length, 4);
+    for (const run of Object.values(m.hooks).flat()) assert.equal(run.when, "before the load");
+    assertCheap(t);
+  } finally {
+    t.done();
+  }
+});
+
+test("history-shapes: the hook is the folder's own, by absolute path, and the meta file says whether each event ran after the load or never", async () => {
+  for (const [misbehave, expected] of [["hooks-on-load", ["before the load", "after the load"]], ["no-hooks", "never"]]) {
+    const t = setup();
+    try {
+      const r = await run(t, ["history-shapes", "--out", t.out, "--quiet-ms", "50", "--keep"], { ...sealed(t), ERSA_AGY: FAKE, FAKE_AGY_MISBEHAVE: misbehave });
+      assert.equal(r.code, 0, r.stderr);
+      const { hooks } = meta(written(t), "00-history-shapes");
+      assert.deepEqual(misbehave === "no-hooks" ? hooks.SessionStart : hooks.SessionStart.map((h) => h.when), expected);
+      if (misbehave === "no-hooks") assert.equal(hooks.PreInvocation, "never");
+      const folder = /kept the scratch folder (.*ersa-rec-[^\r\n]*)/.exec(r.stdout)[1];
+      const config = JSON.parse(readFileSync(join(folder, ".agents", "hooks.json"), "utf8"));
+      for (const event of ["SessionStart", "PreInvocation"]) assert.deepEqual(config.recorder[event], [{ type: "command", command: `node "${folder.replace(/\\/g, "/")}/hook.mjs" ${event}` }]);
+      const script = readFileSync(join(folder, "hook.mjs"), "utf8").trim().split("\n");
+      assert.deepEqual(script, ['import { appendFileSync } from "node:fs";', 'appendFileSync(new URL("./hook-ran.txt", import.meta.url), `${process.argv[2]} ${Date.now()}\\n`);']);
+    } finally {
+      t.done();
+    }
+  }
+});
+
+test("a load left as answered takes no prompt after it", async () => {
+  const t = setup();
+  SCENARIOS.forgetful = { steps: [SCENARIOS["turn-and-controls"].steps.at(-1), SCENARIOS["history-shapes"].steps.at(-2), SCENARIOS["turn-and-controls"].steps.at(-1)] };
+  try {
+    const result = await inProcess(t, "forgetful");
+    assert.equal(result.refused, "a prompt to a session not on the cheapest model and lowest reasoning level");
+    assert.equal(fakeLog(t).filter((e) => e.prompted).length, 1);
+    assert.ok(!existsSync(t.out));
+  } finally {
+    delete SCENARIOS.forgetful;
+    t.done();
+  }
+});
+
+test("question-shapes: two questions at once, one taking several; own words alone; a decline", async () => {
+  for (const [misbehave, first, skipped] of [["", { q1: ["1", "2"], q2: "1" }, []], ["no-multi", { q1: "1", q2: "1" }, [{ step: 0, why: "no question offered several choices" }]]]) {
+    const t = setup();
+    try {
+      const { meta: m } = await recorded(t, "question-shapes", { FAKE_AGY_MISBEHAVE: misbehave });
+      assert.deepEqual(fakeLog(t).filter((e) => e.result?.action).map((e) => e.result), [{ action: "accept", content: first }, { action: "accept", content: { q1_other: "mango" } }, { action: "decline" }]);
+      assert.deepEqual(m.skipped, skipped);
+      assert.equal(fakeLog(t).filter((e) => e.prompted).length, 3);
+      assertCheap(t);
+    } finally {
+      t.done();
+    }
+  }
+});
+
+test("a question's answer of several choices, own words or a decline", () => {
+  const params = (properties) => ({ mode: "form", requestedSchema: { type: "object", properties } });
+  const form = params({ q1: { type: "array", items: { anyOf: [{ const: "a" }, { const: "b" }, { const: "c" }] } }, q1_other: { type: "string" }, q2: { type: "array", items: { enum: ["x", "y"] } }, q3: { type: "string", oneOf: [{ const: "1" }, { const: "2" }] } });
+  assert.deepEqual(answerQuestion(form, { several: 2 }), { action: "accept", content: { q1: ["a", "b"], q2: ["x", "y"], q3: "1" } });
+  assert.deepEqual(answerQuestion(form, { own: "mango" }), { action: "accept", content: { q1_other: "mango" } });
+  assert.deepEqual(answerQuestion(form, { decline: true }), { action: "decline" });
+});
+
+test("images: a JPEG in one turn and a WebP in another, so a refusal of one does not hide the other", async () => {
+  const t = setup();
+  try {
+    const { ls } = await recorded(t, "images", { FAKE_AGY_REFUSE_IMAGE: "image/jpeg" });
+    const [jpeg, webp] = promptsOf(ls).map((p) => p[1]);
+    assert.deepEqual([jpeg.mimeType, webp.mimeType], ["image/jpeg", "image/webp"]);
+    assert.deepEqual([...Buffer.from(jpeg.data, "base64").subarray(0, 3)], [0xff, 0xd8, 0xff]);
+    const bytes = Buffer.from(webp.data, "base64");
+    assert.deepEqual([bytes.toString("latin1", 0, 4), bytes.toString("latin1", 8, 12), bytes.readUInt32LE(4)], ["RIFF", "WEBP", bytes.length - 8]);
+    assert.deepEqual(sent(ls).filter((x) => x.method === "session/prompt").map((x) => Boolean(answerTo(ls, x).error)), [true, false]);
+    assertCheap(t);
+  } finally {
+    t.done();
+  }
+});
+
+test("plan-approved: a plan, then an approval with the mode still plan", async () => {
+  const t = setup();
+  try {
+    const { ls } = await recorded(t, "plan-approved");
+    assert.deepEqual(methods(ls).slice(OPENING.length), ["session/set_mode", "session/prompt", "answer once", "session/prompt"]);
+    assert.equal(sent(ls).find((x) => x.method === "session/set_mode").params.modeId, "plan");
+    assert.equal(promptsOf(ls)[1][0].text, "Approved. Go ahead with the plan.");
+    assertCheap(t);
+  } finally {
+    t.done();
+  }
+});
+
+test("level-carry: xhigh, then Carbon, back to cheapest, then a load of the session closed before any prompt; no turn", async () => {
+  for (const keep of [false, true]) {
+    const t = setup();
+    try {
+      const { ls, meta: m } = await recorded(t, "level-carry", { FAKE_AGY_EXTRA: "1", ...(keep && { FAKE_AGY_KEEP_CLOSED: "1" }) });
+      const cheapest = [["model", "gemini-flash-lite"], ["thinking", "low"]];
+      assert.deepEqual(configsOf(ls), [...cheapest, ["thinking", "xhigh"], ["model", "gemini-carbon"], ...cheapest, ...(keep ? cheapest : [])]);
+      assert.deepEqual(methods(ls, 1).at(-1), "session/close");
+      assert.deepEqual(methods(ls, 2).slice(0, 2), ["initialize", "session/load"]);
+      assert.deepEqual(m.skipped, keep ? [] : [{ step: 6, method: "session/load", why: "the server answered it with an error: Session not found" }]);
+      assert.ok(!fakeLog(t).some((e) => e.method === "session/prompt"));
+    } finally {
+      t.done();
+    }
+  }
+});
+
+test("level-carry on a server with no xhigh or Carbon notes each, and a named model needs a cheapest one to end on", async () => {
+  const t = setup();
+  try {
+    const { meta: m } = await recorded(t, "level-carry");
+    assert.deepEqual(m.skipped.slice(0, 2), [
+      { step: 0, setting: "thought_level", pick: "xhigh", why: "the server lists no xhigh thought_level" },
+      { step: 1, setting: "model", pick: "carbon", why: "the server lists no carbon model" },
+    ]);
+    const stopped = await record(t, "level-carry", { FAKE_AGY_MISBEHAVE: "no-model" });
+    assert.equal(stopped.code, 1);
+    assert.match(stopped.stderr, /name the cheapest model with --model/);
+  } finally {
+    t.done();
+  }
+});
+
+const cleans = (t) => fakeLog(t).filter((e) => e.start && e.args[0] === "conversations").map((e) => e.args.slice(2));
+const stored = (t) => JSON.parse(readFileSync(join(t.home, ".fake-agy", "sessions.json"), "utf8"));
+
+test("delete-command: list, a dry run then the deletion of the run's own conversation by its whole id, list again", async () => {
+  const t = setup();
+  try {
+    const { ls, meta: m } = await recorded(t, "delete-command");
+    const id = answerTo(ls, sent(ls, 1).find((x) => x.method === "session/new")).result.sessionId;
+    assert.deepEqual(cleans(t), [["--dry-run", id], ["--yes", id]]);
+    // Every `acp` process started before the dry run had ended by then: a
+    // conversation one holds open is skipped.
+    const log = fakeLog(t);
+    const dry = log.findIndex((e) => e.start && e.args[0] === "conversations");
+    const before = log.slice(0, dry);
+    const up = before.filter((e) => e.start && !before.some((x) => x.ended === e.pid));
+    assert.deepEqual(up, []);
+    assert.deepEqual(stored(t), []);
+    assert.deepEqual(m.commands.map((c) => [c.args, c.exit]), [[["conversations", "clean", "--dry-run", id], 0], [["conversations", "clean", "--yes", id], 0]]);
+    assert.match(m.commands[0].stdout, /Dry run only; no changes made\./);
+    const listed = ls.filter((l) => l.from === "client" && l.message.method === "session/list").map((l) => answerTo(ls, l.message, l.process).result.sessions.map((x) => x.sessionId));
+    assert.deepEqual(listed, [[id], []]);
+    assert.equal(fakeLog(t).filter((e) => e.prompted).length, 1);
+    assert.deepEqual(m.skipped, []);
+    assertCheap(t);
+  } finally {
+    t.done();
+  }
+});
+
+// Another conversation's id and title, which its prompt made, are never
+// written.
+const assertNoOther = (files) => {
+  for (const [file, text] of Object.entries(files)) for (const s of ["0f6f107f", "f0f0f0f0", "Another conversation"]) assert.ok(!text.includes(s), `${file} carries ${s}`);
+};
+
+test("delete-command: a dry run that names a second conversation leaves the deletion unrun, says why, and writes nothing it printed", async () => {
+  for (const [misbehave, other] of [["clean-two", "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08"], ["clean-foreign", "f0f0f0f0-1111-4222-8333-444444444444"]]) {
+    const t = setup();
+    try {
+      const { r, files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: misbehave });
+      assert.deepEqual(cleans(t).map(([flag]) => flag), ["--dry-run"]);
+      assert.equal(stored(t).length, 1);
+      assert.deepEqual(m.skipped.map((s) => s.why), ["not deleted: the dry run did not show this session's id and no other"]);
+      assert.deepEqual(m.commands.map((c) => Object.keys(c)), [["args", "exit"]]);
+      assertNoOther(files);
+      // The owner sees it at the terminal.
+      assert.ok(r.stderr.includes(other), r.stderr);
+    } finally {
+      t.done();
+    }
+  }
+});
+
+test("delete-command: a deletion whose output names a second conversation is recorded without that output", async () => {
+  const t = setup();
+  try {
+    const { r, files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-after" });
+    assert.deepEqual(m.commands.map((c) => [c.args[2], "stdout" in c]), [["--dry-run", true], ["--yes", false]]);
+    assertNoOther(files);
+    const why = "the deletion's output named another conversation, so it is not written: check your Antigravity session list";
+    assert.deepEqual(m.skipped.map((s) => s.why), [why]);
+    assert.ok(r.stderr.includes(why) && r.stderr.includes("0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08"), r.stderr);
+  } finally {
+    t.done();
+  }
+});
+
+test("delete-command: a deletion that fails is said at the terminal and in the meta file", async () => {
+  const t = setup();
+  try {
+    const { r, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: "clean-fails" });
+    assert.deepEqual(m.commands.map((c) => c.exit), [0, 1]);
+    assert.deepEqual(m.skipped.map((s) => s.why), ["the deletion exited 1"]);
+    assert.match(r.stderr, /the deletion exited 1\. It printed:[\s\S]*Could not delete the conversation\./);
+  } finally {
+    t.done();
+  }
+});
+
+test("the deletion of a session the run did not make stops the run before anything starts", async () => {
+  const t = setup();
+  SCENARIOS.forgetful = { steps: [{ step: "clean", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08" }] };
+  try {
+    const result = await inProcess(t, "forgetful");
+    assert.equal(result.refused, "the recorder would start a deletion of a session the run did not create");
+    assert.deepEqual(cleans(t), []);
+    assert.ok(!existsSync(t.out));
+  } finally {
+    delete SCENARIOS.forgetful;
+    t.done();
+  }
+});
+
+test("the only commands started beside acp: the version, the sign-in status, and clean with one whole id of the run's", () => {
+  const own = "11111111-2222-4333-8444-555555555555";
+  const run = { sessions: new Set([own, "short"]) };
+  for (const args of [["--version"], ["login", "--status"], ["conversations", "clean", "--dry-run", own], ["conversations", "clean", "--yes", own]]) assert.equal(guardCommand(args, run), null, args.join(" "));
+  for (const args of [
+    ["login"],
+    ["logout"],
+    ["conversations", "list"],
+    ["conversations", "compact", "--yes", own],
+    ["conversations", "clean", own],
+    ["conversations", "clean", "-y", own],
+    ["conversations", "clean", "--older-than", "1s"],
+    ["conversations", "clean", "--yes", own, own],
+    ["conversations", "clean", "--yes", own, "--keep-recent"],
+  ]) assert.match(guardCommand(args, run), /^a command the recorder does not start/, args.join(" "));
+  // Another's id, a prefix of its own, and an id that is no whole one.
+  for (const id of [undefined, "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", own.slice(0, 8), "short", "--older-than"]) assert.equal(guardCommand(["conversations", "clean", "--yes", id], run), "a deletion of a session the run did not create", id);
+});
+
+test("the deletion follows only a dry run that exited 0, matched one conversation and no subagent, and showed its id alone", () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+  const other = "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08";
+  const out = (main, sub, ...ids) => ({ exit: 0, stdout: `Matched ${main} main conversation(s) and ${sub} subagent(s) to delete (1 MB on disk):\n${ids.map((i) => `  ${i}  1 MB  main  x`).join("\n")}\n`, stderr: "" });
+  assert.equal(cleanRefusal(out(1, 0, id), id), null);
+  // Colour codes around the counts change nothing.
+  assert.equal(cleanRefusal({ ...out(1, 0, id), stdout: out(1, 0, id).stdout.replace("1 main", "\u001b[1m1\u001b[0m main") }, id), null);
+  assert.equal(cleanRefusal({ ...out(1, 0, id), exit: 1 }, id), "the dry run exited 1");
+  for (const counts of [[0, 0], [2, 0], [1, 2], [11, 0], [1, 10]]) assert.equal(cleanRefusal(out(...counts, id), id), "the dry run did not match 1 main conversation and 0 subagents", counts.join());
+  for (const ids of [[], [other], [id, other], [id.slice(0, 8)]]) assert.equal(cleanRefusal(out(1, 0, ...ids), id), "the dry run did not show this session's id and no other", ids.join());
+  assert.equal(cleanRefusal({ ...out(1, 0, id), stderr: `skipped ${other}: open elsewhere` }, id), "the dry run did not show this session's id and no other");
+});
+
+test("a named pick takes the model or level whose name has the word, the cheapest model named or not", () => {
+  const configOptions = [
+    { id: "model", category: "model", options: ["gemini-4-carbon", "gemini-4-hydrogen"].map((value) => ({ value })) },
+    { id: "t", category: "thought_level", options: ["low", "high", "xhigh"].map((value) => ({ value })) },
+  ];
+  assert.equal(choose("model", "carbon", { configOptions }, "gemini-4-hydrogen").value, "gemini-4-carbon");
+  assert.equal(choose("thought_level", "xhigh", { configOptions }).value, "xhigh");
+  assert.equal(choose("thought_level", "max", { configOptions }), null);
 });
 
 test("a prompt to a session this process has not put on the cheapest model and lowest level is refused", async () => {
