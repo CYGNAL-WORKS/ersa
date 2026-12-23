@@ -181,7 +181,7 @@ async fn a_folders_sessions_are_picked_from_the_whole_list() {
 
     let expected = [FORK, SESSION].map(|id| ListedRecord {
         backend_session_id: id.into(),
-        // The host's own form, where the entries say `/C:/Users/...`.
+        // The host's own form, where the entries begin with `/C:/`.
         cwd: FOLDER.into(),
         earlier_records: vec![],
     });
