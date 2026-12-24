@@ -1,0 +1,88 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "level-carry",
+  "steps": [
+    {
+      "step": "change",
+      "setting": "thought_level",
+      "pick": "xhigh"
+    },
+    {
+      "step": "change",
+      "setting": "model",
+      "pick": "carbon"
+    },
+    {
+      "step": "change",
+      "setting": "model",
+      "pick": "lowest"
+    },
+    {
+      "step": "change",
+      "setting": "thought_level",
+      "pick": "lowest"
+    },
+    {
+      "step": "call",
+      "method": "session/close",
+      "params": {
+        "sessionId": "$SESSION"
+      }
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/load",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "mayFail": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 6,
+      "setting": "model",
+      "pick": "lowest",
+      "why": "the server lists no lowest model"
+    },
+    {
+      "step": 6,
+      "setting": "thought_level",
+      "pick": "lowest",
+      "why": "the server lists no lowest thought_level"
+    }
+  ],
+  "denied": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

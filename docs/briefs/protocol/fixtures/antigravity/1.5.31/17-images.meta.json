@@ -1,0 +1,59 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "images",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "text",
+          "text": "Describe this picture in one short line."
+        },
+        {
+          "type": "image",
+          "data": "$JPEG",
+          "mimeType": "image/jpeg"
+        }
+      ],
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "text",
+          "text": "Describe this picture in one short line."
+        },
+        {
+          "type": "image",
+          "data": "$WEBP",
+          "mimeType": "image/webp"
+        }
+      ],
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}
