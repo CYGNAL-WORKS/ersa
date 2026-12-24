@@ -11,7 +11,7 @@
 //! process itself, since a process the agent started can hold stdout open
 //! after the server has gone.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -103,8 +103,9 @@ struct Shared {
     waiting: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
     /// The server's methods this connection's owner answers.
     serves: &'static [&'static str],
-    /// The server's requests waiting for [`Connection::answer`], by id.
-    pending: Mutex<HashSet<String>>,
+    /// The params of the server's requests waiting for
+    /// [`Connection::answer`], by id.
+    pending: Mutex<HashMap<String, Value>>,
 }
 
 impl Connection {
@@ -202,11 +203,17 @@ impl Connection {
             .await
     }
 
+    /// The params of the server's request `id`, while it waits for an
+    /// answer.
+    pub fn asked(&self, id: &str) -> Option<Value> {
+        lock(&self.shared.pending).get(id).cloned()
+    }
+
     /// Answers the server's request `id` with `result`. One that is not
     /// waiting for an answer, or was given one, is
     /// [`AdapterError::UnknownRequest`].
     pub async fn answer(&self, id: &str, result: Value) -> Result<(), AdapterError> {
-        if !lock(&self.shared.pending).remove(id) {
+        if lock(&self.shared.pending).remove(id).is_none() {
             return Err(AdapterError::UnknownRequest(id.to_string()));
         }
         self.shared
@@ -280,7 +287,8 @@ impl Shared {
                 // Pending before the line is recorded, so an answer given as
                 // soon as the owner sees the line finds the request.
                 if let Some(id) = served {
-                    lock(&self.pending).insert(id.to_string());
+                    let params = message["params"].clone();
+                    lock(&self.pending).insert(id.to_string(), params);
                 }
                 self.sink.record(Direction::Backend, line);
                 if served.is_none() {

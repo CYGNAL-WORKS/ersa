@@ -18,7 +18,7 @@ async fn core_with(cli: &Path) -> TestCore {
 }
 
 /// A workspace of a project the person trusts, or does not.
-async fn workspace(client: &mut Client, core: &TestCore, trusted: bool) -> Value {
+pub(crate) async fn workspace(client: &mut Client, core: &TestCore, trusted: bool) -> Value {
     let repo = core.dir.path().join("repo");
     git_repo(&repo);
     let path = repo.display().to_string();
@@ -29,7 +29,7 @@ async fn workspace(client: &mut Client, core: &TestCore, trusted: bool) -> Value
 }
 
 /// What the stand-in noted of each process and message.
-fn noted(cli: &Path) -> Vec<Value> {
+pub(crate) fn noted(cli: &Path) -> Vec<Value> {
     let log = std::fs::read_to_string(cli.join("home/.fake-agy/log.jsonl")).unwrap_or_default();
     log.lines()
         .map(|line| serde_json::from_str(line).unwrap())
