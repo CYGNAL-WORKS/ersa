@@ -19,20 +19,26 @@
 {"raw":16,"event":{"context_tokens":11332,"context_window":1048576,"turn_output_tokens":241,"type":"usage.updated"}}
 {"raw":17,"message_id":"call_2602171754904919573","event":{"input":{"text":"hi","toolSummary":"Echo hi"},"name":"mcp_ersa_echo","tool_use_id":"call_2602171754904919573","type":"tool.requested"}}
 {"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
-{"raw":19,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
-{"raw":20,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":19,"event":{"description":"Echo hi","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"text":"hi","toolSummary":"Echo hi"},"request_id":"call_2602171754904919573/1","suggestions":[],"tool_name":"mcp_ersa_echo","tool_use_id":"call_2602171754904919573","type":"permission.requested"}}
+{"raw":19,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":20,"event":{"behavior":"allow","decided_by":"user","request_id":"call_2602171754904919573/1","type":"permission.decided"}}
+{"raw":20,"event":{"state":"running","type":"session.state"}}
 {"raw":21,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
 {"raw":22,"message_id":"call_2602171754904919573","event":{"content":"hi","is_error":false,"tool_use_id":"call_2602171754904919573","type":"tool.result"}}
 {"raw":23,"message_id":"call_2602171754904919338","event":{"input":{"toolSummary":"Get picture"},"name":"mcp_ersa_picture","tool_use_id":"call_2602171754904919338","type":"tool.requested"}}
 {"raw":24,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
-{"raw":25,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
-{"raw":26,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":25,"event":{"description":"Get picture","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"toolSummary":"Get picture"},"request_id":"call_2602171754904919338/2","suggestions":[],"tool_name":"mcp_ersa_picture","tool_use_id":"call_2602171754904919338","type":"permission.requested"}}
+{"raw":25,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":26,"event":{"behavior":"allow","decided_by":"user","request_id":"call_2602171754904919338/2","type":"permission.decided"}}
+{"raw":26,"event":{"state":"running","type":"session.state"}}
 {"raw":27,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
 {"raw":28,"message_id":"call_2602171754904919338","event":{"content":"[Resource offloaded to file:///C:/Users/user/.gemini/antigravity-cli/brain/97960113-61b4-40d0-9193-25cdfde98ca6/.system_generated/steps/3/media_0.png]","is_error":false,"tool_use_id":"call_2602171754904919338","type":"tool.result"}}
 {"raw":29,"message_id":"call_2602171754904919103","event":{"input":{"toolSummary":"Test fail tool"},"name":"mcp_ersa_fail","tool_use_id":"call_2602171754904919103","type":"tool.requested"}}
 {"raw":30,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
-{"raw":31,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
-{"raw":32,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":31,"event":{"description":"Test fail tool","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"toolSummary":"Test fail tool"},"request_id":"call_2602171754904919103/3","suggestions":[],"tool_name":"mcp_ersa_fail","tool_use_id":"call_2602171754904919103","type":"permission.requested"}}
+{"raw":31,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":32,"event":{"behavior":"allow","decided_by":"user","request_id":"call_2602171754904919103/3","type":"permission.decided"}}
+{"raw":32,"event":{"state":"running","type":"session.state"}}
 {"raw":33,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
 {"raw":34,"message_id":"call_2602171754904919103","event":{"content":"The recording's fail tool always fails.","is_error":true,"tool_use_id":"call_2602171754904919103","type":"tool.result"}}
 {"raw":35,"message_id":"step-5","event":{"block_id":"block-35","final":false,"text":"Here are the results","type":"assistant.text"}}

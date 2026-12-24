@@ -9,12 +9,13 @@ use ersa_adapter::{
     PermissionDecision, Process, ProcessSpec, Projector, RecordEvent, RecordSummary, SessionConfig,
     TitleRules, Transport, async_trait,
 };
+use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
 
 use crate::connection::{Connection, RequestError};
 use crate::controls::{LEVEL, MODEL, setting};
 use crate::probe::STOP_GRACE;
-use crate::projector::AntigravityProjector;
+use crate::projector::{AntigravityProjector, PERMISSION, call_id, request_id};
 use crate::{controls, list, probe};
 
 /// How long the server has to answer each request of a session's start
@@ -156,7 +157,7 @@ impl Adapter for AntigravityAdapter {
         let process = self
             .spawn(transport.as_ref(), &["acp"], &config.cwd)
             .await?;
-        let connection = Connection::open(process, sink, &[])?;
+        let connection = Connection::open(process, sink, &[PERMISSION])?;
         match open_session(&connection, &config).await {
             Ok(id) => Ok(Box::new(AntigravitySession { connection, id })),
             Err(error) => {
@@ -303,13 +304,45 @@ impl AdapterSession for AntigravitySession {
         self.connection.post("session/prompt", params).await
     }
 
-    /// None can be pending: the connection refuses the server's requests.
+    /// Selects the option the person's answer stands for, which is all an
+    /// answer can say (PROTO-ANTIGRAVITY-ACP-R18). A refused decision leaves
+    /// the request pending.
     async fn decide_permission(
         &self,
-        request_id: &str,
-        _decision: PermissionDecision,
+        asked_id: &str,
+        decision: PermissionDecision,
     ) -> Result<(), AdapterError> {
-        Err(AdapterError::UnknownRequest(request_id.to_string()))
+        let unknown = || AdapterError::UnknownRequest(asked_id.to_string());
+        let (_, id) = asked_id.rsplit_once('/').ok_or_else(unknown)?;
+        // The call has to match too: the server's ids start over with each
+        // process.
+        let asked = self
+            .connection
+            .asked(id)
+            .filter(|params| request_id(call_id(params), id) == asked_id)
+            .ok_or_else(unknown)?;
+        let refuse = |why: &str| Err(AdapterError::Protocol(why.into()));
+        let kind = match decision.behavior {
+            // The server would run what it asked for, not what was approved.
+            PermissionBehavior::Allow
+                if decision.updated_input.is_some() || !decision.apply_suggestions.is_empty() =>
+            {
+                return refuse(
+                    "Antigravity can't change what it asked to do, or remember an answer.",
+                );
+            }
+            PermissionBehavior::Allow => "allow_once",
+            PermissionBehavior::Deny => "reject_once",
+        };
+        let mut options = asked["options"].as_array().into_iter().flatten();
+        let option = options.find(|option| option["kind"] == kind);
+        let Some(option) = option.and_then(|option| option["optionId"].as_str()) else {
+            return refuse("Antigravity did not offer this answer for this request only.");
+        };
+        let outcome = json!({ "outcome": "selected", "optionId": option });
+        self.connection
+            .answer(id, json!({ "outcome": outcome }))
+            .await
     }
 
     async fn interrupt(&self) -> Result<(), AdapterError> {

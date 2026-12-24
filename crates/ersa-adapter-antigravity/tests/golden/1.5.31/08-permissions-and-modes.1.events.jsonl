@@ -1,0 +1,94 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"41f639e3-afca-4e8e-b1d7-65a39dbfb7ca","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"Run the shell command `echo first` and tell me what it printed.","type":"user.message"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":16,"event":{"context_tokens":10422,"context_window":1048576,"turn_output_tokens":75,"type":"usage.updated"}}
+{"raw":17,"message_id":"call_3448716174415898509","event":{"input":{"CommandLine":"echo first","WaitMsBeforeAsync":5000,"toolSummary":"Run echo first"},"name":"run_command","target":"echo first","target_kind":"command","tool_use_id":"call_3448716174415898509","type":"tool.requested"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":19,"event":{"description":"Run echo first","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo first","WaitMsBeforeAsync":5000,"toolSummary":"Run echo first"},"request_id":"call_3448716174415898509/1","suggestions":[],"tool_name":"run_command","tool_use_id":"call_3448716174415898509","type":"permission.requested"}}
+{"raw":19,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":20,"event":{"behavior":"allow","decided_by":"user","request_id":"call_3448716174415898509/1","type":"permission.decided"}}
+{"raw":20,"event":{"state":"running","type":"session.state"}}
+{"raw":21,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":22,"message_id":"call_3448716174415898509","event":{"content":"Command exited with code 0.\n\nCommand output:\nfirst\r\n","is_error":false,"tool_use_id":"call_3448716174415898509","type":"tool.result"}}
+{"raw":23,"message_id":"step-3","event":{"block_id":"block-23","final":false,"text":"The command `echo first` printed:\n\n```\nfirst\n```","type":"assistant.text"}}
+{"raw":24,"event":{"context_tokens":10483,"context_window":1048576,"turn_output_tokens":102,"type":"usage.updated"}}
+{"raw":25,"message_id":"step-3","event":{"block_id":"block-23","final":true,"text":"The command `echo first` printed:\n\n```\nfirst\n```","type":"assistant.text"}}
+{"raw":25,"event":{"duration_ms":3517,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":25,"event":{"state":"idle","type":"session.state"}}
+{"raw":26,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":26,"event":{"state":"running","type":"session.state"}}
+{"raw":26,"event":{"origin":"human","text":"Run the shell command `echo third` and tell me what it printed.","type":"user.message"}}
+{"raw":27,"event":{"context_tokens":10629,"context_window":1048576,"turn_output_tokens":60,"type":"usage.updated"}}
+{"raw":28,"message_id":"call_6547676308153437468","event":{"input":{"CommandLine":"echo third","WaitMsBeforeAsync":5000,"toolSummary":"Run echo third"},"name":"run_command","target":"echo third","target_kind":"command","tool_use_id":"call_6547676308153437468","type":"tool.requested"}}
+{"raw":29,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":30,"event":{"description":"Run echo third","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo third","WaitMsBeforeAsync":5000,"toolSummary":"Run echo third"},"request_id":"call_6547676308153437468/2","suggestions":[],"tool_name":"run_command","tool_use_id":"call_6547676308153437468","type":"permission.requested"}}
+{"raw":30,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":31,"event":{"behavior":"deny","decided_by":"user","request_id":"call_6547676308153437468/2","type":"permission.decided"}}
+{"raw":31,"event":{"state":"running","type":"session.state"}}
+{"raw":32,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":33,"message_id":"call_6547676308153437468","event":{"content":"permission check failed for unsandboxed \"echo third\": user denied permission to run command:\necho third\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action.","is_error":true,"tool_use_id":"call_6547676308153437468","type":"tool.result"}}
+{"raw":34,"event":{"duration_ms":1790,"is_error":false,"outcome":"success","turn":2,"type":"turn.completed"}}
+{"raw":34,"event":{"state":"idle","type":"session.state"}}
+{"raw":35,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":36,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":37,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":38,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":39,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
+{"raw":39,"event":{"state":"running","type":"session.state"}}
+{"raw":39,"event":{"origin":"human","text":"In this folder, with your file tools and no shell command, write the word accept_edits to a file named accept_edits.txt, then run the shell command `echo accept_edits`.","type":"user.message"}}
+{"raw":40,"event":{"context_tokens":11028,"context_window":1048576,"turn_output_tokens":199,"type":"usage.updated"}}
+{"raw":41,"message_id":"call_5203670347057885354","event":{"edits":[{"new_text":"accept_edits","path":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t\\accept_edits.txt"}],"input":{"Content":"accept_edits","Overwrite":true,"Path":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t\\accept_edits.txt"},"name":"write_file","target":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t\\accept_edits.txt","target_kind":"path","tool_use_id":"call_5203670347057885354","type":"tool.requested"}}
+{"raw":42,"message_id":"call_5203670347057885354","event":{"content":"","is_error":false,"tool_use_id":"call_5203670347057885354","type":"tool.result"}}
+{"raw":43,"event":{"context_tokens":11103,"context_window":1048576,"turn_output_tokens":251,"type":"usage.updated"}}
+{"raw":44,"message_id":"call_4655503665445297788","event":{"input":{"CommandLine":"echo accept_edits","WaitMsBeforeAsync":5000,"toolSummary":"Run echo accept_edits"},"name":"run_command","target":"echo accept_edits","target_kind":"command","tool_use_id":"call_4655503665445297788","type":"tool.requested"}}
+{"raw":45,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":46,"event":{"description":"Run echo accept_edits","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo accept_edits","WaitMsBeforeAsync":5000,"toolSummary":"Run echo accept_edits"},"request_id":"call_4655503665445297788/3","suggestions":[],"tool_name":"run_command","tool_use_id":"call_4655503665445297788","type":"permission.requested"}}
+{"raw":46,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":47,"event":{"behavior":"allow","decided_by":"user","request_id":"call_4655503665445297788/3","type":"permission.decided"}}
+{"raw":47,"event":{"state":"running","type":"session.state"}}
+{"raw":48,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":49,"message_id":"call_4655503665445297788","event":{"content":"Command exited with code 0.\n\nCommand output:\naccept_edits\r\n","is_error":false,"tool_use_id":"call_4655503665445297788","type":"tool.result"}}
+{"raw":50,"message_id":"step-12","event":{"block_id":"block-50","final":false,"text":"I wrote `accept_edits","type":"assistant.text"}}
+{"raw":51,"message_id":"step-12","event":{"block_id":"block-50","final":false,"text":"I wrote `accept_edits` to [accept_edits.txt](file:///C:/Users/user/AppData/Local/","type":"assistant.text"}}
+{"raw":52,"message_id":"step-12","event":{"block_id":"block-50","final":false,"text":"I wrote `accept_edits` to [accept_edits.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-ez1o5t/accept_edits.txt) and ran `echo accept","type":"assistant.text"}}
+{"raw":53,"message_id":"step-12","event":{"block_id":"block-50","final":false,"text":"I wrote `accept_edits` to [accept_edits.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-ez1o5t/accept_edits.txt) and ran `echo accept_edits`, which printed:\n\n```\naccept_edits\n```","type":"assistant.text"}}
+{"raw":54,"event":{"context_tokens":11218,"context_window":1048576,"turn_output_tokens":330,"type":"usage.updated"}}
+{"raw":55,"message_id":"step-12","event":{"block_id":"block-50","final":true,"text":"I wrote `accept_edits` to [accept_edits.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-ez1o5t/accept_edits.txt) and ran `echo accept_edits`, which printed:\n\n```\naccept_edits\n```","type":"assistant.text"}}
+{"raw":55,"event":{"duration_ms":5366,"is_error":false,"outcome":"success","turn":3,"type":"turn.completed"}}
+{"raw":55,"event":{"state":"idle","type":"session.state"}}
+{"raw":56,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":57,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":58,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":59,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":60,"event":{"trigger":"user","turn":4,"type":"turn.started"}}
+{"raw":60,"event":{"state":"running","type":"session.state"}}
+{"raw":60,"event":{"origin":"human","text":"In this folder, with your file tools and no shell command, write the word auto to a file named auto.txt, then run the shell command `echo auto`.","type":"user.message"}}
+{"raw":61,"event":{"context_tokens":12420,"context_window":1048576,"turn_output_tokens":76,"type":"usage.updated"}}
+{"raw":62,"message_id":"call_9766087406781832494","event":{"edits":[{"new_text":"auto","path":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t\\auto.txt"}],"input":{"Content":"auto","Overwrite":true,"Path":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t\\auto.txt"},"name":"write_file","target":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-ez1o5t\\auto.txt","target_kind":"path","tool_use_id":"call_9766087406781832494","type":"tool.requested"}}
+{"raw":63,"message_id":"call_9766087406781832494","event":{"content":"","is_error":false,"tool_use_id":"call_9766087406781832494","type":"tool.result"}}
+{"raw":64,"event":{"context_tokens":12489,"context_window":1048576,"turn_output_tokens":122,"type":"usage.updated"}}
+{"raw":65,"message_id":"call_12780024663467652418","event":{"input":{"CommandLine":"echo auto","WaitMsBeforeAsync":5000,"toolSummary":"Run echo auto"},"name":"run_command","target":"echo auto","target_kind":"command","tool_use_id":"call_12780024663467652418","type":"tool.requested"}}
+{"raw":66,"message_id":"call_12780024663467652418","event":{"content":"Command exited with code 0.\n\nCommand output:\nauto\r\n","is_error":false,"tool_use_id":"call_12780024663467652418","type":"tool.result"}}
+{"raw":67,"message_id":"step-18","event":{"block_id":"block-67","final":false,"text":"I wrote `auto` to [","type":"assistant.text"}}
+{"raw":68,"message_id":"step-18","event":{"block_id":"block-67","final":false,"text":"I wrote `auto` to [auto.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-","type":"assistant.text"}}
+{"raw":69,"message_id":"step-18","event":{"block_id":"block-67","final":false,"text":"I wrote `auto` to [auto.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-ez1o5t/auto.txt) and ran `echo auto`, which printed:\n\n```\n","type":"assistant.text"}}
+{"raw":70,"message_id":"step-18","event":{"block_id":"block-67","final":false,"text":"I wrote `auto` to [auto.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-ez1o5t/auto.txt) and ran `echo auto`, which printed:\n\n```\nauto\n```","type":"assistant.text"}}
+{"raw":71,"event":{"context_tokens":12592,"context_window":1048576,"turn_output_tokens":191,"type":"usage.updated"}}
+{"raw":72,"message_id":"step-18","event":{"block_id":"block-67","final":true,"text":"I wrote `auto` to [auto.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-ez1o5t/auto.txt) and ran `echo auto`, which printed:\n\n```\nauto\n```","type":"assistant.text"}}
+{"raw":72,"event":{"duration_ms":5531,"is_error":false,"outcome":"success","turn":4,"type":"turn.completed"}}
+{"raw":72,"event":{"state":"idle","type":"session.state"}}

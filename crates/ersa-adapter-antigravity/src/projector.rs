@@ -4,10 +4,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use ersa_adapter::{Direction, Projected, Projector, RawLine};
 use ersa_protocol::events::{
-    AssistantText, AssistantThinking, BackendPassthrough, ErrorAction, ErrorCode, ErrorEvent,
-    Event, FileEdit, LifecycleState, MessageOrigin, SessionStarted, SessionState, TargetKind,
-    ToolRequested, ToolResult, ToolResultContent, TurnCompleted, TurnOutcome, TurnStarted,
-    TurnTrigger, UsageUpdated, UserMessage,
+    AssistantText, AssistantThinking, BackendPassthrough, DecidedBy, ErrorAction, ErrorCode,
+    ErrorEvent, Event, FileEdit, LifecycleState, MessageOrigin, PermissionBehavior,
+    PermissionDecided, PermissionFlags, PermissionRequested, SessionStarted, SessionState,
+    TargetKind, ToolRequested, ToolResult, ToolResultContent, TurnCompleted, TurnOutcome,
+    TurnStarted, TurnTrigger, UsageUpdated, UserMessage,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -16,6 +17,9 @@ use time::format_description::well_known::Rfc3339;
 use crate::connection::AUTHENTICATION_REQUIRED;
 use crate::controls::{MODEL, setting};
 use crate::platform::host_path;
+
+/// The server's request for the person's permission.
+pub(crate) const PERMISSION: &str = "session/request_permission";
 
 /// Turns one session's lines, in both directions, into events.
 ///
@@ -38,6 +42,8 @@ pub(crate) struct AntigravityProjector {
     thinking: Option<Block>,
     /// The ids of the tool calls requested and not yet ended.
     calls: HashSet<String>,
+    /// The permission requests with no answer yet, by the server's id.
+    requests: HashMap<String, Asking>,
     /// The latest title, and how many the server has sent.
     title: Option<(u64, String)>,
 }
@@ -54,6 +60,12 @@ enum Asked {
     },
     /// Any other: only a refusal says something.
     Other,
+}
+
+/// What the projector needs of a permission request to read its answer.
+struct Asking {
+    request_id: String,
+    options: Value,
 }
 
 /// Which of the agent's two kinds of words a chunk carries.
@@ -105,6 +117,9 @@ impl AntigravityProjector {
     fn host(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
         // The adapter's own requests have number ids; its answers to the
         // server repeat the server's string ones.
+        if let Some(id) = message["id"].as_str() {
+            return self.permission_decided(line, id, message);
+        }
         let (Some(id), Some(method)) = (message["id"].as_u64(), message["method"].as_str()) else {
             return Vec::new();
         };
@@ -129,9 +144,12 @@ impl AntigravityProjector {
         let mut out = Vec::new();
         if self.prompts.is_empty() {
             out.push(self.start_turn(line));
-            out.push(state(line, LifecycleState::Running));
         }
+        let starts = !out.is_empty();
         self.prompts.push_back(id);
+        if starts {
+            out.push(self.state(line));
+        }
         let blocks = params["prompt"].as_array().into_iter().flatten();
         let words: Vec<&str> = blocks.filter_map(|block| block["text"].as_str()).collect();
         out.push(at(
@@ -151,10 +169,122 @@ impl AntigravityProjector {
         if message["method"] == "session/update" {
             return self.update(line, message);
         }
+        if message["method"] == PERMISSION {
+            return self.permission_requested(line, message);
+        }
         match message["id"].as_u64() {
             Some(id) if message.get("method").is_none() => self.answer(line, id, message),
             _ => Vec::new(),
         }
+    }
+
+    /// The server asks before it acts (PROTO-ANTIGRAVITY-ACP-R17). It waits
+    /// for the answer, so a request is shown even when it lacks its call's
+    /// id or name, and the lack is said.
+    fn permission_requested(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
+        // The connection refuses a request without a string id.
+        let Some(id) = message["id"].as_str() else {
+            return Vec::new();
+        };
+        let params = &message["params"];
+        let call = &params["toolCall"];
+        let tool_use_id = call_id(params);
+        let name = call["name"].as_str();
+        let request_id = request_id(tool_use_id, id);
+        let lacks = tool_use_id.is_empty() || name.is_none();
+        self.requests.insert(
+            id.to_string(),
+            Asking {
+                request_id: request_id.clone(),
+                options: params["options"].clone(),
+            },
+        );
+        let requested = Event::PermissionRequested(PermissionRequested {
+            request_id,
+            tool_use_id: tool_use_id.to_string(),
+            tool_name: name.unwrap_or("unknown").to_string(),
+            display_name: None,
+            description: call["rawInput"]["toolSummary"].as_str().map(String::from),
+            input: call["rawInput"].as_object().cloned().unwrap_or_default(),
+            blocked_path: None,
+            suggestions: Vec::new(),
+            flags: PermissionFlags::default(),
+            reason: None,
+        });
+        let mut out = Vec::new();
+        if lacks {
+            let message = format!(
+                "raw line {}: a permission request without a call id or a tool name",
+                line.index
+            );
+            out.push(at(
+                line,
+                Event::Error(ErrorEvent {
+                    code: ErrorCode::Protocol,
+                    message,
+                    recoverable: true,
+                    action: None,
+                }),
+            ));
+        }
+        out.push(at(line, requested));
+        out.push(self.state(line));
+        if lacks {
+            out.push(passthrough(line, message.clone()));
+        }
+        out
+    }
+
+    /// The adapter's answer to a permission request. A canceled one was
+    /// decided by the backend (PROTO-ANTIGRAVITY-ACP-R16).
+    fn permission_decided(&mut self, line: &RawLine, id: &str, message: &Value) -> Vec<Projected> {
+        let outcome = &message["result"]["outcome"];
+        let selected = match outcome["outcome"].as_str() {
+            Some("selected") => Some(&outcome["optionId"]),
+            Some("cancelled") => None,
+            // The connection's refusal of a method it does not serve.
+            _ => return Vec::new(),
+        };
+        let Some(asking) = self.requests.remove(id) else {
+            return Vec::new();
+        };
+        let allowed = selected.is_some_and(|selected| {
+            let mut options = asking.options.as_array().into_iter().flatten();
+            options.any(|o| o["optionId"] == *selected && o["kind"] == "allow_once")
+        });
+        let decided = Event::PermissionDecided(PermissionDecided {
+            request_id: asking.request_id,
+            behavior: if allowed {
+                PermissionBehavior::Allow
+            } else {
+                PermissionBehavior::Deny
+            },
+            decided_by: if selected.is_some() {
+                DecidedBy::User
+            } else {
+                DecidedBy::Backend
+            },
+            message: None,
+            applied_suggestions: None,
+        });
+        let mut out = vec![at(line, decided)];
+        if self.requests.is_empty() {
+            out.push(self.state(line));
+        }
+        out
+    }
+
+    /// What the session is doing: waiting on the person while a request is
+    /// unanswered, whatever its turn does (PROTO-ANTIGRAVITY-ACP-R34, R38).
+    fn state(&self, line: &RawLine) -> Projected {
+        let state = if !self.requests.is_empty() {
+            LifecycleState::WaitingUser
+        } else if self.prompts.is_empty() {
+            LifecycleState::Idle
+        } else {
+            LifecycleState::Running
+        };
+        state_event(line, state)
     }
 
     fn update(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
@@ -397,7 +527,7 @@ impl AntigravityProjector {
             }),
         ));
         out.push(if self.prompts.is_empty() {
-            state(line, LifecycleState::Idle)
+            self.state(line)
         } else {
             self.start_turn(line)
         });
@@ -454,6 +584,20 @@ fn target(call: &Value) -> Option<(String, TargetKind)> {
     Some((host_path(path), TargetKind::Path))
 }
 
+/// The call a request of the server's is for, from the request's params;
+/// empty when they name none.
+pub(crate) fn call_id(params: &Value) -> &str {
+    params["toolCall"]["toolCallId"]
+        .as_str()
+        .unwrap_or_default()
+}
+
+/// Ersa's id for a request of the server's. The server's own ids start over
+/// with each process, and a view can hold more than one process's run.
+pub(crate) fn request_id(call: &str, id: &str) -> String {
+    format!("{call}/{id}")
+}
+
 /// The `error` event for a refusal, in the server's words
 /// (PROTO-ANTIGRAVITY-ACP-R06, R36). The session lives on: signing in, or
 /// another message, can work.
@@ -484,7 +628,7 @@ fn at(line: &RawLine, event: Event) -> Projected {
     Projected::from_line(line, event)
 }
 
-fn state(line: &RawLine, state: LifecycleState) -> Projected {
+fn state_event(line: &RawLine, state: LifecycleState) -> Projected {
     let reason = None;
     at(line, Event::SessionState(SessionState { state, reason }))
 }
