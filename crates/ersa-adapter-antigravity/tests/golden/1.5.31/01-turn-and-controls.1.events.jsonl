@@ -1,0 +1,62 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"3c787573-af52-46e7-a696-81e6f880e430","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"Run the shell command `echo ersa`, then, with your file tools and no shell command, write the word ersa to a file named note.txt in this folder and read note.txt back, and tell me what it holds.","type":"user.message"}}
+{"raw":15,"event":{"context_tokens":10566,"context_window":1048576,"turn_output_tokens":179,"type":"usage.updated"}}
+{"raw":16,"message_id":"call_12111308945380102240","event":{"input":{"CommandLine":"echo ersa","WaitMsBeforeAsync":5000,"toolSummary":"Run echo ersa"},"name":"run_command","target":"echo ersa","target_kind":"command","tool_use_id":"call_12111308945380102240","type":"tool.requested"}}
+{"raw":17,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
+{"raw":19,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":20,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":21,"message_id":"call_12111308945380102240","event":{"content":"Command exited with code 0.\n\nCommand output:\nersa\r\n","is_error":false,"tool_use_id":"call_12111308945380102240","type":"tool.result"}}
+{"raw":22,"message_id":"call_12111308945380105991","event":{"edits":[{"new_text":"ersa","path":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt"}],"input":{"Content":"ersa","Overwrite":true,"Path":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt"},"name":"write_file","target":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt","target_kind":"path","tool_use_id":"call_12111308945380105991","type":"tool.requested"}}
+{"raw":23,"message_id":"call_12111308945380105991","event":{"content":"","is_error":false,"tool_use_id":"call_12111308945380105991","type":"tool.result"}}
+{"raw":24,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":25,"event":{"context_tokens":10684,"context_window":1048576,"turn_output_tokens":242,"type":"usage.updated"}}
+{"raw":26,"message_id":"call_6768145144137790330","event":{"input":{"Path":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt"},"name":"read_file","target":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt","target_kind":"path","tool_use_id":"call_6768145144137790330","type":"tool.requested"}}
+{"raw":27,"message_id":"call_6768145144137790330","event":{"content":"Showing lines 1-1 of 1\n1: ersa\n(no newline at end of file)","is_error":false,"tool_use_id":"call_6768145144137790330","type":"tool.result"}}
+{"raw":28,"message_id":"step-6","event":{"block_id":"block-28","final":false,"text":"I ran","type":"assistant.text"}}
+{"raw":29,"message_id":"step-6","event":{"block_id":"block-28","final":false,"text":"I ran `echo ersa` (which exited with code 0 and output `ersa`), wrote `ersa` to [note.txt](","type":"assistant.text"}}
+{"raw":30,"message_id":"step-6","event":{"block_id":"block-28","final":false,"text":"I ran `echo ersa` (which exited with code 0 and output `ersa`), wrote `ersa` to [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-gJr","type":"assistant.text"}}
+{"raw":31,"message_id":"step-6","event":{"block_id":"block-28","final":false,"text":"I ran `echo ersa` (which exited with code 0 and output `ersa`), wrote `ersa` to [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-gJrUN6/note.txt), and read it back. It holds:\n\n```\nersa\n```","type":"assistant.text"}}
+{"raw":32,"event":{"context_tokens":10823,"context_window":1048576,"turn_output_tokens":338,"type":"usage.updated"}}
+{"raw":33,"message_id":"step-6","event":{"block_id":"block-28","final":true,"text":"I ran `echo ersa` (which exited with code 0 and output `ersa`), wrote `ersa` to [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-gJrUN6/note.txt), and read it back. It holds:\n\n```\nersa\n```","type":"assistant.text"}}
+{"raw":33,"event":{"duration_ms":5467,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":33,"event":{"state":"idle","type":"session.state"}}
+{"raw":34,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":35,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":36,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":37,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":38,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":39,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":40,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":41,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":42,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":43,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":44,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":45,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":46,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":47,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":48,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":49,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":50,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":50,"event":{"state":"running","type":"session.state"}}
+{"raw":50,"event":{"origin":"human","text":"Reply with only the word hello.","type":"user.message"}}
+{"raw":51,"message_id":"step-8","event":{"block_id":"block-51","final":false,"text":"hello","type":"assistant.text"}}
+{"raw":52,"event":{"context_tokens":10903,"context_window":1048576,"turn_output_tokens":2,"type":"usage.updated"}}
+{"raw":53,"message_id":"step-8","event":{"block_id":"block-51","final":true,"text":"hello","type":"assistant.text"}}
+{"raw":53,"event":{"duration_ms":1254,"is_error":false,"outcome":"success","turn":2,"type":"turn.completed"}}
+{"raw":53,"event":{"state":"idle","type":"session.state"}}

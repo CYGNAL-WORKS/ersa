@@ -1,12 +1,13 @@
 //! The projection of a session's raw lines (PROTO-ANTIGRAVITY-ACP, A turn).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use ersa_adapter::{Direction, Projected, Projector, RawLine};
 use ersa_protocol::events::{
     AssistantText, AssistantThinking, BackendPassthrough, ErrorAction, ErrorCode, ErrorEvent,
-    Event, LifecycleState, MessageOrigin, SessionStarted, SessionState, TurnCompleted, TurnOutcome,
-    TurnStarted, TurnTrigger, UsageUpdated, UserMessage,
+    Event, FileEdit, LifecycleState, MessageOrigin, SessionStarted, SessionState, TargetKind,
+    ToolRequested, ToolResult, ToolResultContent, TurnCompleted, TurnOutcome, TurnStarted,
+    TurnTrigger, UsageUpdated, UserMessage,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -14,6 +15,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::connection::AUTHENTICATION_REQUIRED;
 use crate::controls::{MODEL, setting};
+use crate::platform::host_path;
 
 /// Turns one session's lines, in both directions, into events.
 ///
@@ -34,6 +36,8 @@ pub(crate) struct AntigravityProjector {
     turn_began: String,
     text: Option<Block>,
     thinking: Option<Block>,
+    /// The ids of the tool calls requested and not yet ended.
+    calls: HashSet<String>,
     /// The latest title, and how many the server has sent.
     title: Option<(u64, String)>,
 }
@@ -161,9 +165,14 @@ impl AntigravityProjector {
             Some("tool_call") => {
                 // It ends the words before it (PROTO-ANTIGRAVITY-ACP-R11).
                 let mut out = self.end_blocks(line);
-                out.push(passthrough(line, message.clone()));
+                let call = self.tool_call(update);
+                if call.is_empty() {
+                    out.push(passthrough(line, message.clone()));
+                }
+                out.extend(call);
                 out
             }
+            Some("tool_call_update") => self.tool_ended(update).into_iter().collect(),
             Some("usage_update") => vec![at(
                 line,
                 Event::UsageUpdated(UsageUpdated {
@@ -220,6 +229,72 @@ impl AntigravityProjector {
         block.text.push_str(words);
         out.push(block.event(line, kind, false));
         out
+    }
+
+    /// A tool call, with its result when it arrives already ended, as a
+    /// session's record gives it (PROTO-ANTIGRAVITY-ACP-R12). A turn need
+    /// not be running: a command can run on past it.
+    fn tool_call(&mut self, update: &Value) -> Vec<Projected> {
+        let Some(id) = update["toolCallId"].as_str() else {
+            return Vec::new();
+        };
+        let name = update["name"].as_str().unwrap_or_default();
+        let (target, target_kind) = target(update).unzip();
+        // Only a whole file written says what it writes; a command names no
+        // file of its own.
+        let edits = target
+            .as_ref()
+            .filter(|_| name == "write_file" && target_kind == Some(TargetKind::Path))
+            .zip(update["rawInput"]["Content"].as_str())
+            .map(|(path, content)| {
+                vec![FileEdit {
+                    path: path.clone(),
+                    old_text: None,
+                    new_text: content.to_string(),
+                    every_occurrence: false,
+                }]
+            });
+        let requested = Event::ToolRequested(ToolRequested {
+            tool_use_id: id.to_string(),
+            name: name.to_string(),
+            display_name: None,
+            input: update["rawInput"].as_object().cloned().unwrap_or_default(),
+            parent_tool_use_id: None,
+            target,
+            target_kind,
+            edits,
+        });
+        // The session record gives the call the same id.
+        let mut out = vec![Projected::of_message(Some(id.to_string()), requested)];
+        self.calls.insert(id.to_string());
+        out.extend(self.tool_ended(update));
+        out
+    }
+
+    /// The result of a call still open, once its status says it has ended.
+    fn tool_ended(&mut self, update: &Value) -> Option<Projected> {
+        let is_error = match update["status"].as_str() {
+            Some("completed") => false,
+            Some("failed") => true,
+            _ => return None,
+        };
+        let id = update["toolCallId"].as_str()?;
+        if !self.calls.remove(id) {
+            return None;
+        }
+        // Text blocks only: a write's diff is already in the request.
+        let blocks = update["content"].as_array().into_iter().flatten();
+        let words: Vec<&str> = blocks
+            .filter_map(|block| block["content"]["text"].as_str())
+            .collect();
+        let result = Event::ToolResult(ToolResult {
+            tool_use_id: id.to_string(),
+            content: ToolResultContent::Text(words.join("\n")),
+            is_error,
+            duration_ms: None,
+            images: Vec::new(),
+        });
+        Some(Projected::of_message(Some(id.to_string()), result))
     }
 
     fn open(&mut self, kind: Kind) -> &mut Option<Block> {
@@ -366,6 +441,17 @@ impl Block {
             ),
         }
     }
+}
+
+/// What a call acts on: its command when it runs one, else the first file it
+/// names, in the host's own form (PROTO-ANTIGRAVITY-ACP-R13).
+fn target(call: &Value) -> Option<(String, TargetKind)> {
+    if call["kind"] == "execute" {
+        let command = call["rawInput"]["CommandLine"].as_str()?;
+        return Some((command.to_string(), TargetKind::Command));
+    }
+    let path = call["locations"][0]["path"].as_str()?;
+    Some((host_path(path), TargetKind::Path))
 }
 
 /// The `error` event for a refusal, in the server's words

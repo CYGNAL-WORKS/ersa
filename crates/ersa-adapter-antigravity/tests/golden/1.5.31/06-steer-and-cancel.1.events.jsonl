@@ -36,13 +36,13 @@
 {"raw":29,"event":{"state":"running","type":"session.state"}}
 {"raw":29,"event":{"origin":"human","text":"Run the shell command `echo cancelled` and tell me what it printed.","type":"user.message"}}
 {"raw":30,"event":{"context_tokens":10807,"context_window":1048576,"turn_output_tokens":68,"type":"usage.updated"}}
-{"raw":31,"event":{"backend":"antigravity","kind":"session/update/tool_call","type":"backend.passthrough"}}
+{"raw":31,"message_id":"call_17492190943039330068","event":{"input":{"CommandLine":"echo cancelled","WaitMsBeforeAsync":5000,"toolSummary":"Echo cancelled"},"name":"run_command","target":"echo cancelled","target_kind":"command","tool_use_id":"call_17492190943039330068","type":"tool.requested"}}
 {"raw":32,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
 {"raw":33,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
 {"raw":34,"event":{"backend":"antigravity","kind":"session/cancel","type":"backend.passthrough"}}
 {"raw":35,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
 {"raw":36,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
-{"raw":37,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":37,"message_id":"call_17492190943039330068","event":{"content":"","is_error":true,"tool_use_id":"call_17492190943039330068","type":"tool.result"}}
 {"raw":38,"event":{"duration_ms":1225,"is_error":false,"outcome":"interrupted","turn":2,"type":"turn.completed"}}
 {"raw":38,"event":{"state":"idle","type":"session.state"}}
 {"raw":39,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
