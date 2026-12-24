@@ -70,7 +70,11 @@ A call carries `toolCallId`, `name`, `kind`, `title`, `rawInput` and, for one th
 | any other, with `locations` | the first location's path, a `path` | for `write_file`, one with `new_text` from `rawInput.Content` and no `old_text` |
 | any other | none | none |
 
-The result's `content` is the text blocks of the update's `content`; a write's is a diff, which the request already shows. A path comes with backslashes in a call's input and as `/C:/…` in its end, its title and the session list; the adapter gives every path in the host's own form.
+The result's `content` is the text blocks of the update's `content`, joined into one string with a newline between them; a write's is a diff, which the request already shows. An image block is not carried: none is recorded, and a tool server's picture arrived as text (fixture 10). Both events carry the call's id as the message's id, as its history does (R29), and neither a `display_name` nor a `duration_ms`, as Claude Code's carry none.
+
+A command can run on after its turn ends, so a call and its ending are projected whether or not a turn is running. The lines a load repeats are the exception (R03).
+
+A path comes with backslashes in a call's input and as `/C:/…` in its end, its title and the session list. The adapter gives the paths it states, a `target`, an edit's and a session's folder, in the host's own form. A call's `input` and a result's `content` are the tool's own and stay as sent.
 
 ### Permission requests
 
@@ -178,8 +182,8 @@ A turn:
 - **PROTO-ANTIGRAVITY-ACP-R09**: A prompt written while no prompt is unanswered shall project to `turn.started` and `user.message`; one written while a prompt is unanswered shall project to `user.message` alone, in the running turn.
 - **PROTO-ANTIGRAVITY-ACP-R10**: The answer to a prompt shall project to `turn.completed`, unless it is `end_turn` without `usage` while a later prompt is unanswered, which shall project to `backend.passthrough`; the outcome shall be `success` for `end_turn`, `interrupted` for `cancelled`, `max_turns` for `max_turn_requests`, and `error` for any other stop reason or an error answer; when a later prompt is still unanswered as a turn completes, a `turn.started` shall follow.
 - **PROTO-ANTIGRAVITY-ACP-R11**: Text chunks with one `messageId` shall project to `assistant.text` events of one block, whose text grows, ending with one `final: true` when a chunk with another `messageId` or a tool call comes or the turn ends, and by nothing else, a message the person sends included; thought chunks shall do the same as `assistant.thinking`, in a block of their own even when they share the text's `messageId`.
-- **PROTO-ANTIGRAVITY-ACP-R12**: A `tool_call` shall project to `tool.requested`, and its update with status `completed` or `failed`, or the `tool_call` itself when it already has that status, to one `tool.result`, an error when `failed`, with the target, edits and content that Tools gives.
-- **PROTO-ANTIGRAVITY-ACP-R13**: Every path in an event the adapter projects shall be in the host's own form, with none of the server's `/C:/` spelling, in `target`, `edits` and a session's folder alike.
+- **PROTO-ANTIGRAVITY-ACP-R12**: A `tool_call` shall project to `tool.requested`, and its update with status `completed` or `failed`, or the `tool_call` itself when it already has that status, to one `tool.result`, an error when `failed`, with the target, edits and content that Tools gives, whether or not a turn is running; an ending of a call that has no `tool.requested`, or has its result already, shall project only to `backend.passthrough`.
+- **PROTO-ANTIGRAVITY-ACP-R13**: The adapter shall give every path in a `target`, in `edits` and in a session's folder in the host's own form, with none of the server's `/C:/` spelling, and shall leave a call's `input` and a result's `content` as the server sent them.
 - **PROTO-ANTIGRAVITY-ACP-R14**: A `usage_update` shall project to `usage.updated` with `used` as `context_tokens`, `size` as `context_window` and, when it carries `turnUsage`, its `outputTokens` as `turn_output_tokens`.
 - **PROTO-ANTIGRAVITY-ACP-R15**: When the server sends a title, the adapter shall report it as the session's title, whether or not a turn is running.
 - **PROTO-ANTIGRAVITY-ACP-R34**: When a turn starts, the adapter shall report `session.state` `running`; when one completes with no prompt unanswered, `idle`.
