@@ -19,7 +19,7 @@ The adapter is the client and `agy acp` the server. Each session has a server pr
 
 ## Transport and framing
 
-JSON-RPC 2.0 over stdio, one message a line, requests in both directions. The adapter numbers its own requests; the server's have string ids (`"1"`). Closing stdin ends the server, with exit code 0 (every fixture). A line that is not JSON projects to `backend.passthrough`. The server waits for the answer to each of its requests, so one the adapter does not serve is answered with JSON-RPC's own error, "Method not found" (-32601), and not left (R33).
+JSON-RPC 2.0 over stdio, one message a line, requests in both directions. The adapter numbers its own requests; the server's have string ids (`"1"`). Closing stdin ends the server, with exit code 0 (every fixture). A line that is not JSON projects to `backend.passthrough`. Ersa's id for a request of the server's, a permission or a question, is `<toolCallId>/<the request's id>`: the server counts its requests from `"1"` in each process, and a view can hold more than one process's run. The server waits for the answer to each of its requests, so one the adapter does not serve is answered with JSON-RPC's own error, "Method not found" (-32601), and not left (R33).
 
 The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what `agy --version` prints (fixture 00). The server started with only a minimal environment (fixture 00), so the adapter adds nothing to the environment it inherits and removes nothing from it: the variables that choose a sign-in or a provider are the person's own configuration.
 
@@ -56,7 +56,7 @@ The answer to `session/prompt` ends the turn: `stopReason` is `end_turn` or `can
 
 **A message during a turn** is a second `session/prompt`, and it steers the turn. The server answers the first prompt at once, with `end_turn` and no `usage`, finishes the text under way, then answers the second message and its prompt (fixture 06). It is one turn, and the server's token counts run on through it. An answer that ends a turn carries `usage`, a canceled one's too; the steered prompt's does not. That tells the two apart when a message is written just as a turn ends: the turn has ended, and the message starts the next. The text under way goes on in the same block after the message. The server takes the message at once, so nothing waits in the backend.
 
-A turn runs for as long as a prompt is unanswered, so a session is working or idle by its prompts alone. No recording has a prompt answered with an error; the person needs the server's reason then, since the turn's end has no words of its own.
+A turn runs for as long as a prompt is unanswered, so a session is working or idle by its prompts, except while a permission request waits on the person (Permission requests). No recording has a prompt answered with an error; the person needs the server's reason then, since the turn's end has no words of its own.
 
 **Interrupting** is the notification `session/cancel`. The turn ends within milliseconds with `cancelled`, a pending permission request is answered with the outcome `cancelled` and its tool call ends `failed`, and the next prompt works (fixture 06).
 
@@ -79,6 +79,8 @@ A path comes with backslashes in a call's input and as `/C:/…` in its end, its
 ### Permission requests
 
 `session/request_permission` holds the tool call and two options: `allow` (`allow_once`) and `deny` (`reject_once`) (fixtures 01, 08, 10). No recording offers to allow from now on, and the vendor's page names only Allow and Deny. So the shelf offers the two, with no suggestions. The request's `description` is `rawInput.toolSummary`, the agent's own few words for the call. The answer has no place for a message or a changed input.
+
+A request that waits holds the session at `waiting_user` (R38), one that comes with no prompt unanswered and one still pending as its turn ends included; neither is recorded. A request without a call id or a name is shown all the same, since the server waits on it.
 
 A deny ends the turn: the call ends `failed`, the prompt is answered `end_turn`, and the agent says nothing more (fixture 08). The person writes what to do instead as the next message.
 
@@ -186,7 +188,7 @@ A turn:
 - **PROTO-ANTIGRAVITY-ACP-R13**: The adapter shall give every path in a `target`, in `edits` and in a session's folder in the host's own form, with none of the server's `/C:/` spelling, and shall leave a call's `input` and a result's `content` as the server sent them.
 - **PROTO-ANTIGRAVITY-ACP-R14**: A `usage_update` shall project to `usage.updated` with `used` as `context_tokens`, `size` as `context_window` and, when it carries `turnUsage`, its `outputTokens` as `turn_output_tokens`.
 - **PROTO-ANTIGRAVITY-ACP-R15**: When the server sends a title, the adapter shall report it as the session's title, whether or not a turn is running.
-- **PROTO-ANTIGRAVITY-ACP-R34**: When a turn starts, the adapter shall report `session.state` `running`; when one completes with no prompt unanswered, `idle`.
+- **PROTO-ANTIGRAVITY-ACP-R34**: When a turn starts, the adapter shall report `session.state` `running`; when one completes with no prompt unanswered, `idle`; while a permission request is unanswered, R38 gives the state instead.
 - **PROTO-ANTIGRAVITY-ACP-R35**: A text or thought chunk that comes while no prompt is unanswered shall project to `backend.passthrough`.
 - **PROTO-ANTIGRAVITY-ACP-R36**: When the server answers a prompt with an error other than R06's, the adapter shall report a recoverable `error` with code `backend_error` and the server's message before the turn's `turn.completed`.
 - **PROTO-ANTIGRAVITY-ACP-R37**: When a turn completes while an earlier prompt is still unanswered, a `turn.started` shall follow, as for a later one (R10).
@@ -194,8 +196,9 @@ A turn:
 
 Asking the person:
 
-- **PROTO-ANTIGRAVITY-ACP-R17**: A `session/request_permission` shall project to one `permission.requested` with the call's id, name and input, `rawInput.toolSummary` as its description when there is one, and no suggestions.
-- **PROTO-ANTIGRAVITY-ACP-R18**: When the person allows, the adapter shall answer with the option of kind `allow_once`; when they deny, with the option of kind `reject_once`; it shall send neither a message nor a changed input.
+- **PROTO-ANTIGRAVITY-ACP-R17**: A `session/request_permission` shall project to one `permission.requested` with the request id Transport and framing gives, the call's id, name and input, `rawInput.toolSummary` as its description when there is one, and no suggestions; one that lacks the call's id or name shall still project, with the name `unknown` where it has none, an `error` with code `protocol`, and the line in `backend.passthrough`.
+- **PROTO-ANTIGRAVITY-ACP-R18**: When the person allows, the adapter shall answer with the option of kind `allow_once`; when they deny, with the option of kind `reject_once`; it shall send neither a message nor a changed input. It shall refuse as `invalid_state` an allow that carries a changed input or a suggestion, and a decision whose kind no option has, leaving the request pending.
+- **PROTO-ANTIGRAVITY-ACP-R38**: While a permission request is unanswered, the session's state shall be `waiting_user`; when the last is answered, the adapter shall report `running` while a prompt is unanswered, and `idle` otherwise.
 - **PROTO-ANTIGRAVITY-ACP-R19**: An `elicitation/create` form shall project to one `question.asked` with each question's text and options, and `takes_text` true for one that has an `_other` field; the person's answers shall be sent as `accept` with the option's `const`, or their own words in the `_other` field, and their declining as `decline`.
 - **PROTO-ANTIGRAVITY-ACP-R20**: When an elicitation is not a form of the shape Questions gives, the adapter shall answer it `cancel` and project it to `backend.passthrough`.
 
