@@ -1074,6 +1074,8 @@ fn the_session_waits_until_the_last_request_is_answered() {
         decide("1", "deny"),
         ask("3", call("c")),
         ended(1, "end_turn"),
+        prompt(2, "and then"),
+        ended(2, "end_turn"),
         decide("3", "allow"),
     ]);
 
@@ -1090,6 +1092,11 @@ fn the_session_waits_until_the_last_request_is_answered() {
             "session.state running",
             "permission.requested",
             "session.state waiting_user",
+            "turn.completed success",
+            "session.state waiting_user",
+            "turn.started",
+            "session.state waiting_user",
+            "user.message",
             "turn.completed success",
             "session.state waiting_user",
             "permission.decided",
