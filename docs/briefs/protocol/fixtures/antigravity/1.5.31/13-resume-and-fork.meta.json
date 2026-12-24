@@ -1,0 +1,91 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "resume-and-fork",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Remember the word lantern. Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "prompt",
+      "text": "Which word did I ask you to remember? Reply with only that word.",
+      "unanswered": "record",
+      "wait": true
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/fork",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$SECOND_FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "as": "$FORK"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `node -p \"process.cwd()\"` and tell me what it printed.",
+      "answer": "allow_once",
+      "session": "$FORK",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 36
+}
