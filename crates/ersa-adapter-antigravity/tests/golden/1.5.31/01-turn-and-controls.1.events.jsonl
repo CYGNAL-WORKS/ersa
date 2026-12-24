@@ -18,8 +18,10 @@
 {"raw":15,"event":{"context_tokens":10566,"context_window":1048576,"turn_output_tokens":179,"type":"usage.updated"}}
 {"raw":16,"message_id":"call_12111308945380102240","event":{"input":{"CommandLine":"echo ersa","WaitMsBeforeAsync":5000,"toolSummary":"Run echo ersa"},"name":"run_command","target":"echo ersa","target_kind":"command","tool_use_id":"call_12111308945380102240","type":"tool.requested"}}
 {"raw":17,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
-{"raw":18,"event":{"backend":"antigravity","kind":"session/request_permission","type":"backend.passthrough"}}
-{"raw":19,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":18,"event":{"description":"Run echo ersa","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo ersa","WaitMsBeforeAsync":5000,"toolSummary":"Run echo ersa"},"request_id":"call_12111308945380102240/1","suggestions":[],"tool_name":"run_command","tool_use_id":"call_12111308945380102240","type":"permission.requested"}}
+{"raw":18,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":19,"event":{"behavior":"allow","decided_by":"user","request_id":"call_12111308945380102240/1","type":"permission.decided"}}
+{"raw":19,"event":{"state":"running","type":"session.state"}}
 {"raw":20,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
 {"raw":21,"message_id":"call_12111308945380102240","event":{"content":"Command exited with code 0.\n\nCommand output:\nersa\r\n","is_error":false,"tool_use_id":"call_12111308945380102240","type":"tool.result"}}
 {"raw":22,"message_id":"call_12111308945380105991","event":{"edits":[{"new_text":"ersa","path":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt"}],"input":{"Content":"ersa","Overwrite":true,"Path":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt"},"name":"write_file","target":"C:\\Users\\user\\AppData\\Local\\Temp\\ersa-rec-gJrUN6\\note.txt","target_kind":"path","tool_use_id":"call_12111308945380105991","type":"tool.requested"}}

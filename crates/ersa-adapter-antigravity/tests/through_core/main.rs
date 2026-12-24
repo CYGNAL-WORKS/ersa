@@ -12,6 +12,7 @@ mod support;
 #[path = "../common/mod.rs"]
 mod common;
 mod listing;
+mod permissions;
 mod session;
 
 use std::path::{Path, PathBuf};

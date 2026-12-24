@@ -9,9 +9,11 @@ use std::time::Duration;
 use common::{RecordingSink, answer, fixture, recorded_session, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingMessage, SessionConfig,
+    Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingMessage, PermissionDecision,
+    SessionConfig,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
+use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
 
 /// Far past what any answer here takes: only a hang reaches it.
@@ -415,4 +417,85 @@ async fn stopping_kills_a_server_that_does_not_exit() {
     assert!(stuck.is_err(), "it was never taken");
     stopped.unwrap();
     assert_eq!(*sink.exits.lock().unwrap(), [None], "it was killed");
+}
+
+/// A session whose first message is answered with a permission request for
+/// the call `c`, offering `kinds`, each under an id of its own name; returns
+/// once the adapter has the request.
+async fn asking(kinds: &[&str]) -> (FakeTransport, Box<dyn AdapterSession>) {
+    let option = |kind: &&str| json!({ "optionId": kind, "kind": kind });
+    let options: Vec<Value> = kinds.iter().map(option).collect();
+    let call = json!({ "toolCallId": "c", "name": "run_command" });
+    let params = json!({ "sessionId": session_id(), "toolCall": call, "options": options });
+    let method = "session/request_permission";
+    let request = json!({ "jsonrpc": "2.0", "id": "1", "method": method, "params": params });
+    let server = server(opening().into_iter().chain([request.to_string()]));
+    let sink = Arc::new(RecordingSink::default());
+    let session = start_into(&server, trusted(), &sink).await.unwrap();
+    session.send_user("run it").await.unwrap();
+    let asked = async {
+        while !sink.server_lines().iter().any(|l| l.contains(method)) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(HANG, asked).await.unwrap();
+    (server, session)
+}
+
+fn decision(behavior: PermissionBehavior) -> PermissionDecision {
+    PermissionDecision {
+        behavior,
+        message: None,
+        updated_input: None,
+        apply_suggestions: Vec::new(),
+    }
+}
+
+/// The adapter's answer to the request, when `option` is selected.
+fn selected(option: &str) -> Value {
+    let outcome = json!({ "outcome": "selected", "optionId": option });
+    json!({ "jsonrpc": "2.0", "id": "1", "result": { "outcome": outcome } })
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R18
+#[tokio::test]
+async fn an_allow_that_changes_what_was_asked_is_refused_and_stays_pending() {
+    let (server, session) = asking(&["allow_once", "reject_once"]).await;
+    let mut edited = decision(PermissionBehavior::Allow);
+    edited.updated_input = Some(serde_json::Map::new());
+    let mut remembered = decision(PermissionBehavior::Allow);
+    remembered.apply_suggestions = vec![0];
+
+    for changed in [edited, remembered] {
+        let refused = session.decide_permission("c/1", changed).await;
+        assert!(
+            matches!(refused, Err(AdapterError::Protocol(_))),
+            "{refused:?}"
+        );
+    }
+
+    let allow = decision(PermissionBehavior::Allow);
+    session.decide_permission("c/1", allow).await.unwrap();
+    assert_eq!(sent(&server)[3..], [selected("allow_once")]);
+}
+
+/// Allowing once is never turned into allowing from now on. A denial carries
+/// nothing of the person's but the choice.
+// verifies: PROTO-ANTIGRAVITY-ACP-R18
+#[tokio::test]
+async fn a_decision_with_no_option_of_its_kind_is_refused() {
+    let (server, session) = asking(&["allow_always", "reject_once"]).await;
+
+    let allow = decision(PermissionBehavior::Allow);
+    let refused = session.decide_permission("c/1", allow).await;
+    assert!(
+        matches!(refused, Err(AdapterError::Protocol(_))),
+        "{refused:?}"
+    );
+
+    let mut deny = decision(PermissionBehavior::Deny);
+    deny.message = Some("use the other one".into());
+    deny.updated_input = Some(serde_json::Map::new());
+    session.decide_permission("c/1", deny).await.unwrap();
+    assert_eq!(sent(&server)[3..], [selected("reject_once")]);
 }

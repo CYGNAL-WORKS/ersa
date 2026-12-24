@@ -383,11 +383,22 @@ async function prompt(id, { sessionId, prompt }) {
     const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
     update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
   }
+  // The input's keys as agy 1.5.31 sent them, the summary the command with a
+  // capital; the wait's value is made up, since only its key was seen.
+  const call = (toolCallId, title, CommandLine) => ({ toolCallId, name: "run_command", title, kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 500, toolSummary: title[0].toUpperCase() + title.slice(1) } });
+  const commands = [...text.matchAll(/`([^`]+)`/g)].map(([, command]) => command);
+  // Asks for every command before any is answered.
+  if (/at once/.test(text)) {
+    await Promise.all(commands.map(async (command) => {
+      const toolCall = call(`run-${command}`, command, command);
+      update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+      const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
+    }));
+    return end("end_turn");
+  }
   let running = false;
-  for (const [, command] of text.matchAll(/`([^`]+)`/g)) {
-    // The input's keys as agy 1.5.31 sent them, the summary the command with a
-    // capital; the wait's value is made up, since only its key was seen.
-    const call = (toolCallId, title, CommandLine) => ({ toolCallId, title, kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 500, toolSummary: title[0].toUpperCase() + title.slice(1) } });
+  for (const command of commands) {
     const toolCall = MISBEHAVE === "outside-asked" ? call("call-1", "type id_rsa", outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa")) : call(`run-${command}`, command, MISBEHAVE === "no-command" ? undefined : command);
     update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
     session = find(sessionId);

@@ -181,6 +181,7 @@ fn check_goldens(recordings: &[(&str, usize)]) {
 // verifies: PROTO-ANTIGRAVITY-ACP-R09
 // verifies: PROTO-ANTIGRAVITY-ACP-R10
 // verifies: PROTO-ANTIGRAVITY-ACP-R12
+// verifies: PROTO-ANTIGRAVITY-ACP-R17
 #[test]
 fn each_recording_projects_to_its_golden_files() {
     check_goldens(&[
@@ -197,10 +198,15 @@ fn each_recording_projects_to_its_golden_files() {
 /// path is given in the host's own form, so only Windows gives these events.
 // verifies: PROTO-ANTIGRAVITY-ACP-R12
 // verifies: PROTO-ANTIGRAVITY-ACP-R13
+// verifies: PROTO-ANTIGRAVITY-ACP-R17
 #[cfg(windows)]
 #[test]
 fn each_recording_with_paths_projects_to_its_golden_files() {
-    check_goldens(&[("01-turn-and-controls", 1), ("11-plan-mode", 1)]);
+    check_goldens(&[
+        ("01-turn-and-controls", 1),
+        ("08-permissions-and-modes", 1),
+        ("11-plan-mode", 1),
+    ]);
 }
 
 /// Fixture 06's first turn: a message during it, and the answer to the first
@@ -1002,4 +1008,112 @@ fn a_line_that_is_not_json_passes_through() {
     assert_eq!(event["backend"], "antigravity");
     assert_eq!(event["kind"], "unknown");
     assert_eq!(event["payload"], "not JSON");
+}
+
+/// A permission request with the server's id `id`, for the call `call`.
+fn ask(id: &str, call: Value) -> (Direction, u64, Value) {
+    let options = json!([
+        { "optionId": "allow", "kind": "allow_once" },
+        { "optionId": "deny", "kind": "reject_once" },
+    ]);
+    let params = json!({ "sessionId": "s", "toolCall": call, "options": options });
+    let method = "session/request_permission";
+    let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+    (Backend, 0, message)
+}
+
+/// The adapter's answer to the server's request `id`.
+fn decide(id: &str, option: &str) -> (Direction, u64, Value) {
+    let result = json!({ "outcome": { "outcome": "selected", "optionId": option } });
+    let message = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+    (Host, 0, message)
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R17
+#[test]
+fn a_request_has_no_description_when_the_agent_gave_none() {
+    let call = json!({ "toolCallId": "c", "name": "t", "rawInput": { "a": 1 } });
+
+    let events = events(&vec![ask("7", call)]);
+
+    assert_eq!(events[0]["request_id"], "c/7");
+    assert_eq!(events[0]["tool_use_id"], "c");
+    assert_eq!(events[0]["tool_name"], "t");
+    assert_eq!(events[0]["input"], json!({ "a": 1 }));
+    assert_eq!(events[0].get("description"), None);
+}
+
+/// The server waits on it, so the person has to see it.
+// verifies: PROTO-ANTIGRAVITY-ACP-R17
+#[test]
+fn a_request_without_a_call_id_or_a_name_is_still_shown() {
+    let log = vec![ask("1", json!({ "rawInput": {} }))];
+
+    let events = events(&log);
+    let projected = project_with(projector().as_mut(), &log);
+
+    assert_eq!(events[0]["type"], "error");
+    assert_eq!(events[0]["code"], "protocol");
+    assert_eq!(events[1]["request_id"], "/1");
+    assert_eq!(events[1]["tool_use_id"], "");
+    assert_eq!(events[1]["tool_name"], "unknown");
+    let last = json!(projected.last().unwrap().1.event);
+    assert_eq!(last["type"], "backend.passthrough");
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R34
+// verifies: PROTO-ANTIGRAVITY-ACP-R38
+#[test]
+fn the_session_waits_until_the_last_request_is_answered() {
+    let call = |id: &str| json!({ "toolCallId": id, "name": "t" });
+    let events = events(&vec![
+        prompt(1, "hi"),
+        ask("1", call("a")),
+        ask("2", call("b")),
+        decide("2", "allow"),
+        decide("1", "deny"),
+        ask("3", call("c")),
+        ended(1, "end_turn"),
+        prompt(2, "and then"),
+        ended(2, "end_turn"),
+        decide("3", "allow"),
+    ]);
+
+    // After the turn's start and the message.
+    assert_eq!(
+        types(&events[3..]),
+        [
+            "permission.requested",
+            "session.state waiting_user",
+            "permission.requested",
+            "session.state waiting_user",
+            "permission.decided",
+            "permission.decided",
+            "session.state running",
+            "permission.requested",
+            "session.state waiting_user",
+            "turn.completed success",
+            "session.state waiting_user",
+            "turn.started",
+            "session.state waiting_user",
+            "user.message",
+            "turn.completed success",
+            "session.state waiting_user",
+            "permission.decided",
+            "session.state idle",
+        ]
+    );
+    let decided: Vec<(&Value, &Value)> = events
+        .iter()
+        .filter(|event| event["type"] == "permission.decided")
+        .map(|event| (&event["request_id"], &event["behavior"]))
+        .collect();
+    assert_eq!(
+        decided,
+        [
+            (&json!("b/2"), &json!("allow")),
+            (&json!("a/1"), &json!("deny")),
+            (&json!("c/3"), &json!("allow")),
+        ]
+    );
 }
