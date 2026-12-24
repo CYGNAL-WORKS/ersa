@@ -781,8 +781,16 @@ fn requested(fields: Value) -> Value {
 // verifies: PROTO-ANTIGRAVITY-ACP-R12
 #[test]
 fn a_call_carries_the_target_and_edits_its_kind_gives() {
-    let file = if cfg!(windows) { r"C:\w\a.txt" } else { "/w/a.txt" };
-    let other = if cfg!(windows) { r"C:\w\b.txt" } else { "/w/b.txt" };
+    let file = if cfg!(windows) {
+        r"C:\w\a.txt"
+    } else {
+        "/w/a.txt"
+    };
+    let other = if cfg!(windows) {
+        r"C:\w\b.txt"
+    } else {
+        "/w/b.txt"
+    };
     let locations = json!([{ "path": file }, { "path": other }]);
     let input = json!({ "CommandLine": "cargo test", "Content": "words" });
     let command = (json!("cargo test"), json!("command"), Value::Null);
@@ -821,7 +829,9 @@ fn a_call_carries_the_target_and_edits_its_kind_gives() {
 
     // The rest of the event: the call's own id, name and input, and no more.
     assert_eq!(
-        requested(json!({ "name": "ask_question", "kind": "other", "title": "Run it", "rawInput": { "q": [1] } })),
+        requested(
+            json!({ "name": "ask_question", "kind": "other", "title": "Run it", "rawInput": { "q": [1] } })
+        ),
         json!({
             "type": "tool.requested",
             "tool_use_id": "c",
@@ -845,18 +855,23 @@ fn ending(status: &str, content: Value) -> Value {
 // verifies: PROTO-ANTIGRAVITY-ACP-R12
 #[test]
 fn an_ending_is_the_calls_result_in_the_words_of_its_text_blocks() {
-    let result = |content: &str, is_error: bool| {
-        json!({ "type": "tool.result", "tool_use_id": "c", "content": content, "is_error": is_error })
-    };
+    let result = |content: &str, is_error: bool| json!({ "type": "tool.result", "tool_use_id": "c", "content": content, "is_error": is_error });
     let diff = json!({ "type": "diff", "path": "/w/a", "newText": "words" });
     let image = json!({ "type": "content", "content": { "type": "image", "data": "aGk=", "mimeType": "image/png" } });
     for (content, words) in [
         (Value::Null, ""),
         (json!([diff]), ""),
         (json!([text_block("one")]), "one"),
-        (json!([text_block("one"), image, text_block("two")]), "one\ntwo"),
+        (
+            json!([text_block("one"), image, text_block("two")]),
+            "one\ntwo",
+        ),
     ] {
-        assert_eq!(ending("completed", content.clone()), result(words, false), "{content}");
+        assert_eq!(
+            ending("completed", content.clone()),
+            result(words, false),
+            "{content}"
+        );
     }
     assert_eq!(
         ending("failed", json!([text_block("no")])),
@@ -892,7 +907,11 @@ fn a_call_that_arrives_ended_is_requested_and_answered_at_once() {
             call_update("c", "completed", Value::Null),
         ];
         let events = events(&log);
-        assert_eq!(types(&events), ["tool.requested", "tool.result"], "{status}");
+        assert_eq!(
+            types(&events),
+            ["tool.requested", "tool.result"],
+            "{status}"
+        );
         assert_eq!(events[1]["content"], "done");
         assert_eq!(events[1]["is_error"], is_error);
         // Both carry the call's id, which is what the record and the live
@@ -946,11 +965,7 @@ fn paths_of(spelled: &str) -> [String; 4] {
 #[cfg(windows)]
 #[test]
 fn on_windows_a_calls_paths_are_given_in_the_hosts_form() {
-    for spelled in [
-        "/C:/Work/a b.txt",
-        r"C:/Work\a b.txt",
-        r"C:\Work\a b.txt",
-    ] {
+    for spelled in ["/C:/Work/a b.txt", r"C:/Work\a b.txt", r"C:\Work\a b.txt"] {
         let [target, edit, input, content] = paths_of(spelled);
         assert_eq!(target, r"C:\Work\a b.txt", "{spelled}");
         assert_eq!(edit, r"C:\Work\a b.txt", "{spelled}");
