@@ -149,18 +149,12 @@ fn golden(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/1.5.31/{name}.events.jsonl"))
 }
 
-// verifies: PROTO-ANTIGRAVITY-ACP-R09
-// verifies: PROTO-ANTIGRAVITY-ACP-R10
-#[test]
-fn each_recording_projects_to_its_golden_files() {
+/// Projects each recording, a log for each of the `count` sessions it ran,
+/// and compares it with its golden files.
+fn check_goldens(recordings: &[(&str, usize)]) {
     let bless = std::env::var("ERSA_BLESS").is_ok_and(|v| v == "1");
     let mut differing = Vec::new();
-    for (name, count) in [
-        ("02-open-elsewhere", 2),
-        ("04-two-processes", 2),
-        ("05-process-per-session", 2),
-        ("06-steer-and-cancel", 1),
-    ] {
+    for &(name, count) in recordings {
         let logs = sessions(&fixture(name));
         assert_eq!(logs.len(), count, "{name}: a log for each session it ran");
         for (n, log) in logs.iter().enumerate() {
@@ -182,6 +176,31 @@ fn each_recording_projects_to_its_golden_files() {
         differing.is_empty(),
         "the projection differs from {differing:?}; if intended, rerun with ERSA_BLESS=1 and review the diff"
     );
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R09
+// verifies: PROTO-ANTIGRAVITY-ACP-R10
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn each_recording_projects_to_its_golden_files() {
+    check_goldens(&[
+        ("02-open-elsewhere", 2),
+        ("04-two-processes", 2),
+        ("05-process-per-session", 2),
+        ("06-steer-and-cancel", 1),
+        ("09-question-and-attachments", 1),
+        ("10-tool-servers", 1),
+    ]);
+}
+
+/// The recordings whose calls name files. They were made on Windows, and a
+/// path is given in the host's own form, so only Windows gives these events.
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+// verifies: PROTO-ANTIGRAVITY-ACP-R13
+#[cfg(windows)]
+#[test]
+fn each_recording_with_paths_projects_to_its_golden_files() {
+    check_goldens(&[("01-turn-and-controls", 1), ("11-plan-mode", 1)]);
 }
 
 /// Fixture 06's first turn: a message during it, and the answer to the first
@@ -726,6 +745,228 @@ fn a_title_is_the_sessions_during_a_turn_and_after_it() {
     // An update about something else leaves it.
     project_with(projector.as_mut(), &title(Value::Null));
     assert_eq!(projector.announced_title(), Some((2, "After")));
+}
+
+/// A `tool_call` for the call `id`, with `fields` beside it.
+fn call(id: &str, status: &str, fields: Value) -> (Direction, u64, Value) {
+    let mut message = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "status": status });
+    let fields = fields.as_object().unwrap().clone();
+    message.as_object_mut().unwrap().extend(fields);
+    update(message)
+}
+
+/// A `tool_call_update` for the call `id`, with the result's `content`.
+fn call_update(id: &str, status: &str, content: Value) -> (Direction, u64, Value) {
+    update(json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": id,
+        "status": status,
+        "content": content,
+    }))
+}
+
+fn text_block(text: &str) -> Value {
+    json!({ "type": "content", "content": { "type": "text", "text": text } })
+}
+
+/// The one `tool.requested` of a `tool_call` with `fields`.
+fn requested(fields: Value) -> Value {
+    let events = events(&vec![call("c", "in_progress", fields)]);
+    let [event] = &events[..] else {
+        panic!("{events:?}");
+    };
+    event.clone()
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn a_call_carries_the_target_and_edits_its_kind_gives() {
+    let file = if cfg!(windows) { r"C:\w\a.txt" } else { "/w/a.txt" };
+    let other = if cfg!(windows) { r"C:\w\b.txt" } else { "/w/b.txt" };
+    let locations = json!([{ "path": file }, { "path": other }]);
+    let input = json!({ "CommandLine": "cargo test", "Content": "words" });
+    let command = (json!("cargo test"), json!("command"), Value::Null);
+    let path = (json!(file), json!("path"), Value::Null);
+    let written = json!([{ "path": file, "new_text": "words" }]);
+    let written = (json!(file), json!("path"), written);
+    let nothing = (Value::Null, Value::Null, Value::Null);
+    for (name, kind, locations, input, expected) in [
+        ("run_command", "execute", &Value::Null, &input, &command),
+        // A command is its own target, whatever files the call names.
+        ("run_command", "execute", &locations, &input, &command),
+        ("run_command", "execute", &locations, &json!({}), &nothing),
+        ("write_file", "edit", &locations, &input, &written),
+        ("write_file", "edit", &locations, &json!({}), &path),
+        ("write_file", "edit", &Value::Null, &input, &nothing),
+        ("edit_file", "edit", &locations, &input, &path),
+        ("read_file", "read", &locations, &input, &path),
+        ("mcp_ersa_echo", "other", &Value::Null, &input, &nothing),
+        ("mcp_ersa_echo", "other", &json!([]), &input, &nothing),
+    ] {
+        let fields = json!({
+            "name": name,
+            "kind": kind,
+            "title": "a title",
+            "locations": locations,
+            "rawInput": input,
+        });
+        let event = requested(fields);
+        let got = (
+            event["target"].clone(),
+            event["target_kind"].clone(),
+            event["edits"].clone(),
+        );
+        assert_eq!(got, *expected, "{name} {locations} {input}");
+    }
+
+    // The rest of the event: the call's own id, name and input, and no more.
+    assert_eq!(
+        requested(json!({ "name": "ask_question", "kind": "other", "title": "Run it", "rawInput": { "q": [1] } })),
+        json!({
+            "type": "tool.requested",
+            "tool_use_id": "c",
+            "name": "ask_question",
+            "input": { "q": [1] },
+        })
+    );
+}
+
+/// The result of one call whose ending has `status` and `content`.
+fn ending(status: &str, content: Value) -> Value {
+    let log = vec![
+        call("c", "in_progress", json!({ "name": "t" })),
+        call_update("c", status, content),
+    ];
+    let events = events(&log);
+    assert_eq!(types(&events), ["tool.requested", "tool.result"]);
+    events[1].clone()
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn an_ending_is_the_calls_result_in_the_words_of_its_text_blocks() {
+    let result = |content: &str, is_error: bool| {
+        json!({ "type": "tool.result", "tool_use_id": "c", "content": content, "is_error": is_error })
+    };
+    let diff = json!({ "type": "diff", "path": "/w/a", "newText": "words" });
+    let image = json!({ "type": "content", "content": { "type": "image", "data": "aGk=", "mimeType": "image/png" } });
+    for (content, words) in [
+        (Value::Null, ""),
+        (json!([diff]), ""),
+        (json!([text_block("one")]), "one"),
+        (json!([text_block("one"), image, text_block("two")]), "one\ntwo"),
+    ] {
+        assert_eq!(ending("completed", content.clone()), result(words, false), "{content}");
+    }
+    assert_eq!(
+        ending("failed", json!([text_block("no")])),
+        result("no", true)
+    );
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn a_call_gets_one_result_from_its_ending_and_nothing_else_is_one() {
+    let content = json!([text_block("done")]);
+    let events = events(&vec![
+        // Nobody asked for this one.
+        call_update("x", "completed", content.clone()),
+        call("c", "in_progress", json!({ "name": "t" })),
+        call_update("c", "pending", content.clone()),
+        call_update("c", "in_progress", content.clone()),
+        call_update("c", "completed", content.clone()),
+        call_update("c", "completed", content.clone()),
+        call_update("c", "failed", content),
+    ]);
+    assert_eq!(types(&events), ["tool.requested", "tool.result"]);
+}
+
+/// A session's record gives a call once, already ended (fixture 03).
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn a_call_that_arrives_ended_is_requested_and_answered_at_once() {
+    for (status, is_error) in [("completed", false), ("failed", true)] {
+        let fields = json!({ "name": "t", "content": [text_block("done")] });
+        let log = vec![
+            call("c", status, fields),
+            call_update("c", "completed", Value::Null),
+        ];
+        let events = events(&log);
+        assert_eq!(types(&events), ["tool.requested", "tool.result"], "{status}");
+        assert_eq!(events[1]["content"], "done");
+        assert_eq!(events[1]["is_error"], is_error);
+        // Both carry the call's id, which is what the record and the live
+        // stream are matched by.
+        for (_, one) in project_with(projector().as_mut(), &log) {
+            if one.event.type_name() != "backend.passthrough" {
+                assert_eq!(one.message_id.as_deref(), Some("c"));
+            }
+        }
+    }
+}
+
+/// A command can run on past its turn, and its end still finishes its card.
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn a_call_and_its_ending_are_shown_with_no_turn_running() {
+    let events = events(&vec![
+        prompt(1, "hi"),
+        call("a", "in_progress", json!({ "name": "t" })),
+        ended(1, "end_turn"),
+        call_update("a", "completed", Value::Null),
+        call("b", "completed", json!({ "name": "t" })),
+    ]);
+    assert_eq!(
+        types(&events[6..]),
+        ["tool.result", "tool.requested", "tool.result"]
+    );
+}
+
+/// Where `spelled` turns up in a call that writes it: its target, its edit,
+/// its input and its result.
+fn paths_of(spelled: &str) -> [String; 4] {
+    let fields = json!({
+        "name": "write_file",
+        "kind": "edit",
+        "locations": [{ "path": spelled }],
+        "rawInput": { "Path": spelled, "Content": "words" },
+        "content": [text_block(spelled)],
+    });
+    let events = events(&vec![call("c", "completed", fields)]);
+    [
+        &events[0]["target"],
+        &events[0]["edits"][0]["path"],
+        &events[0]["input"]["Path"],
+        &events[1]["content"],
+    ]
+    .map(|path| path.as_str().unwrap().to_string())
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R13
+#[cfg(windows)]
+#[test]
+fn on_windows_a_calls_paths_are_given_in_the_hosts_form() {
+    for spelled in [
+        "/C:/Work/a b.txt",
+        r"C:/Work\a b.txt",
+        r"C:\Work\a b.txt",
+    ] {
+        let [target, edit, input, content] = paths_of(spelled);
+        assert_eq!(target, r"C:\Work\a b.txt", "{spelled}");
+        assert_eq!(edit, r"C:\Work\a b.txt", "{spelled}");
+        // The tool's own arguments and output are as it gave them.
+        assert_eq!([input.as_str(), content.as_str()], [spelled, spelled]);
+    }
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R13
+#[cfg(unix)]
+#[test]
+fn on_unix_a_calls_paths_are_as_the_server_spells_them() {
+    for spelled in ["/work/a b.txt", r"/work/a\b.txt", "/C:/work/a"] {
+        let paths = paths_of(spelled);
+        assert_eq!(paths, [spelled; 4].map(String::from), "{spelled}");
+    }
 }
 
 /// `project_with` writes JSON, so this line is given to the projector as is.
