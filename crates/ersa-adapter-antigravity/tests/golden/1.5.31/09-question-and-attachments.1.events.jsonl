@@ -1,0 +1,66 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"b8f81098-37f7-46c3-8808-e831693554b7","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-GfHrBk","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":13,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"Ask me to choose between red and blue. Use your way of asking me a question if you have one, and wait for my answer.","type":"user.message"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":16,"event":{"context_tokens":10476,"context_window":1048576,"turn_output_tokens":111,"type":"usage.updated"}}
+{"raw":17,"message_id":"call_8864068444916683058","event":{"input":{"questions":[{"is_multi_select":false,"options":["Red","Blue"],"question":"Which color do you choose?"}]},"name":"ask_question","tool_use_id":"call_8864068444916683058","type":"tool.requested"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":19,"event":{"backend":"antigravity","kind":"elicitation/create","type":"backend.passthrough"}}
+{"raw":20,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":21,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":22,"message_id":"call_8864068444916683058","event":{"content":"","is_error":false,"tool_use_id":"call_8864068444916683058","type":"tool.result"}}
+{"raw":23,"message_id":"step-3","event":{"block_id":"block-23","final":false,"text":"You chose **","type":"assistant.text"}}
+{"raw":24,"message_id":"step-3","event":{"block_id":"block-23","final":false,"text":"You chose **Red**.","type":"assistant.text"}}
+{"raw":25,"event":{"context_tokens":10521,"context_window":1048576,"turn_output_tokens":130,"type":"usage.updated"}}
+{"raw":26,"message_id":"step-3","event":{"block_id":"block-23","final":true,"text":"You chose **Red**.","type":"assistant.text"}}
+{"raw":26,"event":{"duration_ms":5328,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":26,"event":{"state":"idle","type":"session.state"}}
+{"raw":27,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":27,"event":{"state":"running","type":"session.state"}}
+{"raw":27,"event":{"origin":"human","text":"Describe each thing attached here in one short line.","type":"user.message"}}
+{"raw":28,"event":{"block_id":"block-28","final":false,"summary":"Reviewing the attached items reveals multiple references to the same text file alongside a directory path and an embedded text block. Filtering out the duplicate file entry ensures each distinct component receives a concise, single-line description.\n\n","type":"assistant.thinking"}}
+{"raw":29,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData","type":"assistant.text"}}
+{"raw":30,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace","type":"assistant.text"}}
+{"raw":31,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/","type":"assistant.text"}}
+{"raw":32,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n","type":"assistant.text"}}
+{"raw":33,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n- `note.txt (editor contents)`: A text block containing `\"Notes for the scratch folder.\"`\n- [uploaded_media_1","type":"assistant.text"}}
+{"raw":34,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n- `note.txt (editor contents)`: A text block containing `\"Notes for the scratch folder.\"`\n- [uploaded_media_1797956483947.png](file:///C:/Users/user","type":"assistant.text"}}
+{"raw":35,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n- `note.txt (editor contents)`: A text block containing `\"Notes for the scratch folder.\"`\n- [uploaded_media_1797956483947.png](file:///C:/Users/user/.gemini/antigravity-cli/brain/b8f81098-37f7-46c3-8","type":"assistant.text"}}
+{"raw":36,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n- `note.txt (editor contents)`: A text block containing `\"Notes for the scratch folder.\"`\n- [uploaded_media_1797956483947.png](file:///C:/Users/user/.gemini/antigravity-cli/brain/b8f81098-37f7-46c3-8808-e831693554b7/.user_uploaded/uploaded_media","type":"assistant.text"}}
+{"raw":37,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n- `note.txt (editor contents)`: A text block containing `\"Notes for the scratch folder.\"`\n- [uploaded_media_1797956483947.png](file:///C:/Users/user/.gemini/antigravity-cli/brain/b8f81098-37f7-46c3-8808-e831693554b7/.user_uploaded/uploaded_media_1797956483947.png): A solid blue square image.","type":"assistant.text"}}
+{"raw":38,"event":{"context_tokens":12763,"context_window":1048576,"turn_output_tokens":579,"type":"usage.updated"}}
+{"raw":39,"event":{"block_id":"block-28","final":true,"summary":"Reviewing the attached items reveals multiple references to the same text file alongside a directory path and an embedded text block. Filtering out the duplicate file entry ensures each distinct component receives a concise, single-line description.\n\n","type":"assistant.thinking"}}
+{"raw":39,"message_id":"step-5","event":{"block_id":"block-29","final":true,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace (attached twice).\n- [sub](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/sub): A subdirectory/file path in the scratch workspace.\n- `note.txt (editor contents)`: A text block containing `\"Notes for the scratch folder.\"`\n- [uploaded_media_1797956483947.png](file:///C:/Users/user/.gemini/antigravity-cli/brain/b8f81098-37f7-46c3-8808-e831693554b7/.user_uploaded/uploaded_media_1797956483947.png): A solid blue square image.","type":"assistant.text"}}
+{"raw":39,"event":{"duration_ms":3322,"is_error":false,"outcome":"success","turn":2,"type":"turn.completed"}}
+{"raw":39,"event":{"state":"idle","type":"session.state"}}
+{"raw":40,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
+{"raw":40,"event":{"state":"running","type":"session.state"}}
+{"raw":40,"event":{"origin":"human","text":"Describe this picture in one short line.","type":"user.message"}}
+{"raw":41,"message_id":"step-7","event":{"block_id":"block-41","final":false,"text":"A square image filled with random multicolored static noise.","type":"assistant.text"}}
+{"raw":42,"event":{"context_tokens":14076,"context_window":1048576,"turn_output_tokens":34,"type":"usage.updated"}}
+{"raw":43,"message_id":"step-7","event":{"block_id":"block-41","final":true,"text":"A square image filled with random multicolored static noise.","type":"assistant.text"}}
+{"raw":43,"event":{"duration_ms":2798,"is_error":false,"outcome":"success","turn":3,"type":"turn.completed"}}
+{"raw":43,"event":{"state":"idle","type":"session.state"}}
+{"raw":44,"event":{"trigger":"user","turn":4,"type":"turn.started"}}
+{"raw":44,"event":{"state":"running","type":"session.state"}}
+{"raw":44,"event":{"origin":"human","text":"Describe this picture in one short line.","type":"user.message"}}
+{"raw":45,"message_id":"step-9","event":{"block_id":"block-45","final":false,"text":"A solid blue square","type":"assistant.text"}}
+{"raw":46,"message_id":"step-9","event":{"block_id":"block-45","final":false,"text":"A solid blue square image.","type":"assistant.text"}}
+{"raw":47,"event":{"context_tokens":15381,"context_window":1048576,"turn_output_tokens":26,"type":"usage.updated"}}
+{"raw":48,"message_id":"step-9","event":{"block_id":"block-45","final":true,"text":"A solid blue square image.","type":"assistant.text"}}
+{"raw":48,"event":{"duration_ms":2474,"is_error":false,"outcome":"success","turn":4,"type":"turn.completed"}}
+{"raw":48,"event":{"state":"idle","type":"session.state"}}
