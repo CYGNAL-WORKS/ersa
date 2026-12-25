@@ -12,6 +12,7 @@
 //! - `list` asks the CLI for its sessions, with their titles.
 //! - `probe` asks the CLI whether it is signed in and which models it has.
 //! - `projector` turns a session's raw lines into Ersa events.
+//! - `questions` translates the agent's questions and their answers.
 
 pub mod connection;
 mod controls;
@@ -20,6 +21,7 @@ mod list;
 mod platform;
 mod probe;
 mod projector;
+mod questions;
 
 pub use driver::AntigravityAdapter;
 

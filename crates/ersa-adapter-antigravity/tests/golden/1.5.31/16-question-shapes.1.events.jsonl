@@ -1,0 +1,66 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"e6777cb3-0318-459d-a001-15b4bbb909b0","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-oElJx4","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"Use your question tool once to ask me two questions at the same time: first, which colours I like out of red, blue and green, where I may choose more than one; second, whether I prefer cats or dogs. Wait for my answers.","type":"user.message"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":16,"event":{"context_tokens":10555,"context_window":1048576,"turn_output_tokens":171,"type":"usage.updated"}}
+{"raw":17,"message_id":"call_12341106163426961781","event":{"input":{"questions":[{"is_multi_select":true,"options":["Red","Blue","Green"],"question":"Which colours do you like?"},{"is_multi_select":false,"options":["Cats","Dogs"],"question":"Do you prefer cats or dogs?"}]},"name":"ask_question","tool_use_id":"call_12341106163426961781","type":"tool.requested"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":19,"event":{"questions":[{"id":"q1","multi_select":true,"options":[{"id":"1","label":"Red"},{"id":"2","label":"Blue"},{"id":"3","label":"Green"}],"takes_text":true,"text":"Which colours do you like?"},{"id":"q2","multi_select":false,"options":[{"id":"1","label":"Cats"},{"id":"2","label":"Dogs"}],"takes_text":true,"text":"Do you prefer cats or dogs?"}],"request_id":"call_12341106163426961781/1","type":"question.asked"}}
+{"raw":19,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":20,"event":{"answered_by":"user","answers":[{"id":"q1","own_words":false,"value":["1","2"]},{"id":"q2","own_words":false,"value":"1"}],"declined":false,"request_id":"call_12341106163426961781/1","type":"question.answered"}}
+{"raw":20,"event":{"state":"running","type":"session.state"}}
+{"raw":21,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":22,"message_id":"call_12341106163426961781","event":{"content":"","is_error":false,"tool_use_id":"call_12341106163426961781","type":"tool.result"}}
+{"raw":23,"message_id":"step-3","event":{"block_id":"block-23","final":false,"text":"Thanks for answering! You like **Red** and **Blue**, and you prefer **Cats**.","type":"assistant.text"}}
+{"raw":24,"event":{"context_tokens":10623,"context_window":1048576,"turn_output_tokens":208,"type":"usage.updated"}}
+{"raw":25,"message_id":"step-3","event":{"block_id":"block-23","final":true,"text":"Thanks for answering! You like **Red** and **Blue**, and you prefer **Cats**.","type":"assistant.text"}}
+{"raw":25,"event":{"duration_ms":2700,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":25,"event":{"state":"idle","type":"session.state"}}
+{"raw":26,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":26,"event":{"state":"running","type":"session.state"}}
+{"raw":26,"event":{"origin":"human","text":"Use your question tool to ask me which fruit I like, offering apple and pear, and wait for my answer.","type":"user.message"}}
+{"raw":27,"event":{"context_tokens":10780,"context_window":1048576,"turn_output_tokens":63,"type":"usage.updated"}}
+{"raw":28,"message_id":"call_5653166149074390745","event":{"input":{"questions":[{"is_multi_select":false,"options":["Apple","Pear"],"question":"Which fruit do you like?"}]},"name":"ask_question","tool_use_id":"call_5653166149074390745","type":"tool.requested"}}
+{"raw":29,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":30,"event":{"questions":[{"id":"q1","multi_select":false,"options":[{"id":"1","label":"Apple"},{"id":"2","label":"Pear"}],"takes_text":true,"text":"Which fruit do you like?"}],"request_id":"call_5653166149074390745/2","type":"question.asked"}}
+{"raw":30,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":31,"event":{"answered_by":"user","answers":[{"id":"q1","own_words":true,"value":"mango"}],"declined":false,"request_id":"call_5653166149074390745/2","type":"question.answered"}}
+{"raw":31,"event":{"state":"running","type":"session.state"}}
+{"raw":32,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":33,"message_id":"call_5653166149074390745","event":{"content":"","is_error":false,"tool_use_id":"call_5653166149074390745","type":"tool.result"}}
+{"raw":34,"message_id":"step-7","event":{"block_id":"block-34","final":false,"text":"Got it—you like **mango**!","type":"assistant.text"}}
+{"raw":35,"event":{"context_tokens":10827,"context_window":1048576,"turn_output_tokens":86,"type":"usage.updated"}}
+{"raw":36,"message_id":"step-7","event":{"block_id":"block-34","final":true,"text":"Got it—you like **mango**!","type":"assistant.text"}}
+{"raw":36,"event":{"duration_ms":2606,"is_error":false,"outcome":"success","turn":2,"type":"turn.completed"}}
+{"raw":36,"event":{"state":"idle","type":"session.state"}}
+{"raw":37,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
+{"raw":37,"event":{"state":"running","type":"session.state"}}
+{"raw":37,"event":{"origin":"human","text":"Use your question tool to ask me to choose between tea and coffee, and wait for my answer.","type":"user.message"}}
+{"raw":38,"event":{"context_tokens":10980,"context_window":1048576,"turn_output_tokens":62,"type":"usage.updated"}}
+{"raw":39,"message_id":"call_7819939965244125020","event":{"input":{"questions":[{"is_multi_select":false,"options":["Tea","Coffee"],"question":"Which do you prefer, tea or coffee?"}]},"name":"ask_question","tool_use_id":"call_7819939965244125020","type":"tool.requested"}}
+{"raw":40,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":41,"event":{"questions":[{"id":"q1","multi_select":false,"options":[{"id":"1","label":"Tea"},{"id":"2","label":"Coffee"}],"takes_text":true,"text":"Which do you prefer, tea or coffee?"}],"request_id":"call_7819939965244125020/3","type":"question.asked"}}
+{"raw":41,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":42,"event":{"answered_by":"user","answers":[],"declined":true,"request_id":"call_7819939965244125020/3","type":"question.answered"}}
+{"raw":42,"event":{"state":"running","type":"session.state"}}
+{"raw":43,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":44,"message_id":"call_7819939965244125020","event":{"content":"","is_error":false,"tool_use_id":"call_7819939965244125020","type":"tool.result"}}
+{"raw":45,"message_id":"step-11","event":{"block_id":"block-45","final":false,"text":"Looks like you skipped the question—no problem!","type":"assistant.text"}}
+{"raw":46,"event":{"context_tokens":11030,"context_window":1048576,"turn_output_tokens":86,"type":"usage.updated"}}
+{"raw":47,"message_id":"step-11","event":{"block_id":"block-45","final":true,"text":"Looks like you skipped the question—no problem!","type":"assistant.text"}}
+{"raw":47,"event":{"duration_ms":2368,"is_error":false,"outcome":"success","turn":3,"type":"turn.completed"}}
+{"raw":47,"event":{"state":"idle","type":"session.state"}}
