@@ -118,7 +118,7 @@ async fn an_answer_that_does_not_fit_is_refused_and_the_question_stays() {
     let unfit = [
         json!([]),
         json!([one, one]),
-        json!([one, { "id": "q2", "value": "1", "own_words": false }]),
+        json!([{ "id": "q9", "value": "1", "own_words": false }]),
         chosen("3"),
         json!([{ "id": "q1", "value": ["1"], "own_words": false }]),
     ];
