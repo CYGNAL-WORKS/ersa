@@ -41,7 +41,10 @@ async fn a_stop_cancels_the_turn_and_every_pending_permission_request() {
         assert_eq!(one["behavior"], "deny");
         assert_eq!(one["decided_by"], "backend");
     }
-    assert_eq!(of_type(&events, "turn.completed")[0]["outcome"], "interrupted");
+    assert_eq!(
+        of_type(&events, "turn.completed")[0]["outcome"],
+        "interrupted"
+    );
     assert_eq!(asking.waiting().await, (json!("idle"), vec![]));
 }
 
@@ -60,7 +63,10 @@ async fn a_stop_cancels_a_pending_question() {
     let answered = of_type(&events, "question.answered")[0];
     assert_eq!(answered["answered_by"], "backend");
     assert_eq!(answered["declined"], false);
-    assert_eq!(of_type(&events, "turn.completed")[0]["outcome"], "interrupted");
+    assert_eq!(
+        of_type(&events, "turn.completed")[0]["outcome"],
+        "interrupted"
+    );
     assert_eq!(asking.waiting().await, (json!("idle"), vec![]));
 }
 

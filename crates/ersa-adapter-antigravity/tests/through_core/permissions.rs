@@ -28,8 +28,19 @@ impl Asking {
 
     /// As [`Asking::after`], for requests shown as events of the type `kind`.
     pub(crate) async fn until(text: &str, kind: &str, requests: usize) -> Asking {
+        let kinds = ("FAKE_AGY_KINDS", "allow_once,reject_once");
+        Asking::on(kinds, text, kind, requests).await
+    }
+
+    /// A session that has been sent `text` and asked once, on a stand-in
+    /// with `variable` set to `value`.
+    pub(crate) async fn with(variable: &str, value: &str, text: &str) -> Asking {
+        Asking::on((variable, value), text, "permission.requested", 1).await
+    }
+
+    async fn on(set: (&str, &str), text: &str, kind: &str, requests: usize) -> Asking {
         let cli = tempdir();
-        let program = install_with(cli.path(), "FAKE_AGY_KINDS", "allow_once,reject_once");
+        let program = install_with(cli.path(), set.0, set.1);
         let adapter = AntigravityAdapter::with_program(program.to_string_lossy());
         let core = start_with_adapters(tempdir(), detecting, vec![Arc::new(adapter)]).await;
         let mut client = core.client().await;
@@ -85,6 +96,18 @@ impl Asking {
         let mut events = self.client.events_until("turn.completed").await;
         events.extend(self.client.events_until("session.state").await);
         events.into_iter().map(|e| e["event"].clone()).collect()
+    }
+
+    /// Each control the stand-in was asked to set, with its value.
+    pub(crate) fn set(&self) -> Vec<Value> {
+        let noted = noted(self.cli.path());
+        let set = noted.iter().filter_map(|n| {
+            let method = n["method"].as_str()?;
+            let params = &n["params"];
+            let value = params.get("value").or(params.get("modeId"))?;
+            Some(json!([method, value]))
+        });
+        set.collect()
     }
 
     /// What the stand-in was answered, without the JSON-RPC around it.

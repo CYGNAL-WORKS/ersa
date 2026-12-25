@@ -335,12 +335,8 @@ fn the_model_and_mode_reported_are_the_ones_the_recorded_server_gave() {
 /// error; each update says what changed without an answer.
 #[test]
 fn a_mode_and_a_model_are_reported_from_each_line_that_gives_one() {
-    let model = |value: &str| {
-        json!({ "id": "m", "category": "model", "currentValue": value, "options": [] })
-    };
-    let mode = |value: &str| {
-        json!({ "id": "o", "category": "mode", "currentValue": value, "options": [] })
-    };
+    let model = |value: &str| json!({ "id": "m", "category": "model", "currentValue": value, "options": [] });
+    let mode = |value: &str| json!({ "id": "o", "category": "mode", "currentValue": value, "options": [] });
     let set_mode = |id: u64, mode: &str| {
         sent(
             id,

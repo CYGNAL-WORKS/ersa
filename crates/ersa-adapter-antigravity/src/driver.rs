@@ -7,7 +7,8 @@ use std::time::Duration;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ImageLimits, ListedRecord,
     ModelReport, OutgoingMessage, PermissionDecision, Process, ProcessSpec, Projector,
-    QuestionReply, RecordEvent, RecordSummary, SessionConfig, TitleRules, Transport, async_trait,
+    QuestionReply, RecordEvent, RecordSummary, SessionConfig, SessionControl, TitleRules,
+    Transport, async_trait,
 };
 use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
@@ -22,6 +23,10 @@ use crate::{attachments, controls, list, probe};
 /// How long the server has to answer each request of a session's start
 /// (PROTO-ANTIGRAVITY-ACP-R05).
 const START_LIMIT: Duration = Duration::from_secs(60);
+
+/// How long the server has to answer a change of a control, as Claude Code
+/// is given (PROTO-ANTIGRAVITY-ACP-R24).
+const CHANGE_LIMIT: Duration = Duration::from_secs(10);
 
 /// The Antigravity adapter (backend `antigravity`).
 #[derive(Debug, Clone)]
@@ -424,6 +429,25 @@ impl AdapterSession for AntigravitySession {
             // Fails only when the person answered it meanwhile, or the
             // process is going, which leaves nothing to take back.
             let _ = self.connection.answer(&id, result).await;
+        }
+        Ok(())
+    }
+
+    /// Returns once the server has answered, and fails with its reason when
+    /// it refuses, during a turn too (PROTO-ANTIGRAVITY-ACP-R24).
+    async fn change(&self, control: SessionControl) -> Result<(), AdapterError> {
+        match control {
+            SessionControl::PermissionMode(mode) => {
+                let params = json!({ "sessionId": self.id, "modeId": mode });
+                let set = "session/set_mode";
+                self.connection.request(set, params, CHANGE_LIMIT).await?;
+            }
+            other => {
+                return Err(AdapterError::Protocol(format!(
+                    "Ersa can't change an Antigravity session's {} yet",
+                    other.name()
+                )));
+            }
         }
         Ok(())
     }
