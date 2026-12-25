@@ -1,7 +1,7 @@
 //! The adapter as Core sees it, and how it starts the CLI.
 
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ersa_adapter::{
@@ -170,10 +170,11 @@ impl Adapter for AntigravityAdapter {
         let serves = &[PERMISSION, ELICITATION];
         let connection = Connection::open(process, sink, serves, unreadable)?;
         match open_session(&connection, &config).await {
-            Ok(id) => Ok(Box::new(AntigravitySession {
+            Ok((id, controls)) => Ok(Box::new(AntigravitySession {
                 connection,
                 id,
                 cwd: config.cwd,
+                controls: Mutex::new(controls),
             })),
             Err(error) => {
                 // Gone before the failure is reported, so none is left behind.
@@ -238,13 +239,24 @@ fn unreadable(method: &str, params: &Value) -> Option<Value> {
     unread.then(|| json!({ "action": "cancel" }))
 }
 
-/// Opens a new session with the settings Core named, and returns its id. The
-/// model comes first, since the levels depend on it
+/// What a later change of a control needs to know of the session.
+#[derive(Debug, Clone)]
+struct Controls {
+    /// What `session/set_config_option` names the model by.
+    model_setting: Option<String>,
+    /// What it names the level by; `None` while the model has no levels.
+    level_setting: Option<String>,
+    /// The level Core last named, set again after a change of model.
+    level: Option<String>,
+}
+
+/// Opens a new session with the settings Core named, and returns its id and
+/// what changing them takes. The model comes first, since the levels depend on it
 /// (PROTO-ANTIGRAVITY-ACP-R02).
 async fn open_session(
     connection: &Connection,
     config: &SessionConfig,
-) -> Result<String, RequestError> {
+) -> Result<(String, Controls), RequestError> {
     initialize(connection, START_LIMIT).await?;
     let new = "session/new";
     let params = json!({ "cwd": config.cwd, "mcpServers": [] });
@@ -260,21 +272,28 @@ async fn open_session(
         let id = setting(&settings, MODEL)
             .ok_or(missing("a list of models"))?
             .id;
-        settings = set_option(connection, &session, id, model).await?;
+        settings = set_option(connection, &session, id, model, START_LIMIT).await?;
     }
     // From the latest answer: a model without levels has no such setting.
     if let Some(level) = &config.effort
         && let Some(setting) = setting(&settings, LEVEL)
     {
-        set_option(connection, &session, setting.id, level).await?;
+        set_option(connection, &session, setting.id, level, START_LIMIT).await?;
     }
+    // The level's answer names the same two settings.
+    let id_of = |category| setting(&settings, category).map(|setting| setting.id.to_string());
+    let controls = Controls {
+        model_setting: id_of(MODEL),
+        level_setting: id_of(LEVEL),
+        level: config.effort.clone(),
+    };
     if !config.permission_mode.is_empty() {
         let params = json!({ "sessionId": session, "modeId": config.permission_mode });
         connection
             .request("session/set_mode", params, START_LIMIT)
             .await?;
     }
-    Ok(session)
+    Ok((session, controls))
 }
 
 /// Sets one of the session's settings; the answer holds them all as they are
@@ -284,10 +303,11 @@ async fn set_option(
     session: &str,
     setting: &str,
     value: &str,
+    limit: Duration,
 ) -> Result<Value, RequestError> {
     let params = json!({ "sessionId": session, "configId": setting, "value": value });
     connection
-        .request("session/set_config_option", params, START_LIMIT)
+        .request("session/set_config_option", params, limit)
         .await
 }
 
@@ -316,9 +336,53 @@ struct AntigravitySession {
     id: String,
     /// The session's folder, which a message's files are named from.
     cwd: String,
+    /// Never held across a wait. Core sends one session's changes one at a
+    /// time (PROTO-CORE-API-R117).
+    controls: Mutex<Controls>,
 }
 
 impl AntigravitySession {
+    fn controls(&self) -> MutexGuard<'_, Controls> {
+        self.controls.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn set(&self, setting: &str, value: &str) -> Result<Value, RequestError> {
+        set_option(&self.connection, &self.id, setting, value, CHANGE_LIMIT).await
+    }
+
+    /// Changes the model, then sets the level Core last named once more,
+    /// when the new model has it: the server keeps what the model before it
+    /// allowed (fixtures 07, 12; PROTO-ANTIGRAVITY-ACP-R24).
+    async fn change_model(&self, model: &str) -> Result<(), AdapterError> {
+        let Controls {
+            model_setting,
+            level,
+            ..
+        } = self.controls().clone();
+        let model_setting = model_setting.ok_or_else(|| {
+            AdapterError::Protocol("Antigravity opened a session without a list of models".into())
+        })?;
+        let settings = self.set(&model_setting, model).await?;
+        let levels = setting(&settings, LEVEL);
+        self.controls().level_setting = levels.as_ref().map(|levels| levels.id.to_string());
+        if let (Some(levels), Some(level)) = (levels, level)
+            && levels.values.iter().any(|(value, _)| *value == level)
+        {
+            self.set(levels.id, &level).await?;
+        }
+        Ok(())
+    }
+
+    /// A model with no levels is sent none, as at the start.
+    async fn change_level(&self, level: String) -> Result<(), AdapterError> {
+        let level_setting = self.controls().level_setting.clone();
+        if let Some(setting) = level_setting {
+            self.set(&setting, &level).await?;
+        }
+        self.controls().level = Some(level);
+        Ok(())
+    }
+
     /// The server's id and the params of the pending request Ersa calls
     /// `asked_id`, when it is one of `method`. The call has to match too: the
     /// server's ids start over with each process.
@@ -442,12 +506,8 @@ impl AdapterSession for AntigravitySession {
                 let set = "session/set_mode";
                 self.connection.request(set, params, CHANGE_LIMIT).await?;
             }
-            other => {
-                return Err(AdapterError::Protocol(format!(
-                    "Ersa can't change an Antigravity session's {} yet",
-                    other.name()
-                )));
-            }
+            SessionControl::Model(model) => self.change_model(&model).await?,
+            SessionControl::Effort(level) => self.change_level(level).await?,
         }
         Ok(())
     }
