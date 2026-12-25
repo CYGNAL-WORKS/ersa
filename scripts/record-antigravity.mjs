@@ -11,21 +11,26 @@
 // steps. A step is a prompt, a wait (for a message, or a time), a named
 // method with its params, a change of the model, level or mode, every model
 // the server lists set in turn, the deletion of the run's own conversation
-// (`agy conversations clean`), or an answer to a permission request by the
+// (`agy conversations clean`), another process (in the run's second folder
+// where the step says), the removal of the scratch folder once every process
+// has ended, or an answer to a permission request by the
 // kind of option, or none at all. A method the server's `initialize` answer does
 // not offer is skipped, and the meta file says so; so is a prompt answered by
 // a kind the run's latest permission request did not offer, which would
 // spend its turn only to stop the run. A prompt marked
 // `unanswered: "record"` that passes its deadline does not stop the run,
 // since its silence is what is recorded: it is canceled, noted in the meta
-// file, and its process ended if the cancel gets no answer either. Writes,
+// file, and its process ended if the cancel gets no answer either. A call
+// marked `recordSilence` that gets no answer in its time is noted the same
+// way and the run goes on; one marked `mayExit` also takes a server that
+// ends instead of answering. Writes,
 // under --out or
 // else docs/briefs/protocol/fixtures/antigravity/<version>/:
 //   <NN>-<scenario>.jsonl       every message both ways: { t, process, from, message }
 //   <NN>-<scenario>.meta.json   the command line, the variables removed, the
 //                               steps, the model, what was skipped, the
-//                               permission requests denied, the prompts
-//                               left unanswered, each
+//                               permission requests denied, the prompts and
+//                               calls left unanswered, each
 //                               process's exit and stderr, the session list
 //                               entries dropped, and the probe's commands
 // A scenario with hooks also has, in the meta file, per hook event when it
@@ -51,14 +56,21 @@
 // a method it does not send (a sign-in, a sign-in method that takes a key, a
 // sign-out among them), a session it did not create (a fork it made is its
 // own; a session of an earlier run never is), a folder other than its own
-// (the scratch folder, and the second one a fork goes into), a
+// (the scratch folder, and the second one a fork or another process goes
+// into), a
 // tool server the scenario did not declare, a message for another session,
 // or a tool call that ran unasked with a location outside it (by then the
 // call has run: the guard stops the run and its writing, not the call).
+// One session id of no one's may be resumed, and only resumed: one the run
+// makes at random, to record what the server says of a session it does not
+// know. From then on the server's updates for it pass; its requests do not.
 // A call's path may also lie in agy's own folder for one of the run's
 // sessions, <home>/.gemini/antigravity-cli/brain/<session id>/, where plan
 // mode writes its plan unasked; the recorder itself never reads or writes
 // there. Another session's folder there, and agy's other folders, are outside.
+// The addresses the run's prompts linked are taken out of a path, whole,
+// before it is checked for a `%NAME%` variable: an escaped space and a
+// letter outside ASCII read as one.
 // Beside `acp` it starts only `--version`, `login --status` and `conversations
 // clean` with `--dry-run` or `--yes` and the whole id of one session the run
 // made (guardCommand); the real deletion only when the dry run shows that
@@ -83,17 +95,17 @@
 // and the meta file counts the entries dropped; then the shared redaction
 // and its checks (scripts/redact.mjs, writeRecording) run on every file.
 
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, posix, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
 import { GIF, JPEG, WEBP, png } from "./pictures.mjs";
 import { nextFixtureNumber, redact, scrubUserName, writeRecording } from "./redact.mjs";
-import { eachLine, isStandIn, keepFolder, ownerWordRefusal, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
+import { eachLine, isStandIn, keepFolder, ownerWordRefusal, removeAtExit, removeScratch, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -129,8 +141,10 @@ const waitFor = (what) => ({ step: "wait", ...what });
 // `$FORK`, `$FOLDER` and its spellings, `$TOOL_SERVERS`). A method's answer
 // holding a new session id stores it under `as`. With `mayFail`, an error
 // answer is noted and the run goes on. With `asAnswered`, the model and level
-// are left as a load answered them (no prompt can follow it then).
-const call = (method, params, { as, notify, in: process, mayFail, asAnswered } = {}) => ({ step: "call", method, params, ...(as && { as }), ...(notify && { notify }), ...(process && { in: process }), ...(mayFail && { mayFail }), ...(asAnswered && { asAnswered }) });
+// are left as a load answered them (no prompt can follow it then). With
+// `recordSilence`, no answer in that many milliseconds is noted and the run
+// goes on; with `mayExit` too, so is a server that ends instead.
+const call = (method, params, { as, notify, in: process, mayFail, asAnswered, recordSilence, mayExit } = {}) => ({ step: "call", method, params, ...(as && { as }), ...(notify && { notify }), ...(process && { in: process }), ...(mayFail && { mayFail }), ...(asAnswered && { asAnswered }), ...(recordSilence && { recordSilence }), ...(mayExit && { mayExit }) });
 // A change of the session's model, reasoning level or mode: `pick` names
 // which of the server's choices (see choose()).
 const change = (setting, pick) => ({ step: "change", setting, pick });
@@ -140,11 +154,15 @@ const models = () => ({ step: "models" });
 const cancel = () => ({ step: "cancel" });
 // Waits for every prompt still owed an answer.
 const turns = () => ({ step: "turns" });
-// Ends the process and starts a second in the same folder: `initialize` only.
-const restart = () => ({ step: "restart" });
-// Starts another process in the same folder, `initialize` only, while the
-// others stay up; later steps go to it.
-const start = () => ({ step: "start" });
+// Ends the process and starts a second in the same folder (with `second`, in
+// the run's second folder): `initialize` only.
+const restart = ({ second } = {}) => ({ step: "restart", ...(second && { second }) });
+// Starts another process in the same folder (with `second`, in the run's
+// second folder), `initialize` only, while the others stay up; later steps go
+// to it.
+const start = ({ second } = {}) => ({ step: "start", ...(second && { second }) });
+// Ends every process, then removes the run's scratch folder.
+const remove = () => ({ step: "remove" });
 // Sends `text` as a message when the agent asked its question in plain
 // text; noted skipped when it asked with a request, which the run answered.
 const reply = (text) => ({ step: "reply", text });
@@ -173,6 +191,22 @@ const hookFiles = (folder) => ({
 });
 const text = (t) => ({ type: "text", text: t });
 const image = (data, mimeType = "image/png") => ({ type: "image", data, mimeType });
+// A file whose name an address escapes: a space, and a letter outside ASCII.
+const NAMED = "café notes.txt";
+// A file and a folder as the adapter attaches them
+// (crates/ersa-adapter-antigravity/src/attachments.rs): each by a link alone,
+// the folder's address ending in `/`, no `mimeType`.
+const ATTACHED = [
+  { type: "resource_link", uri: "$SUB_SLASH_URI", name: "sub" },
+  { type: "resource_link", uri: "$NAMED_URI", name: NAMED },
+];
+// How long a load and a resume of an unknown session are waited for before
+// their silence is what is recorded.
+const LOAD_SILENCE_MS = 180_000;
+const RESUME_SILENCE_MS = 90_000;
+// A load of the run's session, listed before and after, so `updatedAt` shows
+// what the load alone did.
+const LISTED_LOAD = [call("session/list", {}), call("session/load", { sessionId: "$SESSION", ...OWN }, { asAnswered: true, mayFail: true, recordSilence: LOAD_SILENCE_MS }), call("session/list", {})];
 const useTools = (server) => `Call the echo tool of the ${server} tool server with the text hi, then its picture tool, then its fail tool. Then list the names of every tool you have.`;
 
 // Each scenario: its steps after the opening, the arguments its processes
@@ -390,6 +424,33 @@ export const SCENARIOS = {
   "delete-command": {
     steps: [prompt(HELLO), restart(), call("session/list", {}), clean(), start(), call("session/list", {})],
   },
+  // The links as the adapter sends them, with a message and then with none.
+  "attachment-shapes": {
+    files: { [NAMED]: "Notes in a file whose name an address escapes.\n", "sub/inner.txt": "A note in a subfolder.\n" },
+    steps: [
+      prompt([text("Describe each thing attached here in one short line."), ...ATTACHED], { answer: "allow_once" }),
+      prompt([...ATTACHED, image("$PICTURE_PNG")], { answer: "allow_once" }),
+    ],
+  },
+  // A history read from a process in another folder than the session's, then
+  // with the session's folder gone.
+  "history-elsewhere": {
+    secondFolder: true,
+    steps: [prompt(HELLO), restart({ second: true }), ...LISTED_LOAD, remove(), start({ second: true }), ...LISTED_LOAD],
+  },
+  // The mode and options a resume answers for a session left in plan mode,
+  // then a resume of a session the server does not know.
+  "resume-shapes": {
+    unknownSession: true,
+    steps: [
+      change("mode", "plan"),
+      prompt(HELLO, { answer: "allow_once" }),
+      restart(),
+      call("session/resume", { sessionId: "$SESSION", ...OWN }),
+      restart(),
+      call("session/resume", { sessionId: "$UNKNOWN", ...OWN }, { mayFail: true, recordSilence: RESUME_SILENCE_MS, mayExit: true }),
+    ],
+  },
 };
 
 // How long a run waits, in milliseconds.
@@ -484,8 +545,8 @@ const inside = (path, folder) => {
 // none.
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 const brainsOf = (run) => (run.home ? [...run.sessions].filter((id) => SEGMENT.test(id)).map((id) => join(run.home, ".gemini", "antigravity-cli", "brain", id)) : []);
-// The scratch folders the run made: its own, and the second one a fork goes
-// into when the scenario has one. These exact folders and no others.
+// The scratch folders the run made: its own, and the second one a fork or
+// another process goes into when the scenario has one. These exact folders and no others.
 const foldersOf = (run) => [run.folder, run.second].filter(Boolean);
 // Whether a path a tool call names is the run's to reach: inside a scratch
 // folder or one of the run's sessions' folders of agy's. A relative path is
@@ -546,8 +607,10 @@ function toolCallRefusal(toolCall, run, asked) {
   const commands = commandsOf(toolCall);
   const allAsked = commands.length > 0 && commands.every(([, command]) => typeof command === "string" && run.asked.has(command.trim()));
   if (asked && (toolCall?.kind === "execute" || commands.length > 0) && !allAsked) return "a permission request for a command no prompt asked for";
-  // A path holding a variable or a substitution leads wherever it does.
-  if (pathsOf(toolCall).some((p) => /%\w+%|\$[{(A-Za-z_]/.test(p) || !reachable(fromFileUrl(p), run))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
+  // A path holding a variable or a substitution leads wherever it does. An
+  // address the run itself linked is taken out first: its escapes are not one.
+  const unlinked = (p) => [...(run.links ?? [])].reduce((rest, uri) => rest.split(uri).join(""), p);
+  if (pathsOf(toolCall).some((p) => /%\w+%/.test(unlinked(p)) || /\$[{(A-Za-z_]/.test(p) || !reachable(fromFileUrl(p), run))) return asked ? "a permission request naming a path outside the scratch folder" : "a tool call that ran with a location outside the scratch folder";
   const server = toolServerOf(toolCall);
   if (server && !run.toolServers.some((s) => s.name === server)) return `a tool call of a tool server the scenario did not declare (${server})`;
   return null;
@@ -566,7 +629,8 @@ export function guardOutgoing(message, run) {
   }
   if (/log.?out|sign.?out/i.test(method)) return "a sign-out";
   if (!METHODS.has(method)) return `a method the recorder does not send (${method})`;
-  if (params.sessionId !== undefined && !run.sessions.has(params.sessionId)) return "a session the run did not create";
+  const unknown = method === "session/resume" && run.unknown !== undefined && params.sessionId === run.unknown;
+  if (params.sessionId !== undefined && !run.sessions.has(params.sessionId) && !unknown) return "a session the run did not create";
   if (params.cwd !== undefined && !foldersOf(run).some((folder) => normal(params.cwd) === normal(folder))) return "a folder other than the run's scratch folder";
   if (params.mcpServers !== undefined && JSON.stringify(params.mcpServers) !== JSON.stringify(run.toolServers)) return "a tool server the scenario did not declare";
   // A link a message carries names a file or folder inside the scratch folder.
@@ -719,7 +783,10 @@ export function guardIncoming(message, run) {
   // An update or a permission request names a session; any other message
   // that names one must name the run's too.
   if (method === undefined || (params.sessionId === undefined && method !== "session/update" && method !== "session/request_permission")) return null;
-  if (!run.sessions.has(params.sessionId)) return NOT_OWN;
+  // Once the run has asked to resume the id of no one's, the server's updates
+  // for it are its answer too; its requests are not.
+  const unknown = method === "session/update" && run.unknownSent && params.sessionId === run.unknown;
+  if (!run.sessions.has(params.sessionId) && !unknown) return NOT_OWN;
   if (method === "session/request_permission") return toolCallRefusal(params.toolCall, run, true);
   return /^tool_call/.test(params.update?.sessionUpdate ?? "") ? toolCallRefusal(params.update, run, false) : null;
 }
@@ -808,9 +875,9 @@ class Ended extends Error {}
 
 // One server process: its requests, notifications and waits. `run` collects
 // every line both ways.
-function startServer(run) {
+function startServer(run, cwd) {
   const n = run.servers.length + 1;
-  const child = startProcess(run.agy, run.args, WORD, { cwd: run.folder, env: run.env });
+  const child = startProcess(run.agy, run.args, WORD, { cwd, env: run.env });
   const server = { n, child, stderr: [], pending: new Map(), waits: new Set(), nextId: 0 };
   server.exited = new Promise((resolve) => {
     child.on("error", (error) => resolve({ code: null, signal: `spawn error: ${error.code ?? error.message}` }));
@@ -828,6 +895,7 @@ function startServer(run) {
     if (refusal) return run.stop(`the recorder would send ${refusal}`);
     const full = { jsonrpc: "2.0", ...message };
     record("client", full);
+    if (run.unknown !== undefined && message.params?.sessionId === run.unknown) run.unknownSent = true;
     child.stdin.write(JSON.stringify(full) + "\n");
   };
   // A request's answer, not yet waited for.
@@ -841,12 +909,14 @@ function startServer(run) {
   server.request = (method, params, ms = DEADLINE.response) => server.wait(server.send(method, params), ms, `the answer to ${method}`);
   server.notify = (method, params) => server.write({ method, params });
   // `promise`'s value, or a stop when the run is stopped, the process ends,
-  // or `ms` passes. With `mayPass`, a deadline passed answers null instead.
-  server.wait = async (promise, ms, what, { mayPass } = {}) => {
+  // or `ms` passes. With `mayPass`, a deadline passed answers null instead;
+  // with `mayExit`, so does the process's end.
+  server.wait = async (promise, ms, what, { mayPass, mayExit } = {}) => {
     const value = await within(Promise.race([promise, run.stopped, server.exited.then(() => null)]), ms);
     if (run.refused) throw new Stop(run.refused);
     if (value === null || value === undefined) {
-      if (server.closed) run.stop(`the server ended while the recorder waited for ${what}`);
+      if (server.closed && mayExit) return null;
+      else if (server.closed) run.stop(`the server ended while the recorder waited for ${what}`);
       else if (mayPass) return null;
       else run.stop(`the deadline passed waiting for ${what}`, arrived(run, server));
     }
@@ -1034,6 +1104,9 @@ function resolveParams(params, run) {
     $NOTE_URI: pathToFileURL(join(folder, "note.txt")).href,
     $SUB_URI: pathToFileURL(join(folder, "sub")).href,
     $NOTE_TEXT: SCENARIOS[run.scenario]?.files?.["note.txt"],
+    $NAMED_URI: pathToFileURL(join(folder, NAMED)).href,
+    $SUB_SLASH_URI: pathToFileURL(join(folder, "sub") + sep).href,
+    $UNKNOWN: run.unknown,
   };
   // The pictures, made only when a step names them.
   const pictures = { $PICTURE_PNG: () => PICTURE, $BIG_PNG: bigPng, $GIF: () => GIF, $JPEG: () => JPEG, $WEBP: () => WEBP };
@@ -1074,9 +1147,9 @@ async function createSession(run, server, method, params) {
   return result;
 }
 
-// `initialize` on a new process.
-async function initialize(run) {
-  const server = startServer(run);
+// `initialize` on a new process, working in `cwd`.
+async function initialize(run, cwd = run.folder) {
+  const server = startServer(run, cwd);
   let response;
   try {
     response = await server.request("initialize", { protocolVersion: 1, clientCapabilities: run.clientCapabilities, clientInfo: { name: "ersa-recorder", version: "0" } });
@@ -1217,6 +1290,7 @@ async function play(run, latest, steps) {
       run.question = s.question ?? SCENARIOS[run.scenario].question;
       since = run.lines.length;
       const { needs: _needs, ...params } = resolved.params;
+      for (const block of params.prompt) if (block?.type === "resource_link") run.links.add(block.uri);
       // The commands a text block asks for, in backticks: the only ones a
       // permission request may run.
       for (const block of params.prompt) if (block?.type === "text") for (const [, command] of block.text.matchAll(/`([^`]+)`/g)) run.asked.add(command.trim());
@@ -1259,7 +1333,15 @@ async function play(run, latest, steps) {
         let result;
         if (s.as) result = await createSession(run, server, s.method, resolved.params);
         else {
-          const response = await server.request(s.method, resolved.params, DEADLINE.turn);
+          const sent = Date.now();
+          const response = s.recordSilence
+            ? await server.wait(server.send(s.method, resolved.params), s.recordSilence, `the answer to ${s.method}`, { mayPass: true, mayExit: s.mayExit })
+            : await server.request(s.method, resolved.params, DEADLINE.turn);
+          if (!response) {
+            run.unanswered.push({ step: i, method: s.method, waited_ms: Date.now() - sent, ...(server.closed && { exited: true }) });
+            await settle(run);
+            continue;
+          }
           if (s.mayFail && response.error) {
             skip(`the server answered it with an error: ${response.error.message}`);
             await settle(run);
@@ -1273,7 +1355,9 @@ async function play(run, latest, steps) {
         // A session this process makes, loads, resumes or forks may come back
         // on another model: the cheapest model and lowest level again, set
         // here so no scenario can leave them out.
-        if (["session/new", "session/load", "session/resume", "session/fork"].includes(s.method)) {
+        // The id of no one's is no session of the run's to set.
+        const unknown = run.unknown !== undefined && resolved.params.sessionId === run.unknown;
+        if (!unknown && ["session/new", "session/load", "session/resume", "session/fork"].includes(s.method)) {
           if (result.configOptions) run.state.configOptions = result.configOptions;
           const id = ["session/new", "session/fork"].includes(s.method) ? result.sessionId : resolved.params.sessionId;
           if (s.asAnswered) {
@@ -1305,11 +1389,16 @@ async function play(run, latest, steps) {
       await Promise.all([...owed]);
       owed.clear();
     }
-    if (s.step === "restart") {
-      await server.end();
-      latest = await initialize(run);
+    if (s.step === "restart") await server.end();
+    if (s.step === "restart" || s.step === "start") latest = await initialize(run, s.second ? run.second : run.folder);
+    if (s.step === "remove") {
+      // No process may hold the folder.
+      for (const each of run.servers) if (!each.ended) await each.end();
+      removeScratch(run.folder);
+      // One the server makes again still goes when the run ends.
+      if (!run.keep) removeAtExit(run.folder);
+      if (existsSync(run.folder)) run.stop("the scratch folder could not be removed");
     }
-    if (s.step === "start") latest = await initialize(run);
     if (s.step === "clean") {
       // A conversation a process still holds open is skipped, so none stays up.
       for (const each of run.servers) if (!each.ended) await each.end();
@@ -1409,6 +1498,12 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     agy,
     folder,
     second: second && realpathSync.native(second),
+    keep,
+    // A session id the server cannot know, made here so that no scenario can
+    // name one of the person's.
+    unknown: scenario.unknownSession ? randomUUID() : undefined,
+    // The addresses the run's prompts linked.
+    links: new Set(),
     env,
     scenario: name,
     args: scenario.args ?? ["acp"],
@@ -1431,7 +1526,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     skipped: [],
     // The permission requests the guard refused and the run denied.
     denied: [],
-    // The marked prompts canceled for want of an answer.
+    // The marked prompts canceled, and the marked calls given up on, for
+    // want of an answer.
     unanswered: [],
     turnMs: turnDeadline(agy),
     // Where the lines of the step under way begin.
@@ -1556,7 +1652,7 @@ async function main() {
     for (const f of result.written) console.log(f);
     if (result.finding) console.log(`finding: ${result.finding}`);
   }
-  if (keep) for (const folder of [result.folder, result.second].filter(Boolean)) console.log(`kept the scratch folder ${folder}`);
+  if (keep) for (const folder of [result.folder, result.second].filter((f) => f && existsSync(f))) console.log(`kept the scratch folder ${folder}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

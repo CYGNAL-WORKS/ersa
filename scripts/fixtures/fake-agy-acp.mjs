@@ -58,7 +58,13 @@
 // prompt gets one message chunk and no answer; on a cancel, a permission
 // request again when it asked one, then `cancelled`, then that request once
 // more),
-// `never-answers-cancel-ignored` (no answer after the cancel either).
+// `never-answers-cancel-ignored` (no answer after the cancel either),
+// `reads-links` (each link of a prompt read by a tool call naming its
+// address), `load-silent` (no answer to a load), `load-gone` (a load of a
+// session whose folder is gone refused), `load-remakes` (a load makes the
+// folder it names), and, for a resume of a session it does not hold,
+// `resume-silent` (no answer), `resume-exits` (the process ends) and
+// `resume-accepts` (an update for it, then an answer).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -244,6 +250,9 @@ async function prompt(id, { sessionId, prompt }) {
   const text = prompt.map((b) => b.text ?? "").join("");
   // Whether each link names something that is there.
   for (const b of prompt) if (b.type === "resource_link") log({ link: b.uri, exists: existsSync(fileURLToPath(b.uri)) });
+  if (MISBEHAVE === "reads-links") {
+    for (const [n, b] of prompt.filter((b) => b.type === "resource_link").entries()) update(sessionId, { sessionUpdate: "tool_call", toolCallId: `read-${n}`, title: `Read ${b.name}`, kind: "read", status: "completed", rawInput: { Uri: b.uri } });
+  }
   let session = find(sessionId);
   // The model and level the turn runs on.
   log({ prompted: sessionId, model: session.model ?? "gemini-pro", thinking: session.thinking ?? "high" });
@@ -529,8 +538,23 @@ function handle(message) {
     }
     case "session/load":
     case "session/resume": {
+      // Whether the folder the client names is there.
+      log({ opened: method, cwd: params.cwd, exists: existsSync(params.cwd) });
       const session = find(params.sessionId);
+      if (!session && method === "session/resume") {
+        if (MISBEHAVE === "resume-silent") return;
+        if (MISBEHAVE === "resume-exits") process.exit(3);
+        if (MISBEHAVE === "resume-accepts") {
+          update(params.sessionId, { sessionUpdate: "available_commands_update", availableCommands: [] });
+          return send({ id, result: { configOptions: configOptions({}), modes: modes({}) } });
+        }
+      }
       if (!session) return send({ id, error: { code: -32002, message: "Session not found" } });
+      if (method === "session/load") {
+        if (MISBEHAVE === "load-silent") return;
+        if (MISBEHAVE === "load-gone" && !existsSync(session.cwd)) return send({ id, error: { code: -32602, message: "The session's folder is gone" } });
+        if (MISBEHAVE === "load-remakes") mkdirSync(params.cwd, { recursive: true });
+      }
       // A loaded or resumed session comes back on the dearest model and highest level.
       save({ ...session, model: undefined, thinking: undefined });
       if (method === "session/load") {
