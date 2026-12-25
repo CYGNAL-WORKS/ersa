@@ -17,6 +17,7 @@
 // FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
 // FAKE_AGY_KINDS: the option kinds a permission request offers, comma-separated
 // (default: all four; agy 1.5.31 offers `allow_once,reject_once`).
+// FAKE_AGY_REFUSE_MODE: a mode a change to it is answered with an error.
 // FAKE_AGY_REFUSE_MODEL: a model a change to it is answered with an error.
 // FAKE_AGY_EXTRA: a level `xhigh` too, and a model `gemini-carbon` without it.
 // FAKE_AGY_KEEP_CLOSED: a session closed before its first prompt still loads.
@@ -315,6 +316,7 @@ async function prompt(id, { sessionId, prompt }) {
         : null;
   if (shape) {
     const answer = await ask("elicitation/create", shape);
+    if (turn.cancelled) return end("cancelled");
     chunk(sessionId, `You answered: ${answer.result?.action}.`);
     return end("end_turn");
   }
@@ -399,7 +401,7 @@ async function prompt(id, { sessionId, prompt }) {
       const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
       update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
     }));
-    return end("end_turn");
+    return end(turn.cancelled ? "cancelled" : "end_turn");
   }
   let running = false;
   for (const command of commands) {
@@ -412,7 +414,12 @@ async function prompt(id, { sessionId, prompt }) {
     if (!allowed && remembered !== "never") {
       const answer = ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
       const outcome = (await answer).result?.outcome;
-      if (outcome?.outcome === "cancelled" || turn.cancelled) return end("cancelled");
+      if (outcome?.outcome === "cancelled" || turn.cancelled) {
+        // The canceled call ends `failed` before the prompt is answered, as
+        // agy 1.5.31 ends it.
+        update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "failed" });
+        return end("cancelled");
+      }
       allowed = outcome.optionId === "once" || outcome.optionId === "always";
       if (["always", "never"].includes(outcome.optionId)) save({ ...find(sessionId), always: { ...find(sessionId).always, [command]: outcome.optionId } });
     }
@@ -506,6 +513,7 @@ function handle(message) {
       return send({ id, result: MISBEHAVE === "bare-answers" ? {} : { configOptions: configOptions(next) } });
     }
     case "session/set_mode":
+      if (params.modeId === process.env.FAKE_AGY_REFUSE_MODE) return send({ id, error: { code: -32602, message: `Mode not available: ${params.modeId}` } });
       save({ ...find(params.sessionId), mode: params.modeId });
       send({ id, result: {} });
       return update(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: params.modeId });

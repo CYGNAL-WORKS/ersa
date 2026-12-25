@@ -191,6 +191,7 @@ fn each_recording_projects_to_its_golden_files() {
         ("04-two-processes", 2),
         ("05-process-per-session", 2),
         ("06-steer-and-cancel", 1),
+        ("07-models", 1),
         ("09-question-and-attachments", 1),
         ("10-tool-servers", 1),
         ("16-question-shapes", 1),
@@ -267,6 +268,110 @@ fn a_thought_and_the_text_that_shares_its_message_id_are_two_blocks() {
         e["type"] == "assistant.text" && e["text"].as_str().unwrap().starts_with("- [note.txt]")
     });
     assert_ne!(text.unwrap()["block_id"], thought["block_id"]);
+}
+
+/// The model and mode the projector reports over `log`, one entry for each
+/// change.
+fn reports(log: &Log) -> Vec<(String, String)> {
+    let mut projector = projector();
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for line in log {
+        project_with(projector.as_mut(), &vec![line.clone()]);
+        let model = projector.reported_model().unwrap_or("-");
+        let mode = projector.reported_permission_mode().unwrap_or("-");
+        let now = (model.to_string(), mode.to_string());
+        if seen.last() != Some(&now) && now.0 != "-" {
+            seen.push(now);
+        }
+    }
+    seen
+}
+
+fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = |(model, mode): &(&str, &str)| (model.to_string(), mode.to_string());
+    expected.iter().map(owned).collect()
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R40
+#[test]
+fn the_model_and_mode_reported_are_the_ones_the_recorded_server_gave() {
+    let of = |name: &str| reports(&sessions(&fixture(name))[0]);
+    assert_eq!(
+        of("01-turn-and-controls"),
+        pairs(&[
+            ("gemini-4-neon", "default"),
+            ("gemini-4-hydrogen", "default"),
+            ("gemini-4-hydrogen", "accept-edits"),
+        ])
+    );
+    assert_eq!(
+        of("08-permissions-and-modes"),
+        pairs(&[
+            ("gemini-4-neon", "default"),
+            ("gemini-4-hydrogen", "default"),
+            ("gemini-4-hydrogen", "accept-edits"),
+            ("gemini-4-hydrogen", "auto"),
+        ])
+    );
+    let models: Vec<String> = of("07-models").into_iter().map(|seen| seen.0).collect();
+    assert_eq!(
+        models,
+        [
+            "gemini-4-neon",
+            "gemini-4-hydrogen",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-helium",
+            "gemini-4-hydrogen",
+            "gemini-pro-orchestrator-neon",
+            "gemini-pro-orchestrator",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "gemini-4-hydrogen",
+        ]
+    );
+}
+
+/// An accepted `session/set_mode` answers `{}` and a refused one with an
+/// error; each update says what changed without an answer.
+// verifies: PROTO-ANTIGRAVITY-ACP-R40
+#[test]
+fn a_mode_and_a_model_are_reported_from_each_line_that_gives_one() {
+    let model = |value: &str| json!({ "id": "m", "category": "model", "currentValue": value, "options": [] });
+    let mode = |value: &str| json!({ "id": "o", "category": "mode", "currentValue": value, "options": [] });
+    let set_mode = |id: u64, mode: &str| {
+        sent(
+            id,
+            "session/set_mode",
+            json!({ "sessionId": "s", "modeId": mode }),
+        )
+    };
+    let log = vec![
+        sent(1, "session/new", json!({ "cwd": "w" })),
+        answer(
+            1,
+            json!({ "sessionId": "s", "configOptions": [model("a"), mode("default")] }),
+        ),
+        set_mode(2, "plan"),
+        answer(2, json!({})),
+        set_mode(3, "auto"),
+        refused(3, -32602, "no"),
+        update(json!({ "sessionUpdate": "current_mode_update", "currentModeId": "accept-edits" })),
+        update(json!({ "sessionUpdate": "config_option_update", "configOptions": [model("b")] })),
+        sent(4, "session/set_config_option", json!({})),
+        answer(4, json!({ "configOptions": [model("c"), mode("auto")] })),
+    ];
+
+    assert_eq!(
+        reports(&log),
+        pairs(&[
+            ("a", "default"),
+            ("a", "plan"),
+            ("a", "accept-edits"),
+            ("b", "accept-edits"),
+            ("c", "auto"),
+        ])
+    );
 }
 
 /// Fixture 03 makes a session, loads it in a second process, and forks it
