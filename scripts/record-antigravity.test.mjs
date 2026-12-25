@@ -659,7 +659,7 @@ test("delete-command: a dry run that names a second conversation leaves the dele
       const { r, files, meta: m } = await recorded(t, "delete-command", { FAKE_AGY_MISBEHAVE: misbehave });
       assert.deepEqual(cleans(t).map(([flag]) => flag), ["--dry-run"]);
       assert.equal(stored(t).length, 1);
-      assert.deepEqual(m.skipped.map((s) => s.why), ["not deleted: the dry run did not show this session's id and no other"]);
+      assert.deepEqual(m.skipped.map((s) => s.why), ["not deleted: the dry run did not match exactly 1 main conversation"]);
       assert.deepEqual(m.commands.map((c) => Object.keys(c)), [["args", "exit"]]);
       assertNoOther(files);
       // The owner sees it at the terminal.
@@ -729,17 +729,34 @@ test("the only commands started beside acp: the version, the sign-in status, and
   for (const id of [undefined, "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", own.slice(0, 8), "short", "--older-than"]) assert.equal(guardCommand(["conversations", "clean", "--yes", id], run), "a deletion of a session the run did not create", id);
 });
 
-test("the deletion follows only a dry run that exited 0, matched one conversation and no subagent, and showed its id alone", () => {
+test("the deletion follows only a dry run that exited 0, matched one conversation, and listed it alone as main", () => {
   const id = "11111111-2222-4333-8444-555555555555";
   const other = "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08";
-  const out = (main, sub, ...ids) => ({ exit: 0, stdout: `Matched ${main} main conversation(s) and ${sub} subagent(s) to delete (1 MB on disk):\n${ids.map((i) => `  ${i}  1 MB  main  x`).join("\n")}\n`, stderr: "" });
-  assert.equal(cleanRefusal(out(1, 0, id), id), null);
-  // Colour codes around the counts change nothing.
-  assert.equal(cleanRefusal({ ...out(1, 0, id), stdout: out(1, 0, id).stdout.replace("1 main", "\u001b[1m1\u001b[0m main") }, id), null);
-  assert.equal(cleanRefusal({ ...out(1, 0, id), exit: 1 }, id), "the dry run exited 1");
-  for (const counts of [[0, 0], [2, 0], [1, 2], [11, 0], [1, 10]]) assert.equal(cleanRefusal(out(...counts, id), id), "the dry run did not match 1 main conversation and 0 subagents", counts.join());
-  for (const ids of [[], [other], [id, other], [id.slice(0, 8)]]) assert.equal(cleanRefusal(out(1, 0, ...ids), id), "the dry run did not show this session's id and no other", ids.join());
-  assert.equal(cleanRefusal({ ...out(1, 0, id), stderr: `skipped ${other}: open elsewhere` }, id), "the dry run did not show this session's id and no other");
+  const row = (sessionId, role = "main", title = "Greeting Request Reply") => `  ${sessionId}  480.0 KB  2026-12-25  ${role}  ${title}`;
+  // As agy 1.5.31 printed it.
+  const out = (rows, count = rows.length) => ({ exit: 0, stdout: [`Matched ${count} conversation(s) to delete (480.0 KB on disk):`, "  ID                                    SIZE      MODIFIED    ROLE  TITLE", ...rows, "", "Dry run only; no changes made.", ""].join("\n"), stderr: "" });
+  const one = out([row(id)]);
+  assert.equal(cleanRefusal(one, id), null);
+  // Colour codes around the count and the role change nothing, nor do CRLF ends.
+  assert.equal(cleanRefusal({ ...one, stdout: one.stdout.replace("Matched 1", "Matched \u001b[1m1\u001b[0m").replace("  main  ", "  \u001b[32mmain\u001b[0m  ").replaceAll("\n", "\r\n") }, id), null);
+  assert.equal(cleanRefusal({ ...one, exit: 1 }, id), "the dry run exited 1");
+  const unmatched = "the dry run did not match exactly 1 main conversation";
+  for (const count of [0, 2, 11]) assert.equal(cleanRefusal(out([row(id)], count), id), unmatched, `count ${count}`);
+  // The wording once guessed from the vendor's page.
+  assert.equal(cleanRefusal({ ...one, stdout: one.stdout.replace("1 conversation(s)", "1 main conversation(s) and 0 subagent(s)") }, id), unmatched);
+  for (const [name, rows] of Object.entries({
+    "no row": [],
+    "two rows": [row(id), row(id)],
+    "another's row beside it": [row(id), row(other)],
+    "another's row alone": [row(other)],
+    "a prefix of the id": [row(id.slice(0, 8))],
+    "a subagent": [row(id, "sub")],
+    "a longer role": [row(id, "mainly")],
+    "main only in the title": [row(id, "sub", "main")],
+  })) assert.equal(cleanRefusal(out(rows, 1), id), unmatched, name);
+  const another = "the dry run did not show this session's id and no other";
+  assert.equal(cleanRefusal(out([row(id, "main", `copy of ${other}`)]), id), another);
+  assert.equal(cleanRefusal({ ...one, stderr: `skipped ${other}: open elsewhere` }, id), another);
 });
 
 test("a named pick takes the model or level whose name has the word, the cheapest model named or not", () => {
