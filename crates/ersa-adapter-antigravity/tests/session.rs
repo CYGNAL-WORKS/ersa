@@ -676,6 +676,10 @@ async fn a_message_goes_in_order_by_escaped_addresses_and_reads_back_as_sent() {
     };
     let (blocks, _) = sent_in("/srv/work", &message).await;
     assert_eq!(blocks[1]["uri"], "file:///srv/work/a.md");
+
+    // A network share's address names its server.
+    let (blocks, _) = sent_in(r"\\nas\team\repo", &message).await;
+    assert_eq!(blocks[1]["uri"], "file://nas/team/repo/a.md");
 }
 
 // verifies: PROTO-ANTIGRAVITY-ACP-R25

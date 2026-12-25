@@ -117,7 +117,7 @@ The reference page says `agy login --status` exits 0 when signed in, which fixtu
 
 ### Attachments
 
-An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09). The address is percent-encoded as UTF-8, and a folder's ends in `/`, which is how a file is told from a folder when a sent message is read back; a file's link names no `mimeType`, since Ersa would have to make one up. A message with attachments and no text has no text block. The vendor's limit is Ersa's limit for one image; Core's total of 10 MB for a message's images (PROTO-CORE-API) applies below it.
+An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09). The address is percent-encoded as UTF-8, and a folder's ends in `/`, which is how a file is told from a folder when a sent message is read back; a file's link names no `mimeType`, since Ersa would have to make one up. A message with attachments and no text has no text block. A workspace on a network share is the exception to the three slashes: its address names the server, as in `file://nas/team/repo/src/a.rs`. The vendor's limit is Ersa's limit for one image; Core's total of 10 MB for a message's images (PROTO-CORE-API) applies below it.
 
 ### Usage
 
@@ -239,6 +239,7 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A folder's address ending in `/` and a file's link with no `mimeType`**, which is what Ersa sends. Fixture 09's folder, written by the recorder without a slash, reads as a file.
 - **A percent-encoded address.** Ersa sends one for a path with a space, a character outside ASCII or another an address escapes.
 - **A message with attachments and no text.**
+- **The address of a file on a network share**, which names its server.
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
