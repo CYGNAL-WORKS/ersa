@@ -8,6 +8,7 @@ use serde_json::Value;
 /// The categories the server files its settings under.
 pub(crate) const MODEL: &str = "model";
 pub(crate) const LEVEL: &str = "thought_level";
+pub(crate) const MODE: &str = "mode";
 
 /// The modes and levels of the tested versions, in the server's order and
 /// words (fixture 00, PROTO-ANTIGRAVITY-ACP-R21).

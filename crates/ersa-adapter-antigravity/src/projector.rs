@@ -17,7 +17,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::attachments;
 use crate::connection::AUTHENTICATION_REQUIRED;
-use crate::controls::{MODEL, setting};
+use crate::controls::{MODE, MODEL, setting};
 use crate::platform::host_path;
 use crate::questions::{self, ELICITATION};
 
@@ -54,6 +54,9 @@ pub(crate) struct AntigravityProjector {
     questions: HashMap<String, (String, Vec<Question>)>,
     /// The latest title, and how many the server has sent.
     title: Option<(u64, String)>,
+    /// The session's model and mode as the server last gave them.
+    model: Option<String>,
+    mode: Option<String>,
 }
 
 /// A request whose answer the projector reads.
@@ -66,7 +69,11 @@ enum Asked {
         session: Option<String>,
         loads: bool,
     },
-    /// Any other: only a refusal says something.
+    /// `session/set_mode` and the mode asked for, which its answer does not
+    /// repeat.
+    Mode(String),
+    /// Any other: a refusal says something, and so do the settings an answer
+    /// holds.
     Other,
 }
 
@@ -116,6 +123,14 @@ impl Projector for AntigravityProjector {
             .as_ref()
             .map(|(count, title)| (*count, title.as_str()))
     }
+
+    fn reported_model(&self) -> Option<&str> {
+        self.model.as_deref()
+    }
+
+    fn reported_permission_mode(&self) -> Option<&str> {
+        self.mode.as_deref()
+    }
 }
 
 /// Each method returns no events for a line that projects to nothing but
@@ -145,6 +160,10 @@ impl AntigravityProjector {
                 cwd: params["cwd"].as_str().unwrap_or_default().to_string(),
                 session: params["sessionId"].as_str().map(String::from),
                 loads: method == "session/load",
+            },
+            "session/set_mode" => match params["modeId"].as_str() {
+                Some(mode) => Asked::Mode(mode.to_string()),
+                None => Asked::Other,
             },
             _ => Asked::Other,
         };
@@ -392,6 +411,17 @@ impl AntigravityProjector {
                     ..UsageUpdated::default()
                 }),
             )],
+            // What the session reports, and no event of its own.
+            Some("config_option_update") => {
+                self.reports(update);
+                Vec::new()
+            }
+            Some("current_mode_update") => {
+                if let Some(mode) = update["currentModeId"].as_str() {
+                    self.mode = Some(mode.to_string());
+                }
+                Vec::new()
+            }
             Some("session_info_update") => {
                 // An update can carry other facts and no title.
                 if let Some(title) = update["title"].as_str().filter(|title| !title.is_empty()) {
@@ -544,7 +574,10 @@ impl AntigravityProjector {
             return out;
         }
         let result = &message["result"];
+        // A refusal has no result, so it changes neither.
+        self.reports(result);
         match asked {
+            Some(Asked::Mode(mode)) if error.is_none() => self.mode = Some(mode),
             Some(Asked::Initialize) => {
                 if let Some(version) = result["agentInfo"]["version"].as_str() {
                     self.version = version.to_string();
@@ -574,6 +607,17 @@ impl AntigravityProjector {
             _ => {}
         }
         out
+    }
+
+    /// Takes the model and mode from the settings an answer or an update
+    /// holds, where it holds them.
+    fn reports(&mut self, settings: &Value) {
+        if let Some(model) = setting(settings, MODEL).and_then(|model| model.current) {
+            self.model = Some(model.to_string());
+        }
+        if let Some(mode) = setting(settings, MODE).and_then(|mode| mode.current) {
+            self.mode = Some(mode.to_string());
+        }
     }
 
     /// The answer to the prompt at `place` among the unanswered ones
