@@ -117,7 +117,7 @@ The reference page says `agy login --status` exits 0 when signed in, which fixtu
 
 ### Attachments
 
-An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09).
+An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09).
 
 ### Usage
 
@@ -210,7 +210,7 @@ What the backend offers:
 - **PROTO-ANTIGRAVITY-ACP-R22**: The adapter shall report the models the server lists, each with the levels the server gives once that model is set, and none for a model without `thought_level`, and the model and level a new session begins with as the defaults, from a session it opens in a new empty folder, sends no prompt, and closes, removing the folder.
 - **PROTO-ANTIGRAVITY-ACP-R23**: When `agy login --status` exits 1, or the server answers a request of the probe with "Authentication required" (-32000), the adapter shall report the backend signed out, with no models.
 - **PROTO-ANTIGRAVITY-ACP-R24**: When Core changes a running session's model, level or mode, the adapter shall send the change at once, during a turn too, and return once the server has answered, failing with the server's reason when it refuses; after a change of model it shall also set again the level Core last named, when the new model has it.
-- **PROTO-ANTIGRAVITY-ACP-R25**: The adapter shall take PNG and GIF images of at most 20 MiB, sending each as an `image` block, and shall send a file or folder as a `resource_link` with the `file:///` address of its place in the workspace and its name, in the order the person added them, after the message's text.
+- **PROTO-ANTIGRAVITY-ACP-R25**: The adapter shall take PNG, GIF, JPEG and WebP images of at most 20 MiB, sending each as an `image` block, and shall send a file or folder as a `resource_link` with the `file:///` address of its place in the workspace and its name, in the order the person added them, after the message's text.
 
 The session record:
 
@@ -236,7 +236,6 @@ What a recording would settle. Each names what the adapter does until one does.
 - **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
 - **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
-- **JPEG and WebP images.** Ersa refuses them until one is recorded.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
 - **A cancel after a message during the turn**, and a message during a turn more than once.
