@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Recorded, answer, fixture, refusal, result_of, sent};
+use common::{Recorded, Servers, answer, ends, fixture, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{Adapter, AdapterError, RecordEvent};
 use ersa_adapter_antigravity::AntigravityAdapter;
@@ -212,22 +212,19 @@ async fn a_history_not_read_in_30_seconds_fails_and_its_process_is_ended() {
         .then_stdout([answer(2, json!({ "sessions": [{ "sessionId": "one" }] }))]);
     let began = tokio::time::Instant::now();
 
-    let error = read(&server, "one", true).await.unwrap_err();
+    let servers = Servers::new([server.clone()]);
 
+    let read = AntigravityAdapter::with_program("stand-in")
+        .read_record(Arc::clone(&servers) as _, FOLDER, "one", true)
+        .await;
+
+    let error = read.unwrap_err();
     assert_eq!(began.elapsed(), Duration::from_secs(30));
     assert_eq!(
         error.to_string(),
         "protocol error: agy did not answer session/load in time"
     );
-    // Its folder goes only once the process has ended.
-    let folder = server.spawned()[0].cwd.clone().unwrap();
-    let gone = async {
-        while Path::new(&folder).exists() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    let waited = tokio::time::timeout(Duration::from_secs(60), gone).await;
-    assert!(waited.is_ok(), "{folder} is left");
+    ends(&servers, &server).await;
 }
 
 /// A conversation that can't be read is never shown as an empty one.

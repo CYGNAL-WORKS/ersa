@@ -3,16 +3,14 @@
 
 mod common;
 
-use std::collections::VecDeque;
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use common::{answer, fixture, recorded_session, refusal, result_of, sent};
+use common::{Servers, answer, ends, fixture, recorded_session, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
-    Adapter, AdapterError, LineReader, LineWriter, ListedRecord, Process, ProcessExit, ProcessSpec,
-    Transport, async_trait,
+    Adapter, AdapterError, ListedRecord, Process, ProcessSpec, Transport, async_trait,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
 use serde_json::{Value, json};
@@ -27,79 +25,6 @@ const FOLDER: &str = if cfg!(windows) {
 /// Fixture 03's session and its fork.
 const SESSION: &str = "73ebfc9f-8041-4abd-a110-79dda0d4b56b";
 const FORK: &str = "f4d6e51c-e7ea-4188-b051-34c57e308af6";
-
-/// A CLI whose servers are each played by a script of their own, in turn. It
-/// notes how many files each one's folder held as it started, and which
-/// folders' servers have ended.
-struct Servers {
-    next: Mutex<VecDeque<FakeTransport>>,
-    files_in_folder: Mutex<Vec<usize>>,
-    ended: Arc<Mutex<Vec<String>>>,
-}
-
-impl Servers {
-    fn new(servers: impl IntoIterator<Item = FakeTransport>) -> Arc<Servers> {
-        Arc::new(Servers {
-            next: Mutex::new(servers.into_iter().collect()),
-            files_in_folder: Mutex::default(),
-            ended: Arc::default(),
-        })
-    }
-
-    /// How many were started.
-    fn started(&self) -> usize {
-        self.files_in_folder.lock().unwrap().len()
-    }
-}
-
-#[async_trait]
-impl Transport for Servers {
-    async fn spawn(&self, spec: ProcessSpec) -> io::Result<Box<dyn Process>> {
-        assert_eq!(spec.args, ["acp"]);
-        let folder = spec.cwd.clone().expect("the server is given a folder");
-        let files = std::fs::read_dir(&folder)?.count();
-        self.files_in_folder.lock().unwrap().push(files);
-        let server = self.next.lock().unwrap().pop_front();
-        let server = server.expect("a script for this server");
-        Ok(Box::new(Watched {
-            process: server.spawn(spec).await?,
-            folder,
-            ended: Arc::clone(&self.ended),
-        }))
-    }
-}
-
-/// A server's process, which notes its folder in `ended` as it ends.
-struct Watched {
-    process: Box<dyn Process>,
-    folder: String,
-    ended: Arc<Mutex<Vec<String>>>,
-}
-
-#[async_trait]
-impl Process for Watched {
-    fn take_stdin(&mut self) -> Option<Box<dyn LineWriter>> {
-        self.process.take_stdin()
-    }
-
-    fn take_stdout(&mut self) -> Option<Box<dyn LineReader>> {
-        self.process.take_stdout()
-    }
-
-    fn take_stderr(&mut self) -> Option<Box<dyn LineReader>> {
-        self.process.take_stderr()
-    }
-
-    async fn wait(&mut self) -> io::Result<ProcessExit> {
-        let exit = self.process.wait().await;
-        self.ended.lock().unwrap().push(self.folder.clone());
-        exit
-    }
-
-    async fn kill(&mut self) -> io::Result<()> {
-        self.process.kill().await
-    }
-}
 
 /// A host without the CLI.
 struct NoCli;
@@ -413,19 +338,6 @@ async fn a_listing_runs_in_an_empty_folder_that_is_removed_after() {
     assert_eq!(listed.unwrap(), []);
     assert_eq!(*servers.files_in_folder.lock().unwrap(), [0]);
     ends(&servers, &server).await;
-}
-
-/// Waits until the process of `server` has ended and its folder is removed.
-async fn ends(servers: &Servers, server: &FakeTransport) {
-    let folder = server.spawned()[0].cwd.clone().unwrap();
-    let gone = async {
-        while std::path::Path::new(&folder).exists() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    let waited = tokio::time::timeout(Duration::from_secs(60), gone).await;
-    assert!(waited.is_ok(), "{folder} is left");
-    assert_eq!(*servers.ended.lock().unwrap(), [folder]);
 }
 
 /// A list that can't be read is never taken for an empty one.
