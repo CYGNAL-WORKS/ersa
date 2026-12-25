@@ -182,6 +182,7 @@ fn check_goldens(recordings: &[(&str, usize)]) {
 // verifies: PROTO-ANTIGRAVITY-ACP-R10
 // verifies: PROTO-ANTIGRAVITY-ACP-R12
 // verifies: PROTO-ANTIGRAVITY-ACP-R17
+// verifies: PROTO-ANTIGRAVITY-ACP-R19
 #[test]
 fn each_recording_projects_to_its_golden_files() {
     check_goldens(&[
@@ -191,6 +192,7 @@ fn each_recording_projects_to_its_golden_files() {
         ("06-steer-and-cancel", 1),
         ("09-question-and-attachments", 1),
         ("10-tool-servers", 1),
+        ("16-question-shapes", 1),
     ]);
 }
 
@@ -1116,4 +1118,161 @@ fn the_session_waits_until_the_last_request_is_answered() {
             (&json!("c/3"), &json!("allow")),
         ]
     );
+}
+
+/// An elicitation with the server's id `id` and the form's `fields`.
+fn elicit(id: &str, mode: &str, fields: Value) -> (Direction, u64, Value) {
+    let schema = json!({ "type": "object", "properties": fields });
+    let params =
+        json!({ "sessionId": "s", "toolCallId": "c", "mode": mode, "requestedSchema": schema });
+    let method = "elicitation/create";
+    let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+    (Backend, 0, message)
+}
+
+/// The adapter's answer to the elicitation `id`.
+fn reply(id: &str, result: Value) -> (Direction, u64, Value) {
+    let message = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+    (Host, 0, message)
+}
+
+/// A field of one choice between `Yes` and `No`.
+fn choice(title: &str) -> Value {
+    let options = json!([{ "const": "1", "title": "Yes" }, { "const": "2", "title": "No" }]);
+    json!({ "type": "string", "title": title, "oneOf": options })
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R19
+#[test]
+fn a_forms_questions_keep_their_numbers_order_and_say_which_take_words() {
+    let fields = json!({
+        "q10": choice("tenth"),
+        "q2": choice("second"),
+        "q2_other": { "type": "string" },
+    });
+
+    let events = events(&vec![elicit("1", "form", fields)]);
+
+    assert_eq!(
+        types(&events),
+        ["question.asked", "session.state waiting_user"]
+    );
+    assert_eq!(events[0]["request_id"], "c/1");
+    let asked = events[0]["questions"].as_array().unwrap();
+    let asked: Vec<(&Value, &Value)> = asked
+        .iter()
+        .map(|q| (&q["text"], &q["takes_text"]))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            (&json!("second"), &json!(true)),
+            (&json!("tenth"), &json!(false)),
+        ]
+    );
+}
+
+/// The backend withdraws a question the adapter answers `cancel`.
+#[test]
+fn a_canceled_question_was_answered_by_the_backend() {
+    let events = events(&vec![
+        elicit("1", "form", json!({ "q1": choice("one") })),
+        reply("1", json!({ "action": "cancel" })),
+    ]);
+
+    assert_eq!(events[2]["type"], "question.answered");
+    assert_eq!(events[2]["request_id"], "c/1");
+    assert_eq!(events[2]["answered_by"], "backend");
+    assert_eq!(events[2]["answers"], json!([]));
+    assert_eq!(events[2]["declined"], false);
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R20
+#[test]
+fn a_form_of_another_shape_and_its_cancel_only_pass_through() {
+    let good = choice("one");
+    let no_title = json!({ "oneOf": good["oneOf"] });
+    let other = json!({ "type": "string" });
+    for (mode, fields) in [
+        ("url", json!({ "q1": good })),
+        ("form", json!({})),
+        ("form", json!({ "colour": good })),
+        ("form", json!({ "q1": good, "note": other })),
+        ("form", json!({ "q1": good, "q2_other": other })),
+        ("form", json!({ "q1": good, "note_other": other })),
+        ("form", json!({ "q1": no_title })),
+        ("form", json!({ "q1": { "title": "t" } })),
+        ("form", json!({ "q1": { "title": "t", "oneOf": [] } })),
+        (
+            "form",
+            json!({ "q1": { "title": "t", "oneOf": [{ "title": "Yes" }] } }),
+        ),
+        (
+            "form",
+            json!({ "q1": { "title": "t", "oneOf": [{ "const": "1" }] } }),
+        ),
+        // One field Ersa can't read spoils the form.
+        ("form", json!({ "q1": good, "q2": { "title": "t" } })),
+    ] {
+        let log = vec![
+            elicit("1", mode, fields.clone()),
+            reply("1", json!({ "action": "cancel" })),
+        ];
+
+        assert!(events(&log).is_empty(), "{mode} {fields}");
+    }
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R38
+#[test]
+fn a_pending_question_holds_the_session_until_it_and_every_request_are_answered() {
+    let events = events(&vec![
+        prompt(1, "hi"),
+        ask("1", json!({ "toolCallId": "a", "name": "t" })),
+        elicit("2", "form", json!({ "q1": choice("one") })),
+        decide("1", "allow"),
+        ended(1, "end_turn"),
+        reply("2", json!({ "action": "decline" })),
+    ]);
+
+    // After the turn's start and the message.
+    assert_eq!(
+        types(&events[3..]),
+        [
+            "permission.requested",
+            "session.state waiting_user",
+            "question.asked",
+            "session.state waiting_user",
+            "permission.decided",
+            "turn.completed success",
+            "session.state waiting_user",
+            "question.answered",
+            "session.state idle",
+        ]
+    );
+}
+
+/// The server waits on it, so the person has to see it.
+// verifies: PROTO-ANTIGRAVITY-ACP-R19
+#[test]
+fn a_question_that_names_no_call_is_still_shown() {
+    let mut line = elicit("1", "form", json!({ "q1": choice("one") }));
+    let params = line.2["params"].as_object_mut().unwrap();
+    params.remove("toolCallId");
+    let log = vec![line];
+
+    let projected = project_with(projector().as_mut(), &log);
+
+    let events: Vec<Value> = projected.iter().map(|(_, one)| json!(one.event)).collect();
+    assert_eq!(
+        types(&events),
+        [
+            "error",
+            "question.asked",
+            "session.state waiting_user",
+            "backend.passthrough"
+        ]
+    );
+    assert_eq!(events[0]["code"], "protocol");
+    assert_eq!(events[1]["request_id"], "/1");
 }

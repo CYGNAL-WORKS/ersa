@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ListedRecord, ModelReport,
-    PermissionDecision, Process, ProcessSpec, Projector, RecordEvent, RecordSummary, SessionConfig,
-    TitleRules, Transport, async_trait,
+    PermissionDecision, Process, ProcessSpec, Projector, QuestionReply, RecordEvent, RecordSummary,
+    SessionConfig, TitleRules, Transport, async_trait,
 };
 use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
@@ -16,6 +16,7 @@ use crate::connection::{Connection, RequestError};
 use crate::controls::{LEVEL, MODEL, setting};
 use crate::probe::STOP_GRACE;
 use crate::projector::{AntigravityProjector, PERMISSION, call_id, request_id};
+use crate::questions::{self, ELICITATION};
 use crate::{controls, list, probe};
 
 /// How long the server has to answer each request of a session's start
@@ -157,7 +158,8 @@ impl Adapter for AntigravityAdapter {
         let process = self
             .spawn(transport.as_ref(), &["acp"], &config.cwd)
             .await?;
-        let connection = Connection::open(process, sink, &[PERMISSION])?;
+        let serves = &[PERMISSION, ELICITATION];
+        let connection = Connection::open(process, sink, serves, unreadable)?;
         match open_session(&connection, &config).await {
             Ok(id) => Ok(Box::new(AntigravitySession { connection, id })),
             Err(error) => {
@@ -214,6 +216,13 @@ impl Adapter for AntigravityAdapter {
         }
         Ok(Arc::default())
     }
+}
+
+/// A question Ersa can't read is canceled as it arrives, so the server does
+/// not wait on an answer nobody can give (PROTO-ANTIGRAVITY-ACP-R20).
+fn unreadable(method: &str, params: &Value) -> Option<Value> {
+    let unread = method == ELICITATION && questions::asked(params).is_none();
+    unread.then(|| json!({ "action": "cancel" }))
 }
 
 /// Opens a new session with the settings Core named, and returns its id. The
@@ -294,6 +303,27 @@ struct AntigravitySession {
     id: String,
 }
 
+impl AntigravitySession {
+    /// The server's id and the params of the pending request Ersa calls
+    /// `asked_id`, when it is one of `method`. The call has to match too: the
+    /// server's ids start over with each process.
+    fn pending<'a>(
+        &self,
+        asked_id: &'a str,
+        method: &str,
+    ) -> Result<(&'a str, Value), AdapterError> {
+        let unknown = || AdapterError::UnknownRequest(asked_id.to_string());
+        let (_, id) = asked_id.rsplit_once('/').ok_or_else(unknown)?;
+        let asked = self
+            .connection
+            .asked(id)
+            .filter(|asked| asked.method == method)
+            .filter(|asked| request_id(call_id(&asked.params), id) == asked_id)
+            .ok_or_else(unknown)?;
+        Ok((id, asked.params))
+    }
+}
+
 #[async_trait]
 impl AdapterSession for AntigravitySession {
     /// One `session/prompt`, during a turn too: the server takes it into the
@@ -312,15 +342,7 @@ impl AdapterSession for AntigravitySession {
         asked_id: &str,
         decision: PermissionDecision,
     ) -> Result<(), AdapterError> {
-        let unknown = || AdapterError::UnknownRequest(asked_id.to_string());
-        let (_, id) = asked_id.rsplit_once('/').ok_or_else(unknown)?;
-        // The call has to match too: the server's ids start over with each
-        // process.
-        let asked = self
-            .connection
-            .asked(id)
-            .filter(|params| request_id(call_id(params), id) == asked_id)
-            .ok_or_else(unknown)?;
+        let (id, asked) = self.pending(asked_id, PERMISSION)?;
         let refuse = |why: &str| Err(AdapterError::Protocol(why.into()));
         let kind = match decision.behavior {
             // The server would run what it asked for, not what was approved.
@@ -343,6 +365,28 @@ impl AdapterSession for AntigravitySession {
         self.connection
             .answer(id, json!({ "outcome": outcome }))
             .await
+    }
+
+    /// `accept` with the chosen options and the person's own words, or
+    /// `decline` (PROTO-ANTIGRAVITY-ACP-R19). A refused answer leaves the
+    /// question pending.
+    async fn answer_question(
+        &self,
+        asked_id: &str,
+        reply: QuestionReply,
+    ) -> Result<(), AdapterError> {
+        let (id, params) = self.pending(asked_id, ELICITATION)?;
+        let result = match reply {
+            QuestionReply::Declined => json!({ "action": "decline" }),
+            QuestionReply::Answers(answers) => {
+                // Readable, or it would have been canceled and not pending.
+                let asked = questions::asked(&params).unwrap_or_default();
+                let content =
+                    questions::content(&asked, &answers).map_err(AdapterError::Protocol)?;
+                json!({ "action": "accept", "content": content })
+            }
+        };
+        self.connection.answer(id, result).await
     }
 
     async fn interrupt(&self) -> Result<(), AdapterError> {

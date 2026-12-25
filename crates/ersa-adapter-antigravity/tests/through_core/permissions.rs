@@ -11,18 +11,23 @@ use crate::session::{noted, workspace};
 use crate::support::{Client, TestCore, detecting, start_with_adapters, tempdir};
 
 /// A session that has been sent `text` and has asked `requests` times.
-struct Asking {
+pub(crate) struct Asking {
     cli: tempfile::TempDir,
     _core: TestCore,
-    client: Client,
-    id: Value,
-    requests: Vec<Value>,
+    pub(crate) client: Client,
+    pub(crate) id: Value,
+    pub(crate) requests: Vec<Value>,
 }
 
 impl Asking {
     /// The stand-in offers the two options agy 1.5.31 offers, under ids of its
     /// own (`once`, `no`), so only choosing by kind picks them.
-    async fn after(text: &str, requests: usize) -> Asking {
+    pub(crate) async fn after(text: &str, requests: usize) -> Asking {
+        Asking::until(text, "permission.requested", requests).await
+    }
+
+    /// As [`Asking::after`], for requests shown as events of the type `kind`.
+    pub(crate) async fn until(text: &str, kind: &str, requests: usize) -> Asking {
         let cli = tempdir();
         let program = install_with(cli.path(), "FAKE_AGY_KINDS", "allow_once,reject_once");
         let adapter = AntigravityAdapter::with_program(program.to_string_lossy());
@@ -38,7 +43,7 @@ impl Asking {
             .await;
         let mut asked = Vec::new();
         for _ in 0..requests {
-            let mut events = client.events_until("permission.requested").await;
+            let mut events = client.events_until(kind).await;
             asked.push(events.pop().unwrap()["event"].clone());
         }
         Asking {
@@ -50,7 +55,7 @@ impl Asking {
         }
     }
 
-    fn decision(&self, request: usize, behavior: &str) -> Value {
+    pub(crate) fn decision(&self, request: usize, behavior: &str) -> Value {
         let request_id = &self.requests[request]["request_id"];
         json!({ "id": self.id, "request_id": request_id, "behavior": behavior })
     }
@@ -63,7 +68,7 @@ impl Asking {
     }
 
     /// The session's state and the requests it waits on.
-    async fn waiting(&mut self) -> (Value, Vec<Value>) {
+    pub(crate) async fn waiting(&mut self) -> (Value, Vec<Value>) {
         let row = self.client.result("session.list", json!({})).await[0].clone();
         let pending = row["tile"]["pending"].as_array().unwrap();
         let ids = pending.iter().map(|p| p["request_id"].clone()).collect();
@@ -71,14 +76,14 @@ impl Asking {
     }
 
     /// Every event up to the turn's end and the state after it.
-    async fn finish(&mut self) -> Vec<Value> {
+    pub(crate) async fn finish(&mut self) -> Vec<Value> {
         let mut events = self.client.events_until("turn.completed").await;
         events.extend(self.client.events_until("session.state").await);
         events.into_iter().map(|e| e["event"].clone()).collect()
     }
 
     /// What the stand-in was answered, without the JSON-RPC around it.
-    fn answers(&self) -> Vec<Value> {
+    pub(crate) fn answers(&self) -> Vec<Value> {
         let noted = noted(self.cli.path());
         let answers = noted.iter().filter(|n| n.get("result").is_some());
         answers.map(|n| n["result"].clone()).collect()
@@ -89,7 +94,7 @@ fn selected(option: &str) -> Value {
     json!({ "outcome": { "outcome": "selected", "optionId": option } })
 }
 
-fn of_type<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+pub(crate) fn of_type<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
     events.iter().filter(|e| e["type"] == kind).collect()
 }
 

@@ -26,7 +26,7 @@ async fn open(
 ) -> (Connection, Arc<RecordingSink>) {
     let sink = Arc::new(RecordingSink::default());
     let process = server.spawn(ProcessSpec::default()).await.unwrap();
-    let connection = Connection::open(process, sink.clone(), serves).unwrap();
+    let connection = Connection::open(process, sink.clone(), serves, |_, _| None).unwrap();
     (connection, sink)
 }
 
@@ -98,6 +98,28 @@ async fn a_request_the_adapter_does_not_serve_is_refused_at_once() {
         })]
     );
     assert_eq!(sink.server_lines(), [request.to_string()]);
+}
+
+/// Nobody else can answer it then.
+// verifies: PROTO-ANTIGRAVITY-ACP-R20
+#[tokio::test]
+async fn a_request_answered_at_once_is_not_left_pending() {
+    let request =
+        json!({ "jsonrpc": "2.0", "id": "1", "method": "elicitation/create", "params": {} });
+    let server = server().then_stdout([request.to_string()]).hold_open();
+    let sink = Arc::new(RecordingSink::default());
+    let process = server.spawn(ProcessSpec::default()).await.unwrap();
+    let serves = &["elicitation/create"];
+    let cancel = |_: &str, _: &Value| Some(json!({ "action": "cancel" }));
+    let connection = Connection::open(process, sink, serves, cancel).unwrap();
+
+    let answered = sent_at_least(&server, 1).await;
+
+    assert_eq!(
+        answered,
+        [json!({ "jsonrpc": "2.0", "id": "1", "result": { "action": "cancel" } })]
+    );
+    assert_eq!(connection.asked("1"), None);
 }
 
 #[tokio::test]
