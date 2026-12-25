@@ -109,6 +109,8 @@ A question that takes several and has none chosen is answered `[]`, which no rec
 - **Models** are the server's own list. Each model's levels are in the answer to setting it: `low`, `medium`, `high`, and `xhigh` for the Gemini models but Carbon; the two Orchestrator models have no `thought_level` at all (fixture 07). The level carries over to the next model, but not across an Orchestrator model: the one after it came back at `medium` where `low` had been set (fixture 07). So the adapter sets the level again after a change of model.
 - **Modes** are `default`, `accept-edits`, `auto` and `plan`, each with the server's own description (fixture 00). Ersa shows its names and descriptions. The vendor's page says Auto is offered only where the CLI has it; where the server refuses a mode, the start or the change fails with the server's reason.
 
+On a running session too, a model with no levels is sent none, as at the start (R02). When the level can't be set again after a change of model, the change fails with the server's reason, though the model did change; no recording shows the server refusing one.
+
 The adapter states the modes and the levels' labels as its knowledge of the tested versions, as every adapter does (PROTO-CORE-API, `backend.list`). The models, each one's levels, and the default model and level come from a probe: a server that runs and opens a session in a new empty folder, sets each model in turn, and closes the session with `session/close`. The folder is made for the probe and removed after it: Core's own can be whatever folder it was started from, a project the person does not trust among them, and the server runs a folder's hooks (ADR 0028). No prompt is sent, and a session closed without one is not listed afterward (fixture 00).
 
 ### Signed out
@@ -195,6 +197,7 @@ A turn:
 - **PROTO-ANTIGRAVITY-ACP-R36**: When the server answers a prompt with an error other than R06's, the adapter shall report a recoverable `error` with code `backend_error` and the server's message before the turn's `turn.completed`.
 - **PROTO-ANTIGRAVITY-ACP-R37**: When a turn completes while an earlier prompt is still unanswered, a `turn.started` shall follow, as for a later one (R10).
 - **PROTO-ANTIGRAVITY-ACP-R16**: When Core interrupts a turn, the adapter shall send `session/cancel` and answer each pending permission request with the outcome `cancelled` and each pending question with the action `cancel`, projecting them as decided by the backend.
+- **PROTO-ANTIGRAVITY-ACP-R40**: The adapter shall report as the session's model and mode those the server last gave: in the answer that opens the session, in the answer to setting a model or level, in `current_mode_update` and `config_option_update`, and as the mode of a `session/set_mode` the server accepted.
 
 Asking the person:
 
@@ -243,9 +246,11 @@ What a recording would settle. Each names what the adapter does until one does.
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
-- **A cancel after a message during the turn**, and a message during a turn more than once.
+- **A message during a turn more than once.**
+- **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
+- **A permission request or a question that arrives after a cancel and the answers to what was pending.** The adapter leaves it for the person, who can stop again.
+- **A change of model, level or mode during a turn.** The adapter sends it at once (R24).
 - **Loading a session closed before its first message.** R31 covers both answers.
-- **A level the next model does not have**, `xhigh` before Gemini Carbon.
 
 ## Open questions
 

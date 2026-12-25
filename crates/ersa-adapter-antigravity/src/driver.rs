@@ -336,8 +336,8 @@ struct AntigravitySession {
     id: String,
     /// The session's folder, which a message's files are named from.
     cwd: String,
-    /// Never held across a wait. Core sends one session's changes one at a
-    /// time (PROTO-CORE-API-R117).
+    /// Never held across a wait. Core handles one session's requests in the
+    /// order they were sent (PROTO-CORE-API-R117), so changes don't overlap.
     controls: Mutex<Controls>,
 }
 

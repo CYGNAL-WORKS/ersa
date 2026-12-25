@@ -292,6 +292,7 @@ fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
     expected.iter().map(owned).collect()
 }
 
+// verifies: PROTO-ANTIGRAVITY-ACP-R40
 #[test]
 fn the_model_and_mode_reported_are_the_ones_the_recorded_server_gave() {
     let of = |name: &str| reports(&sessions(&fixture(name))[0]);
@@ -333,6 +334,7 @@ fn the_model_and_mode_reported_are_the_ones_the_recorded_server_gave() {
 
 /// An accepted `session/set_mode` answers `{}` and a refused one with an
 /// error; each update says what changed without an answer.
+// verifies: PROTO-ANTIGRAVITY-ACP-R40
 #[test]
 fn a_mode_and_a_model_are_reported_from_each_line_that_gives_one() {
     let model = |value: &str| json!({ "id": "m", "category": "model", "currentValue": value, "options": [] });
