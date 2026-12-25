@@ -11,7 +11,7 @@ adrs: [0004, 0028, 0031, 0042, 0047, 0055]
 
 How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: what a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one.
 
-**Evidence.** Twelve recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps and what was skipped. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22. What no recording shows is under Not observed.
+**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps and what was skipped. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22. What no recording shows is under Not observed.
 
 ## Parties
 
@@ -28,12 +28,12 @@ The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what
 ### Opening
 
 1. `initialize` with `protocolVersion` 1 and the client capability `elicitation: { form: {} }`, without which the agent's questions have no form to arrive in (Questions). The answer gives `agentInfo.version`, the CLI's version, and the session methods offered: `load`, `resume`, `list`, `fork`, `close`.
-2. `session/new`, or `session/load` for a session that exists, each with `cwd` and the tool servers the session gets (`mcpServers`, Tool servers). The answer names the session (`sessionId`), its current model, thinking level and mode, and the values each can take (`configOptions`).
+2. `session/new`, or `session/resume` for a session that exists, each with `cwd` and the tool servers the session gets (`mcpServers`, Tool servers). The answer names the session (`sessionId`), its current model, thinking level and mode, and the values each can take (`configOptions`).
 3. The model, the thinking level and the mode Core named, in that order, since the levels depend on the model (Controls). A value Core did not name is left to the server.
 
-A resume is a `session/load` in a new process: the conversation goes on from where it stood (fixtures 02 and 03). Load repeats the conversation before it answers; on a session's own stream those lines are history the view already has. Load does not bring back the model or the level: its answer has the server's defaults (fixture 03). Whether it brings back the mode is not recorded, so the adapter sets all three as for a new session. `session/resume` repeats nothing, but it is recorded only in a process that had already loaded the session (Not observed).
+A resume is a `session/resume` in a new process: the conversation goes on from where it stood, and the server repeats none of it (fixture 13). `session/load` goes on from there too, but repeats the conversation before it answers (fixtures 02 and 03), so only a read of the history uses it (Session record). A resumed session comes back with the server's own model and level (fixture 13). Whether it brings back the mode is not recorded, so the adapter sets all three as for a new session.
 
-The server names a new session itself and takes no id from Ersa. A session closed before its first message is not in the server's list (fixture 00), so Core can hold an id the server no longer knows. The adapter always asks to load a session Core names, and starts a new one in its place only when Core says the session has no record and the server says it does not know it, so a conversation is never replaced by an empty one without anyone being told (R31). The vendor's page gives that answer as error -32002.
+The server names a new session itself and takes no id from Ersa. A session closed before its first message is not in the server's list (fixture 00), so Core can hold an id the server no longer knows. Core looks for a session in the list before it resumes it, and for one that is not there the adapter opens a new session at once: asked to load such a session, the server took a minute and answered with no models (fixture 12). Any other session it asks to resume, and a refusal fails the start, so a conversation is never replaced by an empty one without anyone being told (R41, R42).
 
 No step asked whether the folder is trusted, though each folder was new (every fixture). The vendor's page says the server runs the workspace's hooks, and names no switch that leaves the workspace's configuration out. So the adapter cannot run a session in a project the person does not trust without running what ADR 0028 keeps from running, and it opens none there, to read or to start (R08).
 
@@ -72,7 +72,7 @@ A call carries `toolCallId`, `name`, `kind`, `title`, `rawInput` and, for one th
 
 The result's `content` is the text blocks of the update's `content`, joined into one string with a newline between them; a write's is a diff, which the request already shows. An image block is not carried: none is recorded, and a tool server's picture arrived as text (fixture 10). Both events carry the call's id as the message's id, as its history does (R29), and neither a `display_name` nor a `duration_ms`, as Claude Code's carry none.
 
-A command can run on after its turn ends, so a call and its ending are projected whether or not a turn is running. The lines a load repeats are the exception (R03).
+A command can run on after its turn ends, so a call and its ending are projected whether or not a turn is running.
 
 A path comes with backslashes in a call's input and as `/C:/…` in its end, its title and the session list. The adapter gives the paths it states, a `target`, an edit's and a session's folder, in the host's own form. A call's `input` and a result's `content` are the tool's own and stay as sent.
 
@@ -133,9 +133,11 @@ An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and
 
 The record is the backend's (ADR 0042), and Ersa reads it only by asking the server.
 
-**The list.** `session/list` gives each session's id, `cwd`, `title` and `updatedAt`, the time of its last turn, and no creation time, model, level or mode (fixture 03). On 1.5.31 it does not filter by folder: whatever `cwd` it was given, and with none, it returned the folder's session among other folders' (fixture 03). So the adapter asks for the whole list and picks a folder's sessions itself. Core asks for many folders and sessions side by side, so one answer serves every ask that comes while it is on its way. The adapter keeps no copy after that: the list is the backend's. A first list took about 1.5 seconds with its process's start (fixture 03).
+**The list.** `session/list` gives each session's id, `cwd`, `title` and `updatedAt`, the time of its last turn, and no creation time, model, level or mode (fixture 03). On 1.5.31 it does not filter by folder: whatever `cwd` it was given, and with none, it returned the folder's session among other folders' (fixture 03). So the adapter asks for the whole list and picks a folder's sessions itself. Core asks for many folders and sessions side by side, so one answer serves every ask that comes while it is on its way. The protocol lets a server give a list in pages, each naming the next in `nextCursor` (https://agentclientprotocol.com/protocol/session-list, read on 2026-12-25). No recorded answer does, but the adapter reads to the last page, since a session missing from the list is taken to have no record (R42). The adapter keeps no copy after that: the list is the backend's. A first list took about 1.5 seconds with its process's start (fixture 03).
 
-**History.** A process loads the session, and the lines before load's answer are its history: `user_message_chunk` with neither an id nor a time, each tool call as one `tool_call` that is already `completed`, with its result and the same `toolCallId`, and each reply whole under its `messageId` (fixture 03). It has no times, no turn ends and no permission requests.
+**History.** A process of its own loads the session, and the lines before load's answer are its history: `user_message_chunk` with neither an id nor a time, each tool call as one `tool_call` that has already ended, with its result and the same `toolCallId`, and each reply whole under its `messageId` (fixtures 03 and 15). A denied call has ended `failed`, a question is the call `ask_question`, a message sent during a turn comes after the reply it cut short, and a canceled turn's reply stops where it did (fixture 15). It has no times, no turn ends, no permission requests and no images: a message that held one comes with its text alone, so the history shows none (fixture 15). The process runs in an empty folder and names the session's own in the load, since a put-away workspace's folder is gone. A session the list does not hold is not loaded, for the minute that takes (Opening).
+
+A load ran none of the folder's hooks, and the session's `updatedAt` was two seconds later after it than before (fixture 15), so opening a session can change its record's version.
 
 **What the server cannot do.** It offers no way to rename or delete a session (fixture 03's notes list both as skipped), and nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
 
@@ -147,8 +149,8 @@ sequenceDiagram
     participant S as agy acp
     A->>S: initialize
     S-->>A: agentInfo, capabilities
-    A->>S: session/new or session/load
-    S-->>A: (load only) the history, then sessionId, configOptions
+    A->>S: session/new or session/resume
+    S-->>A: sessionId, configOptions
     A->>S: model, thought_level, mode
     A->>S: session/prompt (1)
     S->>A: tool_call, session/request_permission
@@ -176,8 +178,9 @@ Starting and stopping:
 
 - **PROTO-ANTIGRAVITY-ACP-R01**: The adapter shall run each session on an `agy acp` process of its own, sending `initialize` with protocol version 1 and the `elicitation.form` capability before anything else.
 - **PROTO-ANTIGRAVITY-ACP-R02**: When a session starts or is resumed, the adapter shall set the model, then the thinking level, then the mode that Core named, before it reports the session ready; it shall send no level for a model whose options hold no `thought_level`, and nothing for a value Core did not name.
-- **PROTO-ANTIGRAVITY-ACP-R03**: When a session is resumed, the adapter shall load it in the session's own process, and each line the server sends between that request and its answer shall project only to `backend.passthrough`.
-- **PROTO-ANTIGRAVITY-ACP-R04**: The answer to `session/new`, `session/load` or `session/fork` shall project to one `session.started` with the session's id, the CLI's version from `agentInfo` and the current model.
+- ~~**PROTO-ANTIGRAVITY-ACP-R03**~~: retired 2026-12-25, see PROTO-ANTIGRAVITY-ACP-R41.
+- **PROTO-ANTIGRAVITY-ACP-R41**: When Core names a session to continue, the adapter shall open it with `session/resume` in the session's own process, so that nothing said before is repeated, and a resume the server refuses, for whatever reason, shall fail the start and open no other session.
+- **PROTO-ANTIGRAVITY-ACP-R04**: The answer to `session/new`, `session/resume`, `session/load` or `session/fork` shall project to one `session.started` with the session's id, the CLI's version from `agentInfo` and the current model.
 - **PROTO-ANTIGRAVITY-ACP-R05**: When the server answers a request of the start with an error, or gives no answer to one within 60 seconds, the start shall fail with the server's message, or saying that it did not answer.
 - **PROTO-ANTIGRAVITY-ACP-R06**: When the server answers a request of a session with "Authentication required" (-32000), the adapter shall report an `error` with code `authentication_failed` and action `log_in`.
 - **PROTO-ANTIGRAVITY-ACP-R07**: When Core stops a session, the adapter shall close the server's stdin and return once the process has exited, ending its process tree if it has not exited in time.
@@ -218,12 +221,13 @@ What the backend offers:
 
 The session record:
 
-- **PROTO-ANTIGRAVITY-ACP-R26**: The adapter shall list a folder's sessions from `session/list` asked with no folder, keeping only those whose `cwd` is that folder, compared as the host compares paths.
+- **PROTO-ANTIGRAVITY-ACP-R26**: The adapter shall list a folder's sessions from `session/list` asked with no folder and read to its last page, keeping only those whose `cwd` is that folder, compared as the host compares paths.
 - **PROTO-ANTIGRAVITY-ACP-R27**: One `session/list` answer shall serve every listing and summary asked for while it is on its way, and none asked for after it.
-- **PROTO-ANTIGRAVITY-ACP-R28**: The adapter shall give a session's title and last activity from its entry's `title` and `updatedAt`, and `updatedAt` as its record's version.
+- **PROTO-ANTIGRAVITY-ACP-R28**: The adapter shall give a session's title and last activity from its entry's `title` and `updatedAt`, and `updatedAt` as its record's version, an empty one when the entry has none.
 - **PROTO-ANTIGRAVITY-ACP-R29**: The adapter shall read a session's history by loading it in a process of its own and projecting only the lines before load's answer: each user message, each tool call with its result, and each reply, with `toolCallId` or `messageId` as the message's id.
-- **PROTO-ANTIGRAVITY-ACP-R30**: A session the list does not hold shall have an empty history and no summary.
-- **PROTO-ANTIGRAVITY-ACP-R31**: When Core names a session to continue, or the id of one that has no record, the adapter shall load that session; only when Core says it has no record and the server answers that it does not know it shall the adapter start a new session in its place and report the new id, and otherwise a load the server refuses shall fail the start.
+- **PROTO-ANTIGRAVITY-ACP-R30**: A session the list does not hold shall have an empty history, without being loaded, and no summary and no version.
+- ~~**PROTO-ANTIGRAVITY-ACP-R31**~~: retired 2026-12-25, see PROTO-ANTIGRAVITY-ACP-R41 and PROTO-ANTIGRAVITY-ACP-R42.
+- **PROTO-ANTIGRAVITY-ACP-R42**: When Core names the id of a session that has no record, the adapter shall open a new session in its place at once, asking for the old one neither to load nor to resume, and report the new id.
 - **PROTO-ANTIGRAVITY-ACP-R32**: The adapter shall end the process of a probe that has not finished in 60 seconds, and of a listing or a history read that has not finished in 30, and shall report the read as failed.
 
 The connection:
@@ -234,23 +238,27 @@ The connection:
 
 What a recording would settle. Each names what the adapter does until one does.
 
-- **`session/resume` in a new process.** The vendor's page says it reopens a conversation without repeating it. If a recording shows the conversation goes on, it replaces load in R03.
+- **Resuming a session the server does not know.** The vendor's page gives -32002 for a load of one and does not name resume. Whatever the error, it fails the start (R41).
+- **The mode after a resume.** The adapter sets it again.
 - **A fork from a process that had not loaded the original, and into another folder**, which a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05). Fixture 03 forks in the original's folder, in a process that had loaded it. Until it is recorded the adapter does not fork.
-- **A folder whose name an address escapes**, such as one with a space, and a list long enough for a second page. The adapter reads an entry's `cwd` as written and the one answer as the whole list; no recorded answer names a next page.
+- **A folder whose name an address escapes**, such as one with a space. The adapter reads an entry's `cwd` as written.
+- **A list long enough for a second page.**
 - **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
 - **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
 - **A folder's address ending in `/` and a file's link with no `mimeType`**, which is what Ersa sends. Fixture 09's folder, written by the recorder without a slash, reads as a file.
 - **A percent-encoded address.** Ersa sends one for a path with a space, a character outside ASCII or another an address escapes.
 - **A message with attachments and no text.**
 - **The address of a file on a network share**, which names its server.
-- **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
+- **A load from a process in another folder than the session's, or of a session whose folder is gone.** A fork into another folder went on (fixture 13).
+- **A load of a long reply, or of a message with files.** The adapter shows each chunk as a block of its own, and no attachments.
+- **Where a load moves `updatedAt` to**, for a session last used long before: were it the time of the load, opening an old session would bring it to the top of the list.
+- **A session whose server ended before its first message without `session/close`**, which is how Ersa stops one. Fixture 00's was closed.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
 - **A message during a turn more than once.**
 - **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
 - **A permission request or a question that arrives after a cancel and the answers to what was pending.** The adapter leaves it for the person, who can stop again.
 - **A change of model, level or mode during a turn.** The adapter sends it at once (R24).
-- **Loading a session closed before its first message.** R31 covers both answers.
 
 ## Open questions
 
