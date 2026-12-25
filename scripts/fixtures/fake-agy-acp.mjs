@@ -17,6 +17,7 @@
 // FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
 // FAKE_AGY_KINDS: the option kinds a permission request offers, comma-separated
 // (default: all four; agy 1.5.31 offers `allow_once,reject_once`).
+// FAKE_AGY_REFUSE_MODE: a mode a change to it is answered with an error.
 // FAKE_AGY_REFUSE_MODEL: a model a change to it is answered with an error.
 // FAKE_AGY_EXTRA: a level `xhigh` too, and a model `gemini-carbon` without it.
 // FAKE_AGY_KEEP_CLOSED: a session closed before its first prompt still loads.
@@ -512,6 +513,7 @@ function handle(message) {
       return send({ id, result: MISBEHAVE === "bare-answers" ? {} : { configOptions: configOptions(next) } });
     }
     case "session/set_mode":
+      if (params.modeId === process.env.FAKE_AGY_REFUSE_MODE) return send({ id, error: { code: -32602, message: `Mode not available: ${params.modeId}` } });
       save({ ...find(params.sessionId), mode: params.modeId });
       send({ id, result: {} });
       return update(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: params.modeId });
