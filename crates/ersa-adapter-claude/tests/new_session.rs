@@ -186,7 +186,7 @@ async fn a_stored_id_with_no_record_yet_reads_as_an_empty_session() {
         let adapter = adapter().with_claude_home(home.to_path_buf());
         let transport = Arc::new(FakeTransport::new(Vec::<String>::new()));
         let events = adapter
-            .read_record(transport.clone(), CWD, &id)
+            .read_record(transport.clone(), CWD, &id, false)
             .await
             .expect("an empty history, not an error");
         assert!(events.is_empty(), "{events:?}");

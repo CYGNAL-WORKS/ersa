@@ -374,11 +374,30 @@ fn a_mode_and_a_model_are_reported_from_each_line_that_gives_one() {
     );
 }
 
-/// Fixture 03 makes a session, loads it in a second process, and forks it
-/// there.
+/// Fixture 13's second process: the view already has what was said before.
+// verifies: PROTO-ANTIGRAVITY-ACP-R41
+#[test]
+fn a_resumed_session_repeats_nothing_and_its_next_message_is_a_turn() {
+    let events = events(&sessions(&fixture("13-resume-and-fork"))[1]);
+
+    let of_type = |kind: &'static str| events.iter().filter(move |e| e["type"] == kind);
+    assert_eq!(of_type("session.started").count(), 1);
+    let said: Vec<&Value> = of_type("user.message").map(|e| &e["text"]).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].as_str().unwrap().starts_with("Which word"));
+    let replies: Vec<&Value> = of_type("assistant.text")
+        .filter(|e| e["final"] == true)
+        .map(|e| &e["text"])
+        .collect();
+    assert_eq!(replies, ["lantern"]);
+    assert_eq!(of_type("turn.completed").count(), 1);
+}
+
+/// Fixture 03 makes a session, then in a second process loads it, resumes it
+/// and forks it.
 // verifies: PROTO-ANTIGRAVITY-ACP-R04
 #[test]
-fn a_new_a_loaded_and_a_forked_session_each_announce_themselves_once() {
+fn each_way_of_opening_a_session_announces_it_once() {
     let recording = fixture("03-history-and-list");
     let asked = |method: &str| {
         common::result_of(&recording, |m| m["method"] == method)["sessionId"].clone()
@@ -402,7 +421,7 @@ fn a_new_a_loaded_and_a_forked_session_each_announce_themselves_once() {
     }
 
     let ids: Vec<&Value> = started.iter().map(|e| &e["backend_session_id"]).collect();
-    assert_eq!(ids, [&new, &new, &forked]);
+    assert_eq!(ids, [&new, &new, &new, &forked]);
     for event in &started {
         assert_eq!(event["backend"], "antigravity");
         assert_eq!(event["backend_version"], "1.5.31");

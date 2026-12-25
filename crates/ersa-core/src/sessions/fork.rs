@@ -56,6 +56,7 @@ struct ForkReads {
     /// Whether this is itself a fork, which has no record of its own until
     /// its first message.
     is_fork: bool,
+    project_trusted: bool,
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
 }
@@ -150,6 +151,7 @@ impl SessionManager {
             cwd: row.cwd,
             own: usize::from(handle.live().is_some()),
             is_fork: row.forked_from.is_some(),
+            project_trusted: self.project_trusted(&row.workspace_id).await?,
             adapter: Arc::clone(&adapter),
             transport,
         };
@@ -227,6 +229,7 @@ async fn read_for_fork(
         cwd,
         own,
         is_fork,
+        project_trusted,
         adapter,
         transport,
     } = reads;
@@ -292,7 +295,7 @@ async fn read_for_fork(
         ));
     }
     adapter
-        .read_record(transport, &cwd, &backend_id)
+        .read_record(transport, &cwd, &backend_id, project_trusted)
         .await
         .map_err(unreadable)
 }

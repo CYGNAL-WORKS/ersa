@@ -663,11 +663,14 @@ impl Adapter for ClaudeAdapter {
 
     /// The session's record, read from this machine's files: the transport
     /// has no file access yet, so a remote host's record is not read (M4).
+    /// Reading a file runs nothing of the project's, whether or not it is
+    /// trusted.
     async fn read_record(
         &self,
         _transport: Arc<dyn Transport>,
         cwd: &str,
         backend_session_id: &str,
+        _project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
         let home = self.claude_home()?;
         let (cwd, id) = (cwd.to_string(), backend_session_id.to_string());

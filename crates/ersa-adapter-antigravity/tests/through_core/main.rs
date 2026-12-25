@@ -16,6 +16,7 @@ mod interrupt;
 mod listing;
 mod permissions;
 mod questions;
+mod resume;
 mod session;
 
 use std::path::{Path, PathBuf};

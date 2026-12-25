@@ -10,6 +10,7 @@
 //! - `attachments` puts a message's images, files and folders in its prompt.
 //! - [`connection`] speaks JSON-RPC with one server process.
 //! - `controls` holds the modes and levels, and reads the server's settings.
+//! - `history` reads a stopped session's conversation from the CLI.
 //! - `list` asks the CLI for its sessions, with their titles.
 //! - `probe` asks the CLI whether it is signed in and which models it has.
 //! - `projector` turns a session's raw lines into Ersa events.
@@ -19,6 +20,7 @@ mod attachments;
 pub mod connection;
 mod controls;
 mod driver;
+mod history;
 mod list;
 mod platform;
 mod probe;
