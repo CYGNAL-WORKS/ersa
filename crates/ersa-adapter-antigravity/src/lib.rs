@@ -7,6 +7,7 @@
 //! concrete transport.
 //!
 //! - [`AntigravityAdapter`] is what Core registers.
+//! - `attachments` puts a message's images, files and folders in its prompt.
 //! - [`connection`] speaks JSON-RPC with one server process.
 //! - `controls` holds the modes and levels, and reads the server's settings.
 //! - `list` asks the CLI for its sessions, with their titles.
@@ -14,6 +15,7 @@
 //! - `projector` turns a session's raw lines into Ersa events.
 //! - `questions` translates the agent's questions and their answers.
 
+mod attachments;
 pub mod connection;
 mod controls;
 mod driver;

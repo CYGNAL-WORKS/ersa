@@ -15,6 +15,7 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::attachments;
 use crate::connection::AUTHENTICATION_REQUIRED;
 use crate::controls::{MODEL, setting};
 use crate::platform::host_path;
@@ -36,6 +37,8 @@ pub(crate) struct AntigravityProjector {
     prompts: VecDeque<u64>,
     /// The CLI's version, once `initialize` is answered.
     version: String,
+    /// The session's folder, which a prompt's files are named from.
+    cwd: String,
     /// The number of the current or last turn; 0 before the first.
     turn: u32,
     /// The time of the line that started it.
@@ -132,6 +135,9 @@ impl AntigravityProjector {
             return Vec::new();
         };
         let params = &message["params"];
+        if matches!(method, "session/new" | "session/load" | "session/fork") {
+            self.cwd = params["cwd"].as_str().unwrap_or_default().to_string();
+        }
         let asked = match method {
             "session/prompt" => return self.prompt(line, id, params),
             "initialize" => Asked::Initialize,
@@ -158,15 +164,18 @@ impl AntigravityProjector {
         if starts {
             out.push(self.state(line));
         }
-        let blocks = params["prompt"].as_array().into_iter().flatten();
-        let words: Vec<&str> = blocks.filter_map(|block| block["text"].as_str()).collect();
+        let blocks = params["prompt"].as_array().map_or(&[][..], Vec::as_slice);
+        let words: Vec<&str> = blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .collect();
         out.push(at(
             line,
             Event::UserMessage(UserMessage {
                 text: words.join("\n"),
                 origin: MessageOrigin::Human,
                 peer: None,
-                attachments: Vec::new(),
+                attachments: attachments::read(blocks, &self.cwd),
             }),
         ));
         out
