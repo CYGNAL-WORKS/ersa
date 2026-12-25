@@ -183,6 +183,7 @@ fn check_goldens(recordings: &[(&str, usize)]) {
 // verifies: PROTO-ANTIGRAVITY-ACP-R12
 // verifies: PROTO-ANTIGRAVITY-ACP-R17
 // verifies: PROTO-ANTIGRAVITY-ACP-R19
+// verifies: PROTO-ANTIGRAVITY-ACP-R39
 #[test]
 fn each_recording_projects_to_its_golden_files() {
     check_goldens(&[
@@ -193,6 +194,7 @@ fn each_recording_projects_to_its_golden_files() {
         ("09-question-and-attachments", 1),
         ("10-tool-servers", 1),
         ("16-question-shapes", 1),
+        ("17-images", 1),
     ]);
 }
 

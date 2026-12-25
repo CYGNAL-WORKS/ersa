@@ -10,7 +10,7 @@ use common::{RecordingSink, answer, fixture, recorded_session, refusal, result_o
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingAttachment, OutgoingMessage,
-    PermissionDecision, SessionConfig,
+    PermissionDecision, RawLine, SessionConfig,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
 use ersa_protocol::events::PermissionBehavior;
@@ -523,6 +523,15 @@ fn image(block: &Value) -> OutgoingAttachment {
     }
 }
 
+/// The folder `recording` opened its session in.
+fn result_cwd(recording: &str) -> String {
+    let mut lines = fixture(recording).into_iter();
+    let new = lines
+        .find(|m| m.message["method"] == "session/new")
+        .unwrap();
+    new.message["params"]["cwd"].as_str().unwrap().into()
+}
+
 /// The blocks written for `message`.
 async fn written(message: OutgoingMessage) -> Value {
     let server = server(opening());
@@ -556,4 +565,127 @@ async fn images_are_written_as_the_recordings_sent_them() {
         types,
         ["image/png", "image/gif", "image/jpeg", "image/webp"]
     );
+}
+
+fn file(path: &str) -> OutgoingAttachment {
+    OutgoingAttachment::File { path: path.into() }
+}
+
+fn folder(path: &str) -> OutgoingAttachment {
+    OutgoingAttachment::Folder { path: path.into() }
+}
+
+/// What a session in the folder `cwd` writes and projects for `message`.
+async fn sent_in(cwd: &str, message: &OutgoingMessage) -> (Value, Value) {
+    let server = server(opening());
+    let sink = Arc::new(RecordingSink::default());
+    let config = SessionConfig {
+        cwd: cwd.into(),
+        ..trusted()
+    };
+    let session = start_into(&server, config, &sink).await.unwrap();
+    session.send_message(message).await.unwrap();
+
+    let mut projector = AntigravityAdapter::with_program("never-run").projector();
+    let lines = sink.lines.lock().unwrap().clone();
+    let mut projected = Vec::new();
+    for (index, (dir, line)) in lines.into_iter().enumerate() {
+        let ts = "2026-12-24T10:00:00Z".into();
+        let index = index as u64;
+        projected.extend(projector.project(&RawLine {
+            index,
+            ts,
+            dir,
+            line,
+        }));
+    }
+    let mut events = projected.iter().map(|one| json!(one.event));
+    let user = events
+        .find(|event| event["type"] == "user.message")
+        .unwrap();
+    (
+        sent(&server).pop().unwrap()["params"]["prompt"].take(),
+        user,
+    )
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R25
+#[tokio::test]
+async fn files_and_folders_are_written_as_links_to_their_places() {
+    let cwd = result_cwd("09-question-and-attachments");
+    let mut recorded = recorded_prompts("09-question-and-attachments").remove(0);
+    let message = OutgoingMessage {
+        text: recorded[0]["text"].as_str().unwrap().into(),
+        attachments: vec![image(&recorded[1]), file("note.txt"), folder("sub")],
+    };
+    // As recorded, but with no type claimed for a link, and a folder's
+    // address ending in `/`.
+    for link in &mut recorded[2..] {
+        link.as_object_mut().unwrap().remove("mimeType");
+    }
+    let sub = format!("{}/", recorded[3]["uri"].as_str().unwrap());
+    recorded[3]["uri"] = sub.into();
+
+    let (blocks, _) = sent_in(&cwd, &message).await;
+
+    assert_eq!(blocks, json!(recorded));
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R25
+// verifies: PROTO-ANTIGRAVITY-ACP-R39
+#[tokio::test]
+async fn a_message_goes_in_order_by_escaped_addresses_and_reads_back_as_sent() {
+    let png = OutgoingAttachment::Image {
+        media_type: "image/png".into(),
+        data: "AAAA".into(),
+    };
+    let message = OutgoingMessage {
+        text: String::new(),
+        attachments: vec![folder("a b/\u{f1}"), png, file("a b/caf\u{e9} 100% #1?.md")],
+    };
+
+    let (blocks, user) = sent_in("C:\\my work", &message).await;
+
+    // No text block for a message without text.
+    assert_eq!(
+        blocks,
+        json!([
+            { "type": "resource_link", "uri": "file:///C:/my%20work/a%20b/%C3%B1/", "name": "\u{f1}" },
+            { "type": "image", "data": "AAAA", "mimeType": "image/png" },
+            {
+                "type": "resource_link",
+                "uri": "file:///C:/my%20work/a%20b/caf%C3%A9%20100%25%20%231%3F.md",
+                "name": "caf\u{e9} 100% #1?.md",
+            },
+        ])
+    );
+    assert_eq!(user["text"], "");
+    assert_eq!(
+        user["attachments"],
+        json!([
+            { "kind": "folder", "path": "a b/\u{f1}" },
+            { "kind": "image", "media_type": "image/png", "data": "AAAA" },
+            { "kind": "file", "path": "a b/caf\u{e9} 100% #1?.md" },
+        ])
+    );
+
+    // A path without a drive is a folder of its own root.
+    let message = OutgoingMessage {
+        text: "Look".into(),
+        attachments: vec![file("a.md")],
+    };
+    let (blocks, _) = sent_in("/home/me/work", &message).await;
+    assert_eq!(blocks[1]["uri"], "file:///home/me/work/a.md");
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R25
+#[test]
+fn the_images_taken_are_four_types_of_at_most_20_mib() {
+    let limits = AntigravityAdapter::with_program("never-run").image_limits();
+    let most = 20 * 1024 * 1024;
+    for media_type in ["image/png", "image/gif", "image/jpeg", "image/webp"] {
+        assert!(limits.allows(media_type, most), "{media_type}");
+        assert!(!limits.allows(media_type, most + 1), "{media_type}");
+    }
+    assert!(!limits.allows("image/bmp", 1));
 }

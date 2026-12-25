@@ -177,18 +177,48 @@ async fn an_image_antigravity_does_not_take_is_refused_before_it_is_sent() {
         "{why}"
     );
 
-    // One byte over 20 MiB, and a PNG by its first bytes.
-    let big = cli.path().join("big.png");
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.resize(20 * 1024 * 1024 + 1, 0);
-    std::fs::write(&big, bytes).unwrap();
-    let attachment = json!({ "kind": "image", "path": big.display().to_string() });
-    let why = refused(&mut client, &id, attachment).await;
-    assert!(why.contains("(20971520 bytes at most)"), "{why}");
-
     let prompts = noted(cli.path());
     assert!(
         prompts.iter().all(|n| n["method"] != "session/prompt"),
         "{prompts:?}"
     );
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R25
+// verifies: PROTO-ANTIGRAVITY-ACP-R39
+#[tokio::test(flavor = "multi_thread")]
+async fn files_and_folders_reach_the_server_by_addresses_that_find_them() {
+    let cli = tempdir();
+    let core = core_with(cli.path()).await;
+    let mut client = core.client().await;
+    let workspace = workspace(&mut client, &core, true).await;
+    let params = json!({ "workspace_id": workspace["id"], "backend": "antigravity" });
+    let id = client.result("session.create", params).await["id"].clone();
+    let subscribe = json!({ "id": id, "from_seq": 0 });
+    client.result("session.subscribe", subscribe).await;
+
+    let repo = Path::new(workspace["path"].as_str().unwrap());
+    std::fs::create_dir(repo.join("old notes")).unwrap();
+    std::fs::write(repo.join("old notes/caf\u{e9} 100%.md"), "x").unwrap();
+    let path = |inside: &str| repo.join(inside).display().to_string();
+    let attachments = json!([
+        { "kind": "file", "path": path("old notes/caf\u{e9} 100%.md") },
+        { "kind": "folder", "path": path("old notes") },
+    ]);
+    let send = json!({ "id": id, "text": "Look", "attachments": attachments });
+    client.result("session.send", send).await;
+    let events = client.events_until("turn.completed").await;
+
+    let message = events.iter().find(|e| e["event"]["type"] == "user.message");
+    assert_eq!(
+        message.unwrap()["event"]["attachments"],
+        json!([
+            { "kind": "file", "path": "old notes/caf\u{e9} 100%.md" },
+            { "kind": "folder", "path": "old notes" },
+        ])
+    );
+    let noted = noted(cli.path());
+    let found: Vec<&Value> = noted.iter().filter(|n| n.get("link").is_some()).collect();
+    assert_eq!(found.len(), 2, "{noted:?}");
+    assert!(found.iter().all(|n| n["exists"] == true), "{found:?}");
 }
