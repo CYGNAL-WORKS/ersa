@@ -1774,6 +1774,7 @@ mod tests {
             _transport: Arc<dyn Transport>,
             _cwd: &str,
             _backend_session_id: &str,
+            _project_trusted: bool,
         ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
             self.record.notified().await;
             Ok(Arc::default())

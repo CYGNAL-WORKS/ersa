@@ -192,6 +192,16 @@ impl SessionManager {
         wait_for_summaries(summaries, "the sessions' records for the list").await;
     }
 
+    /// Whether the user trusts the project of workspace `workspace_id`
+    /// (ADR 0018); not, when Core holds no such workspace or project.
+    pub(super) async fn project_trusted(&self, workspace_id: &str) -> Result<bool, SessionError> {
+        let Some(workspace) = self.store.workspace(workspace_id.to_string()).await? else {
+            return Ok(false);
+        };
+        let project = self.store.project(workspace.project_id).await?;
+        Ok(project.is_some_and(|project| project.trusted))
+    }
+
     /// A fresh view of a session this Core is not running: the events of its
     /// record, then how Core last saw its backend end, if it did.
     pub(super) async fn open_view(
@@ -207,6 +217,8 @@ impl SessionManager {
             }
             None => row.backend_session_id.clone(),
         };
+        // As it is now: the person can answer the trust question again.
+        let trusted = self.project_trusted(&row.workspace_id).await?;
         let record = match &source {
             // The backend never announced the session, so it has no record.
             None => Arc::default(),
@@ -229,7 +241,7 @@ impl SessionManager {
                                         .ok()
                                         .flatten();
                                     reader
-                                        .read_record(at, &cwd, &id)
+                                        .read_record(at, &cwd, &id, trusted)
                                         .await
                                         .map(|events| (version, events))
                                         .map_err(|e| e.to_string())

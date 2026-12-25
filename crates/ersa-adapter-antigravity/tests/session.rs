@@ -315,8 +315,8 @@ async fn a_server_that_ends_during_the_start_fails_it() {
     assert_eq!(why, "Antigravity ended before it was ready.");
 }
 
-/// The start's part of PROTO-ANTIGRAVITY-ACP's rule for a project that is not
-/// trusted.
+/// `history.rs` has the same of reading a history.
+// verifies: PROTO-ANTIGRAVITY-ACP-R08
 #[tokio::test]
 async fn a_project_that_is_not_trusted_starts_no_process() {
     let server = server(opening());
@@ -331,23 +331,117 @@ async fn a_project_that_is_not_trusted_starts_no_process() {
 
 /// A new conversation never takes the place of the one Core asked for.
 #[tokio::test]
-async fn a_session_to_continue_or_to_fork_starts_no_process() {
-    let resumed = SessionConfig {
-        resume: Some("s".into()),
-        ..trusted()
-    };
+async fn a_session_to_fork_starts_no_process() {
     let forked = SessionConfig {
         fork_of: Some(ForkOf::default()),
         ..trusted()
     };
-    for (config, why) in [
-        (resumed, "Ersa can't continue an Antigravity session yet."),
-        (forked, "Ersa can't fork an Antigravity session yet."),
+    let server = server(opening());
+
+    let why = failure(&server, forked).await;
+
+    assert_eq!(why, "Ersa can't fork an Antigravity session yet.");
+    assert!(server.spawned().is_empty());
+}
+
+/// Fixture 13 resumed a session in a second process: it went on, and came
+/// back with the server's own model and level, so all three are set again.
+// verifies: PROTO-ANTIGRAVITY-ACP-R41
+// verifies: PROTO-ANTIGRAVITY-ACP-R02
+#[tokio::test]
+async fn a_resumed_session_goes_on_in_a_process_of_its_own_with_its_settings_set_again() {
+    let resumed = result_of(&fixture("13-resume-and-fork"), |m| {
+        m["method"] == "session/resume"
+    });
+    let id = resumed["sessionId"].as_str().unwrap().to_string();
+    let answers = [
+        opening().remove(0),
+        answer(2, resumed),
+        answer(3, model_set("gemini-4-hydrogen")),
+        answer(4, model_set("gemini-4-hydrogen")),
+        answer(5, json!({})),
+    ];
+    let server = server(answers);
+    let config = SessionConfig {
+        resume: Some(id.clone()),
+        model: Some("gemini-4-hydrogen".into()),
+        effort: Some("low".into()),
+        permission_mode: "plan".into(),
+        ..trusted()
+    };
+
+    let session = start(&server, config).await.unwrap();
+    session.send_user("Go on").await.unwrap();
+
+    assert_eq!(server.spawned().len(), 1);
+    assert_eq!(server.spawned()[0].cwd.as_deref(), Some("C:\\work"));
+    let set = |field: &str, value: &str| {
+        let params = json!({ "sessionId": id, "configId": field, "value": value });
+        ("session/set_config_option".to_string(), params)
+    };
+    let asked = asked(&server);
+    assert_eq!(
+        asked[1..5],
+        [
+            (
+                "session/resume".into(),
+                json!({ "sessionId": id, "cwd": "C:\\work", "mcpServers": [] })
+            ),
+            set("model", "gemini-4-hydrogen"),
+            set("thought_level", "low"),
+            (
+                "session/set_mode".into(),
+                json!({ "sessionId": id, "modeId": "plan" })
+            ),
+        ]
+    );
+    assert_eq!(asked[5].0, "session/prompt");
+    assert_eq!(asked[5].1["sessionId"], *id);
+}
+
+/// The person is told, whatever the reason, rather than given an empty
+/// conversation in the place of theirs.
+// verifies: PROTO-ANTIGRAVITY-ACP-R41
+#[tokio::test]
+async fn a_refused_resume_fails_the_start_and_starts_no_other_session() {
+    for (code, words) in [
+        (-32002, "Session not found: s"),
+        (-32603, "The disk is full"),
     ] {
-        let server = server(opening());
-        assert_eq!(failure(&server, config).await, why);
-        assert!(server.spawned().is_empty());
+        let mut answers = opening();
+        answers.insert(1, refusal(2, code, words));
+        let server = server(answers);
+        let config = SessionConfig {
+            resume: Some("s".into()),
+            ..trusted()
+        };
+
+        assert_eq!(failure(&server, config).await, words);
+        let methods: Vec<String> = asked(&server).into_iter().map(|(m, _)| m).collect();
+        assert_eq!(methods, ["initialize", "session/resume"]);
     }
+}
+
+/// Core looked in the list and did not find it. Asked to load one like it,
+/// the server took a minute and gave no models (fixture 12).
+// verifies: PROTO-ANTIGRAVITY-ACP-R42
+#[tokio::test]
+async fn a_session_with_no_record_is_started_as_a_new_one_under_its_new_id() {
+    let server = server(opening());
+    let sink = Arc::new(RecordingSink::default());
+    let config = SessionConfig {
+        backend_session_id: Some("never-prompted".into()),
+        ..trusted()
+    };
+
+    let session = start_into(&server, config, &sink).await.unwrap();
+    session.send_user("Hello").await.unwrap();
+
+    let asked = asked(&server);
+    let new = json!({ "cwd": "C:\\work", "mcpServers": [] });
+    assert_eq!(asked[1], ("session/new".into(), new));
+    assert_eq!(asked[2].0, "session/prompt");
+    assert_eq!(asked[2].1["sessionId"], session_id());
 }
 
 /// Neither message waits for the other's answer, nor for its own: a prompt is

@@ -137,6 +137,9 @@ pub struct Stats {
     /// holds (`open_check_gate`, `read_gate`), so the test can wait for
     /// Core to get there.
     pub at_gate: AtomicUsize,
+    /// For every read of a record's history, whether Core said the user
+    /// trusts its project.
+    pub reads_trusted: Mutex<Vec<bool>>,
     /// Every message the fake was given, in order.
     pub messages: Mutex<Vec<OutgoingMessage>>,
     /// Records deleted.
@@ -1002,7 +1005,13 @@ impl Adapter for FakeAdapter {
         _transport: Arc<dyn Transport>,
         _cwd: &str,
         backend_session_id: &str,
+        project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
+        self.stats
+            .reads_trusted
+            .lock()
+            .unwrap()
+            .push(project_trusted);
         self.stats.at_gate.fetch_add(1, Ordering::SeqCst);
         drop(self.read_gate.lock().await);
         self.stats.at_gate.fetch_sub(1, Ordering::SeqCst);
