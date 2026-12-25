@@ -669,13 +669,20 @@ const showsOther = (result, id) => (printed(result).match(/[0-9a-f]{8}(-[0-9a-f]
 const unprinted = ({ stdout: _stdout, stderr: _stderr, ...result }) => result;
 
 // Why `id` may not be deleted on what the dry run `result` showed, or null:
-// it exited 0, matched one main conversation and no subagent, and every id in
-// its output is `id` (https://antigravity.google/docs/cli/conversations/).
+// it exited 0, it says it matched one conversation, its table has one row, of
+// `id` with the role `main`, and every id in its output is `id`. The wording
+// is as agy 1.5.31 printed it:
+//   Matched 1 conversation(s) to delete (480.0 KB on disk):
+//     ID    SIZE      MODIFIED    ROLE  TITLE
+//     <id>  480.0 KB  2026-12-25  main  Greeting Request Reply
 export function cleanRefusal(result, id) {
   if (result.exit !== 0) return `the dry run exited ${result.exit}`;
   const shown = printed(result);
-  if (!/Matched 1 main conversation\(s\) and 0 subagent\(s\)/.test(shown)) return "the dry run did not match 1 main conversation and 0 subagents";
-  if (!shown.includes(id) || showsOther(result, id)) return "the dry run did not show this session's id and no other";
+  const rows = shown.split("\n").map((line) => line.trim().split(/\s+/)).filter(([first]) => SESSION_ID.test(first));
+  // The role follows the date; a title, which may say anything, follows both.
+  const role = (row) => row[row.findIndex((token) => /^\d{4}-\d{2}-\d{2}$/.test(token)) + 1];
+  if (!/^Matched 1 conversation\(s\) to delete\b/m.test(shown) || rows.length !== 1 || rows[0][0] !== id || role(rows[0]) !== "main") return "the dry run did not match exactly 1 main conversation";
+  if (showsOther(result, id)) return "the dry run did not show this session's id and no other";
   return null;
 }
 

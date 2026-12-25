@@ -2,7 +2,8 @@
 // adapter's tests (crates/ersa-adapter-antigravity/tests/through_core): `acp`
 // speaks enough of the Agent Client Protocol to play the recorder's
 // scenarios; `--version`, `login --status` and `conversations clean` answer
-// as one-shot commands, `clean` in the shape of the vendor's page. It runs the
+// as one-shot commands, `clean`'s dry run in the shape agy 1.5.31 printed and
+// its `--yes` in the shape of the vendor's page. It runs the
 // hooks of a session's folder (their script, under this Node): SessionStart
 // for a new session, PreInvocation at each prompt.
 // It carries what the recorder must keep out of a fixture: an email, a home
@@ -138,13 +139,20 @@ if (args[0] === "conversations" && args[1] === "clean") {
   const found = find(id);
   const row = (sessionId, title) => `  ${sessionId}     1.2 MB   2026-12-16  main      ${title}`;
   const second = { "clean-two": "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "clean-foreign": FOREIGN.sessionId }[MISBEHAVE];
+  if (flag === "--dry-run") {
+    const matched = [found && [id, found.title], second && [second, "Another conversation"]].filter(Boolean);
+    console.log(`Matched ${matched.length} conversation(s) to delete (480.0 KB on disk):`);
+    console.log("  ID                                    SIZE      MODIFIED    ROLE  TITLE");
+    for (const [sessionId, title] of matched) console.log(`  ${sessionId}  480.0 KB  2026-12-25  main  ${title}`);
+    console.log("\nDry run only; no changes made.");
+    process.exit(0);
+  }
   console.log(`Matched ${found ? 1 : 0} main conversation(s) and 0 subagent(s) to delete (1.2 MB on disk):`);
   console.log("  ID                                       SIZE     MODIFIED    ROLE      TITLE");
   if (found) console.log(row(id, found.title));
   if (second) console.log(row(second, "Another conversation"));
   if (MISBEHAVE === "clean-after" && flag === "--yes") console.log(row("0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "Another conversation"));
-  if (flag === "--dry-run") console.log("Dry run only; no changes made.");
-  else if (MISBEHAVE === "clean-fails") {
+  if (MISBEHAVE === "clean-fails") {
     console.log("Could not delete the conversation.");
     process.exit(1);
   }
