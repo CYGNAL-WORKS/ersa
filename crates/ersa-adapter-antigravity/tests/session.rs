@@ -674,8 +674,8 @@ async fn a_message_goes_in_order_by_escaped_addresses_and_reads_back_as_sent() {
         text: "Look".into(),
         attachments: vec![file("a.md")],
     };
-    let (blocks, _) = sent_in("/home/me/work", &message).await;
-    assert_eq!(blocks[1]["uri"], "file:///home/me/work/a.md");
+    let (blocks, _) = sent_in("/srv/work", &message).await;
+    assert_eq!(blocks[1]["uri"], "file:///srv/work/a.md");
 }
 
 // verifies: PROTO-ANTIGRAVITY-ACP-R25
