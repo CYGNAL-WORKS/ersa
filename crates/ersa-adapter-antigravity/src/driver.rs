@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ListedRecord, ModelReport,
-    PermissionDecision, Process, ProcessSpec, Projector, QuestionReply, RecordEvent, RecordSummary,
-    SessionConfig, TitleRules, Transport, async_trait,
+    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ImageLimits, ListedRecord,
+    ModelReport, OutgoingMessage, PermissionDecision, Process, ProcessSpec, Projector,
+    QuestionReply, RecordEvent, RecordSummary, SessionConfig, TitleRules, Transport, async_trait,
 };
 use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ use crate::controls::{LEVEL, MODEL, setting};
 use crate::probe::STOP_GRACE;
 use crate::projector::{AntigravityProjector, PERMISSION, call_id, request_id};
 use crate::questions::{self, ELICITATION};
-use crate::{controls, list, probe};
+use crate::{attachments, controls, list, probe};
 
 /// How long the server has to answer each request of a session's start
 /// (PROTO-ANTIGRAVITY-ACP-R05).
@@ -120,6 +120,10 @@ impl Adapter for AntigravityAdapter {
             max_chars: 200,
             one_line: true,
         }
+    }
+
+    fn image_limits(&self) -> ImageLimits {
+        attachments::IMAGES
     }
 
     fn choices(&self) -> BackendChoices {
@@ -326,10 +330,18 @@ impl AntigravitySession {
 
 #[async_trait]
 impl AdapterSession for AntigravitySession {
+    async fn send_user(&self, text: &str) -> Result<(), AdapterError> {
+        let message = OutgoingMessage {
+            text: text.into(),
+            ..OutgoingMessage::default()
+        };
+        self.send_message(&message).await
+    }
+
     /// One `session/prompt`, during a turn too: the server takes it into the
     /// turn. Its answer comes when the turn ends, and the projector reads it.
-    async fn send_user(&self, text: &str) -> Result<(), AdapterError> {
-        let prompt = json!([{ "type": "text", "text": text }]);
+    async fn send_message(&self, message: &OutgoingMessage) -> Result<(), AdapterError> {
+        let prompt = attachments::blocks(message);
         let params = json!({ "sessionId": self.id, "prompt": prompt });
         self.connection.post("session/prompt", params).await
     }

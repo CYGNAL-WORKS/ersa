@@ -149,3 +149,46 @@ async fn a_session_in_a_project_that_is_not_trusted_says_why_it_did_not_start() 
     );
     assert_eq!(servers_started(cli.path()), before);
 }
+
+/// Sends `attachment` and returns why Core refused it.
+async fn refused(client: &mut Client, id: &Value, attachment: Value) -> String {
+    let params = json!({ "id": id, "text": "Look", "attachments": [attachment] });
+    let error = client.error("session.send", params).await;
+    assert_eq!(error["data"]["kind"], "attachment_refused", "{error:#}");
+    error["message"].as_str().unwrap().to_string()
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R25
+#[tokio::test(flavor = "multi_thread")]
+async fn an_image_antigravity_does_not_take_is_refused_before_it_is_sent() {
+    let cli = tempdir();
+    let core = core_with(cli.path()).await;
+    let mut client = core.client().await;
+    let workspace = workspace(&mut client, &core, true).await;
+    let params = json!({ "workspace_id": workspace["id"], "backend": "antigravity" });
+    let id = client.result("session.create", params).await["id"].clone();
+
+    let bitmap = cli.path().join("picture.bmp");
+    std::fs::write(&bitmap, b"BM0000000000000000").unwrap();
+    let attachment = json!({ "kind": "image", "path": bitmap.display().to_string() });
+    let why = refused(&mut client, &id, attachment).await;
+    assert!(
+        why.contains("is not an image this session's backend takes"),
+        "{why}"
+    );
+
+    // One byte over 20 MiB, and a PNG by its first bytes.
+    let big = cli.path().join("big.png");
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.resize(20 * 1024 * 1024 + 1, 0);
+    std::fs::write(&big, bytes).unwrap();
+    let attachment = json!({ "kind": "image", "path": big.display().to_string() });
+    let why = refused(&mut client, &id, attachment).await;
+    assert!(why.contains("(20971520 bytes at most)"), "{why}");
+
+    let prompts = noted(cli.path());
+    assert!(
+        prompts.iter().all(|n| n["method"] != "session/prompt"),
+        "{prompts:?}"
+    );
+}

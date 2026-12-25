@@ -9,8 +9,8 @@ use std::time::Duration;
 use common::{RecordingSink, answer, fixture, recorded_session, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingMessage, PermissionDecision,
-    SessionConfig,
+    Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingAttachment, OutgoingMessage,
+    PermissionDecision, SessionConfig,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
 use ersa_protocol::events::PermissionBehavior;
@@ -498,4 +498,62 @@ async fn a_decision_with_no_option_of_its_kind_is_refused() {
     deny.updated_input = Some(serde_json::Map::new());
     session.decide_permission("c/1", deny).await.unwrap();
     assert_eq!(sent(&server)[3..], [selected("reject_once")]);
+}
+
+/// The `prompt` of each message `recording` sent with an attachment, without
+/// the embedded `resource` block, which Ersa never sends.
+fn recorded_prompts(recording: &str) -> Vec<Vec<Value>> {
+    let lines = fixture(recording).into_iter();
+    let prompts = lines.filter(|m| !m.from_server && m.message["method"] == "session/prompt");
+    prompts
+        .map(|m| m.message["params"]["prompt"].as_array().unwrap().clone())
+        .filter(|blocks| blocks.len() > 1)
+        .map(|blocks| {
+            let kept = blocks.into_iter();
+            kept.filter(|block| block["type"] != "resource").collect()
+        })
+        .collect()
+}
+
+/// The image block `block` as Core hands its image to the adapter.
+fn image(block: &Value) -> OutgoingAttachment {
+    OutgoingAttachment::Image {
+        media_type: block["mimeType"].as_str().unwrap().into(),
+        data: block["data"].as_str().unwrap().into(),
+    }
+}
+
+/// The blocks written for `message`.
+async fn written(message: OutgoingMessage) -> Value {
+    let server = server(opening());
+    let session = start(&server, trusted()).await.unwrap();
+    session.send_message(&message).await.unwrap();
+    sent(&server).pop().unwrap()["params"]["prompt"].take()
+}
+
+// verifies: PROTO-ANTIGRAVITY-ACP-R25
+#[tokio::test]
+async fn images_are_written_as_the_recordings_sent_them() {
+    let prompts = [
+        recorded_prompts("09-question-and-attachments"),
+        recorded_prompts("17-images"),
+    ];
+    let images = prompts
+        .concat()
+        .into_iter()
+        .filter(|blocks| blocks[1..].iter().all(|block| block["type"] == "image"));
+    let mut types = Vec::new();
+    for blocks in images {
+        let message = OutgoingMessage {
+            text: blocks[0]["text"].as_str().unwrap().into(),
+            attachments: blocks[1..].iter().map(image).collect(),
+        };
+        types.extend(blocks[1..].iter().map(|block| block["mimeType"].clone()));
+        assert_eq!(written(message).await, json!(blocks));
+    }
+    // The big PNG and the GIF, then the JPEG and the WebP.
+    assert_eq!(
+        types,
+        ["image/png", "image/gif", "image/jpeg", "image/webp"]
+    );
 }
