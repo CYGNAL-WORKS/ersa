@@ -56,7 +56,7 @@ The answer to `session/prompt` ends the turn: `stopReason` is `end_turn` or `can
 
 **A message during a turn** is a second `session/prompt`, and it steers the turn. The server answers the first prompt at once, with `end_turn` and no `usage`, finishes the text under way, then answers the second message and its prompt (fixture 06). It is one turn, and the server's token counts run on through it. An answer that ends a turn carries `usage`, a canceled one's too; the steered prompt's does not. That tells the two apart when a message is written just as a turn ends: the turn has ended, and the message starts the next. The text under way goes on in the same block after the message. The server takes the message at once, so nothing waits in the backend.
 
-A turn runs for as long as a prompt is unanswered, so a session is working or idle by its prompts, except while a permission request waits on the person (Permission requests). No recording has a prompt answered with an error; the person needs the server's reason then, since the turn's end has no words of its own.
+A turn runs for as long as a prompt is unanswered, so a session is working or idle by its prompts, except while a permission request or a question waits on the person (Permission requests, Questions). No recording has a prompt answered with an error; the person needs the server's reason then, since the turn's end has no words of its own.
 
 **Interrupting** is the notification `session/cancel`. The turn ends within milliseconds with `cancelled`, a pending permission request is answered with the outcome `cancelled` and its tool call ends `failed`, and the next prompt works (fixture 06).
 
@@ -80,7 +80,7 @@ A path comes with backslashes in a call's input and as `/C:/…` in its end, its
 
 `session/request_permission` holds the tool call and two options: `allow` (`allow_once`) and `deny` (`reject_once`) (fixtures 01, 08, 10). No recording offers to allow from now on, and the vendor's page names only Allow and Deny. So the shelf offers the two, with no suggestions. The request's `description` is `rawInput.toolSummary`, the agent's own few words for the call. The answer has no place for a message or a changed input.
 
-A request that waits holds the session at `waiting_user` (R38), one that comes with no prompt unanswered and one still pending as its turn ends included; neither is recorded. A request without a call id or a name is shown all the same, since the server waits on it.
+A permission request or a question that waits holds the session at `waiting_user` (R38), one that comes with no prompt unanswered and one still pending as its turn ends included; neither is recorded. A request without a call id or a name is shown all the same, since the server waits on it.
 
 A deny ends the turn: the call ends `failed`, the prompt is answered `end_turn`, and the agent says nothing more (fixture 08). The person writes what to do instead as the next message.
 
@@ -98,7 +98,9 @@ Reading a file did not ask. The server describes `default` as asking before edit
 
 ### Questions
 
-The agent asks with `elicitation/create`, `mode` `form` (fixture 09). `requestedSchema.properties` holds, for question n, `q<n>`, whose `title` is the question and whose `oneOf` lists each option's `const` and `title`, and `q<n>_other`, free text. The answer is `{ action: "accept", content }` with the chosen `const` under `q<n>` and the person's own words under `q<n>_other`. Declining is the protocol's `{ action: "decline" }`. The question also shows as a call of the tool `ask_question`.
+The agent asks with `elicitation/create`, `mode` `form` (fixtures 09 and 16). `requestedSchema.properties` holds, for question n, `q<n>`, whose `title` is the question and whose `oneOf` lists each option's `const` and `title`, and `q<n>_other`, free text. Where several may be chosen, `q<n>` is of type `array` and lists the options in `items.anyOf` (fixture 16). The answer is `{ action: "accept", content }` with the chosen `const`, or a list of them, under `q<n>`, or the person's own words under `q<n>_other`. Declining is the protocol's `{ action: "decline" }`. The question also shows as a call of the tool `ask_question`.
+
+A question that takes several and has none chosen is answered `[]`, which no recording shows. An answer that holds both `q<n>` and `q<n>_other`, as the recorder's do, reads as the option: fixtures 09 and 15 do not show which the server took. An elicitation with no `toolCallId`, which is not recorded, is shown all the same, since the server waits on it: its id is `/<the request's id>`, with an `error` with code `protocol` and the line in `backend.passthrough`. Own words given as a list, or for a question with no `q<n>_other`, are refused as `invalid_state`, leaving the question pending.
 
 ### Controls
 
@@ -188,7 +190,7 @@ A turn:
 - **PROTO-ANTIGRAVITY-ACP-R13**: The adapter shall give every path in a `target`, in `edits` and in a session's folder in the host's own form, with none of the server's `/C:/` spelling, and shall leave a call's `input` and a result's `content` as the server sent them.
 - **PROTO-ANTIGRAVITY-ACP-R14**: A `usage_update` shall project to `usage.updated` with `used` as `context_tokens`, `size` as `context_window` and, when it carries `turnUsage`, its `outputTokens` as `turn_output_tokens`.
 - **PROTO-ANTIGRAVITY-ACP-R15**: When the server sends a title, the adapter shall report it as the session's title, whether or not a turn is running.
-- **PROTO-ANTIGRAVITY-ACP-R34**: When a turn starts, the adapter shall report `session.state` `running`; when one completes with no prompt unanswered, `idle`; while a permission request is unanswered, R38 gives the state instead.
+- **PROTO-ANTIGRAVITY-ACP-R34**: When a turn starts, the adapter shall report `session.state` `running`; when one completes with no prompt unanswered, `idle`; while a permission request or a question is unanswered, R38 gives the state instead.
 - **PROTO-ANTIGRAVITY-ACP-R35**: A text or thought chunk that comes while no prompt is unanswered shall project to `backend.passthrough`.
 - **PROTO-ANTIGRAVITY-ACP-R36**: When the server answers a prompt with an error other than R06's, the adapter shall report a recoverable `error` with code `backend_error` and the server's message before the turn's `turn.completed`.
 - **PROTO-ANTIGRAVITY-ACP-R37**: When a turn completes while an earlier prompt is still unanswered, a `turn.started` shall follow, as for a later one (R10).
@@ -198,8 +200,8 @@ Asking the person:
 
 - **PROTO-ANTIGRAVITY-ACP-R17**: A `session/request_permission` shall project to one `permission.requested` with the request id Transport and framing gives, the call's id, name and input, `rawInput.toolSummary` as its description when there is one, and no suggestions; one that lacks the call's id or name shall still project, with the name `unknown` where it has none, an `error` with code `protocol`, and the line in `backend.passthrough`.
 - **PROTO-ANTIGRAVITY-ACP-R18**: When the person allows, the adapter shall answer with the option of kind `allow_once`; when they deny, with the option of kind `reject_once`; it shall send neither a message nor a changed input. It shall refuse as `invalid_state` an allow that carries a changed input or a suggestion, and a decision whose kind no option has, leaving the request pending.
-- **PROTO-ANTIGRAVITY-ACP-R38**: While a permission request is unanswered, the session's state shall be `waiting_user`; when the last is answered, the adapter shall report `running` while a prompt is unanswered, and `idle` otherwise.
-- **PROTO-ANTIGRAVITY-ACP-R19**: An `elicitation/create` form shall project to one `question.asked` with each question's text and options, and `takes_text` true for one that has an `_other` field; the person's answers shall be sent as `accept` with the option's `const`, or their own words in the `_other` field, and their declining as `decline`.
+- **PROTO-ANTIGRAVITY-ACP-R38**: While a permission request or a question is unanswered, the session's state shall be `waiting_user`; when the last is answered, the adapter shall report `running` while a prompt is unanswered, and `idle` otherwise.
+- **PROTO-ANTIGRAVITY-ACP-R19**: An `elicitation/create` form shall project to one `question.asked` with each question's text and options, `multi_select` true for one of type `array`, and `takes_text` true for one that has an `_other` field; the person's answers shall be sent as `accept` with the option's `const`, or a list of the `const`s for a question that takes several, or their own words in the `_other` field, and their declining as `decline`.
 - **PROTO-ANTIGRAVITY-ACP-R20**: When an elicitation is not a form of the shape Questions gives, the adapter shall answer it `cancel` and project it to `backend.passthrough`.
 
 What the backend offers:
@@ -234,7 +236,6 @@ What a recording would settle. Each names what the adapter does until one does.
 - **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
 - **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
-- **A question with several choices or several questions, own words alone, and a decline.** R19 follows the protocol for them, and R20 covers a form it can't read.
 - **JPEG and WebP images.** Ersa refuses them until one is recorded.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**

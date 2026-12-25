@@ -19,8 +19,10 @@
 {"raw":16,"event":{"context_tokens":10476,"context_window":1048576,"turn_output_tokens":111,"type":"usage.updated"}}
 {"raw":17,"message_id":"call_8864068444916683058","event":{"input":{"questions":[{"is_multi_select":false,"options":["Red","Blue"],"question":"Which color do you choose?"}]},"name":"ask_question","tool_use_id":"call_8864068444916683058","type":"tool.requested"}}
 {"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
-{"raw":19,"event":{"backend":"antigravity","kind":"elicitation/create","type":"backend.passthrough"}}
-{"raw":20,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":19,"event":{"questions":[{"id":"q1","multi_select":false,"options":[{"id":"1","label":"Red"},{"id":"2","label":"Blue"}],"takes_text":true,"text":"Which color do you choose?"}],"request_id":"call_8864068444916683058/1","type":"question.asked"}}
+{"raw":19,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":20,"event":{"answered_by":"user","answers":[{"id":"q1","own_words":false,"value":"1"}],"declined":false,"request_id":"call_8864068444916683058/1","type":"question.answered"}}
+{"raw":20,"event":{"state":"running","type":"session.state"}}
 {"raw":21,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
 {"raw":22,"message_id":"call_8864068444916683058","event":{"content":"","is_error":false,"tool_use_id":"call_8864068444916683058","type":"tool.result"}}
 {"raw":23,"message_id":"step-3","event":{"block_id":"block-23","final":false,"text":"You chose **","type":"assistant.text"}}

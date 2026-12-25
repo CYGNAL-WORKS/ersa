@@ -43,7 +43,7 @@ pub(crate) async fn models(
     }
 
     let process = adapter.spawn(transport, &["acp"], &cwd).await?;
-    let connection = Connection::open(process, Arc::new(NoSession), &[])?;
+    let connection = Connection::open(process, Arc::new(NoSession), &[], |_, _| None)?;
     let report = ask(&connection, &cwd, deadline).await;
     // Before `folder` is dropped, which removes it: Windows keeps a folder
     // that a process runs in.

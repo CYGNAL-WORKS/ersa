@@ -84,6 +84,17 @@ impl From<RequestError> for AdapterError {
     }
 }
 
+/// The result to answer a request of the server's with at once, from its
+/// method and params; `None` leaves it to [`Connection::answer`].
+pub type AtOnce = fn(&str, &Value) -> Option<Value>;
+
+/// A request of the server's that waits for an answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Asked {
+    pub method: String,
+    pub params: Value,
+}
+
 /// A connection to a running server. Dropping it kills the process, so none
 /// is left running with nobody to answer it.
 pub struct Connection {
@@ -103,9 +114,9 @@ struct Shared {
     waiting: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
     /// The server's methods this connection's owner answers.
     serves: &'static [&'static str],
-    /// The params of the server's requests waiting for
-    /// [`Connection::answer`], by id.
-    pending: Mutex<HashMap<String, Value>>,
+    at_once: AtOnce,
+    /// The server's requests waiting for [`Connection::answer`], by id.
+    pending: Mutex<HashMap<String, Asked>>,
 }
 
 impl Connection {
@@ -115,11 +126,13 @@ impl Connection {
     /// `serves` names the methods the owner answers when the server asks,
     /// with [`Connection::answer`]; it learns of a request from the sink. Any
     /// other request is refused here, so the server never waits on one
-    /// (PROTO-ANTIGRAVITY-ACP-R33).
+    /// (PROTO-ANTIGRAVITY-ACP-R33). `at_once` says which of those served
+    /// the connection answers by itself, as soon as they are recorded.
     pub fn open(
         mut process: Box<dyn Process>,
         sink: Arc<dyn AdapterSink>,
         serves: &'static [&'static str],
+        at_once: AtOnce,
     ) -> Result<Connection, AdapterError> {
         let stdin = process.take_stdin().ok_or(AdapterError::NotRunning)?;
         let stdout = process.take_stdout().ok_or(AdapterError::NotRunning)?;
@@ -130,6 +143,7 @@ impl Connection {
             next_id: AtomicU64::new(1),
             waiting: Mutex::default(),
             serves,
+            at_once,
             pending: Mutex::default(),
         });
         if let Some(mut stderr) = process.take_stderr() {
@@ -203,9 +217,8 @@ impl Connection {
             .await
     }
 
-    /// The params of the server's request `id`, while it waits for an
-    /// answer.
-    pub fn asked(&self, id: &str) -> Option<Value> {
+    /// The server's request `id`, while it waits for an answer.
+    pub fn asked(&self, id: &str) -> Option<Asked> {
         lock(&self.shared.pending).get(id).cloned()
     }
 
@@ -284,19 +297,30 @@ impl Shared {
             // A request from the server.
             (Some(method), Some(id)) => {
                 let served = id.as_str().filter(|_| self.serves.contains(&method));
+                let params = &message["params"];
+                let at_once = served.and_then(|_| (self.at_once)(method, params));
                 // Pending before the line is recorded, so an answer given as
                 // soon as the owner sees the line finds the request.
-                if let Some(id) = served {
-                    let params = message["params"].clone();
-                    lock(&self.pending).insert(id.to_string(), params);
+                if let Some(id) = served.filter(|_| at_once.is_none()) {
+                    let asked = Asked {
+                        method: method.to_string(),
+                        params: params.clone(),
+                    };
+                    lock(&self.pending).insert(id.to_string(), asked);
                 }
                 self.sink.record(Direction::Backend, line);
-                if served.is_none() {
-                    let error = json!({ "code": METHOD_NOT_FOUND, "message": "Method not found" });
+                let answer = match served {
+                    Some(_) => at_once.map(|result| ("result", result)),
+                    None => Some((
+                        "error",
+                        json!({ "code": METHOD_NOT_FOUND, "message": "Method not found" }),
+                    )),
+                };
+                if let Some((key, value)) = answer {
+                    let mut response = json!({ "jsonrpc": "2.0", "id": id });
+                    response[key] = value;
                     // A failed write means the process is going away.
-                    let _ = self
-                        .write(json!({ "jsonrpc": "2.0", "id": id, "error": error }))
-                        .await;
+                    let _ = self.write(response).await;
                 }
             }
             // An answer. Ours have number ids and the server's requests
