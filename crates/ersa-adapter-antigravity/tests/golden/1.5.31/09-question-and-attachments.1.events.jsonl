@@ -33,7 +33,7 @@
 {"raw":26,"event":{"state":"idle","type":"session.state"}}
 {"raw":27,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
 {"raw":27,"event":{"state":"running","type":"session.state"}}
-{"raw":27,"event":{"origin":"human","text":"Describe each thing attached here in one short line.","type":"user.message"}}
+{"raw":27,"event":{"attachments":[{"data":"iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQqnqEFTEMLQkA6vNhgffDdFYAAAAASUVORK5CYII=","kind":"image","media_type":"image/png"},{"kind":"file","path":"note.txt"},{"kind":"file","path":"sub"}],"origin":"human","text":"Describe each thing attached here in one short line.","type":"user.message"}}
 {"raw":28,"event":{"block_id":"block-28","final":false,"summary":"Reviewing the attached items reveals multiple references to the same text file alongside a directory path and an embedded text block. Filtering out the duplicate file entry ensures each distinct component receives a concise, single-line description.\n\n","type":"assistant.thinking"}}
 {"raw":29,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData","type":"assistant.text"}}
 {"raw":30,"message_id":"step-5","event":{"block_id":"block-29","final":false,"text":"- [note.txt](file:///C:/Users/user/AppData/Local/Temp/ersa-rec-GfHrBk/note.txt): A text file in the scratch workspace","type":"assistant.text"}}
@@ -51,7 +51,7 @@
 {"raw":39,"event":{"state":"idle","type":"session.state"}}
 {"raw":40,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
 {"raw":40,"event":{"state":"running","type":"session.state"}}
-{"raw":40,"event":{"origin":"human","text":"Describe this picture in one short line.","type":"user.message"}}
+{"raw":40,"event":{"attachments":[{"data":"ersa_elided: 8414592 characters, sha256 2474cb241b63fc250d341093d9d722f0ab371e0f6dae16e0fb61a819b61d6ca6","kind":"image","media_type":"image/png"}],"origin":"human","text":"Describe this picture in one short line.","type":"user.message"}}
 {"raw":41,"message_id":"step-7","event":{"block_id":"block-41","final":false,"text":"A square image filled with random multicolored static noise.","type":"assistant.text"}}
 {"raw":42,"event":{"context_tokens":14076,"context_window":1048576,"turn_output_tokens":34,"type":"usage.updated"}}
 {"raw":43,"message_id":"step-7","event":{"block_id":"block-41","final":true,"text":"A square image filled with random multicolored static noise.","type":"assistant.text"}}
@@ -59,7 +59,7 @@
 {"raw":43,"event":{"state":"idle","type":"session.state"}}
 {"raw":44,"event":{"trigger":"user","turn":4,"type":"turn.started"}}
 {"raw":44,"event":{"state":"running","type":"session.state"}}
-{"raw":44,"event":{"origin":"human","text":"Describe this picture in one short line.","type":"user.message"}}
+{"raw":44,"event":{"attachments":[{"data":"R0lGODlhAQABAIAAACp64v///ywAAAAAAQABAAACAkQBADs=","kind":"image","media_type":"image/gif"}],"origin":"human","text":"Describe this picture in one short line.","type":"user.message"}}
 {"raw":45,"message_id":"step-9","event":{"block_id":"block-45","final":false,"text":"A solid blue square","type":"assistant.text"}}
 {"raw":46,"message_id":"step-9","event":{"block_id":"block-45","final":false,"text":"A solid blue square image.","type":"assistant.text"}}
 {"raw":47,"event":{"context_tokens":15381,"context_window":1048576,"turn_output_tokens":26,"type":"usage.updated"}}

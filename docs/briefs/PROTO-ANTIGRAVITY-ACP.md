@@ -117,7 +117,7 @@ The reference page says `agy login --status` exits 0 when signed in, which fixtu
 
 ### Attachments
 
-An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09).
+An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09). The address is percent-encoded as UTF-8, and a folder's ends in `/`, which is how a file is told from a folder when a sent message is read back; a file's link names no `mimeType`, since Ersa would have to make one up. A message with attachments and no text has no text block. The vendor's limit is Ersa's limit for one image; Core's total of 10 MB for a message's images (PROTO-CORE-API) applies below it.
 
 ### Usage
 
@@ -211,6 +211,7 @@ What the backend offers:
 - **PROTO-ANTIGRAVITY-ACP-R23**: When `agy login --status` exits 1, or the server answers a request of the probe with "Authentication required" (-32000), the adapter shall report the backend signed out, with no models.
 - **PROTO-ANTIGRAVITY-ACP-R24**: When Core changes a running session's model, level or mode, the adapter shall send the change at once, during a turn too, and return once the server has answered, failing with the server's reason when it refuses; after a change of model it shall also set again the level Core last named, when the new model has it.
 - **PROTO-ANTIGRAVITY-ACP-R25**: The adapter shall take PNG, GIF, JPEG and WebP images of at most 20 MiB, sending each as an `image` block, and shall send a file or folder as a `resource_link` with the `file:///` address of its place in the workspace and its name, in the order the person added them, after the message's text.
+- **PROTO-ANTIGRAVITY-ACP-R39**: A prompt the adapter wrote shall project its attachments to `user.message`'s `attachments` in their order: an `image` block to an image with its media type and data, and a `resource_link` to a file, or to a folder when its address ends in `/`, with its path relative to the session's folder.
 
 The session record:
 
@@ -235,6 +236,9 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A folder whose name an address escapes**, such as one with a space, and a list long enough for a second page. The adapter reads an entry's `cwd` as written and the one answer as the whole list; no recorded answer names a next page.
 - **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
 - **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
+- **A folder's address ending in `/` and a file's link with no `mimeType`**, which is what Ersa sends. Fixture 09's folder, written by the recorder without a slash, reads as a file.
+- **A percent-encoded address.** Ersa sends one for a path with a space, a character outside ASCII or another an address escapes.
+- **A message with attachments and no text.**
 - **The history of an image, a question, a denied call, a steered turn and a canceled one**, and so how an interrupted conversation ends in the record; and whether loading a session changes its `updatedAt` or runs the folder's hooks.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**

@@ -165,7 +165,11 @@ impl Adapter for AntigravityAdapter {
         let serves = &[PERMISSION, ELICITATION];
         let connection = Connection::open(process, sink, serves, unreadable)?;
         match open_session(&connection, &config).await {
-            Ok(id) => Ok(Box::new(AntigravitySession { connection, id })),
+            Ok(id) => Ok(Box::new(AntigravitySession {
+                connection,
+                id,
+                cwd: config.cwd,
+            })),
             Err(error) => {
                 // Gone before the failure is reported, so none is left behind.
                 connection.close(STOP_GRACE).await;
@@ -305,6 +309,8 @@ struct AntigravitySession {
     connection: Connection,
     /// The server's id for the session.
     id: String,
+    /// The session's folder, which a message's files are named from.
+    cwd: String,
 }
 
 impl AntigravitySession {
@@ -341,7 +347,7 @@ impl AdapterSession for AntigravitySession {
     /// One `session/prompt`, during a turn too: the server takes it into the
     /// turn. Its answer comes when the turn ends, and the projector reads it.
     async fn send_message(&self, message: &OutgoingMessage) -> Result<(), AdapterError> {
-        let prompt = attachments::blocks(message);
+        let prompt = attachments::blocks(message, &self.cwd);
         let params = json!({ "sessionId": self.id, "prompt": prompt });
         self.connection.post("session/prompt", params).await
     }

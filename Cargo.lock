@@ -875,6 +875,7 @@ dependencies = [
  "ersa-adapter",
  "ersa-core",
  "ersa-protocol",
+ "percent-encoding",
  "rusqlite",
  "serde_json",
  "tempfile",
