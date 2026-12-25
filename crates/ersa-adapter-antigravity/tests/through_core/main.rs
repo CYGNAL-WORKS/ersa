@@ -11,6 +11,7 @@ mod support;
 
 #[path = "../common/mod.rs"]
 mod common;
+mod interrupt;
 mod listing;
 mod permissions;
 mod questions;

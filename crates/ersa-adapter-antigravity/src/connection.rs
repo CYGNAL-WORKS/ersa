@@ -222,6 +222,16 @@ impl Connection {
         lock(&self.shared.pending).get(id).cloned()
     }
 
+    /// Every request of the server's that waits for an answer: its id and
+    /// method.
+    pub fn waiting_requests(&self) -> Vec<(String, String)> {
+        let pending = lock(&self.shared.pending);
+        let waiting = pending.iter();
+        waiting
+            .map(|(id, asked)| (id.clone(), asked.method.clone()))
+            .collect()
+    }
+
     /// Answers the server's request `id` with `result`. One that is not
     /// waiting for an answer, or was given one, is
     /// [`AdapterError::UnknownRequest`].

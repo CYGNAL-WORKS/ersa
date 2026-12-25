@@ -407,10 +407,25 @@ impl AdapterSession for AntigravitySession {
         self.connection.answer(id, result).await
     }
 
+    /// Cancels the turn, then takes back what the server asked and is still
+    /// waiting on, which it expects of a client that cancels
+    /// (PROTO-ANTIGRAVITY-ACP-R16). Sent with no turn running too: a request
+    /// can wait with no prompt unanswered.
     async fn interrupt(&self) -> Result<(), AdapterError> {
-        Err(AdapterError::Protocol(
-            "Ersa can't interrupt an Antigravity turn yet".into(),
-        ))
+        let params = json!({ "sessionId": self.id });
+        self.connection.notify("session/cancel", params).await?;
+        // Read after the cancel is written, so what arrived until then goes.
+        for (id, method) in self.connection.waiting_requests() {
+            let result = if method == PERMISSION {
+                json!({ "outcome": { "outcome": "cancelled" } })
+            } else {
+                json!({ "action": "cancel" })
+            };
+            // Fails only when the person answered it meanwhile, or the
+            // process is going, which leaves nothing to take back.
+            let _ = self.connection.answer(&id, result).await;
+        }
+        Ok(())
     }
 
     async fn stop(&self) -> Result<(), AdapterError> {
