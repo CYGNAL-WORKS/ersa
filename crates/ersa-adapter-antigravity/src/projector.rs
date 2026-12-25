@@ -24,6 +24,14 @@ use crate::questions::{self, ELICITATION};
 /// The server's request for the person's permission.
 pub(crate) const PERMISSION: &str = "session/request_permission";
 
+/// The requests that open a session.
+const OPENS: [&str; 4] = [
+    "session/new",
+    "session/resume",
+    "session/load",
+    "session/fork",
+];
+
 /// Turns one session's lines, in both directions, into events.
 ///
 /// The server's answers carry only the id of the request they answer, so the
@@ -62,12 +70,12 @@ pub(crate) struct AntigravityProjector {
 /// A request whose answer the projector reads.
 enum Asked {
     Initialize,
-    /// `session/new`, `session/load` or `session/fork`.
+    /// One of [`OPENS`].
     Open {
         cwd: String,
-        /// The session to load, or to fork from.
+        /// The session to continue; `None` for one that gets an id of its
+        /// own.
         session: Option<String>,
-        loads: bool,
     },
     /// `session/set_mode` and the mode asked for, which its answer does not
     /// repeat.
@@ -150,16 +158,19 @@ impl AntigravityProjector {
             return Vec::new();
         };
         let params = &message["params"];
-        if matches!(method, "session/new" | "session/load" | "session/fork") {
+        if OPENS.contains(&method) {
             self.cwd = params["cwd"].as_str().unwrap_or_default().to_string();
         }
         let asked = match method {
             "session/prompt" => return self.prompt(line, id, params),
             "initialize" => Asked::Initialize,
-            "session/new" | "session/load" | "session/fork" => Asked::Open {
-                cwd: params["cwd"].as_str().unwrap_or_default().to_string(),
-                session: params["sessionId"].as_str().map(String::from),
-                loads: method == "session/load",
+            _ if OPENS.contains(&method) => Asked::Open {
+                cwd: self.cwd.clone(),
+                // A fork's is the original's, never its own.
+                session: params["sessionId"]
+                    .as_str()
+                    .filter(|_| method != "session/fork")
+                    .map(String::from),
             },
             "session/set_mode" => match params["modeId"].as_str() {
                 Some(mode) => Asked::Mode(mode.to_string()),
@@ -436,8 +447,8 @@ impl AntigravityProjector {
 
     /// One chunk of the agent's words (PROTO-ANTIGRAVITY-ACP-R11).
     fn chunk(&mut self, line: &RawLine, kind: Kind, update: &Value) -> Vec<Projected> {
-        // With no turn running there is nothing for the words to belong to:
-        // a load repeating the conversation, above all (R35).
+        // With no turn running there is nothing for the words to belong to
+        // (R35).
         if self.prompts.is_empty() {
             return Vec::new();
         }
@@ -472,7 +483,7 @@ impl AntigravityProjector {
     /// A tool call, with its result when it arrives already ended, as a
     /// session's record gives it (PROTO-ANTIGRAVITY-ACP-R12). A turn need
     /// not be running: a command can run on past it.
-    fn tool_call(&mut self, update: &Value) -> Vec<Projected> {
+    pub(crate) fn tool_call(&mut self, update: &Value) -> Vec<Projected> {
         let Some(id) = update["toolCallId"].as_str() else {
             return Vec::new();
         };
@@ -583,13 +594,8 @@ impl AntigravityProjector {
                     self.version = version.to_string();
                 }
             }
-            Some(Asked::Open {
-                cwd,
-                session,
-                loads,
-            }) if error.is_none() => {
-                // A load may leave out the id it was asked for; a new session
-                // or a fork has one of its own, never the original's.
+            Some(Asked::Open { cwd, session }) if error.is_none() => {
+                // An answer may leave out the id it was asked for.
                 let named = result["sessionId"].as_str().map(String::from);
                 let model = setting(result, MODEL).and_then(|model| model.current);
                 out.push(at(
@@ -600,7 +606,7 @@ impl AntigravityProjector {
                         model: model.unwrap_or_default().to_string(),
                         cwd,
                         capabilities: Vec::new(),
-                        backend_session_id: named.or(session.filter(|_| loads)),
+                        backend_session_id: named.or(session),
                     }),
                 ));
             }

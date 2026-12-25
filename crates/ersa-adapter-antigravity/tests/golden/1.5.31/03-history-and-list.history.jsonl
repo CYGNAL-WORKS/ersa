@@ -1,0 +1,4 @@
+{"event":{"origin":"human","text":"Run the shell command `echo history` and tell me what it printed.","type":"user.message"},"message_id":null}
+{"event":{"input":{"CommandLine":"echo history","WaitMsBeforeAsync":5000,"toolSummary":"Run echo history"},"name":"run_command","target":"echo history","target_kind":"command","tool_use_id":"call_7281910593539931780","type":"tool.requested"},"message_id":"call_7281910593539931780"}
+{"event":{"content":"Command exited with code 0.\n\nCommand output:\nhistory\r\n","is_error":false,"tool_use_id":"call_7281910593539931780","type":"tool.result"},"message_id":"call_7281910593539931780"}
+{"event":{"block_id":"record-3","final":true,"text":"The command `echo history` printed:\n\n```\nhistory\n```","type":"assistant.text"},"message_id":"step-3"}

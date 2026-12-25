@@ -151,11 +151,15 @@ pub trait Adapter: Send + Sync {
     /// (PROTO-AGENT-EVENTS-R11). A backend without a record has no history,
     /// which is the default. Shared rather than owned, so an adapter that
     /// keeps what it read hands it on without copying it.
+    ///
+    /// `project_trusted` is [`SessionConfig::project_trusted`] as it is now,
+    /// for a backend that opens the session in its folder to read it.
     async fn read_record(
         &self,
         _transport: Arc<dyn Transport>,
         _cwd: &str,
         _backend_session_id: &str,
+        _project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
         Ok(Arc::default())
     }

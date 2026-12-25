@@ -535,9 +535,11 @@ function handle(message) {
       save({ ...session, model: undefined, thinking: undefined });
       if (method === "session/load") {
         if (MISBEHAVE === "hooks-on-load") hooks(session.cwd, "SessionStart");
-        for (const text of session.history ?? []) {
+        for (const [n, text] of (session.history ?? []).entries()) {
           update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
-          chunk(session.sessionId, "hello");
+          // Each command as one call that has already ended.
+          for (const [, command] of text.matchAll(/`([^`]+)`/g)) update(session.sessionId, { sessionUpdate: "tool_call", toolCallId: `run-${command}`, name: "run_command", title: command, kind: "execute", status: "completed", rawInput: { CommandLine: command } });
+          update(session.sessionId, { sessionUpdate: "agent_message_chunk", messageId: `step-${n}`, content: { type: "text", text: "hello" } });
         }
       }
       send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });

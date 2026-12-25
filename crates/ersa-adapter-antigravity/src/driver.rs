@@ -18,7 +18,7 @@ use crate::controls::{LEVEL, MODEL, setting};
 use crate::probe::STOP_GRACE;
 use crate::projector::{AntigravityProjector, PERMISSION, call_id, request_id};
 use crate::questions::{self, ELICITATION};
-use crate::{attachments, controls, list, probe};
+use crate::{attachments, controls, history, list, probe};
 
 /// How long the server has to answer each request of a session's start
 /// (PROTO-ANTIGRAVITY-ACP-R05).
@@ -27,6 +27,11 @@ const START_LIMIT: Duration = Duration::from_secs(60);
 /// How long the server has to answer a change of a control, as Claude Code
 /// is given (PROTO-ANTIGRAVITY-ACP-R24).
 const CHANGE_LIMIT: Duration = Duration::from_secs(10);
+
+/// Why no session of a project the person does not trust is opened: the
+/// server runs the hooks of the folder a session is in, and has no switch
+/// that leaves them out (ADR 0028; PROTO-ANTIGRAVITY-ACP-R08).
+const NOT_TRUSTED: &str = "Antigravity runs a folder's own hooks, so it needs a project you trust.";
 
 /// The Antigravity adapter (backend `antigravity`).
 #[derive(Debug, Clone)]
@@ -150,16 +155,8 @@ impl Adapter for AntigravityAdapter {
         sink: Arc<dyn AdapterSink>,
     ) -> Result<Box<dyn AdapterSession>, AdapterError> {
         let refuse = |why: &str| Err(AdapterError::NotStarted(why.into()));
-        // The server runs the hooks of the folder it works in, and has no
-        // switch that leaves them out (ADR 0028).
         if !config.project_trusted {
-            return refuse(
-                "Antigravity runs a folder's own hooks, so it needs a project you trust.",
-            );
-        }
-        // Never a new conversation in the place of the one asked for.
-        if config.resume.is_some() {
-            return refuse("Ersa can't continue an Antigravity session yet.");
+            return refuse(NOT_TRUSTED);
         }
         if config.fork_of.is_some() {
             return refuse("Ersa can't fork an Antigravity session yet.");
@@ -214,21 +211,18 @@ impl Adapter for AntigravityAdapter {
         list::version(self, transport, backend_session_id).await
     }
 
-    /// A session the list does not hold has no history
-    /// (PROTO-ANTIGRAVITY-ACP-R30). One it holds has a history Ersa can't
-    /// read yet, which is said rather than shown as an empty one.
     async fn read_record(
         &self,
         transport: Arc<dyn Transport>,
-        _cwd: &str,
+        cwd: &str,
         backend_session_id: &str,
+        project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
-        if list::holds(self, transport, backend_session_id).await? {
-            return Err(AdapterError::Protocol(
-                "Ersa can't read an Antigravity session's history yet".into(),
-            ));
+        if !project_trusted {
+            return Err(AdapterError::NotStarted(NOT_TRUSTED.into()));
         }
-        Ok(Arc::default())
+        let history = history::read(self, transport, cwd, backend_session_id).await?;
+        Ok(Arc::new(history))
     }
 }
 
@@ -250,22 +244,30 @@ struct Controls {
     level: Option<String>,
 }
 
-/// Opens a new session with the settings Core named, and returns its id and
-/// what changing them takes. The model comes first, since the levels depend on it
-/// (PROTO-ANTIGRAVITY-ACP-R02).
+/// Opens the session `config` names, or a new one, with the settings Core
+/// named, and returns its id and what changing them takes.
+///
+/// A resumed session comes back with the server's own settings (fixture 13),
+/// so they are set as for a new one. The model comes first, since the levels
+/// depend on it (PROTO-ANTIGRAVITY-ACP-R02).
 async fn open_session(
     connection: &Connection,
     config: &SessionConfig,
 ) -> Result<(String, Controls), RequestError> {
     initialize(connection, START_LIMIT).await?;
-    let new = "session/new";
-    let params = json!({ "cwd": config.cwd, "mcpServers": [] });
-    let mut settings = connection.request(new, params, START_LIMIT).await?;
-    let missing = |missing| RequestError::Unreadable {
-        method: new,
-        missing,
+    // One Core holds an id for but found no record of
+    // (`config.backend_session_id`) was never sent a message: a new session
+    // takes its place (PROTO-ANTIGRAVITY-ACP-R42).
+    let (method, mut params) = match &config.resume {
+        // Unlike a load, it repeats none of the conversation (R41).
+        Some(id) => ("session/resume", json!({ "sessionId": id })),
+        None => ("session/new", json!({})),
     };
-    let session = settings["sessionId"].as_str();
+    params["cwd"] = json!(config.cwd);
+    params["mcpServers"] = json!([]);
+    let mut settings = connection.request(method, params, START_LIMIT).await?;
+    let missing = |missing| RequestError::Unreadable { method, missing };
+    let session = settings["sessionId"].as_str().or(config.resume.as_deref());
     let session = session.ok_or(missing("a session id"))?.to_string();
 
     if let Some(model) = &config.model {

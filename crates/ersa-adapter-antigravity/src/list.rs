@@ -10,7 +10,7 @@ use std::io;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use ersa_adapter::{AdapterError, ListedRecord, RecordSummary, Transport, path_key};
+use ersa_adapter::{AdapterError, AdapterSink, ListedRecord, RecordSummary, Transport, path_key};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::watch;
@@ -40,7 +40,7 @@ pub(crate) struct OnItsWay(Arc<Mutex<Weak<Listing>>>);
 /// One session, as the server lists it.
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
-    id: String,
+    pub(crate) id: String,
     /// In the host's own form; `None` when the entry names no folder.
     cwd: Option<String>,
     title: Option<String>,
@@ -97,24 +97,17 @@ pub(crate) async fn summary(
     }))
 }
 
-/// The version of session `id`'s record: the time of its last turn. `None`
-/// when the list does not hold it.
+/// The version of session `id`'s record: the time of its last turn, or an
+/// empty one when its entry gives none. `None` only when the list does not
+/// hold it, since a new session then takes its place
+/// (PROTO-ANTIGRAVITY-ACP-R28, R42).
 pub(crate) async fn version(
     adapter: &AntigravityAdapter,
     transport: Arc<dyn Transport>,
     id: &str,
 ) -> Result<Option<String>, AdapterError> {
     let entry = entry(adapter, transport, id).await?;
-    Ok(entry.and_then(|entry| entry.updated_at))
-}
-
-/// Whether the list holds session `id`.
-pub(crate) async fn holds(
-    adapter: &AntigravityAdapter,
-    transport: Arc<dyn Transport>,
-    id: &str,
-) -> Result<bool, AdapterError> {
-    Ok(entry(adapter, transport, id).await?.is_some())
+    Ok(entry.map(|entry| entry.updated_at.unwrap_or_default()))
 }
 
 async fn entry(
@@ -178,7 +171,7 @@ async fn run(adapter: AntigravityAdapter, transport: Arc<dyn Transport>, listing
         // listing of their own (PROTO-ANTIGRAVITY-ACP-R27).
         drop(listing);
     };
-    let (folder, connection) = match open(&adapter, transport.as_ref()).await {
+    let (folder, connection) = match open(&adapter, transport.as_ref(), Arc::new(NoSession)).await {
         Ok(server) => server,
         Err(error) => return answer(Err(error)),
     };
@@ -188,30 +181,44 @@ async fn run(adapter: AntigravityAdapter, transport: Arc<dyn Transport>, listing
     drop(folder);
 }
 
-/// Starts a server in an empty folder of the listing's own, for the reason
-/// [`empty_folder`] gives.
-async fn open(
+/// Starts a server in an empty folder of its own, for the reason
+/// [`empty_folder`] gives. Its lines go to `sink`.
+pub(crate) async fn open(
     adapter: &AntigravityAdapter,
     transport: &dyn Transport,
+    sink: Arc<dyn AdapterSink>,
 ) -> Result<(TempDir, Connection), AdapterError> {
     let folder = empty_folder()?;
     let cwd = folder.path().to_string_lossy();
     let process = adapter.spawn(transport, &["acp"], &cwd).await?;
-    let connection = Connection::open(process, Arc::new(NoSession), &[], |_, _| None)?;
+    let connection = Connection::open(process, sink, &[], |_, _| None)?;
     Ok((folder, connection))
 }
 
-/// Asks for the whole list: 1.5.31 returns it whatever folder it is given.
-async fn ask(connection: &Connection, deadline: Instant) -> Result<Vec<Entry>, RequestError> {
+/// The handshake, then the whole list: 1.5.31 returns it whatever folder it
+/// is given. A list in pages is read to its last one, since a session missing
+/// from it is taken to have no record (PROTO-ANTIGRAVITY-ACP-R26, R42).
+pub(crate) async fn ask(
+    connection: &Connection,
+    deadline: Instant,
+) -> Result<Vec<Entry>, RequestError> {
     let left = || deadline.saturating_duration_since(Instant::now());
     initialize(connection, left()).await?;
     let method = "session/list";
-    let answer = connection.request(method, json!({}), left()).await?;
-    let sessions = answer["sessions"]
-        .as_array()
-        .ok_or(RequestError::Unreadable {
-            method,
-            missing: "a list of sessions",
-        })?;
-    Ok(sessions.iter().filter_map(Entry::read).collect())
+    let mut entries = Vec::new();
+    let mut page = json!({});
+    loop {
+        let answer = connection.request(method, page, left()).await?;
+        let sessions = answer["sessions"]
+            .as_array()
+            .ok_or(RequestError::Unreadable {
+                method,
+                missing: "a list of sessions",
+            })?;
+        entries.extend(sessions.iter().filter_map(Entry::read));
+        match answer["nextCursor"].as_str() {
+            Some(cursor) => page = json!({ "cursor": cursor }),
+            None => return Ok(entries),
+        }
+    }
 }

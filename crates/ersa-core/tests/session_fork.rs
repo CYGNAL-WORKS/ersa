@@ -12,8 +12,8 @@ use ersa_core::Adapter;
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
 use support::{
-    Client, LetGo, TestCore, git, kind, project, reached, restarted, start_with_adapters, tempdir,
-    wait_for_state, workspace,
+    Client, LetGo, TestCore, git, kind, project, reached, restarted, shut_down,
+    start_with_adapters, tempdir, wait_for_state, workspace,
 };
 
 async fn start(fake: &Arc<FakeAdapter>) -> (TestCore, Client) {
@@ -303,6 +303,41 @@ async fn a_fork_copies_the_originals_setup_and_conversation_and_leaves_it_as_it_
         "model",
     ] {
         assert_eq!(after[field], before[field], "{field}");
+    }
+}
+
+/// A backend that runs a folder's hooks to read a record needs to know, for a
+/// session that is opened and for one that is forked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_of_a_record_says_whether_the_project_is_trusted_now() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let (mut core, mut client) = start(&fake).await;
+    let id = idle(&core, &mut client, json!({})).await;
+    let backend_id = fake.records.lock().unwrap().keys().next().unwrap().clone();
+    fake.records
+        .lock()
+        .unwrap()
+        .get_mut(&backend_id)
+        .unwrap()
+        .push(fake::recorded_reply("reply-1", "the reply"));
+    let project = client.result("project.list", json!({})).await[0]["id"].clone();
+    let reads = || std::mem::take(&mut *fake.stats.reads_trusted.lock().unwrap());
+
+    for trusted in [true, false] {
+        // Started again, so the session is read from its record.
+        let dir = shut_down(core).await;
+        core = start_with_adapters(dir, |_| {}, vec![Arc::clone(&fake) as _]).await;
+        client = core.client().await;
+        let trust = json!({ "id": project, "trusted": trusted });
+        client.result("project.set_trust", trust).await;
+        reads();
+
+        let open = json!({ "id": id, "from_seq": 0 });
+        client.result("session.subscribe", open).await;
+        assert_eq!(reads(), [trusted], "opened");
+
+        client.result("session.fork", json!({ "id": id })).await;
+        assert_eq!(reads().first(), Some(&trusted), "forked");
     }
 }
 

@@ -268,11 +268,23 @@ async fn title_last_activity_and_version_are_the_entrys() {
     assert_eq!(version.as_deref(), Some("2026-12-22T01:46:14Z"));
 }
 
-/// One the list holds has a history, so it is never said to be empty.
+/// No version would mean no record, and the session replaced by a new one.
+// verifies: PROTO-ANTIGRAVITY-ACP-R28
+#[tokio::test(start_paused = true)]
+async fn a_listed_session_with_no_last_activity_has_an_empty_version() {
+    let undated = json!([{ "sessionId": "undated", "cwd": "/C:/work" }]);
+    let servers = Servers::new([listing(undated)]);
+
+    let version = adapter().record_version(servers, FOLDER, "undated").await;
+
+    assert_eq!(version.unwrap().as_deref(), Some(""));
+}
+
+/// Its history is empty too (`history.rs`).
 // verifies: PROTO-ANTIGRAVITY-ACP-R30
 #[tokio::test(start_paused = true)]
-async fn a_session_the_list_does_not_hold_has_no_history_and_no_summary() {
-    let servers = Servers::new((0..4).map(|_| listing(json!(recorded_list()))));
+async fn a_session_the_list_does_not_hold_has_no_summary_and_no_version() {
+    let servers = Servers::new((0..2).map(|_| listing(json!(recorded_list()))));
     let transport = || Arc::clone(&servers) as Arc<dyn Transport>;
     let adapter = adapter();
 
@@ -280,11 +292,43 @@ async fn a_session_the_list_does_not_hold_has_no_history_and_no_summary() {
     assert_eq!(summary.unwrap(), None);
     let version = adapter.record_version(transport(), FOLDER, "gone").await;
     assert_eq!(version.unwrap(), None);
-    let history = adapter.read_record(transport(), FOLDER, "gone").await;
-    assert!(history.unwrap().is_empty());
+}
 
-    let held = adapter.read_record(transport(), FOLDER, SESSION).await;
-    assert!(held.is_err());
+/// Taken for the whole list, the first page would say that the session has no
+/// record, and resuming it would start another in its place.
+// verifies: PROTO-ANTIGRAVITY-ACP-R26
+#[tokio::test(start_paused = true)]
+async fn a_list_in_pages_is_read_to_its_last() {
+    let page = |id, sessions: &[Value], next: Option<&str>| {
+        let mut page = json!({ "sessions": sessions });
+        if let Some(next) = next {
+            page["nextCursor"] = json!(next);
+        }
+        answer(id, page)
+    };
+    let sessions = recorded_list();
+    let server = answering(page(2, &sessions[..1], Some("page two")))
+        .wait_for_stdin(|_| Ok(()))
+        .then_stdout([page(3, &[], Some("page three"))])
+        .wait_for_stdin(|_| Ok(()))
+        .then_stdout([page(4, &sessions[1..], None)]);
+    let servers = Servers::new([server.clone()]);
+
+    let listed = adapter().list_records(servers, FOLDER).await.unwrap();
+
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    let asked: Vec<Value> = sent(&server)[1..]
+        .iter()
+        .map(|m| m["params"].clone())
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            json!({}),
+            json!({ "cursor": "page two" }),
+            json!({ "cursor": "page three" }),
+        ]
+    );
 }
 
 /// Six asks at once and one more while the server is still working share one
