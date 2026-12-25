@@ -28,13 +28,33 @@ impl Asking {
 
     /// As [`Asking::after`], for requests shown as events of the type `kind`.
     pub(crate) async fn until(text: &str, kind: &str, requests: usize) -> Asking {
+        let kinds = ("FAKE_AGY_KINDS", "allow_once,reject_once");
+        Asking::on(kinds, json!({}), text, kind, requests).await
+    }
+
+    /// A session created with `named` as well, sent `text`, that has asked
+    /// once, on a stand-in with `variable` set to `value`.
+    pub(crate) async fn with(variable: &str, value: &str, named: Value, text: &str) -> Asking {
+        let set = (variable, value);
+        Asking::on(set, named, text, "permission.requested", 1).await
+    }
+
+    async fn on(
+        set: (&str, &str),
+        named: Value,
+        text: &str,
+        kind: &str,
+        requests: usize,
+    ) -> Asking {
         let cli = tempdir();
-        let program = install_with(cli.path(), "FAKE_AGY_KINDS", "allow_once,reject_once");
+        let program = install_with(cli.path(), set.0, set.1);
         let adapter = AntigravityAdapter::with_program(program.to_string_lossy());
         let core = start_with_adapters(tempdir(), detecting, vec![Arc::new(adapter)]).await;
         let mut client = core.client().await;
         let workspace = workspace(&mut client, &core, true).await;
-        let create = json!({ "workspace_id": workspace["id"], "backend": "antigravity" });
+        let mut create = named;
+        create["workspace_id"] = workspace["id"].clone();
+        create["backend"] = json!("antigravity");
         let id = client.result("session.create", create).await["id"].clone();
         let subscribe = json!({ "id": id, "from_seq": 0 });
         client.result("session.subscribe", subscribe).await;
@@ -53,6 +73,11 @@ impl Asking {
             id,
             requests: asked,
         }
+    }
+
+    /// The folder the stand-in CLI keeps its notes in.
+    pub(crate) fn cli(&self) -> &std::path::Path {
+        self.cli.path()
     }
 
     pub(crate) fn decision(&self, request: usize, behavior: &str) -> Value {
@@ -80,6 +105,20 @@ impl Asking {
         let mut events = self.client.events_until("turn.completed").await;
         events.extend(self.client.events_until("session.state").await);
         events.into_iter().map(|e| e["event"].clone()).collect()
+    }
+
+    /// Each control the stand-in was asked to set, by the setting's id or
+    /// the method, with its value.
+    pub(crate) fn set(&self) -> Vec<Value> {
+        let noted = noted(self.cli.path());
+        let set = noted.iter().filter_map(|n| {
+            let method = n["method"].as_str()?;
+            let params = &n["params"];
+            let value = params.get("value").or(params.get("modeId"))?;
+            let named = params["configId"].as_str().unwrap_or(method);
+            Some(json!([named, value]))
+        });
+        set.collect()
     }
 
     /// What the stand-in was answered, without the JSON-RPC around it.
