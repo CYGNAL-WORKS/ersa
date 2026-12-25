@@ -27,11 +27,15 @@ const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b':');
 
 /// The `file:` address of the folder `cwd`, with no `/` at its end. A path
-/// that begins with a drive is a Windows one whatever host reads it, so a
-/// recorded line projects alike everywhere.
+/// that begins with a drive or with a network share's `\\\\` is a Windows one
+/// whatever host reads it, so a recorded line projects alike everywhere. A
+/// share's server is the address's host, so it takes the place of the third
+/// slash.
 fn folder_address(cwd: &str) -> String {
+    let slashed = || cwd.replace('\\', "/");
     let path = match cwd.as_bytes() {
-        [drive, b':', ..] if drive.is_ascii_alphabetic() => format!("/{}", cwd.replace('\\', "/")),
+        [drive, b':', ..] if drive.is_ascii_alphabetic() => format!("/{}", slashed()),
+        [b'\\', b'\\', ..] => slashed().split_off(2),
         _ => cwd.to_string(),
     };
     format!("file://{}", utf8_percent_encode(&path, ESCAPED))
