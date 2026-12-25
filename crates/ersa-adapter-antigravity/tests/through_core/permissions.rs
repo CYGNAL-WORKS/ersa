@@ -55,6 +55,11 @@ impl Asking {
         }
     }
 
+    /// The folder the stand-in CLI keeps its notes in.
+    pub(crate) fn cli(&self) -> &std::path::Path {
+        self.cli.path()
+    }
+
     pub(crate) fn decision(&self, request: usize, behavior: &str) -> Value {
         let request_id = &self.requests[request]["request_id"];
         json!({ "id": self.id, "request_id": request_id, "behavior": behavior })
