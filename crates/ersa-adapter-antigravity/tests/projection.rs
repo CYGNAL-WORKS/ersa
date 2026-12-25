@@ -1233,6 +1233,11 @@ fn a_pending_question_holds_the_session_until_it_and_every_request_are_answered(
         decide("1", "allow"),
         ended(1, "end_turn"),
         reply("2", json!({ "action": "decline" })),
+        // And the other way round: the question is answered first.
+        elicit("3", "form", json!({ "q1": choice("two") })),
+        ask("4", json!({ "toolCallId": "d", "name": "t" })),
+        reply("3", json!({ "action": "decline" })),
+        decide("4", "allow"),
     ]);
 
     // After the turn's start and the message.
@@ -1247,6 +1252,13 @@ fn a_pending_question_holds_the_session_until_it_and_every_request_are_answered(
             "turn.completed success",
             "session.state waiting_user",
             "question.answered",
+            "session.state idle",
+            "question.asked",
+            "session.state waiting_user",
+            "permission.requested",
+            "session.state waiting_user",
+            "question.answered",
+            "permission.decided",
             "session.state idle",
         ]
     );
