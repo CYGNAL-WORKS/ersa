@@ -29,8 +29,8 @@
 //   <NN>-<scenario>.jsonl       every message both ways: { t, process, from, message }
 //   <NN>-<scenario>.meta.json   the command line, the variables removed, the
 //                               steps, the model, what was skipped, the
-//                               permission requests denied, the prompts
-//                               left unanswered, each
+//                               permission requests denied, the prompts and
+//                               calls left unanswered, each
 //                               process's exit and stderr, the session list
 //                               entries dropped, and the probe's commands
 // A scenario with hooks also has, in the meta file, per hook event when it
@@ -1526,7 +1526,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     skipped: [],
     // The permission requests the guard refused and the run denied.
     denied: [],
-    // The marked prompts canceled for want of an answer.
+    // The marked prompts canceled, and the marked calls given up on, for
+    // want of an answer.
     unanswered: [],
     turnMs: turnDeadline(agy),
     // Where the lines of the step under way begin.
