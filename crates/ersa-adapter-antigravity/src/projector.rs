@@ -4,11 +4,12 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use ersa_adapter::{Direction, Projected, Projector, RawLine};
 use ersa_protocol::events::{
-    AssistantText, AssistantThinking, BackendPassthrough, DecidedBy, ErrorAction, ErrorCode,
-    ErrorEvent, Event, FileEdit, LifecycleState, MessageOrigin, PermissionBehavior,
-    PermissionDecided, PermissionFlags, PermissionRequested, SessionStarted, SessionState,
-    TargetKind, ToolRequested, ToolResult, ToolResultContent, TurnCompleted, TurnOutcome,
-    TurnStarted, TurnTrigger, UsageUpdated, UserMessage,
+    AnsweredBy, AssistantText, AssistantThinking, BackendPassthrough, DecidedBy, ErrorAction,
+    ErrorCode, ErrorEvent, Event, FileEdit, LifecycleState, MessageOrigin, PermissionBehavior,
+    PermissionDecided, PermissionFlags, PermissionRequested, Question, QuestionAnswered,
+    QuestionAsked, SessionStarted, SessionState, TargetKind, ToolRequested, ToolResult,
+    ToolResultContent, TurnCompleted, TurnOutcome, TurnStarted, TurnTrigger, UsageUpdated,
+    UserMessage,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -17,6 +18,7 @@ use time::format_description::well_known::Rfc3339;
 use crate::connection::AUTHENTICATION_REQUIRED;
 use crate::controls::{MODEL, setting};
 use crate::platform::host_path;
+use crate::questions::{self, ELICITATION};
 
 /// The server's request for the person's permission.
 pub(crate) const PERMISSION: &str = "session/request_permission";
@@ -44,6 +46,9 @@ pub(crate) struct AntigravityProjector {
     calls: HashSet<String>,
     /// The permission requests with no answer yet, by the server's id.
     requests: HashMap<String, Asking>,
+    /// The questions with no answer yet, by the server's id: Ersa's id for
+    /// the request and what it asked.
+    questions: HashMap<String, (String, Vec<Question>)>,
     /// The latest title, and how many the server has sent.
     title: Option<(u64, String)>,
 }
@@ -118,6 +123,9 @@ impl AntigravityProjector {
         // The adapter's own requests have number ids; its answers to the
         // server repeat the server's string ones.
         if let Some(id) = message["id"].as_str() {
+            if message["result"].get("action").is_some() {
+                return self.question_answered(line, id, &message["result"]);
+            }
             return self.permission_decided(line, id, message);
         }
         let (Some(id), Some(method)) = (message["id"].as_u64(), message["method"].as_str()) else {
@@ -172,6 +180,9 @@ impl AntigravityProjector {
         if message["method"] == PERMISSION {
             return self.permission_requested(line, message);
         }
+        if message["method"] == ELICITATION {
+            return self.question_asked(line, message);
+        }
         match message["id"].as_u64() {
             Some(id) if message.get("method").is_none() => self.answer(line, id, message),
             _ => Vec::new(),
@@ -211,25 +222,34 @@ impl AntigravityProjector {
             flags: PermissionFlags::default(),
             reason: None,
         });
+        let lack = lacks.then_some("a permission request without a call id or a tool name");
+        self.asks(line, message, requested, lack)
+    }
+
+    /// A request or a question as `asked`, and the state it leaves. What it
+    /// lacks is said, with the line it came on.
+    fn asks(
+        &self,
+        line: &RawLine,
+        message: &Value,
+        asked: Event,
+        lack: Option<&str>,
+    ) -> Vec<Projected> {
         let mut out = Vec::new();
-        if lacks {
-            let message = format!(
-                "raw line {}: a permission request without a call id or a tool name",
-                line.index
-            );
+        if let Some(lack) = lack {
             out.push(at(
                 line,
                 Event::Error(ErrorEvent {
                     code: ErrorCode::Protocol,
-                    message,
+                    message: format!("raw line {}: {lack}", line.index),
                     recoverable: true,
                     action: None,
                 }),
             ));
         }
-        out.push(at(line, requested));
+        out.push(at(line, asked));
         out.push(self.state(line));
-        if lacks {
+        if lack.is_some() {
             out.push(passthrough(line, message.clone()));
         }
         out
@@ -268,16 +288,65 @@ impl AntigravityProjector {
             applied_suggestions: None,
         });
         let mut out = vec![at(line, decided)];
-        if self.requests.is_empty() {
+        if !self.waits() {
             out.push(self.state(line));
         }
         out
     }
 
-    /// What the session is doing: waiting on the person while a request is
-    /// unanswered, whatever its turn does (PROTO-ANTIGRAVITY-ACP-R34, R38).
+    /// The agent asks the person (PROTO-ANTIGRAVITY-ACP-R19). A form Ersa
+    /// can't read is only passed through: the adapter cancels it (R20).
+    fn question_asked(&mut self, line: &RawLine, message: &Value) -> Vec<Projected> {
+        let params = &message["params"];
+        let (Some(id), Some(asked)) = (message["id"].as_str(), questions::asked(params)) else {
+            return Vec::new();
+        };
+        let call = call_id(params);
+        let request_id = request_id(call, id);
+        self.questions
+            .insert(id.to_string(), (request_id.clone(), asked.clone()));
+        let event = Event::QuestionAsked(QuestionAsked {
+            request_id,
+            questions: asked,
+        });
+        let lack = call.is_empty().then_some("a question without a call id");
+        self.asks(line, message, event, lack)
+    }
+
+    /// The adapter's answer to a question. A canceled one was withdrawn by
+    /// the backend (PROTO-ANTIGRAVITY-ACP-R16).
+    fn question_answered(&mut self, line: &RawLine, id: &str, result: &Value) -> Vec<Projected> {
+        // No question for the cancel of a form that was never shown.
+        let Some((request_id, asked)) = self.questions.remove(id) else {
+            return Vec::new();
+        };
+        let answered = Event::QuestionAnswered(QuestionAnswered {
+            request_id,
+            answers: questions::answers(&asked, &result["content"]),
+            declined: result["action"] == "decline",
+            answered_by: if result["action"] == "cancel" {
+                AnsweredBy::Backend
+            } else {
+                AnsweredBy::User
+            },
+        });
+        let mut out = vec![at(line, answered)];
+        if !self.waits() {
+            out.push(self.state(line));
+        }
+        out
+    }
+
+    /// Whether a permission request or a question is unanswered.
+    fn waits(&self) -> bool {
+        !self.requests.is_empty() || !self.questions.is_empty()
+    }
+
+    /// What the session is doing: waiting on the person while a request or a
+    /// question is unanswered, whatever its turn does
+    /// (PROTO-ANTIGRAVITY-ACP-R34, R38).
     fn state(&self, line: &RawLine) -> Projected {
-        let state = if !self.requests.is_empty() {
+        let state = if self.waits() {
             LifecycleState::WaitingUser
         } else if self.prompts.is_empty() {
             LifecycleState::Idle
@@ -587,9 +656,10 @@ fn target(call: &Value) -> Option<(String, TargetKind)> {
 /// The call a request of the server's is for, from the request's params;
 /// empty when they name none.
 pub(crate) fn call_id(params: &Value) -> &str {
-    params["toolCall"]["toolCallId"]
-        .as_str()
-        .unwrap_or_default()
+    // A permission request holds the call; an elicitation names it.
+    let held = &params["toolCall"]["toolCallId"];
+    let named = &params["toolCallId"];
+    held.as_str().or(named.as_str()).unwrap_or_default()
 }
 
 /// Ersa's id for a request of the server's. The server's own ids start over

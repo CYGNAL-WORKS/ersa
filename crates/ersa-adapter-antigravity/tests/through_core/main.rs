@@ -13,6 +13,7 @@ mod support;
 mod common;
 mod listing;
 mod permissions;
+mod questions;
 mod session;
 
 use std::path::{Path, PathBuf};

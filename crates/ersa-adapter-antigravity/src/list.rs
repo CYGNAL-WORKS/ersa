@@ -197,7 +197,7 @@ async fn open(
     let folder = empty_folder()?;
     let cwd = folder.path().to_string_lossy();
     let process = adapter.spawn(transport, &["acp"], &cwd).await?;
-    let connection = Connection::open(process, Arc::new(NoSession), &[])?;
+    let connection = Connection::open(process, Arc::new(NoSession), &[], |_, _| None)?;
     Ok((folder, connection))
 }
 

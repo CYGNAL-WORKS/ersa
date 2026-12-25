@@ -287,6 +287,7 @@ async function prompt(id, { sessionId, prompt }) {
   hooks(session.cwd, "PreInvocation");
   const form = (...questions) => ({
     sessionId,
+    toolCallId: "ask-1",
     mode: "form",
     message: "The agent has a question.",
     requestedSchema: {
@@ -295,8 +296,9 @@ async function prompt(id, { sessionId, prompt }) {
         questions.flatMap(([title, values, several], i) => {
           const oneOf = values.map((value, n) => ({ const: String(n + 1), title: value }));
           return [
-            [`q${i + 1}`, several ? { type: "array", title, items: { type: "string", oneOf } } : { type: "string", title, oneOf }],
-            [`q${i + 1}_other`, { type: "string", title: "Other" }],
+            [`q${i + 1}`, several === true ? { type: "array", title, items: { anyOf: oneOf } } : { type: "string", title, oneOf }],
+            // "no words": a form no recording shows, with nothing to type in.
+            ...(several === "no words" ? [] : [[`q${i + 1}_other`, { type: "string", title: "Other" }]]),
           ];
         }),
       ),
@@ -304,6 +306,8 @@ async function prompt(id, { sessionId, prompt }) {
   });
   const shape = /two questions at the same time/.test(text)
     ? form(["Which colours do you like?", ["Red", "Blue", "Green"], MISBEHAVE !== "no-multi"], ["Cats or dogs?", ["Cats", "Dogs"]])
+    : /which fruit, from the list alone/.test(text)
+      ? form(["Which fruit do you like?", ["Apple", "Pear"], "no words"])
     : /which fruit/.test(text)
       ? form(["Which fruit do you like?", ["Apple", "Pear"]])
       : /tea and coffee/.test(text)
