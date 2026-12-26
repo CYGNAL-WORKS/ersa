@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Recorded, Servers, answer, ends, fixture, refusal, result_of, sent};
+use common::{Recorded, Servers, answer, ends, fixture, lists, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{Adapter, AdapterError, RecordEvent};
 use ersa_adapter_antigravity::AntigravityAdapter;
@@ -19,23 +19,6 @@ use ersa_protocol::schema::validate_event;
 use serde_json::{Value, json};
 
 const FOLDER: &str = r"C:\work";
-
-/// A server that answers the handshake, then the list with `sessions`.
-fn lists(sessions: &[&str]) -> FakeTransport {
-    let handshake = result_of(&fixture("00-probe"), |m| m["method"] == "initialize");
-    let entries: Vec<Value> = sessions
-        .iter()
-        .map(
-            |id| json!({ "sessionId": id, "cwd": "/C:/work", "updatedAt": "2026-12-22T01:45:41Z" }),
-        )
-        .collect();
-    FakeTransport::new(Vec::<String>::new())
-        .hold_open()
-        .wait_for_stdin(|_| Ok(()))
-        .then_stdout([answer(1, handshake)])
-        .wait_for_stdin(|_| Ok(()))
-        .then_stdout([answer(2, json!({ "sessions": entries }))])
-}
 
 async fn read(
     server: &FakeTransport,

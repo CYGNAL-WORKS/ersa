@@ -11,11 +11,11 @@ adrs: [0004, 0028, 0031, 0042, 0047, 0055]
 
 How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: what a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one.
 
-**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps and what was skipped. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22. What no recording shows is under Not observed.
+**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps, what was skipped and, in fixture 22, what the CLI's own command printed. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22; "the conversations page" is https://antigravity.google/docs/cli/conversations/, read on 2026-12-26. What no recording shows is under Not observed.
 
 ## Parties
 
-The adapter is the client and `agy acp` the server. Each session has a server process of its own, which the adapter starts and ends (ADR 0055). The probe, a listing and a read of a session's history each run on a process of their own that ends with the read. Two processes on one folder run side by side without disturbing each other (fixture 04). The CLI can also keep a process per session behind one server (`--process-per-session`, fixture 05); Ersa does not pass it, since each of its servers holds one session.
+The adapter is the client and `agy acp` the server. Each session has a server process of its own, which the adapter starts and ends (ADR 0055). The probe, a listing and a read of a session's history each run on a process of their own that ends with the read, and a deletion asks for the list on processes of its own. Two processes on one folder run side by side without disturbing each other (fixture 04). The CLI can also keep a process per session behind one server (`--process-per-session`, fixture 05); Ersa does not pass it, since each of its servers holds one session.
 
 ## Transport and framing
 
@@ -139,7 +139,15 @@ The record is the backend's (ADR 0042), and Ersa reads it only by asking the ser
 
 A load ran none of the folder's hooks, and the session's `updatedAt` was two seconds later after it than before (fixture 15), so opening a session can change its record's version.
 
-**What the server cannot do.** It offers no way to rename or delete a session (fixture 03's notes list both as skipped), and nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
+**Deleting.** The server offers no way to delete a session (fixture 03's notes list it as skipped); the CLI's own command does it: `agy conversations clean --yes <id>`, which exits 0 and says what it matched and deleted, and a new process's list no longer holds the session (fixture 22). Core has ended the session's process by the time it asks (PROTO-CORE-API, `session.delete`).
+
+The command also takes a prefix of an id (the conversations page), and what it deletes is gone for good, so the adapter gives it only an id that the server lists, whole. A dry run first would show the same row for the same id, so there is none. A session the server does not list, one never prompted or one deleted in a terminal, counts as deleted, as for Claude Code (PROTO-CLAUDE-CODE-STREAM-R33), and Core removes its own.
+
+Whether the session is gone is read from the server's list, not from what the command prints: it deletes a session's subagents before the session (the conversations page), so it could say it deleted something and leave the session, and what it prints then is not recorded. A deletion that fails can be asked for again, which finds the session gone or deletes it. The reason leaves out the command's table, which holds the session's title.
+
+The command runs in an empty folder: Core can have deleted the session's own by then, and it can be one the person does not trust. A deletion opens no session, so it needs no trust (R08). Core calls a deletion off when it gives up on it (PROTO-CORE-API-R91). A command under way is ended then, within a tenth of a second.
+
+**What the server cannot do.** It offers no way to rename a session (fixture 03's notes list it as skipped), and nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
 
 ## Sequencing
 
@@ -228,6 +236,9 @@ The session record:
 - **PROTO-ANTIGRAVITY-ACP-R30**: A session the list does not hold shall have an empty history, without being loaded, and no summary and no version.
 - ~~**PROTO-ANTIGRAVITY-ACP-R31**~~: retired 2026-12-25, see PROTO-ANTIGRAVITY-ACP-R41 and PROTO-ANTIGRAVITY-ACP-R42.
 - **PROTO-ANTIGRAVITY-ACP-R42**: When Core names the id of a session that has no record, the adapter shall open a new session in its place at once, asking for the old one neither to load nor to resume, and report the new id.
+- **PROTO-ANTIGRAVITY-ACP-R43**: When Core deletes a session, the adapter shall ask for the server's list on a process of its own, which has ended before anything is deleted; when the list holds that very id, it shall run `agy conversations clean --yes` with it, in a new empty folder, and otherwise count the session as deleted and run no command.
+- **PROTO-ANTIGRAVITY-ACP-R44**: The adapter shall report a session it ran the command for as deleted only when the command exited 0 and a list asked for after it no longer holds the session, and shall otherwise fail with the command's exit code and what it printed, less its table; when either list can't be read, the deletion shall fail with that reason.
+- **PROTO-ANTIGRAVITY-ACP-R45**: When Core calls a deletion off, the adapter shall start no command, and shall end one that runs.
 - **PROTO-ANTIGRAVITY-ACP-R32**: The adapter shall end the process of a probe that has not finished in 60 seconds, and of a listing or a history read that has not finished in 30, and shall report the read as failed.
 
 The connection:
@@ -252,7 +263,11 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A load from a process in another folder than the session's, or of a session whose folder is gone.** A fork into another folder went on (fixture 13).
 - **A load of a long reply, or of a message with files.** The adapter shows each chunk as a block of its own, and no attachments.
 - **Where a load moves `updatedAt` to**, for a session last used long before: were it the time of the load, opening an old session would bring it to the top of the list.
-- **A session whose server ended before its first message without `session/close`**, which is how Ersa stops one. Fixture 00's was closed.
+- **A session whose server ended before its first message without `session/close`**, which is how Ersa stops one. Fixture 00's was closed. Should the CLI keep one and not list it, a deletion leaves it there.
+- **A deletion from another folder than the session's.** Fixture 22's command ran in the session's own, and Ersa's runs in an empty one. Were the command to look only in its folder, every deletion would fail, with nothing deleted.
+- **A deletion while another process has the session open**, such as a terminal. The conversations page says the command skips it. The deletion then fails with the command's words, after Core has deleted an isolated workspace's folder, since nothing tells the adapter of the other process before (What the server cannot do).
+- **A deletion of a session with subagents**, and what the command prints for it.
+- **A deletion ended part way.** The conversations page says subagents go before their parent, so what is left is still listed, and can be deleted again.
 - **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
 - **A message during a turn more than once.**
@@ -262,5 +277,5 @@ What a recording would settle. Each names what the adapter does until one does.
 
 ## Open questions
 
-- What Ersa offers where the server has no way to do it, or none recorded. Rename has none, though `session.set_title` promises it for every backend (PROTO-CORE-API-R12). Fork waits on a recording (Not observed), and Core refuses it until then. For Delete, the vendor's page on conversations (https://antigravity.google/docs/cli/conversations/, read 2026-12-22) has a command, `agy conversations clean`, which takes a session's id and is not recorded. Whether the window hides Rename and Delete for an Antigravity session, and whether Delete comes back through that command, is the owner's call.
+- What Ersa offers where the server has no way to do it, or none recorded. Rename has none, though `session.set_title` promises it for every backend (PROTO-CORE-API-R12). Fork waits on a recording (Not observed), and Core refuses it until then. What the window shows for Rename until then is #1059's.
 - How Ersa's harness tools reach an Antigravity session: as a process the CLI starts, which then has to reach Core and say which session it speaks for, or over HTTP (PROTO-HARNESS-TOOLS, Open questions). It is planned before Antigravity is in the default build. And whether an agent may start or message one, which the owner holds. Asked for its tools, the agent named `send_message` and tools for its own subagents, and none that lists sessions (fixture 10); whether `send_message` reaches another session is not recorded.

@@ -8,8 +8,10 @@
 //!
 //! - [`AntigravityAdapter`] is what Core registers.
 //! - `attachments` puts a message's images, files and folders in its prompt.
+//! - `command` runs the CLI's commands that answer and exit.
 //! - [`connection`] speaks JSON-RPC with one server process.
 //! - `controls` holds the modes and levels, and reads the server's settings.
+//! - `delete` has the CLI delete a session's conversation.
 //! - `history` reads a stopped session's conversation from the CLI.
 //! - `list` asks the CLI for its sessions, with their titles.
 //! - `probe` asks the CLI whether it is signed in and which models it has.
@@ -17,8 +19,10 @@
 //! - `questions` translates the agent's questions and their answers.
 
 mod attachments;
+mod command;
 pub mod connection;
 mod controls;
+mod delete;
 mod driver;
 mod history;
 mod list;
