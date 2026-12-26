@@ -12,11 +12,13 @@ use tokio::time::Instant;
 
 use crate::command::{self, Ended};
 use crate::driver::AntigravityAdapter;
-use crate::list::{self, LIST_LIMIT};
+use crate::list;
 use crate::probe::{NoSession, STOP_GRACE};
 
-/// How often a running deletion asks whether Core has called it off.
-const CALL_OFF_CHECK: Duration = Duration::from_millis(50);
+/// How long the whole deletion may take before its command is ended. Core
+/// gives up after 30 seconds and tells the person the record is kept, so
+/// nothing may still be deleting then (PROTO-ANTIGRAVITY-ACP-R45).
+const DELETE_LIMIT: Duration = Duration::from_secs(25);
 
 /// Deletes session `id`'s conversation. One the server does not list counts
 /// as deleted.
@@ -30,33 +32,31 @@ pub(crate) async fn conversation(
     id: &str,
     call_off: &CallOff,
 ) -> Result<RecordDeletion, AdapterError> {
-    let (folder, listed) = lists(adapter, transport, id).await?;
+    let deadline = Instant::now() + DELETE_LIMIT;
+    let (folder, listed) = lists(adapter, transport, id, deadline).await?;
     if !listed {
         return Ok(RecordDeletion::Deleted);
     }
 
-    // Core has given up and told the person the record is kept; nobody reads
-    // this answer (PROTO-ANTIGRAVITY-ACP-R45).
-    let called_off = || io::Error::new(io::ErrorKind::Interrupted, "the deletion was called off");
+    // Core has given up; nobody reads this answer.
     if call_off.is_called_off() {
-        return Err(called_off().into());
+        let called_off = "the deletion was called off";
+        return Err(io::Error::new(io::ErrorKind::Interrupted, called_off).into());
     }
-    let args = ["conversations", "clean", "--yes", id];
-    let stop = async {
-        while !call_off.is_called_off() {
-            tokio::time::sleep(CALL_OFF_CHECK).await;
-        }
-    };
     // Not in the session's own folder: Core has deleted it by now when it was
     // the session's alone, and it can be one the person does not trust.
     let cwd = folder.path().to_string_lossy();
+    let args = ["conversations", "clean", "--yes", id];
+    let stop = tokio::time::sleep_until(deadline);
     let ended = command::run(adapter, transport, &args, &cwd, stop).await?;
-    let ended = ended.ok_or_else(called_off)?;
+    let ended = ended.ok_or_else(|| {
+        AdapterError::Protocol("agy conversations clean did not end in time".into())
+    })?;
 
     // The server's list says whether the conversation is gone, not what the
     // command prints: it can delete a session's subagents and not the session,
     // and no recording has its words then (PROTO-ANTIGRAVITY-ACP-R44).
-    if ended.exit.success() && !lists(adapter, transport, id).await?.1 {
+    if ended.exit.success() && !lists(adapter, transport, id, deadline).await?.1 {
         return Ok(RecordDeletion::Deleted);
     }
     Err(AdapterError::Protocol(why_not_deleted(&ended)))
@@ -71,8 +71,8 @@ async fn lists(
     adapter: &AntigravityAdapter,
     transport: &dyn Transport,
     id: &str,
+    deadline: Instant,
 ) -> Result<(TempDir, bool), AdapterError> {
-    let deadline = Instant::now() + LIST_LIMIT;
     let (folder, connection) = list::open(adapter, transport, Arc::new(NoSession)).await?;
     let entries = list::ask(&connection, deadline).await;
     connection.close(STOP_GRACE).await;

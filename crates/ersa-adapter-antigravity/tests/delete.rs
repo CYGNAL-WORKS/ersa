@@ -193,6 +193,7 @@ async fn a_command_that_did_not_delete_the_conversation_fails_with_its_words() {
 }
 
 /// A process the command left behind can hold its output open for good.
+// verifies: PROTO-ANTIGRAVITY-ACP-R44
 #[tokio::test(start_paused = true)]
 async fn the_command_is_over_once_it_has_exited() {
     let (printed, _) = recorded_clean();
@@ -217,23 +218,28 @@ async fn a_deletion_called_off_before_the_command_starts_none() {
     assert_eq!(cli.cleaned(), []);
 }
 
+/// Core gives up after 30 seconds. The first list takes 10 of the 25 here.
 // verifies: PROTO-ANTIGRAVITY-ACP-R45
 #[tokio::test(start_paused = true)]
-async fn a_deletion_called_off_while_the_command_runs_ends_it() {
+async fn a_command_still_running_25_seconds_into_the_deletion_is_ended() {
     let stuck = Stuck::default();
-    let cli = Cli::new([lists(&[SESSION])], stuck.clone());
-    let call_off = CallOff::default();
-    let calls_off = async {
-        while cli.cleaned().is_empty() {
-            tokio::time::sleep(Duration::from_millis(1)).await;
-        }
-        assert_eq!(stuck.kills.load(Ordering::SeqCst), 0);
-        call_off.call_off();
-    };
+    let handshake = result_of(&fixture("00-probe"), |m| m["method"] == "initialize");
+    let entry = serde_json::json!({ "sessionId": SESSION });
+    let slow = FakeTransport::new(Vec::<String>::new())
+        .hold_open()
+        .wait_for_stdin(|_| Ok(()))
+        .then_pause(Duration::from_secs(10))
+        .then_stdout([answer(1, handshake)])
+        .wait_for_stdin(|_| Ok(()))
+        .then_stdout([answer(2, serde_json::json!({ "sessions": [entry] }))]);
+    let cli = Cli::new([slow], stuck.clone());
+    let began = tokio::time::Instant::now();
 
-    let (result, ()) = tokio::join!(delete(&cli, SESSION, &call_off), calls_off);
+    let error = delete(&cli, SESSION, &CallOff::default()).await;
 
-    let error = result.unwrap_err();
-    assert!(matches!(&error, AdapterError::Io(e) if e.kind() == io::ErrorKind::Interrupted));
+    let error = error.unwrap_err().to_string();
+    assert!(error.contains("did not end in time"), "{error}");
+    assert_eq!(cli.cleaned().len(), 1);
     assert_eq!(stuck.kills.load(Ordering::SeqCst), 1);
+    assert_eq!(began.elapsed(), Duration::from_secs(25));
 }
