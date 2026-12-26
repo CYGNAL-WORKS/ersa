@@ -5,14 +5,13 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ersa_adapter::{
-    AdapterError, AdapterSink, Direction, LineReader, ModelReport, ProcessExit, Transport,
-};
+use ersa_adapter::{AdapterError, AdapterSink, Direction, ModelReport, ProcessExit, Transport};
 use ersa_protocol::core_api::ModelChoice;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::time::Instant;
 
+use crate::command;
 use crate::connection::{AUTHENTICATION_REQUIRED, Connection, RequestError};
 use crate::controls::{LEVEL, MODEL, setting};
 use crate::driver::{AntigravityAdapter, initialize};
@@ -69,44 +68,18 @@ pub(crate) fn empty_folder() -> io::Result<TempDir> {
 }
 
 /// How `agy login --status` exits. What it prints names the person's
-/// account, so it is read and thrown away.
+/// account, so it is thrown away.
 async fn login_status(
     adapter: &AntigravityAdapter,
     transport: &dyn Transport,
     cwd: &str,
     deadline: Instant,
 ) -> Result<ProcessExit, AdapterError> {
-    let mut process = adapter
-        .spawn(transport, &["login", "--status"], cwd)
-        .await?;
-    drop(process.take_stdin());
-    let (stdout, stderr) = (process.take_stdout(), process.take_stderr());
-    let exit = async {
-        tokio::select! {
-            exit = process.wait() => exit,
-            // Read so that a full pipe never holds the command up. The exit
-            // decides, so this branch never ends.
-            exit = async {
-                tokio::join!(discard(stdout), discard(stderr));
-                std::future::pending().await
-            } => exit,
-        }
-    };
-    match tokio::time::timeout_at(deadline, exit).await {
-        Ok(exit) => Ok(exit?),
-        Err(_) => {
-            process.kill().await?;
-            Err(AdapterError::Protocol(
-                "agy login --status did not end in time".into(),
-            ))
-        }
-    }
-}
-
-async fn discard(reader: Option<Box<dyn LineReader>>) {
-    if let Some(mut reader) = reader {
-        while let Ok(Some(_)) = reader.next_line().await {}
-    }
+    let stop = tokio::time::sleep_until(deadline);
+    let ended = command::run(adapter, transport, &["login", "--status"], cwd, stop).await?;
+    let ended = ended
+        .ok_or_else(|| AdapterError::Protocol("agy login --status did not end in time".into()))?;
+    Ok(ended.exit)
 }
 
 /// Opens a session in `cwd`, reads the models, and closes the session,

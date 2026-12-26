@@ -5,20 +5,18 @@ mod common;
 
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::{
-    StandInCli, answer, fixture, login_status, recorded_session, refusal, result_of, sent,
+    StandInCli, Stuck, answer, fixture, login_status, recorded_session, refusal, result_of, sent,
 };
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
-    Adapter, AdapterError, LineReader, LineWriter, ModelReport, Process, ProcessExit, ProcessSpec,
-    Transport, async_trait,
+    Adapter, AdapterError, ModelReport, Process, ProcessSpec, Transport, async_trait,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
 use serde_json::{Value, json};
-use tokio::sync::watch;
 
 const SESSION: &str = "session-1";
 
@@ -306,62 +304,4 @@ async fn a_missing_cli_keeps_the_kind_core_reads_as_missing() {
 
     assert!(matches!(&error, AdapterError::Io(e) if e.kind() == io::ErrorKind::NotFound));
     assert!(error.to_string().contains("`stand-in`"), "{error}");
-}
-
-/// A process that says nothing and ends only when it is killed, whatever
-/// becomes of its stdin. `FakeTransport`'s ends when its stdin closes.
-#[derive(Clone, Default)]
-struct Stuck {
-    kills: Arc<AtomicUsize>,
-}
-
-struct StuckProcess {
-    kills: Arc<AtomicUsize>,
-    killed: watch::Sender<bool>,
-}
-
-struct Silence(watch::Receiver<bool>);
-
-#[async_trait]
-impl Transport for Stuck {
-    async fn spawn(&self, _spec: ProcessSpec) -> io::Result<Box<dyn Process>> {
-        Ok(Box::new(StuckProcess {
-            kills: Arc::clone(&self.kills),
-            killed: watch::channel(false).0,
-        }))
-    }
-}
-
-#[async_trait]
-impl Process for StuckProcess {
-    fn take_stdin(&mut self) -> Option<Box<dyn LineWriter>> {
-        None
-    }
-
-    fn take_stdout(&mut self) -> Option<Box<dyn LineReader>> {
-        Some(Box::new(Silence(self.killed.subscribe())))
-    }
-
-    fn take_stderr(&mut self) -> Option<Box<dyn LineReader>> {
-        None
-    }
-
-    async fn wait(&mut self) -> io::Result<ProcessExit> {
-        let _ = self.killed.subscribe().wait_for(|killed| *killed).await;
-        Ok(ProcessExit { code: None })
-    }
-
-    async fn kill(&mut self) -> io::Result<()> {
-        self.kills.fetch_add(1, Ordering::SeqCst);
-        self.killed.send_replace(true);
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl LineReader for Silence {
-    async fn next_line(&mut self) -> io::Result<Option<String>> {
-        let _ = self.0.wait_for(|killed| *killed).await;
-        Ok(None)
-    }
 }

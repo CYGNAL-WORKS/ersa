@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, ImageLimits, ListedRecord,
-    ModelReport, OutgoingMessage, PermissionDecision, Process, ProcessSpec, Projector,
-    QuestionReply, RecordEvent, RecordSummary, SessionConfig, SessionControl, TitleRules,
-    Transport, async_trait,
+    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, ImageLimits,
+    ListedRecord, ModelReport, OutgoingMessage, PermissionDecision, Process, ProcessSpec,
+    Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary, SessionConfig,
+    SessionControl, TitleRules, Transport, async_trait,
 };
 use ersa_protocol::events::PermissionBehavior;
 use serde_json::{Value, json};
@@ -18,7 +18,7 @@ use crate::controls::{LEVEL, MODEL, setting};
 use crate::probe::STOP_GRACE;
 use crate::projector::{AntigravityProjector, PERMISSION, call_id, request_id};
 use crate::questions::{self, ELICITATION};
-use crate::{attachments, controls, history, list, probe};
+use crate::{attachments, controls, delete, history, list, probe};
 
 /// How long the server has to answer each request of a session's start
 /// (PROTO-ANTIGRAVITY-ACP-R05).
@@ -223,6 +223,18 @@ impl Adapter for AntigravityAdapter {
         }
         let history = history::read(self, transport, cwd, backend_session_id).await?;
         Ok(Arc::new(history))
+    }
+
+    /// Core has stopped its own process for the session by now. Nothing here
+    /// opens the session or works in its folder, so it needs no trust.
+    async fn delete_record(
+        &self,
+        transport: Arc<dyn Transport>,
+        _cwd: &str,
+        backend_session_id: &str,
+        call_off: &CallOff,
+    ) -> Result<RecordDeletion, AdapterError> {
+        delete::conversation(self, transport.as_ref(), backend_session_id, call_off).await
     }
 }
 
