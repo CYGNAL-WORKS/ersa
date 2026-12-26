@@ -40,7 +40,7 @@ jsonschema = { version = "0.66", default-features = false }
 percent-encoding = "2"
 # SQLite for Core's database. `bundled` compiles SQLite from source into the
 # binary, so there is no system library to install on Windows.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 # `float_roundtrip`: read every decimal number exactly, so Core passes on a
 # number the backend reports (a cost, say) as the backend wrote it. Without
