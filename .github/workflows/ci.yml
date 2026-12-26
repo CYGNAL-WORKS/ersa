@@ -233,8 +233,8 @@ jobs:
         run: node scripts/test-rust.mjs -p ersa-shell --locked
 
   # Decides whether a pull request, a merge queue entry, or a push to main
-  # touches anything the Windows build or tests read. A skipped `windows` job
-  # still reports a status, so it can be required.
+  # touches anything the Windows build or tests read. When nothing does, the
+  # Windows jobs are skipped and the `windows` check below passes.
   changes:
     name: Rust changes
     runs-on: ubuntu-24.04
@@ -274,8 +274,11 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
           fi
 
-  windows:
-    name: Build, lint, test (Windows)
+  # Windows is the slowest system to build and test on, so its work is three
+  # jobs side by side: the lints with the Shell, and the tests of Core's crates
+  # in two parts. `windows`, below, is the one check the ruleset requires.
+  windows-lint:
+    name: Lint and Shell (Windows)
     needs: [age, changes]
     if: needs.changes.outputs.rust == 'true'
     runs-on: windows-2025
@@ -301,9 +304,6 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
-      - name: Test
-        run: node scripts/test-rust.mjs --locked
-
       # The Shell, as in the Linux shell job; WebView2 ships with Windows.
       - name: Shell clippy
         shell: bash
@@ -317,3 +317,57 @@ jobs:
         run: |
           cargo build -p ersa-cli --locked
           node scripts/test-rust.mjs -p ersa-shell --locked
+
+  windows-test:
+    name: Test ${{ matrix.part }} (Windows)
+    needs: [age, changes]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      # A part that fails leaves the other running, so one run shows every
+      # failing test.
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # For scripts/test-rust.mjs, which runs the tests.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Each part builds every test binary and runs its share of them.
+      - name: Test
+        run: node scripts/test-rust.mjs --part ${{ matrix.part }} --locked
+
+  # Passes when every Windows job passed, or when nothing Rust changed. It
+  # always runs: were it skipped because a job it needs failed, GitHub would
+  # count the required check as passed.
+  windows:
+    name: Build, lint, test (Windows)
+    needs: [changes, windows-lint, windows-test]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every Windows job passed, or none was needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUST: ${{ needs.changes.outputs.rust }}
+          LINT: ${{ needs.windows-lint.result }}
+          TEST: ${{ needs.windows-test.result }}
+        run: |
+          echo "changes: $CHANGES (rust=$RUST), lint: $LINT, test: $TEST"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$RUST" = false ] || { [ "$LINT" = success ] && [ "$TEST" = success ]; }
