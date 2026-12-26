@@ -1205,7 +1205,7 @@ async fn workspace_state(client: &mut Client, project: &Value, workspace: &Value
 /// files (a sole session, a token it showed), so it sets `error` (R57), and
 /// a locked worktree stops it at step 5 with the session kept. How a removal
 /// under way and the mark order is admission's table, fed directly in
-/// `tests/admission.rs`.
+/// `crates/ersa-admission/tests/admission.rs`.
 // verifies: PROTO-CORE-API-R94
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removal_refused_for_sessions_keeps_a_deletes_error_mark() {
