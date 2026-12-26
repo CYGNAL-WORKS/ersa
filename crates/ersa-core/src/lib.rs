@@ -17,7 +17,6 @@
 
 // `pub mod name;` tells the compiler to load the module from `src/name.rs`.
 pub mod adapters;
-pub mod admission;
 pub mod api;
 pub mod app_log;
 pub mod attachments;
@@ -38,6 +37,9 @@ pub mod transport;
 pub mod workspace;
 
 pub use api::server::{ServeError, Server, connect};
+// Admission is a crate of its own, built optimized; Core's code names it
+// `crate::admission`, as it does its own modules.
+pub use ersa_admission as admission;
 // What a binary needs to register adapters with `Server::bind_with`.
 pub use ersa_adapter::Adapter;
 pub use state::{
