@@ -23,7 +23,7 @@ use crate::probe::{NoSession, STOP_GRACE, empty_folder};
 
 /// How long a listing may take before its process is ended and it fails
 /// (PROTO-ANTIGRAVITY-ACP, Requirements, The session record).
-const LIST_LIMIT: Duration = Duration::from_secs(30);
+pub(crate) const LIST_LIMIT: Duration = Duration::from_secs(30);
 
 /// What a listing found, shared by everyone who waited for it.
 type Answer = Result<Arc<Vec<Entry>>, Arc<AdapterError>>;
