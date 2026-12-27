@@ -69,7 +69,8 @@ impl SessionManager {
     /// A session already running is left as it is.
     pub async fn resume(&self, id: &str, how: Resumption) -> Result<Session, SessionError> {
         let handle = self.handle(id)?;
-        self.start_again(&handle, how, FolderChecked::No).await?;
+        self.start_again(&handle, how, FolderChecked::No, || {})
+            .await?;
         handle.session()
     }
 
@@ -115,11 +116,18 @@ impl SessionManager {
 
     /// Starts the backend of `handle` again unless it is running. Returns
     /// once the session is live; the start itself shows up as events.
+    ///
+    /// `on_turn` runs once the start is the session's exclusive operation: a
+    /// send says from then that the backend is starting. A stop asked for on
+    /// seeing that waits behind the start and ends its run. Said any earlier,
+    /// the stop could come first, find nothing running, and leave the backend
+    /// to start all the same (#910).
     pub(super) async fn start_again(
         &self,
         handle: &Arc<Handle>,
         how: Resumption,
         folder: FolderChecked,
+        on_turn: impl FnOnce(),
     ) -> Result<(), SessionError> {
         // The start is the session's exclusive operation throughout, so a
         // stop, a removal or a view opened meanwhile waits for the session
@@ -140,6 +148,7 @@ impl SessionManager {
             Err(Refusal::Running) => return Ok(()),
             Err(refusal) => return Err(refused_session(refusal, &workspace_id, &handle.id)),
         };
+        on_turn();
         // While the start is under way its view stays, whoever leaves it
         // (PROTO-AGENT-EVENTS-R27).
         let started = self.start_held(handle, how, folder).await;
