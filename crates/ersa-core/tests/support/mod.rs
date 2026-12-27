@@ -104,9 +104,9 @@ pub fn detecting(config: &mut CoreConfig) {
 /// temporary directory.
 ///
 /// Core canonicalises the paths it stores, so tests compare against
-/// canonical paths too. The system's own may not be: on GitHub's Windows
-/// runners `TEMP` is an 8.3 short path (`C:\Users\RUNNER~1\...`), which Core
-/// stores as `C:\Users\runneradmin\...`.
+/// canonical paths too. The system's own may not be: on Windows `TEMP` can
+/// be an 8.3 short path (`C:\Users\RUNNER~1\...`, as GitHub's runners set
+/// it), which Core stores as `C:\Users\runneradmin\...`.
 pub fn tempdir() -> tempfile::TempDir {
     let base = platform::canonicalize(&std::env::temp_dir()).expect("canonical temp dir");
     tempfile::tempdir_in(base).expect("temp dir")

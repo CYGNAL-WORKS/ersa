@@ -14,7 +14,11 @@
 //! then reports.
 //!
 //! Every `match` over a phase below names every case (ARCH-CORE-R15); the
-//! lint on the next line makes a catch-all arm a build failure.
+//! lint below makes a catch-all arm a build failure.
+//!
+//! This is a crate of its own, which Core re-exports as
+//! `ersa_core::admission`, so that it and its tests can be built optimized
+//! while the rest of Core is not (`profile` in the workspace's Cargo.toml).
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::any::Any;
@@ -25,7 +29,9 @@ use std::time::Duration;
 use ersa_protocol::core_api::Deleting;
 use tokio::sync::oneshot;
 
-use crate::persistence::SessionRow;
+pub use row::SessionRow;
+
+mod row;
 
 /// The id of a project, workspace or session, as the store holds it.
 pub type Id = String;
