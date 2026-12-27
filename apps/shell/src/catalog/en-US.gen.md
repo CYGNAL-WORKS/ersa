@@ -1798,7 +1798,7 @@ Some sessions may be missing, because Ersa couldn't read every folder.
 
 ### `resumeList.noneEmpty`
 
-No sessions to resume. Sessions you run in Claude Code in one of your projects show here.
+No sessions to resume. Sessions you run in a backend's own app in one of your projects show here.
 
 ### `resumeList.resumeError`
 

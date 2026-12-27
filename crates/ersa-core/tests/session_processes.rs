@@ -28,11 +28,8 @@ impl Adapter for TreeAdapter {
         "tree"
     }
 
-    fn title_rules(&self) -> ersa_adapter::TitleRules {
-        ersa_adapter::TitleRules {
-            max_chars: 10,
-            one_line: true,
-        }
+    fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
+        None
     }
 
     async fn start(
