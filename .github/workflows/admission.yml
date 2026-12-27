@@ -50,13 +50,13 @@ jobs:
       # Prints its first seed and how many walks it took.
       - name: Walk from new seeds for half an hour
         id: walks
-        run: cargo test -p ersa-core --release --locked --test admission -- --ignored --nocapture walks_from_new_seeds
+        run: cargo test -p ersa-admission --release --locked --test admission -- --ignored --nocapture walks_from_new_seeds
 
       # Runs whether or not the walks passed, so the issue says which failed.
       - name: Check what each world leaves out
         id: leave_outs
         if: success() || failure()
-        run: cargo test -p ersa-core --release --locked --test admission -- --ignored --nocapture no_input_reads_what
+        run: cargo test -p ersa-admission --release --locked --test admission -- --ignored --nocapture no_input_reads_what
 
   report:
     name: Report a failure

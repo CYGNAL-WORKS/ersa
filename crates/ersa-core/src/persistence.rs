@@ -32,7 +32,8 @@ mod sessions;
 
 pub use listed::HasFacts;
 
-pub use sessions::SessionRow;
+// The row a session is stored as, which admission holds too.
+pub use ersa_admission::SessionRow;
 
 /// The migrations, in order. Migration `n` (1-based) is applied when the
 /// database's `user_version` is below `n`, and then sets it to `n`. Append

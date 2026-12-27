@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { planJobs, runJobs, splitArgs, stillRunning, summarise, tally, testRust } from "./test-rust.mjs";
+import { jobsOfPart, planJobs, runJobs, splitArgs, stillRunning, summarise, tally, testRust } from "./test-rust.mjs";
 
 // A compiler-artifact message as `cargo test --no-run --message-format=json` prints it.
 // `dir` is the package's folder; `executable` the path cargo reports.
@@ -41,8 +41,27 @@ test("the command line splits at -- into cargo's options and the binaries'", () 
   assert.deepEqual(splitArgs(["--locked", "-p", "x", "--", "name", "--nocapture"]), {
     cargo: ["--locked", "-p", "x"],
     tests: ["name", "--nocapture"],
+    part: null,
   });
-  assert.deepEqual(splitArgs(["--locked"]), { cargo: ["--locked"], tests: [] });
+  assert.deepEqual(splitArgs(["--locked"]), { cargo: ["--locked"], tests: [], part: null });
+});
+
+test("--part is this script's own option, and one it can't read is refused", () => {
+  assert.deepEqual(splitArgs(["--part", "2/3", "--locked"]), { cargo: ["--locked"], tests: [], part: { at: 2, of: 3 } });
+  // After `--` it is the binaries' option, as everything there is.
+  assert.deepEqual(splitArgs(["--", "--part", "2/3"]), { cargo: [], tests: ["--part", "2/3"], part: null });
+  for (const bad of [["--part"], ["--part", "3/2"], ["--part", "0/2"], ["--part", "2"], ["--part", "1/2x"]]) {
+    assert.throws(() => splitArgs(bad), /--part takes/, bad.join(" "));
+  }
+});
+
+test("the parts of a run hold every job once between them", () => {
+  const jobs = Array.from({ length: 11 }, (_, i) => `job ${i}`);
+  for (const of of [1, 2, 3, 12]) {
+    const parts = Array.from({ length: of }, (_, i) => jobsOfPart(jobs, { at: i + 1, of }));
+    assert.deepEqual(parts.flat().sort(), [...jobs].sort(), `${of} parts`);
+  }
+  assert.deepEqual(jobsOfPart(jobs, null), jobs);
 });
 
 test("every test executable runs once, in cargo's order, after the doctests", () => {
@@ -243,6 +262,21 @@ test("the run exits 0 when every binary and the doctests pass, else 1", async ()
   const red = fakeCargo({ binaries: { lib: passes, one: fails, two: passes } });
   assert.equal(await testRust(["--locked"], { ...quiet, run: red.run }), 1);
   assert.ok(red.ran.includes("two"), "the binary after the failing one still ran");
+});
+
+test("a run of one part runs that part's binaries only, and says which part it is", async () => {
+  const binaries = { lib: passes, one: passes, two: passes };
+  const ran = [];
+  for (const part of ["1/2", "2/2"]) {
+    const { run, ran: these } = fakeCargo({ binaries });
+    let written = "";
+    assert.equal(await testRust(["--part", part, "--locked"], { run, size: 2, write: (t) => (written += t) }), 0);
+    assert.match(written, new RegExp(`part ${part}`));
+    // The build comes first and is the whole one, whichever part runs.
+    assert.match(these[0], /^cargo test --locked --no-run/);
+    ran.push(...these.slice(1));
+  }
+  assert.deepEqual(ran.sort(), ["cargo test --locked --doc", "lib", "one", "two"]);
 });
 
 test("a failed build ends the run with the build's exit code and runs nothing", async () => {
