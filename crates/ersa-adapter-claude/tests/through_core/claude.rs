@@ -75,7 +75,7 @@ impl Adapter for OnTransport {
         self.adapter.tested_versions()
     }
 
-    fn title_rules(&self) -> ersa_adapter::TitleRules {
+    fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
         self.adapter.title_rules()
     }
 

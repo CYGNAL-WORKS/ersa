@@ -365,10 +365,22 @@ pub struct BackendInfo {
     /// otherwise (PROTO-CORE-API-R158).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_in: Option<SigningIn>,
+    /// What the backend can't do, so the Interface doesn't offer it
+    /// (PROTO-CORE-API-R197); absent when it holds nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cannot: Vec<Cannot>,
     pub tested: TestedRange,
     pub models: Vec<ModelChoice>,
     pub efforts: Vec<Choice>,
     pub permission_modes: Vec<Choice>,
+}
+
+/// Something a backend can't do, as `backend.list` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cannot {
+    /// Rename a session.
+    Rename,
 }
 
 /// A sign-in under way, as `backend.list` carries it.
@@ -713,7 +725,7 @@ pub struct OutsideSessions {
     /// In no promised order: the Resume list sorts them.
     pub sessions: Vec<OutsideSession>,
     /// `Some(true)` when some folder could not be listed, so some sessions
-    /// may be missing (PROTO-CORE-API-R172); absent otherwise, never
+    /// may be missing (PROTO-CORE-API-R199); absent otherwise, never
     /// `false`. It carries no reason: Core writes each to the diagnostic log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub incomplete: Option<bool>,

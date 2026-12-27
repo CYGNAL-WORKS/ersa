@@ -67,7 +67,7 @@ impl Adapter for OnStandIn {
         }
     }
 
-    fn title_rules(&self) -> TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
         self.adapter.title_rules()
     }
 
@@ -339,7 +339,7 @@ impl Adapter for SessionsAndSignIn {
         self.adapter.set_environment(spec)
     }
 
-    fn title_rules(&self) -> TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
         self.adapter.title_rules()
     }
 

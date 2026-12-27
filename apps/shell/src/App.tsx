@@ -30,7 +30,7 @@ import { type Connection, type CoreView, type ProjectsView, type SessionsView, c
 import { type QuitAsk, type ShellControl, answerQuit, busySessions, cancelQuit } from "./core/shell";
 import type { BackendInfo, BackendSignInEndedNotification, OutsideSession, Project, Session, SessionArrangeParams, Workspace } from "./protocol/core-api.gen";
 import { type SessionValues, newestFirst, projectOrder, sessionShown } from "./session/controls";
-import { backendLabel, contextUsed, tileOf } from "./session/tile";
+import { backendLabel, canRename, contextUsed, tileOf } from "./session/tile";
 import { type Answers, type Decision, type Reply, answering } from "./session/answers";
 import { shelfAfter, shelfFollowing, shelfOf, useShelfShown } from "./session/shelf";
 import { sharedSubscriptions } from "./session/subscriptions";
@@ -698,7 +698,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     return true;
   };
 
-  // The backend keeps the title (PROTO-CORE-API-R12); Core's answer shows it, in the rail and here, with no list read.
+  // The backend keeps the title (PROTO-CORE-API-R200); Core's answer shows it, in the rail and here, with no list read.
   const rename = async (id: string, title: string) => {
     setRenaming((r) => ({ ...r, [id]: { state: "sending" } }));
     try {
@@ -1412,7 +1412,8 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               onDecide={decideShown}
               onAnswer={answerShown}
               onRetry={retrySubscribe}
-              onRename={(title) => rename(shown.id, title)}
+              // A backend that can't rename a session leaves the title as text (FLOW-ORGANIZE-SESSIONS-R52).
+              onRename={listed && !canRename(listed, backends) ? undefined : (title) => rename(shown.id, title)}
               renaming={renaming[shown.id]}
               // A refusal goes; a rename still on its way stays, so its answer is shown.
               onRenameReset={() => resetRename(shown.id)}

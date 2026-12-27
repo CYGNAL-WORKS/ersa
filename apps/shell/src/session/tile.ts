@@ -67,6 +67,14 @@ export function backendLabel(session: Pick<Session, "host_id" | "backend">, back
   return backends[session.host_id]?.find((b) => b.name === session.backend)?.label ?? session.backend;
 }
 
+/**
+ * Whether Ersa offers to rename the session: not when its backend says it can't (FLOW-ORGANIZE-SESSIONS-R52). A
+ * backend not listed, as before the first listing, counts as able: Core refuses the rename when it isn't.
+ */
+export function canRename(session: Pick<Session, "host_id" | "backend">, backends: Readonly<Record<string, readonly BackendInfo[]>> = {}): boolean {
+  return !backends[session.host_id]?.find((b) => b.name === session.backend)?.cannot?.includes("rename");
+}
+
 function viewOf(session: Session, backends: Readonly<Record<string, readonly BackendInfo[]>>, forking: boolean): Omit<TileView, "titleUnseen"> {
   const { tile } = session;
   const cost = tile.cost_usd_total;

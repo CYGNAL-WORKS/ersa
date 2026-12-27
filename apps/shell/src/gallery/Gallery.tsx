@@ -418,6 +418,16 @@ const eachBackend: Parameters<typeof RailTree>[0] = {
   },
   activeId: undefined,
 };
+/** A session whose backend can't rename one, as Core says of Antigravity (FLOW-ORGANIZE-SESSIONS-R52). */
+const cannotRename: Parameters<typeof RailTree>[0] = {
+  ...pairOnly,
+  sessions: { state: "ready", sessions: pointerPair.map((s) => ({ ...s, backend: "antigravity" })) },
+  backends: {
+    local: [
+      { name: "antigravity", label: "Antigravity", status: "available", cannot: ["rename"], tested: { min: "1.5.0", max: "1.6.0" }, models: [], efforts: [], permission_modes: [] },
+    ],
+  },
+};
 /** One session being deleted and one whose deletion failed. */
 // Core stops a session before it deletes anything, so both are stopped.
 const beingDeleted: Session[] = pointerPair.map((s, i) => ({ ...s, tile: { ...s.tile, state: "idle" }, deleting: i === 0 ? "running" : "failed" }));
@@ -932,7 +942,7 @@ const thought = (final: boolean, summary?: string) =>
 const thinkingSummary = "The reconnect test races the subscription. Check the order in connection.ts before touching the fake Core.";
 
 /** The session title as the transcript header holds it, beside the session's state. */
-function Titled(props: Omit<Parameters<typeof SessionTitle>[0], "title" | "onRename" | "children">) {
+function Titled(props: Omit<Parameters<typeof SessionTitle>[0], "title" | "children">) {
   return (
     <header className="transcript-header">
       <SessionTitle title="Fix the flaky reconnect test" onRename={async () => false} {...props}>
@@ -1664,6 +1674,7 @@ const entries: Entry[] = [
       // p2 is working, so Delete is unavailable with its reason; p1 is idle, so it can be deleted.
       ["Tile menu, open", room(<RailTree {...pairOnly} initialTileMenu="p2" />)],
       ["Tile menu, Delete available", room(<RailTree {...pairOnly} initialTileMenu="p1" />)],
+      ["Tile menu, a backend that can't rename", room(<RailTree {...cannotRename} initialTileMenu="p1" />)],
       // An unseen session's menu offers Mark as read; the active session's has Mark as unread unavailable, with its reason.
       ["Tile menu, unseen", room(<RailTree {...unseenPair} initialTileMenu="p1" />)],
       ["Tile menu, active session", room(<RailTree {...pairOnly} activeId="p2" initialTileMenu="p2" />)],
@@ -2053,6 +2064,7 @@ const entries: Entry[] = [
       ["Default", <Titled />],
       ["Focus", <Titled force="focus" />],
       ["Core not connected", <Titled disabled />],
+      ["A backend that can't rename", <Titled onRename={undefined} />],
       ["Editing", <Titled initialDraft={draft} />],
       ["Editing, focus", <Titled initialDraft={draft} force="focus" />],
       ["Blank", <Titled initialDraft="" force="focus" />],
