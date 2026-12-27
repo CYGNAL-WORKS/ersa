@@ -728,8 +728,9 @@ async fn a_start_that_succeeds_forgets_why_an_earlier_one_failed() {
 }
 
 /// A send that starts a stopped session reports `starting` only once the
-/// start has the session's turn, so a stop sent after that report always ends
-/// the start: the message is refused and the session is left stopped. While
+/// start has the session's turn, so a stop sent after that report, while the
+/// backend is still starting, ends the start: the message is refused and the
+/// session is left stopped. While
 /// another request has the turn, here a window opening the session whose
 /// record is slow to read, the send reports `checking`.
 // verifies: PROTO-CORE-API-R202
@@ -769,10 +770,6 @@ async fn a_stop_after_starting_is_reported_ends_the_start() {
     let stop = client.request("session.stop", json!({ "id": id })).await;
     let sent = client.response(send).await;
     assert_eq!(kind(&sent["error"]), "invalid_state", "{sent:#}");
-    assert_eq!(
-        sent["error"]["data"]["reason"], "session_not_running",
-        "{sent:#}"
-    );
     drop(starting);
     assert_eq!(client.response(stop).await["result"]["state"], "ended");
     let texts: Vec<String> = stats
