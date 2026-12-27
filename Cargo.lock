@@ -906,6 +906,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ersa-admission"
+version = "0.1.0"
+dependencies = [
+ "ersa-protocol",
+ "tokio",
+]
+
+[[package]]
 name = "ersa-cli"
 version = "0.1.0"
 dependencies = [
@@ -926,6 +934,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "ersa-adapter",
+ "ersa-admission",
  "ersa-core",
  "ersa-protocol",
  "libc",

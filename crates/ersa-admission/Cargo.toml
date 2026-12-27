@@ -1,0 +1,19 @@
+[package]
+name = "ersa-admission"
+description = "Admission: the one place that decides every change to which projects, workspaces and sessions exist, and to what is under way on each."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+ersa-protocol = { path = "../ersa-protocol" }
+tokio.workspace = true
+
+[dev-dependencies]
+# A paused clock, so a held command's time limit is tested without waiting.
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

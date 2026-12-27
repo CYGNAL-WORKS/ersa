@@ -94,3 +94,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Admission's tests apply every input to every state of whole worlds: pure
+# computation, which unoptimized took most of CI's test time (issue #1082).
+# Only its own small crate is optimized, so the rest of Core builds as fast
+# as before. Debug assertions and overflow checks stay on: an override
+# changes only what it names.
+[profile.dev.package.ersa-admission]
+opt-level = 2

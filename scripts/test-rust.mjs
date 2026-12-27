@@ -8,6 +8,7 @@
 //   node scripts/test-rust.mjs --locked                 Core's crates, as CI's Test step
 //   node scripts/test-rust.mjs -p ersa-shell --locked   the Shell
 //   node scripts/test-rust.mjs --locked -- some_test    only tests whose name holds some_test
+//   node scripts/test-rust.mjs --part 1/2 --locked      half the binaries; 2/2 runs the rest
 //
 // Each binary runs as `cargo test` runs it: in its package's folder, with the
 // same arguments, its tests on libtest's own threads. Its output is held and
@@ -33,10 +34,28 @@ const TARGET_OPTIONS = new Set([
   "--bench", "--benches", "--all-targets", "--doc",
 ]);
 
-/** Splits the command line at `--` into cargo's options and the binaries' options. */
+/**
+ * Splits the command line at `--` into cargo's options and the binaries'
+ * options, and takes this script's own `--part <n>/<of>` out of cargo's.
+ */
 export function splitArgs(argv) {
-  const at = argv.indexOf("--");
-  return at < 0 ? { cargo: argv, tests: [] } : { cargo: argv.slice(0, at), tests: argv.slice(at + 1) };
+  const end = argv.indexOf("--");
+  const cargo = end < 0 ? [...argv] : argv.slice(0, end);
+  const tests = end < 0 ? [] : argv.slice(end + 1);
+  const option = cargo.indexOf("--part");
+  if (option < 0) return { cargo, tests, part: null };
+  const [, value] = cargo.splice(option, 2);
+  const [, at, of] = (/^(\d+)\/(\d+)$/.exec(value ?? "") ?? []).map(Number);
+  if (!(at >= 1 && at <= of)) throw new Error(`--part takes <n>/<of>, such as 1/2, not ${value ?? "nothing"}`);
+  return { cargo, tests, part: { at, of } };
+}
+
+/**
+ * The jobs one part of a run takes: every `of`th, so the parts between them
+ * run each job once, whatever binaries there are. All of them with no part.
+ */
+export function jobsOfPart(jobs, part) {
+  return part ? jobs.filter((_, i) => i % part.of === part.at - 1) : jobs;
 }
 
 /**
@@ -227,11 +246,9 @@ export async function testRust(argv, options = {}) {
     write = (s) => process.stdout.write(s),
     // At most three binaries at once. Each binary already runs its own tests
     // on one thread per logical processor, and a run can be no shorter than
-    // its slowest binary (admission's, about two minutes in a debug build
-    // on CI); the rest fit in two lines beside it. More
-    // at once only adds load, and Core's 10-second budget for its git
-    // queries runs out under load: in 28 tests at 24 at a time on a
-    // 24-processor machine, in 2 at four at a time.
+    // its slowest binary. More at once only adds load, and Core's 10-second
+    // budget for its git queries runs out under load: in 28 tests at 24 at a
+    // time on a 24-processor machine, in 2 at four at a time.
     size = Math.min(3, availableParallelism()),
     every,
     running,
@@ -240,8 +257,9 @@ export async function testRust(argv, options = {}) {
   const started = Date.now();
   const built = await build(args.cargo, run);
   if (built.status !== 0) return built.status;
-  const jobs = planJobs(built.messages, args);
-  write(`\n== running ${jobs.length} jobs, ${size} at a time\n`);
+  const jobs = jobsOfPart(planJobs(built.messages, args), args.part);
+  const part = args.part ? ` (part ${args.part.at}/${args.part.of})` : "";
+  write(`\n== running ${jobs.length} jobs${part}, ${size} at a time\n`);
   const results = await runJobs(jobs, { size, write, run, every, running });
   write(summarise(jobs, results, (Date.now() - started) / 1000));
   return results.some((r) => r.status !== 0) ? 1 : 0;
