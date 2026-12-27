@@ -1375,7 +1375,8 @@ describe("a tile's menu, and renaming on the tile", () => {
     const renamed = itemsOf(rail(), "Fix the build");
     expect(renamed).toContain("Rename");
     expect(itemsOf(rail(), "Write the notes")).toEqual(renamed.filter((label) => label !== "Rename"));
-    fireEvent.keyDown(tile("Write the notes"), { key: "F2" });
+    // F2 does nothing: the tile leaves the key alone, where one it takes is prevented.
+    expect(fireEvent.keyDown(tile("Write the notes"), { key: "F2" })).toBe(true);
     expect(field()).toBeNull();
 
     // Claude Code's session keeps its rename, on its tile and in the header.
