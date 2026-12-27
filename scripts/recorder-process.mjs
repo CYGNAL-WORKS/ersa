@@ -146,12 +146,28 @@ export const isScratchFolder = (dir) => typeof dir === "string" && basename(dir)
 // Leaves a scratch folder in place when the run ends (`--keep`).
 export const keepFolder = (dir) => scratch.delete(dir);
 
+// Removes a folder and all it holds. Windows lets go of an ended process's
+// files, and of the folder it ran in, a moment after the process is gone, so
+// a removal refused for that is tried again for up to 20 seconds. Node has
+// options for this, but rmSync of Node 22 fails at once whatever
+// `maxRetries` says. It blocks, since an `exit` handler cannot wait.
+export function removeFolder(dir) {
+  const until = Date.now() + 20_000;
+  for (;;) {
+    try {
+      return rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error.code) || Date.now() > until) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 // Removes a scratch folder now. One that cannot be removed stays on the list,
 // so the run's end tries again, and the person is told.
 export function removeScratch(dir) {
   try {
-    // A killed process lets go of its files a moment after it dies.
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    removeFolder(dir);
     scratch.delete(dir);
   } catch (error) {
     console.error(`could not remove the scratch folder ${dir} (${error.code ?? error.message}); remove it yourself: it may hold what the CLI wrote there, a credential among it`);
