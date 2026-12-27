@@ -1395,7 +1395,8 @@ describe("a tile's menu, and renaming on the tile", () => {
     expect(itemsOf(page, "Write the notes")).toEqual(row.filter((label) => label !== "Rename"));
   });
 
-  it("puts the title back, focus on the tile, when Core says the backend can't rename a session while its title is edited", async () => {
+  // verifies: FLOW-ORGANIZE-SESSIONS-R53
+  it("puts the title back, focus where it was edited, when Core says the backend can't rename a session while its title is edited", async () => {
     let answer: (listed: BackendInfo[]) => void = () => {};
     const core = await open({ "session.list": () => ofTwoBackends, "backend.list": () => new Promise((resolve) => (answer = resolve)) });
     // Nothing listed yet: Rename is offered as for any other.
@@ -1405,6 +1406,38 @@ describe("a tile's menu, and renaming on the tile", () => {
     await settle();
     expect(field()).toBeNull();
     expect(document.activeElement).toBe(tile("Write the notes"));
+    expect(renames(core)).toEqual([]);
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R53
+  it("puts the title back on the sessions page's row, with focus, when Core says the backend can't rename the session while it is edited there", async () => {
+    let answer: (listed: BackendInfo[]) => void = () => {};
+    const core = await open({ "session.list": () => ofTwoBackends, "backend.list": () => new Promise((resolve) => (answer = resolve)) });
+    fireEvent.click(within(rail()).getByRole("button", { name: "Arrange sessions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View all" }));
+    await settle();
+    const page = document.querySelector<HTMLElement>(".sessions-page") as HTMLElement;
+    fireEvent.click(within(page).getByRole("button", { name: "More for Write the notes" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Rename/ }));
+    expect(page.contains(field())).toBe(true);
+    await act(async () => answer([claude, { ...antigravity, cannot: ["rename"] }]));
+    await settle();
+    expect(field()).toBeNull();
+    expect(page.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.textContent).toContain("Write the notes");
+    expect(renames(core)).toEqual([]);
+  });
+
+  // verifies: FLOW-ORGANIZE-SESSIONS-R53
+  it("puts the header's title back, with focus, when Core says the backend can't rename the session while it is edited there", async () => {
+    let answer: (listed: BackendInfo[]) => void = () => {};
+    const core = await open({ "session.list": () => ofTwoBackends, "backend.list": () => new Promise((resolve) => (answer = resolve)) });
+    fireEvent.click(heading("Write the notes"));
+    expect(field()?.value).toBe("Write the notes");
+    await act(async () => answer([claude, { ...antigravity, cannot: ["rename"] }]));
+    await settle();
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(heading("Write the notes"));
     expect(renames(core)).toEqual([]);
   });
 
