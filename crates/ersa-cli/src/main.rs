@@ -335,8 +335,8 @@ mod tests {
         Cli::command().debug_assert();
     }
 
-    /// Antigravity is listed only in a build that asks for it, and after
-    /// Claude Code, which stays a new session's default backend.
+    /// A build without a feature leaves its adapter out. Claude Code comes
+    /// first, so it stays a new session's default backend.
     #[test]
     fn each_adapter_is_registered_with_its_feature() {
         let adapters = registered_adapters();

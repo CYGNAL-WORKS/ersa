@@ -14,7 +14,7 @@ use ersa_adapter::{
 use ersa_protocol::events::{BackendPassthrough, Event};
 use serde_json::{Value, json};
 use support::procs::{eventually_gone, grandchild_pid, parent_of_a_grandchild, running};
-use support::{Client, TestCore, shut_down, start_with_adapters, tempdir, workspace};
+use support::{Client, TestCore, shut_down, start_with_adapters, tempdir, until_ready, workspace};
 use tokio::sync::watch;
 
 /// An adapter whose "backend" is a process that starts a grandchild and
@@ -28,11 +28,8 @@ impl Adapter for TreeAdapter {
         "tree"
     }
 
-    fn title_rules(&self) -> ersa_adapter::TitleRules {
-        ersa_adapter::TitleRules {
-            max_chars: 10,
-            one_line: true,
-        }
+    fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
+        None
     }
 
     async fn start(
@@ -114,7 +111,7 @@ impl Projector for Passthrough {
     }
 }
 
-/// A Core with the tree adapter and a started session; returns the
+/// A Core with the tree adapter and a session whose backend is ready; returns the
 /// session's id and its grandchild's process id.
 async fn tree_session() -> (TestCore, Client, String, u32) {
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::new(TreeAdapter)];
@@ -139,6 +136,7 @@ async fn tree_session() -> (TestCore, Client, String, u32) {
         .parse()
         .expect("the grandchild's id");
     assert!(running(pid), "the grandchild started");
+    until_ready(&core, &id).await;
     (core, client, id, pid)
 }
 

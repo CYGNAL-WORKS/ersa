@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter, Records, Stats};
 use support::{
     Client, LetGo, TestCore, app_log_facts, kind, reached, restarted, start_with_adapters, tempdir,
-    until_behind_the_run, workspace,
+    until_behind_the_run, until_ready, until_titled_at_the_end, workspace,
 };
 
 async fn start_fake(adapter: FakeAdapter) -> (TestCore, Arc<Stats>) {
@@ -673,7 +673,7 @@ async fn a_stopped_session_has_ended_and_can_then_be_removed() {
         .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
         .await;
     // Ready, so the stop reaches the backend rather than cancelling its start.
-    client.events_until("session.started").await;
+    until_ready(&core, &id).await;
 
     let stopped = client.result("session.stop", json!({ "id": id })).await;
     assert_eq!(stopped["state"], "ended");
@@ -1320,7 +1320,7 @@ async fn a_sessions_title_and_start_come_from_its_record_and_its_mode_from_ersa(
     assert_eq!(row["mode"], "review");
 }
 
-// verifies: PROTO-CORE-API-R12
+// verifies: PROTO-CORE-API-R200
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_session_is_renamed_through_its_backend() {
     let records = Records::default();
@@ -1354,7 +1354,7 @@ async fn a_running_session_is_renamed_through_its_backend() {
     assert_eq!(session_row(&mut client, &id).await["title"], "Renamed");
 }
 
-// verifies: PROTO-CORE-API-R12
+// verifies: PROTO-CORE-API-R200
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_session_is_renamed_in_its_record_which_a_later_core_reads() {
     let records = Records::default();
@@ -1773,20 +1773,8 @@ async fn a_record_read_from_before_a_rename_leaves_the_new_title() {
     client
         .result("session.send", json!({ "id": id, "text": "exit" }))
         .await;
-    client.events_until("session.ended").await;
-    // The record's title, once the read at the run's end has landed.
+    until_titled_at_the_end(&mut client, &id, "hello").await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while support::listed(&mut client, &id)
-        .await
-        .map(|s| s["title"].clone())
-        != Some(json!("hello"))
-    {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the record's title is listed"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 
     // A list reads the record, slowly: it is held once read.
     let held = gate.lock().await;
@@ -1842,20 +1830,8 @@ async fn a_record_read_from_before_an_announced_title_leaves_it() {
         .result("session.send", json!({ "id": id, "text": "hello" }))
         .await;
     client.result("session.stop", json!({ "id": id })).await;
-    client.events_until("session.ended").await;
-    // The record's title, once a list has read it.
+    until_titled_at_the_end(&mut client, &id, "hello").await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while support::listed(&mut client, &id)
-        .await
-        .map(|s| s["title"].clone())
-        != Some(json!("hello"))
-    {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the record's title is listed"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 
     // A list reads the record, slowly: it is held once read.
     let held = gate.lock().await;
@@ -1894,6 +1870,54 @@ async fn a_record_read_from_before_an_announced_title_leaves_it() {
         .cloned()
         .unwrap();
     assert_eq!(row["title"], "Renamed", "{row:#}");
+}
+
+/// A session whose backend can't rename one is refused a title, whatever the
+/// title and whether the session is starting, live or stopped, and keeps the
+/// one it has. A session that isn't there is still not found.
+// verifies: PROTO-CORE-API-R198
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backend_that_cannot_rename_a_session_refuses_every_title() {
+    let nameless = |mut adapter: FakeAdapter| {
+        adapter.title_rules = None;
+        start_fake(adapter)
+    };
+    let refused = async |client: &mut Client, id: &str| {
+        for title in ["Renamed", "", "bell\u{7}"] {
+            let asked = json!({ "id": id, "title": title });
+            let error = client.error("session.set_title", asked).await;
+            assert_eq!(kind(&error), "invalid_state", "{title:?}: {error:#}");
+            assert!(error["data"].get("reason").is_none(), "{error:#}");
+            let message = error["message"].as_str().unwrap();
+            assert!(message.contains("can't rename a session"), "{message}");
+        }
+    };
+
+    let slow = FakeAdapter::slow_start(Duration::from_secs(60));
+    let (core, _) = nameless(slow).await;
+    let mut client = core.client().await;
+    let id = new_session(&core, &mut client).await;
+    assert_eq!(session_row(&mut client, &id).await["state"], "starting");
+    refused(&mut client, &id).await;
+    assert!(session_row(&mut client, &id).await.get("title").is_none());
+
+    let (core, stats) = nameless(FakeAdapter::with_records(Records::default())).await;
+    let mut client = core.client().await;
+    let id = new_session(&core, &mut client).await;
+    client
+        .result("session.send", json!({ "id": id, "text": "hello" }))
+        .await;
+    refused(&mut client, &id).await;
+    client.result("session.stop", json!({ "id": id })).await;
+    assert_eq!(titled_row(&mut client, &id).await["title"], "hello");
+    refused(&mut client, &id).await;
+    assert_eq!(session_row(&mut client, &id).await["title"], "hello");
+    assert_eq!(stats.live_renames.load(Ordering::SeqCst), 0);
+    assert_eq!(stats.record_renames.load(Ordering::SeqCst), 0);
+
+    let nobody = json!({ "id": "s-nobody", "title": "Renamed" });
+    let error = client.error("session.set_title", nobody).await;
+    assert_eq!(kind(&error), "not_found", "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1939,10 +1963,10 @@ async fn a_title_follows_the_rules_its_backends_adapter_states() {
     use ersa_adapter::TitleRules;
     for one_line in [true, false] {
         let mut adapter = FakeAdapter::new(1);
-        adapter.title_rules = TitleRules {
+        adapter.title_rules = Some(TitleRules {
             max_chars: 25,
             one_line,
-        };
+        });
         let (core, _) = start_fake(adapter).await;
         let mut client = core.client().await;
         let id = new_session(&core, &mut client).await;
@@ -2612,7 +2636,7 @@ async fn start_holding_names(
 /// waits until that id is stored and renames the session, never refused
 /// because the backend has not named it.
 // verifies: PROTO-CORE-API-R196
-// verifies: PROTO-CORE-API-R51
+// verifies: PROTO-CORE-API-R201
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rename_as_the_backend_names_the_session_renames_it() {
     let projecting = Arc::new(ersa_core::Gate::default());

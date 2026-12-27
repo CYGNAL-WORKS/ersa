@@ -6,20 +6,21 @@
 //!
 //! Each folder is listed through its backend's adapter at once with the
 //! others, within [`FOLDER_LISTING`], and one that cannot be listed is said
-//! to be missing rather than taken for empty (PROTO-CORE-API-R172).
+//! to be missing rather than taken for empty (PROTO-CORE-API-R199).
 
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ersa_adapter::{Adapter, RecordSummary, Transport};
+use ersa_adapter::{Adapter, AdapterError, RecordSummary, Transport};
 use ersa_protocol::core_api::{OutsideSession, OutsideSessions, Workspace, WorkspaceState};
 
 use super::{SUMMARY_READ, SessionError, SessionManager, UNKNOWN_TIME, is_rfc3339, lock};
 use crate::platform;
 
 /// How long asking a backend for the records of one folder may take
-/// (PROTO-CORE-API-R172). A folder on a file system that stopped answering
+/// (PROTO-CORE-API-R199). A folder on a file system that stopped answering
 /// is left out of this answer.
 pub(super) const FOLDER_LISTING: Duration = Duration::from_secs(5);
 
@@ -115,8 +116,9 @@ impl SessionManager {
     /// Every folder is listed at once, each within [`FOLDER_LISTING`]; a
     /// folder that did not answer in time, whose listing failed, or whose
     /// earlier listing is still under way, for this method or for
-    /// `session.bring_in`, is left out, and the answer is then `incomplete`
-    /// (PROTO-CORE-API-R172). Nothing is stored or changed: no row, no
+    /// `session.bring_in`, is left out, and the answer is then `incomplete`,
+    /// unless the listing failed only because the backend's command is not
+    /// on the host (PROTO-CORE-API-R199). Nothing is stored or changed: no row, no
     /// admission command, no tile.
     pub async fn list_outside(
         &self,
@@ -149,9 +151,13 @@ impl SessionManager {
         let mut summaries = tokio::task::JoinSet::new();
         for (folder, listed) in folders.iter().zip(listed) {
             // A folder that could not be listed says nothing of its sessions.
-            let Some(listed) = listed else {
-                incomplete = true;
-                continue;
+            let listed = match listed {
+                Ok(listed) => listed,
+                Err(Unlisted::NoBackend) => continue,
+                Err(Unlisted::Failed) => {
+                    incomplete = true;
+                    continue;
+                }
             };
             let backend = folder.adapter.backend().to_string();
             for (backend_id, earlier) in listed {
@@ -219,9 +225,21 @@ impl SessionManager {
     }
 }
 
+/// Why a folder could not be listed for a backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unlisted {
+    /// The backend's command is not on the host.
+    NoBackend,
+    /// The listing failed, took too long or is still under way.
+    Failed,
+}
+
 /// Lists every one of `folders` at once ([`list_folder`]), each answer in
 /// its folder's place.
-pub(super) async fn list_folders(folders: &[Folder], in_flight: &InFlight) -> Vec<Option<Listed>> {
+pub(super) async fn list_folders(
+    folders: &[Folder],
+    in_flight: &InFlight,
+) -> Vec<Result<Listed, Unlisted>> {
     let mut listings = tokio::task::JoinSet::new();
     for (index, folder) in folders.iter().enumerate() {
         let listing = list_folder(
@@ -232,7 +250,8 @@ pub(super) async fn list_folders(folders: &[Folder], in_flight: &InFlight) -> Ve
         );
         listings.spawn(async move { (index, listing.await) });
     }
-    let mut listed: Vec<Option<Listed>> = vec![None; folders.len()];
+    // A listing whose task was lost answers nothing, and so failed.
+    let mut listed = vec![Err(Unlisted::Failed); folders.len()];
     while let Some(done) = listings.join_next().await {
         if let Ok((index, records)) = done {
             listed[index] = records;
@@ -244,7 +263,7 @@ pub(super) async fn list_folders(folders: &[Folder], in_flight: &InFlight) -> Ve
 /// The sessions `adapter`'s backend holds records of for `workspace`'s
 /// folder, counting only records that name that folder as their own: a
 /// backend may file two folders' records together, each with its earlier
-/// records as the adapter reports them. `None` when the folder
+/// records as the adapter reports them. An error when the folder
 /// could not be listed within [`FOLDER_LISTING`], or is still being listed
 /// from an earlier call, which is not begun again, so nothing is concluded
 /// from it.
@@ -253,11 +272,11 @@ async fn list_folder(
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
     workspace: Workspace,
-) -> Option<Listed> {
+) -> Result<Listed, Unlisted> {
     let key = (adapter.backend().to_string(), workspace.path.clone());
     let Some(mark) = Mark::take(&in_flight, key) else {
         tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "the backend's sessions for the folder are still being listed from an earlier request");
-        return None;
+        return Err(Unlisted::Failed);
     };
     // Its own task, which lets the folder go only when the listing ends,
     // past the bound too.
@@ -271,27 +290,31 @@ async fn list_folder(
     };
     let records = match tokio::time::timeout(FOLDER_LISTING, listing).await {
         Ok(Ok(Ok(records))) => records,
+        // Nothing failed that anyone could mend: most people have only some
+        // of the backends (PROTO-CORE-API-R199).
+        Ok(Ok(Err(AdapterError::Io(e)))) if e.kind() == ErrorKind::NotFound => {
+            tracing::debug!(workspace = %workspace.id, backend = adapter.backend(), "the backend is not on the host, so its sessions were not listed");
+            return Err(Unlisted::NoBackend);
+        }
         Ok(Ok(Err(e))) => {
             tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), error = %e, "could not list the backend's sessions for the folder");
-            return None;
+            return Err(Unlisted::Failed);
         }
         Ok(Err(e)) => {
             tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), error = %e, "listing the backend's sessions for the folder failed");
-            return None;
+            return Err(Unlisted::Failed);
         }
         Err(_) => {
             tracing::warn!(workspace = %workspace.id, backend = adapter.backend(), "listing the backend's sessions for the folder took too long");
-            return None;
+            return Err(Unlisted::Failed);
         }
     };
     let folder = platform::path_key(&workspace.path);
-    Some(
-        records
-            .into_iter()
-            .filter(|record| platform::path_key(&record.cwd) == folder)
-            .map(|record| (record.backend_session_id, record.earlier_records))
-            .collect(),
-    )
+    Ok(records
+        .into_iter()
+        .filter(|record| platform::path_key(&record.cwd) == folder)
+        .map(|record| (record.backend_session_id, record.earlier_records))
+        .collect())
 }
 
 /// The summary of record `backend_id` in folder `cwd`, read within

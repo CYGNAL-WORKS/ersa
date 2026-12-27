@@ -1073,6 +1073,10 @@ export interface BackendInfo {
     url?: string;
   };
   /**
+   * What the backend can't do, so the Interface doesn't offer it: rename a session. Absent when it holds nothing (PROTO-CORE-API-R197).
+   */
+  cannot?: "rename"[];
+  /**
    * The oldest and newest backend versions the adapter was tested with.
    */
   tested: {
@@ -1468,7 +1472,7 @@ export interface SessionListOutsideResult {
    */
   sessions: OutsideSession[];
   /**
-   * Present when a folder could not be listed: it did not answer in 5 seconds, its listing failed, or its listing for an earlier call is still under way (PROTO-CORE-API-R172). It carries no reason; Core writes each to the diagnostic log.
+   * Present when a folder could not be listed: it did not answer in 5 seconds, its listing failed for more than want of the backend's command, or its listing for an earlier call is still under way (PROTO-CORE-API-R199). It carries no reason; Core writes each to the diagnostic log.
    */
   incomplete?: true;
 }

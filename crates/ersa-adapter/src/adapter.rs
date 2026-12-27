@@ -69,9 +69,10 @@ pub trait Adapter: Send + Sync {
     }
 
     /// The titles the backend takes for a session, which Core applies to
-    /// `session.set_title` (PROTO-CORE-API-R70). No default: every backend
-    /// has its own.
-    fn title_rules(&self) -> TitleRules;
+    /// `session.set_title` (PROTO-CORE-API-R70); `None` when the backend
+    /// can't rename a session, which Core then tells the Interface
+    /// (PROTO-CORE-API-R197). No default: every backend has its own.
+    fn title_rules(&self) -> Option<TitleRules>;
 
     /// The backend version that made `recording`, read from its notes, when
     /// the recording is one of this adapter's backend; otherwise why it is
@@ -190,8 +191,10 @@ pub trait Adapter: Send + Sync {
     /// carried on in another it lists is left out, and that one names it
     /// ([`ListedRecord::earlier_records`]). A record that cannot be read, or
     /// names no folder, is left out;
-    /// a folder that cannot be read is an error. A backend without records
-    /// lists none, which is the default.
+    /// a folder that cannot be read is an error. An `Io` error of kind
+    /// `NotFound` says that the backend's command, which the listing needs,
+    /// is not on the host, and nothing else (PROTO-CORE-API-R199). A backend
+    /// without records lists none, which is the default.
     async fn list_records(
         &self,
         _transport: Arc<dyn Transport>,
@@ -235,7 +238,7 @@ pub trait Adapter: Send + Sync {
 
     /// Renames session `backend_session_id`, which no process of Ersa's has
     /// open, in the backend's own session record, so the backend's own tools
-    /// show the new title too (PROTO-CORE-API-R12). A live session is renamed
+    /// show the new title too (PROTO-CORE-API-R200). A live session is renamed
     /// through [`AdapterSession::rename`] instead. A session with no record
     /// is an `Io` error of kind `NotFound`. The default: the backend cannot
     /// rename a session.
@@ -1063,11 +1066,8 @@ mod tests {
         fn label(&self) -> &str {
             "Bare Backend"
         }
-        fn title_rules(&self) -> TitleRules {
-            TitleRules {
-                max_chars: 10,
-                one_line: true,
-            }
+        fn title_rules(&self) -> Option<TitleRules> {
+            None
         }
         async fn start(
             &self,

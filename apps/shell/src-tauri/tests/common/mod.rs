@@ -230,10 +230,17 @@ pub const UNSEALING_GIT: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT
 /// makes) is sealed too. A launched Core's environment can only be added to,
 /// so the variables that would carry configuration in are set to carry only
 /// the seal's own: its count (in `SEALED_GIT`), and no parameters.
+///
+/// And no installed Antigravity: a Core that lists its backends would start
+/// it, so it is looked for where nothing is. A test that lists them names a
+/// stand-in for Claude Code itself.
 fn sealed_core_env() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     SEALED_GIT
         .iter()
-        .chain(&[("GIT_CONFIG_PARAMETERS", "")])
+        .chain(&[
+            ("GIT_CONFIG_PARAMETERS", ""),
+            ("ERSA_AGY", "no-antigravity-in-tests"),
+        ])
         .map(|(name, value)| (name.into(), value.into()))
         .collect()
 }
