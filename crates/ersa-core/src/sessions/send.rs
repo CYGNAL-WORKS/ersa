@@ -334,8 +334,8 @@ impl SessionManager {
         let live = match (handle.live(), resumption) {
             (Some(live), _) => live,
             (None, Some(resumption)) => {
-                set_stage(&handle, SendStage::Starting);
-                self.start_again(&handle, resumption, resume::FolderChecked::Yes)
+                let starting = || set_stage(&handle, SendStage::Starting);
+                self.start_again(&handle, resumption, resume::FolderChecked::Yes, starting)
                     .await?;
                 handle.live().ok_or_else(|| handle.not_running())?
             }
