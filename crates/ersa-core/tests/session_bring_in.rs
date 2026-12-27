@@ -683,26 +683,23 @@ async fn a_backend_naming_a_new_session_with_a_held_record_is_taken_as_it_names_
             json!({ "workspace_id": root["id"], "backend": fake::BACKEND }),
         )
         .await;
-    // Stored once the backend has started and named it.
+    // Once the backend has started and named it, the id is stored, then listed.
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
-        let (rows, _) = held(&core).await;
-        let named = of(&rows, &made["id"]).and_then(|row| row.backend_session_id);
-        if named.as_deref() == Some("rec-1") {
+        let (_, listed) = held(&core).await;
+        let made_listed = listed_of(&listed, &made["id"]).unwrap();
+        if made_listed["backend_session_id"] == "rec-1" {
             break;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "the id the backend named was never stored for the new session"
+            "the id the backend named was never listed for the new session: {made_listed:#}"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let (rows, listed) = held(&core).await;
-    let made_listed = listed_of(&listed, &made["id"]).unwrap();
-    assert_eq!(
-        made_listed["backend_session_id"], "rec-1",
-        "{made_listed:#}"
-    );
+    let stored = of(&rows, &made["id"]).unwrap().backend_session_id;
+    assert_eq!(stored.as_deref(), Some("rec-1"));
     // The session already on the record is as it was.
     assert_eq!(of(&rows, &brought["id"]), of(&rows_before, &brought["id"]));
     assert_eq!(
