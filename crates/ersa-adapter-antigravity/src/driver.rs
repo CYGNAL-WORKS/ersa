@@ -123,13 +123,9 @@ impl Adapter for AntigravityAdapter {
         }
     }
 
-    /// The server takes no title, so no rule is the backend's: one line of
-    /// at most 200 characters, as Claude Code's are.
-    fn title_rules(&self) -> TitleRules {
-        TitleRules {
-            max_chars: 200,
-            one_line: true,
-        }
+    /// The server has no way to rename a session (PROTO-ANTIGRAVITY-ACP-R46).
+    fn title_rules(&self) -> Option<TitleRules> {
+        None
     }
 
     fn image_limits(&self) -> ImageLimits {

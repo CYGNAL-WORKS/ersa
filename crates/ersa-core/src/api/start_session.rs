@@ -202,9 +202,10 @@ async fn plan(core: &Core, caller: &str, input: &Input) -> Result<Plan, String> 
 
     // The title as `session.set_title` takes one, then shorter than
     // Claude Desktop's limit (R05).
-    let rules = core.sessions.title_rules(caller).map_err(gone)?;
-    let title = sessions::checked_title(&input.title, rules)
-        .map_err(|e| format!("The title can't be used: {}.", e.0.message))?;
+    let unusable = |why: String| format!("The title can't be used: {why}.");
+    let rules = core.sessions.title_rules(caller);
+    let rules = rules.map_err(|e| unusable(e.to_string()))?;
+    let title = sessions::checked_title(&input.title, rules).map_err(|e| unusable(e.0.message))?;
     if title.chars().count() >= TITLE_LIMIT {
         return Err(format!(
             "The title must be fewer than {TITLE_LIMIT} characters."

@@ -192,7 +192,7 @@ export function SessionsPage({
                       backends={backends}
                       {...placeOf(s, places)}
                       time={lastActive(s, now)}
-                      actions={tileActions(s, handlers)}
+                      actions={tileActions(s, { ...handlers, backends })}
                       forking={handlers.forking?.[s.id]?.state === "sending"}
                       onOpen={onOpen}
                       force={force?.id === s.id ? force.state : undefined}

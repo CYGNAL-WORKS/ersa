@@ -201,7 +201,7 @@ impl SessionManager {
 
         for (folder, listed) in folders.iter().zip(listings) {
             // A folder that could not be listed says nothing of its sessions.
-            let Some(listed) = listed else {
+            let Ok(listed) = listed else {
                 unfollowed.insert(folder.workspace.id.clone());
                 self.learn_earlier(folder, None).await;
                 continue;

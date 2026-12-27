@@ -1900,6 +1900,15 @@
           },
           "description": "Present while a sign-in Ersa started is under way for the backend on the host; absent otherwise (PROTO-CORE-API-R158)."
         },
+        "cannot": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rename"
+            ]
+          },
+          "description": "What the backend can't do, so the Interface doesn't offer it: rename a session. Absent when it holds nothing (PROTO-CORE-API-R197)."
+        },
         "tested": {
           "type": "object",
           "additionalProperties": false,
@@ -2866,7 +2875,7 @@
         },
         "incomplete": {
           "const": true,
-          "description": "Present when a folder could not be listed: it did not answer in 5 seconds, its listing failed, or its listing for an earlier call is still under way (PROTO-CORE-API-R172). It carries no reason; Core writes each to the diagnostic log."
+          "description": "Present when a folder could not be listed: it did not answer in 5 seconds, its listing failed for more than want of the backend's command, or its listing for an earlier call is still under way (PROTO-CORE-API-R199). It carries no reason; Core writes each to the diagnostic log."
         }
       }
     },

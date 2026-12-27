@@ -172,7 +172,8 @@ impl SessionManager {
         // It was not sent to or deleted meanwhile: admission refuses both
         // while it is marked.
         let handle = self.handle(id)?;
-        let max_chars = adapter.title_rules().max_chars;
+        // A backend that can't rename a session names its fork itself.
+        let rules = adapter.title_rules();
         Ok(Forkable {
             backend_id,
             adapter,
@@ -180,7 +181,8 @@ impl SessionManager {
                 .session()?
                 .title
                 .as_deref()
-                .map(|title| fork_title(title, max_chars)),
+                .zip(rules)
+                .map(|(title, rules)| fork_title(title, rules.max_chars)),
             beginning: Beginning {
                 title: None,
                 record,

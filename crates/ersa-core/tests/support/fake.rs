@@ -448,8 +448,9 @@ pub struct FakeAdapter {
     /// one fake.
     pub name: &'static str,
     /// The titles the backend takes: one line of at most 200 characters,
-    /// as Claude Code's, unless a test says otherwise.
-    pub title_rules: TitleRules,
+    /// as Claude Code's, unless a test says otherwise; `None` for a backend
+    /// that can't rename a session.
+    pub title_rules: Option<TitleRules>,
     /// What each session's record says of its model, effort and permission
     /// mode, by the backend's id for it; none for a session not in it.
     pub recorded_settings: RecordedSettingsMap,
@@ -602,6 +603,8 @@ pub type Earlier = Arc<Mutex<HashMap<String, Vec<String>>>>;
 pub enum FolderListing {
     /// It fails, as a folder that can't be read does.
     Fails,
+    /// It fails as it does while the backend's command is not on the host.
+    NoBackend,
     /// It is read, then held until the test lets go of this gate, as on a
     /// file system that stopped answering.
     Held(Arc<tokio::sync::Mutex<()>>),
@@ -655,10 +658,10 @@ impl FakeAdapter {
             let_go: std::time::Duration::ZERO,
             stop_delay: std::time::Duration::ZERO,
             name: BACKEND,
-            title_rules: TitleRules {
+            title_rules: Some(TitleRules {
                 max_chars: 200,
                 one_line: true,
-            },
+            }),
             recorded_settings: Arc::default(),
             filed: Arc::default(),
             earlier: Arc::default(),
@@ -798,7 +801,7 @@ impl Adapter for FakeAdapter {
         self.name
     }
 
-    fn title_rules(&self) -> TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
         self.title_rules
     }
 
@@ -1206,6 +1209,10 @@ impl Adapter for FakeAdapter {
         let listing = self.folder_listings.lock().unwrap().get(cwd).cloned();
         if let Some(FolderListing::Fails) = listing {
             return Err(AdapterError::Protocol(format!("could not read {cwd}")));
+        }
+        if let Some(FolderListing::NoBackend) = listing {
+            let kind = std::io::ErrorKind::NotFound;
+            return Err(AdapterError::Io(kind.into()));
         }
         let mut listed: Vec<ersa_adapter::ListedRecord> = {
             let records = self.records.lock().unwrap();

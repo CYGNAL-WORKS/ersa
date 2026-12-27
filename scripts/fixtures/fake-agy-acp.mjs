@@ -392,7 +392,11 @@ async function prompt(id, { sessionId, prompt }) {
     // Denied, the turn ends: no second request races the client's stop.
     if (!allowed) return end("end_turn");
   }
-  if (MISBEHAVE === "foreign-permission") await ask("session/request_permission", { sessionId: FOREIGN.sessionId, toolCall: { toolCallId: "elsewhere-1", title: "echo ersa", kind: "execute", status: "pending", rawInput: { CommandLine: "echo ersa" } }, options: PERMISSION_OPTIONS });
+  if (MISBEHAVE === "foreign-permission") {
+    await ask("session/request_permission", { sessionId: FOREIGN.sessionId, toolCall: { toolCallId: "elsewhere-1", title: "echo ersa", kind: "execute", status: "pending", rawInput: { CommandLine: "echo ersa" } }, options: PERMISSION_OPTIONS });
+    // Denied, the turn ends: no second request races the client's stop.
+    return end("end_turn");
+  }
   if (MISBEHAVE === "tool-server-asked") {
     const toolCall = { toolCallId: "lookup-1", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} };
     const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;

@@ -398,7 +398,7 @@ describe("the Resume list", () => {
     expect(notes()).toEqual(["Some sessions may be missing, because Ersa couldn't read every folder."]);
     answer = { sessions: [] };
     await openResume();
-    expect(notes()).toEqual(["No sessions to resume. Sessions you run in Claude Code in one of your projects show here."]);
+    expect(notes()).toEqual(["No sessions to resume. Sessions you run in a backend's own app in one of your projects show here."]);
   });
 });
 
