@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter, Records, Stats};
 use support::{
     Client, LetGo, TestCore, app_log_facts, kind, reached, restarted, start_with_adapters, tempdir,
-    until_behind_the_run, workspace,
+    until_behind_the_run, until_ready, until_titled_at_the_end, workspace,
 };
 
 async fn start_fake(adapter: FakeAdapter) -> (TestCore, Arc<Stats>) {
@@ -673,7 +673,7 @@ async fn a_stopped_session_has_ended_and_can_then_be_removed() {
         .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
         .await;
     // Ready, so the stop reaches the backend rather than cancelling its start.
-    support::until_ready(&core, &id).await;
+    until_ready(&core, &id).await;
 
     let stopped = client.result("session.stop", json!({ "id": id })).await;
     assert_eq!(stopped["state"], "ended");
@@ -1773,20 +1773,8 @@ async fn a_record_read_from_before_a_rename_leaves_the_new_title() {
     client
         .result("session.send", json!({ "id": id, "text": "exit" }))
         .await;
-    client.events_until("session.ended").await;
-    // The record's title, once the read at the run's end has landed.
+    until_titled_at_the_end(&mut client, &id, "hello").await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while support::listed(&mut client, &id)
-        .await
-        .map(|s| s["title"].clone())
-        != Some(json!("hello"))
-    {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the record's title is listed"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 
     // A list reads the record, slowly: it is held once read.
     let held = gate.lock().await;
@@ -1842,20 +1830,8 @@ async fn a_record_read_from_before_an_announced_title_leaves_it() {
         .result("session.send", json!({ "id": id, "text": "hello" }))
         .await;
     client.result("session.stop", json!({ "id": id })).await;
-    client.events_until("session.ended").await;
-    // The record's title, once a list has read it.
+    until_titled_at_the_end(&mut client, &id, "hello").await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while support::listed(&mut client, &id)
-        .await
-        .map(|s| s["title"].clone())
-        != Some(json!("hello"))
-    {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the record's title is listed"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 
     // A list reads the record, slowly: it is held once read.
     let held = gate.lock().await;

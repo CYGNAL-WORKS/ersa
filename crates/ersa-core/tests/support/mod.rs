@@ -321,6 +321,21 @@ pub async fn until_ready(core: &TestCore, id: &str) {
     }
 }
 
+/// Waits for the tile that carries `title`, which Core reads from session
+/// `id`'s record once its run has ended, after the stop's answer. No list may
+/// come before it: a list reads the record too, and then nothing says that
+/// the read at the run's end is over.
+pub async fn until_titled_at_the_end(client: &mut Client, id: &str, title: &str) {
+    let titled = client.notification_where(|n| {
+        n["method"] == "session.tile"
+            && n["params"]["session_id"] == id
+            && n["params"]["title"] == title
+    });
+    tokio::time::timeout(Duration::from_secs(10), titled)
+        .await
+        .expect("a tile with the record's title");
+}
+
 /// Waits until the `type`s of the app log's facts about session `id`, oldest
 /// first, are exactly `expected`, and fails after about 10 s. Core hands
 /// facts to the log's writer thread without waiting for the disk, so a test

@@ -1480,8 +1480,6 @@ impl AdapterSession for FakeSession {
             // The backend names the session anew, with nothing else.
             self.backend(json!({ "t": "named", "session_id": name }));
         } else if let Some(title) = text.strip_prefix("announce ") {
-            // In its record too, as a title taken from a rename is.
-            self.keep(recorded_title(title));
             self.backend(json!({ "t": "title", "title": title }));
             self.backend(json!({ "t": "idle" }));
         } else if let Some(report) = text.strip_prefix("report ") {

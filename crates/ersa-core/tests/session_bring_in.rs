@@ -685,18 +685,19 @@ async fn a_backend_naming_a_new_session_with_a_held_record_is_taken_as_it_names_
         .await;
     // Once the backend has started and named it, the id is stored, then listed.
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    let (rows, listed) = loop {
-        let (rows, listed) = held(&core).await;
+    loop {
+        let (_, listed) = held(&core).await;
         let made_listed = listed_of(&listed, &made["id"]).unwrap();
         if made_listed["backend_session_id"] == "rec-1" {
-            break (rows, listed);
+            break;
         }
         assert!(
             std::time::Instant::now() < deadline,
             "the id the backend named was never listed for the new session: {made_listed:#}"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
-    };
+    }
+    let (rows, listed) = held(&core).await;
     let stored = of(&rows, &made["id"]).unwrap().backend_session_id;
     assert_eq!(stored.as_deref(), Some("rec-1"));
     // The session already on the record is as it was.
