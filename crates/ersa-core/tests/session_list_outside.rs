@@ -246,6 +246,44 @@ async fn every_record_of_a_ready_folder_core_holds_no_session_for_is_offered_in_
     assert_eq!(ids(&outside(&mut client).await), ids(&answer));
 }
 
+/// A backend whose command is not on the host leaves nothing out of the
+/// answer, though it is asked: most people have only some of the backends.
+/// A bring-in from it is still refused as from a folder that was not listed.
+// verifies: PROTO-CORE-API-R199
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backend_that_is_not_on_the_host_makes_the_answer_no_less_whole() {
+    let here = Backend::default();
+    let gone = Backend::default();
+    let adapters = vec![here.adapter(fake::BACKEND), gone.adapter("gone")];
+    let core = start_with_adapters(tempdir(), |_| {}, adapters).await;
+    let mut client = core.client().await;
+    let project = project(&mut client, core.dir.path()).await;
+    let root = workspaces(&mut client, &project["id"]).await.remove(0);
+    here.record("rec-here", "rec-here", &path(&root), &path(&root));
+    let answers = |listing| {
+        let mut folders = gone.folders.lock().unwrap();
+        folders.insert(path(&root), listing);
+    };
+
+    answers(FolderListing::NoBackend);
+    let answer = outside(&mut client).await;
+    assert_eq!(ids(&answer), ["rec-here"], "{answer:#}");
+    assert!(answer.get("incomplete").is_none(), "{answer:#}");
+    assert_eq!(gone.listings_of(&path(&root)).len(), 1);
+    let refused = client
+        .error(
+            "session.bring_in",
+            json!({ "backend": "gone", "backend_session_id": "rec-gone", "workspace_id": root["id"] }),
+        )
+        .await;
+    assert_eq!(refused["data"]["kind"], "permission", "{refused:#}");
+
+    // Any other failure still leaves something out.
+    answers(FolderListing::Fails);
+    let answer = outside(&mut client).await;
+    assert_eq!(answer["incomplete"], true, "{answer:#}");
+}
+
 /// The 5 seconds a folder is given pass on tokio's paused clock: each test
 /// below sets up on real time, then pauses it, so Core's own git calls never
 /// see time jump.
@@ -267,7 +305,7 @@ async fn paused_setup() -> (Backend, TestCore, Client, Vec<Value>) {
     (backend, core, client, workspaces)
 }
 
-// verifies: PROTO-CORE-API-R172
+// verifies: PROTO-CORE-API-R199
 #[tokio::test]
 async fn folders_are_listed_at_once_each_within_5_seconds_and_one_still_listed_is_not_begun_again()
 {

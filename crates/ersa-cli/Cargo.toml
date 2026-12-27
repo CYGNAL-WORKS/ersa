@@ -13,11 +13,10 @@ repository.workspace = true
 name = "ersa-core"
 path = "src/main.rs"
 
-# One feature per adapter: building without one leaves its backend out, and
-# its sessions dormant (ADR 0031). Each is on by default but `antigravity`,
-# which can't run a session yet; issue #1059 turns it on.
+# One feature per adapter, each on by default: building without one leaves
+# its backend out, and its sessions dormant (ADR 0031).
 [features]
-default = ["claude-code"]
+default = ["antigravity", "claude-code"]
 antigravity = ["dep:ersa-adapter-antigravity"]
 claude-code = ["dep:ersa-adapter-claude"]
 

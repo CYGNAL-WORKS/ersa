@@ -742,7 +742,12 @@ mod tests {
         for i in 0..lines {
             log.write(&format!("s-{}", i % 3), "2026-01-02T00:00:00.000Z", &filler);
         }
-        log.flushed().await;
+        // Until the writer has taken them all, however slow the disk:
+        // `flushed` gives up after `FLUSH_WAIT`.
+        let (done, written) = oneshot::channel();
+        let writer = log.writer.as_ref().expect("the log writes to a file");
+        assert!(writer.send(Job::Flush(done)).is_ok(), "the writer runs");
+        written.await.expect("the writer took every fact");
         drop(log);
         assert!(dir.path().join(PREVIOUS_FILE_NAME).exists());
         let (_, facts) = AppLog::open(dir.path()).unwrap();

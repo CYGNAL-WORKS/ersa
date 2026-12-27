@@ -515,11 +515,11 @@ impl Adapter for ClaudeAdapter {
 
     /// One line of at most 200 characters: what the CLI's own session list
     /// shows (PROTO-CLAUDE-CODE-STREAM, Listing).
-    fn title_rules(&self) -> TitleRules {
-        TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
+        Some(TitleRules {
             max_chars: record::MAX_TITLE_CHARS,
             one_line: true,
-        }
+        })
     }
 
     /// A Claude Code recording notes the CLI's version as
@@ -1126,8 +1126,9 @@ impl ClaudeAdapter {
             .clone()
             .or_else(record::default_claude_home)
             .ok_or_else(|| {
-                AdapterError::Io(io::Error::new(
-                    io::ErrorKind::NotFound,
+                // Never `NotFound`, which would say that Claude Code is not
+                // installed (`Adapter::list_records`).
+                AdapterError::Io(io::Error::other(
                     "no home directory to find Claude Code's session records in",
                 ))
             })

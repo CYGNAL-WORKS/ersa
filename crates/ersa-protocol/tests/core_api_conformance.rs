@@ -211,7 +211,7 @@ fn result_examples() -> Vec<(Method, Value)> {
         ),
         (Method::SessionList, to_value(&vec![session()])),
         // Every field, then one with none of those the record may not give,
-        // in an answer saying a folder could not be listed (PROTO-CORE-API-R172).
+        // in an answer saying a folder could not be listed (PROTO-CORE-API-R199).
         (
             Method::SessionListOutside,
             to_value(&OutsideSessions {
@@ -393,6 +393,7 @@ fn result_examples() -> Vec<(Method, Value)> {
                 signing_in: Some(SigningIn {
                     url: Some("https://sign-in.example/start".into()),
                 }),
+                cannot: vec![Cannot::Rename],
                 tested: TestedRange {
                     min: "2.1.302".into(),
                     max: "2.1.316".into(),

@@ -14,7 +14,7 @@ use ersa_protocol::events::{BackendPassthrough, Event};
 use serde_json::{Value, json};
 use support::backend_only::{Backend, ersa_session, listed_times, path, workspaces};
 use support::fake::{self, FolderListing};
-use support::{Client, TestCore, project, start_with_adapters, tempdir};
+use support::{Client, TestCore, project, start_with_adapters, tempdir, until_titled_at_the_end};
 
 /// A Core with the fake backend `backend`, its project, and the project's
 /// root workspace.
@@ -195,9 +195,9 @@ async fn a_running_session_moves_only_once_it_has_stopped() {
     assert_eq!(on_after_list(&core, &mut client, &id).await, from);
 
     client.result("session.stop", json!({ "id": id })).await;
-    client.clear_notifications();
+    // Then nothing is left to tell a window but the move.
+    until_titled_at_the_end(&mut client, &id, "from ersa").await;
     assert_eq!(on_after_list(&core, &mut client, &id).await, "rec-next");
-    // The stop's own tiles may still be on their way; the move's follows.
     let tile = tokio::time::timeout(
         Duration::from_secs(10),
         client.notification_where(|n| {

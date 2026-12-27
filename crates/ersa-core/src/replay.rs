@@ -365,7 +365,7 @@ impl Adapter for Recordless {
         self.0.read_version(stdout)
     }
 
-    fn title_rules(&self) -> ersa_adapter::TitleRules {
+    fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
         self.0.title_rules()
     }
 
@@ -465,7 +465,7 @@ impl Adapter for ReplayAdapter {
         self.inner.read_version(stdout)
     }
 
-    fn title_rules(&self) -> ersa_adapter::TitleRules {
+    fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
         self.inner.title_rules()
     }
 
@@ -561,11 +561,8 @@ mod tests {
         fn backend(&self) -> &str {
             "none"
         }
-        fn title_rules(&self) -> ersa_adapter::TitleRules {
-            ersa_adapter::TitleRules {
-                max_chars: 10,
-                one_line: true,
-            }
+        fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
+            None
         }
         async fn start(
             &self,
@@ -724,7 +721,7 @@ mod tests {
         fn backend(&self) -> &str {
             self.name
         }
-        fn title_rules(&self) -> ersa_adapter::TitleRules {
+        fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
             NoBackend.title_rules()
         }
         fn recording_version(&self, _: &Recording) -> Result<String, String> {
