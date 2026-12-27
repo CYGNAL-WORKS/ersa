@@ -74,10 +74,10 @@ fn the_version_is_the_first_word_the_cli_prints() {
 fn a_title_is_one_line_of_at_most_200_characters() {
     assert_eq!(
         ClaudeAdapter::new().title_rules(),
-        TitleRules {
+        Some(TitleRules {
             max_chars: 200,
             one_line: true
-        }
+        })
     );
 }
 

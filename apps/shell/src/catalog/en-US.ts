@@ -740,7 +740,7 @@ export const enUS = {
     readError: "Ersa can't find sessions to resume.",
     // Some folders could not be read: the list holds what was read (R34).
     incompleteNote: "Some sessions may be missing, because Ersa couldn't read every folder.",
-    noneEmpty: "No sessions to resume. Sessions you run in Claude Code in one of your projects show here.",
+    noneEmpty: "No sessions to resume. Sessions you run in a backend's own app in one of your projects show here.",
     // A choice refused (R35), led by this, with the reason beneath.
     resumeError: "Ersa can't resume this session.",
     // Why, for the refusals Ersa knows; any other is said in Core's own words.

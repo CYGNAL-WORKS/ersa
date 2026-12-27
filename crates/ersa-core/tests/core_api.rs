@@ -180,6 +180,35 @@ async fn backend_list_carries_a_permission_modes_description_as_its_adapter_give
     );
 }
 
+/// A backend that takes no title can't rename a session, and its entry says
+/// so, found on the host or not; one that takes one says nothing.
+// verifies: PROTO-CORE-API-R197
+#[tokio::test(flavor = "multi_thread")]
+async fn backend_list_says_which_backend_cannot_rename_a_session() {
+    let adapters = || {
+        let mut nameless = FakeAdapter::new(1);
+        nameless.name = "nameless";
+        nameless.title_rules = None;
+        let both: Vec<Arc<dyn ersa_adapter::Adapter>> =
+            vec![Arc::new(FakeAdapter::new(1)), Arc::new(nameless)];
+        both
+    };
+    // As each Core detects them: there, and not on the host.
+    let there = start_with_adapters(tempdir(), support::detecting, adapters()).await;
+    let missing = start_with_adapters(tempdir(), |_| {}, adapters()).await;
+    for (core, status) in [(there, "available"), (missing, "missing")] {
+        let mut client = core.client().await;
+        let infos = client
+            .result("backend.list", json!({ "host_id": "local" }))
+            .await;
+        assert_eq!(infos[0]["status"], status, "{infos:#}");
+        assert!(infos[0].get("cannot").is_none(), "{infos:#}");
+        assert_eq!(infos[1]["name"], "nameless");
+        assert_eq!(infos[1]["status"], status, "{infos:#}");
+        assert_eq!(infos[1]["cannot"], json!(["rename"]), "{infos:#}");
+    }
+}
+
 /// `backend.list` on a Core that detects the fake backend for real, with
 /// the fake answering `models` as given.
 async fn listed(answer: ModelsAnswer) -> serde_json::Value {

@@ -106,6 +106,13 @@ export function useTitleDraft({
     }
     if (await onRename?.(next)) close();
   };
+  // The backend turned out to be one that can't rename a session: the title shows again (FLOW-ORGANIZE-SESSIONS-R52).
+  const withdrawn = editing && !onRename;
+  useEffect(() => {
+    if (!withdrawn) return;
+    returnFocus.current = true;
+    setDraft(undefined);
+  }, [withdrawn]);
   // While a rename is still on its way, a second waits for its answer.
   const editable = !!onRename && !disabled && !busy;
   const edit = () => {

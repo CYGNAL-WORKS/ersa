@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type Browser, type Locator, type Page, test as base, chromium, expect } from "@playwright/test";
-import { binaries } from "./paths";
+import { binaries, root } from "./paths";
 import { OWNER_WORD, claudeConfigDir, notCheapest, realClaudeEnv, refusal, removeRecords } from "./real-claude";
 
 /** Which backend CLI Core starts for a session. */
@@ -303,11 +303,22 @@ process.once("exit", () => {
   }
 });
 
+/**
+ * Writes the command `file`, which runs the Antigravity stand-in the adapter's own tests use, its sessions kept in
+ * `home` and never in the owner's folder.
+ */
+function installAntigravity(file: string, home: string) {
+  mkdirSync(home);
+  const standIn = path.join(root, "scripts/fixtures/fake-agy-acp.mjs");
+  writeFileSync(file, `@echo off\r\nset "USERPROFILE=${home}"\r\n"${process.execPath}" "${standIn}" %*\r\n`);
+}
+
 export const test = base.extend<{
   backend: Backend;
   standInAsReal: StandInAsReal | undefined;
   installedLater: boolean;
   signedOut: boolean;
+  antigravity: boolean;
   ersa: Ersa;
 }>({
   backend: ["stand-in", { option: true }],
@@ -317,9 +328,11 @@ export const test = base.extend<{
   installedLater: [false, { option: true }],
   /** With the stand-in: it reports that it is signed out, as a signed-out Claude Code does (FLOW-SIGN-IN). */
   signedOut: [false, { option: true }],
+  /** Core finds a stand-in for Antigravity too; without it Core finds none, installed or not. */
+  antigravity: [false, { option: true }],
 
   ersa: [
-    async ({ backend, standInAsReal, installedLater, signedOut }, use, testInfo) => {
+    async ({ backend, standInAsReal, installedLater, signedOut, antigravity }, use, testInfo) => {
       // The real Claude Code spends the owner's usage, so it runs only on his word: without it the check is skipped,
       // before anything is written or started.
       const given = standInAsReal?.ownerWord;
@@ -350,6 +363,9 @@ export const test = base.extend<{
       // Where Core looks for the stand-in when it is installed later: nothing is there until `installBackend()`.
       const later = path.join(dir, "later", path.basename(bin.standIn));
       const signedOutFile = path.join(dir, "signed-out");
+      // Where Core looks for Antigravity in every check, a real Claude Code's included: never the installed `agy`.
+      const agy = path.join(dir, "agy.cmd");
+      if (antigravity) installAntigravity(agy, path.join(dir, "agy-home"));
       // While this file is there, the stand-in fails to resume a session, once it says `go` (`failResumes()`).
       const failResumeFile = path.join(dir, "fail-resume");
       // The shown windows of `pids` (the Shell's by default), and the monitors, as Windows has them now.
@@ -387,6 +403,7 @@ export const test = base.extend<{
           // Everything of the real backend's environment, the stand-in and its folder in the CLI's and the person's place.
           Object.assign(coreEnv, { ERSA_CLAUDE: bin.standIn, ERSA_STAND_IN_ANSWER: "1", CLAUDE_CONFIG_DIR: standInAsReal.configDir });
         }
+        coreEnv.ERSA_AGY = agy;
         running.push(start(bin.core, ["serve", "--endpoint", label, "--data-dir", path.join(dir, "data")], coreEnv, log("core")));
         await waitFor(() => corePipe(label) !== undefined, "Core to serve its endpoint", running, deadline);
 

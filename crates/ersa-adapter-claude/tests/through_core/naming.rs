@@ -151,7 +151,7 @@ async fn initialize_sent(transport: &FakeTransport) {
 
 // verifies: PROTO-CLAUDE-CODE-STREAM-R35
 // verifies: PROTO-CLAUDE-CODE-STREAM-R36
-// verifies: PROTO-CORE-API-R51
+// verifies: PROTO-CORE-API-R201
 #[tokio::test(flavor = "multi_thread")]
 async fn a_starting_session_is_renamed_once_the_cli_answers_initialize() {
     let stdout = recorded();
