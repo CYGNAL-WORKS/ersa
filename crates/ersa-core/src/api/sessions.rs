@@ -50,7 +50,7 @@ pub(super) async fn list(core: &Core, _: Empty) -> Result<Vec<Session>, ApiError
     Ok(core.sessions.list())
 }
 
-/// The backend-only sessions (FLOW-RESUME-SESSION-R40, PROTO-CORE-API-R172).
+/// The backend-only sessions (FLOW-RESUME-SESSION-R40, PROTO-CORE-API-R199).
 /// A replay server's backend lists no records (`replay::Recordless`), so it
 /// answers none.
 pub(super) async fn list_outside(core: &Core, _: Empty) -> Result<OutsideSessions, ApiError> {
@@ -1045,7 +1045,7 @@ pub(super) fn checked_title(title: &str, rules: TitleRules) -> Result<String, Ap
 }
 
 /// Renames the session in its backend, which keeps the title where its own
-/// tools show it too (ADR 0017, PROTO-CORE-API-R12).
+/// tools show it too (ADR 0017, PROTO-CORE-API-R200).
 pub(super) async fn set_title(core: &Core, params: SetTitleParams) -> Result<Session, ApiError> {
     let title = checked_title(&params.title, core.sessions.title_rules(&params.id)?)?;
     Ok(core
