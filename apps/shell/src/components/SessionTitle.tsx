@@ -72,7 +72,11 @@ export function useTitleDraft({
   useEffect(() => {
     if (draft === undefined && returnFocus.current) {
       returnFocus.current = false;
-      home.current?.focus({ preventScroll: true });
+      const back = home.current;
+      // A header title that can no longer be edited is plain text, which takes focus only once it has a tab index: -1
+      // lets it, off the tab order.
+      if (back && back.tabIndex < 0) back.tabIndex = -1;
+      back?.focus({ preventScroll: true });
     }
   }, [draft, home]);
   // A refusal puts the user back in the field to try again: a Save clicked with the pointer was disabled while
@@ -106,7 +110,7 @@ export function useTitleDraft({
     }
     if (await onRename?.(next)) close();
   };
-  // The backend turned out to be one that can't rename a session: the title shows again (FLOW-ORGANIZE-SESSIONS-R52).
+  // The backend turned out to be one that can't rename a session: the title shows again (FLOW-ORGANIZE-SESSIONS-R53).
   const withdrawn = editing && !onRename;
   useEffect(() => {
     if (!withdrawn) return;
