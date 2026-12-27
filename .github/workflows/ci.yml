@@ -314,6 +314,9 @@ jobs:
       # bash, so a failed build stops the step (PowerShell would go on).
       - name: Shell test
         shell: bash
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           cargo build -p ersa-cli --locked
           node scripts/test-rust.mjs -p ersa-shell --locked
@@ -348,7 +351,13 @@ jobs:
           node-version: 22
 
       # Each part builds every test binary and runs its share of them.
+      # The tests make thousands of files in the temp folder. Windows' own is
+      # on the runner's system drive; the runner's is on the faster drive the
+      # checkout is on, which about halves the tests' time.
       - name: Test
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: node scripts/test-rust.mjs --part ${{ matrix.part }} --locked
 
   # Passes when every Windows job passed, or when nothing Rust changed. It
