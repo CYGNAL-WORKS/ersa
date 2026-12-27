@@ -673,7 +673,7 @@ async fn a_stopped_session_has_ended_and_can_then_be_removed() {
         .result("session.subscribe", json!({ "id": id, "from_seq": 0 }))
         .await;
     // Ready, so the stop reaches the backend rather than cancelling its start.
-    client.events_until("session.started").await;
+    support::until_ready(&core, &id).await;
 
     let stopped = client.result("session.stop", json!({ "id": id })).await;
     assert_eq!(stopped["state"], "ended");

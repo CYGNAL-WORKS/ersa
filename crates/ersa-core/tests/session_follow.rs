@@ -195,9 +195,19 @@ async fn a_running_session_moves_only_once_it_has_stopped() {
     assert_eq!(on_after_list(&core, &mut client, &id).await, from);
 
     client.result("session.stop", json!({ "id": id })).await;
-    client.clear_notifications();
+    // Core reads the record's title after the stop's answer, and a tile
+    // carries it: then nothing is left to tell a window but the move.
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        client.notification_where(|n| {
+            n["method"] == "session.tile"
+                && n["params"]["session_id"] == id.as_str()
+                && n["params"]["title"] == "from ersa"
+        }),
+    )
+    .await
+    .expect("a tile with the record's title");
     assert_eq!(on_after_list(&core, &mut client, &id).await, "rec-next");
-    // The stop's own tiles may still be on their way; the move's follows.
     let tile = tokio::time::timeout(
         Duration::from_secs(10),
         client.notification_where(|n| {
