@@ -8,13 +8,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { ENV_REMOVED, ENV_SET, OWNER_WORD, REFUSAL, cliVersion, commandFor, namedClaude, ownerWordRefusal, recordingRun, runCommand, scratchEnv } from "./claude-invocation.mjs";
+import { removeFolder } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const FAKE = join(HERE, "fixtures", "fake-claude-session.mjs");
@@ -52,7 +54,7 @@ async function play(text, { allowTools = false, pair } = {}) {
     const fakeLog = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
     return { run, cli, got, fakeLog };
   } finally {
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    removeFolder(root);
   }
 }
 
@@ -153,7 +155,7 @@ test("ends a CLI that does not exit after its stdin closes, with what it started
     assert.ok(await until(() => !alive(pid), 10_000), "a process the CLI started outlived it");
   } finally {
     if (pid && alive(pid)) process.kill(pid, "SIGKILL");
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    removeFolder(root);
   }
 });
 
@@ -191,7 +193,7 @@ test("a recorder that exits leaves no CLI running and no scratch folder, and no 
     assert.deepEqual(readdirSync(temp), []);
   } finally {
     if (pid && alive(pid)) process.kill(pid, "SIGKILL");
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    removeFolder(root);
   }
 });
 
@@ -212,6 +214,15 @@ test("the scratch environment drops what Ersa removes and what the recorder name
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
   }
+});
+
+test("a folder an ending process still holds is removed once it lets go", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ersa-invocation-test-"));
+  // On Windows a process holds the folder it runs in.
+  const holds = spawn(process.execPath, ["-e", "process.stdout.write('here'); setTimeout(() => {}, 300)"], { cwd: root, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  await once(holds.stdout, "data");
+  removeFolder(root);
+  assert.ok(!existsSync(root));
 });
 
 test("no recorder keeps its own copy of the driver: every CLI start, tree stop, exit cleanup and scratch folder is the shared one", () => {
@@ -279,7 +290,7 @@ test("the driver's own starts refuse the installed CLI without the owner's word,
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
-    rmSync(temp, { recursive: true, force: true });
+    removeFolder(temp);
   }
 });
 
@@ -302,7 +313,7 @@ test("the owner's word never reaches the CLI or what it starts", async () => {
   } finally {
     if (saved === undefined) delete process.env[OWNER_WORD];
     else process.env[OWNER_WORD] = saved;
-    rmSync(root, { recursive: true, force: true });
+    removeFolder(root);
   }
 });
 
@@ -358,7 +369,7 @@ test("with no stand-in named and no word given, each recorder refuses before it 
         assert.deepEqual(readdirSync(temp), [], what);
         assert.ok(!existsSync(out), what);
       } finally {
-        rmSync(root, { recursive: true, force: true });
+        removeFolder(root);
       }
     }
   }
