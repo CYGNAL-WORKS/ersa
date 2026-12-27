@@ -328,7 +328,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 40
     strategy:
-      # A part that fails leaves the other running, so one run shows every
+      # A part that fails leaves the others running, so one run shows every
       # failing test.
       fail-fast: false
       matrix:
