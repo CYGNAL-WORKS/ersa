@@ -3,15 +3,16 @@
 // Run: node --test scripts/check.test.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { runBounded } from "./check.mjs";
+import { removeFolder } from "./recorder-process.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "ersa-check-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => removeFolder(dir));
 
 // Checks that never end. `hangs.cjs` starts a process of its own, the way a
 // test run does. Each records its pids under another name and renames the
