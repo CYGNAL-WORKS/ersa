@@ -8,6 +8,7 @@ test.use({ installedLater: true });
 
 test("a backend installed while Ersa is open is offered once the window comes back", async ({ ersa }) => {
   const { page } = ersa;
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const screen = page.getByRole("region", { name: "New session" });
   // The line a person reads: as one message crossfades over another, the one leaving is hidden from assistive
   // technology until it has gone (DESIGN.md, Motion: Crossfade and Exit).
@@ -20,6 +21,7 @@ test("a backend installed while Ersa is open is offered once the window comes ba
   await backendChip.click();
   await expect(page.getByRole("option", { name: /Claude Code/ })).toContainText("Not found");
   await expect(page.getByRole("option", { name: /Antigravity/ })).toContainText("Not found");
+  await expect(screen.locator(".composer-status-line")).toHaveCount(1);
   await ersa.shot("cant-find-a-backend");
   await page.keyboard.press("Escape");
 

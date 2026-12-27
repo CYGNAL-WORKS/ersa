@@ -1,11 +1,16 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { addProject, expect, test } from "./harness";
 
 // A session of each backend side by side in the running app (#1059; FLOW-ORGANIZE-SESSIONS-R52), against a real Core
 // and a stand-in for each CLI: both start and answer, and only the one whose backend can rename a session offers it,
 // in its tile's menu and in the header.
 test.use({ antigravity: true });
+
+/** Until no transition runs, so a screenshot shows no menu part-way; a spinner never ends, so it isn't waited for. */
+const settled = (page: Page) =>
+  expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => "transitionProperty" in a).length)).toBe(0);
 
 test("a session of each backend runs side by side, and only Claude Code's offers Rename", async ({ ersa }) => {
   const { page } = ersa;
@@ -16,7 +21,9 @@ test("a session of each backend runs side by side, and only Claude Code's offers
   const words = page.getByRole("textbox", { name: "Message" });
   const chip = screen.getByRole("button", { name: /^Backend:/ });
   const tiles = rail.locator("[data-session-id]");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await addProject(ersa, folder);
+  await expect(screen.getByText("Adding the project…")).toHaveCount(0);
 
   // Claude Code is offered first, and is the one a new session starts with.
   await expect(chip).toHaveAccessibleName("Backend: Claude Code", { timeout: 60_000 });
@@ -25,6 +32,7 @@ test("a session of each backend runs side by side, and only Claude Code's offers
   await expect(offered).toHaveCount(2);
   await expect(offered.nth(0)).toContainText("Claude Code");
   await expect(offered.nth(1)).toContainText("Antigravity");
+  await settled(page);
   await ersa.shot("both-backends");
   await page.keyboard.press("Escape");
   await words.fill("Sketch the release notes");
@@ -56,6 +64,7 @@ test("a session of each backend runs side by side, and only Claude Code's offers
   };
   const without = await menuOf(antigravity);
   await expect(without.getByRole("menuitem", { name: /^Rename/ })).toHaveCount(0);
+  await settled(page);
   await ersa.shot("antigravity-no-rename");
   await page.keyboard.press("Escape");
 
@@ -64,5 +73,6 @@ test("a session of each backend runs side by side, and only Claude Code's offers
   await expect(title).toHaveAttribute("tabindex", "0", { timeout: 30_000 });
   const withRename = await menuOf(claudeTile);
   await expect(withRename.getByRole("menuitem", { name: /^Rename/ })).toBeVisible();
+  await settled(page);
   await ersa.shot("claude-code-rename");
 });
