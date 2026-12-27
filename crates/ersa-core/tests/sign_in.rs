@@ -36,7 +36,7 @@ impl Adapter for NoSignIn {
     fn backend(&self) -> &str {
         self.0.backend()
     }
-    fn title_rules(&self) -> TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
         self.0.title_rules()
     }
     async fn start(

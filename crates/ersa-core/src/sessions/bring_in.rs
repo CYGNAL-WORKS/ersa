@@ -78,7 +78,7 @@ impl SessionManager {
         // bring-in is still under way.
         let listed =
             list_folders(std::slice::from_ref(&folder), &self.backend_only_in_flight).await;
-        let Some(Some(listed)) = listed.into_iter().next() else {
+        let Some(Ok(listed)) = listed.into_iter().next() else {
             return Err(unlisted(
                 &workspace,
                 "it did not answer in time, its listing failed, or it is still being listed",

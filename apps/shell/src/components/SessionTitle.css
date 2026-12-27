@@ -27,7 +27,7 @@
   cursor: text;
 }
 
-.session-heading[data-editable]:focus-visible,
+.session-heading:focus-visible,
 .session-heading[data-force="focus"] {
   outline: none;
   border-color: var(--color-accent);

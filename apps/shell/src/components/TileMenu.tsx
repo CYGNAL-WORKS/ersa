@@ -7,8 +7,10 @@ import { deleteUnavailable } from "../session/deletion";
 import { forkUnavailable } from "../session/fork";
 import type { Sending } from "../session/follow";
 import { type Moving, type SectionsView, sectionsUnavailable } from "../session/sections";
+import { canRename } from "../session/tile";
 import { IconButton } from "./Icon";
 import { Menu, type MenuClose, type MenuEntry, type MenuPlace } from "./Menu";
+import type { Backends } from "./SessionTile";
 import { useTitleDraft } from "./SessionTitle";
 
 /** Renaming a session on its tile or row (FLOW-ORGANIZE-SESSIONS, step 2). */
@@ -81,8 +83,9 @@ interface TileItem {
   unavailable?: string;
 }
 
-/** What a session's menu can do. The menu is there only with `rename`. */
+/** What a session's menu can do. The menu is there while it has an item beside Copy session ID. */
 export interface TileActions {
+  /** Absent for a session whose backend can't rename one: no Rename, and F2 does nothing (FLOW-ORGANIZE-SESSIONS-R52). */
   rename?: TileRename;
   pin?: TilePin;
   mark?: TileMark;
@@ -97,6 +100,8 @@ export interface TileActions {
 
 /** What the window does for a session's menu, and how those changes stand, by session id. */
 export interface TileHandlers {
+  /** Each host's backends, which say whether they can rename a session. */
+  backends?: Backends;
   /** Renames a session through its backend; resolves true once Core has (FLOW-ORGANIZE-SESSIONS-R02). */
   onRename?: (id: string, title: string) => Promise<boolean>;
   /** Renames on their way, and why the last was refused. */
@@ -145,12 +150,15 @@ export function tileActions(s: Session, h: TileHandlers): TileActions {
   return {
     // Unavailable only while Ersa can't reach Core. A session its backend has not named yet, such as one still
     // starting, is refused by Core, and the field says why.
-    rename: onRename && {
-      onSave: (title) => onRename(s.id, title),
-      renaming: h.renaming?.[s.id],
-      onReset: () => h.onRenameReset?.(s.id),
-      unavailable: offlineReason,
-    },
+    rename:
+      onRename && canRename(s, h.backends)
+        ? {
+            onSave: (title) => onRename(s.id, title),
+            renaming: h.renaming?.[s.id],
+            onReset: () => h.onRenameReset?.(s.id),
+            unavailable: offlineReason,
+          }
+        : undefined,
     pin: onPin && {
       pinned: s.pinned,
       onChoose: () => onPin(s.id, !s.pinned),
@@ -272,10 +280,9 @@ export function useTileMenu({
     unavailable: remove.unavailable,
     onChoose: remove.onAsk,
   };
-  const entries: MenuEntry[] = !rename
-    ? []
-    : // A session being deleted, or whose deletion failed, holds Delete… alone (LAY-SHELL, Being deleted).
-      beingDeleted && deleteItem
+  const entries: MenuEntry[] =
+    // A session being deleted, or whose deletion failed, holds Delete… alone (LAY-SHELL, Being deleted).
+    beingDeleted && deleteItem
       ? [deleteItem]
       : [
           ...(pin
@@ -298,13 +305,17 @@ export function useTileMenu({
                 },
               ]
             : []),
-          {
-            kind: "item",
-            label: t("rail.tile.renameButton"),
-            keyHint: t("rail.tile.renameKey"),
-            unavailable: rename.unavailable,
-            onChoose: edit,
-          },
+          ...(rename
+            ? [
+                {
+                  kind: "item" as const,
+                  label: t("rail.tile.renameButton"),
+                  keyHint: t("rail.tile.renameKey"),
+                  unavailable: rename.unavailable,
+                  onChoose: edit,
+                },
+              ]
+            : []),
           ...(fork
             ? [plainItem(t("rail.tile.forkButton"), fork)]
             : []),
@@ -328,9 +339,13 @@ export function useTileMenu({
           ...(deleteItem ? [{ kind: "rule" } as const, deleteItem] : []),
         ];
 
+  // Copy session ID asks nothing of the window, so alone it is no reason for a menu: a tile drawn with no handlers,
+  // as in the gallery, has none.
+  const hasMenu = !!(rename || pin || mark || fork || move || detach || archive || remove);
+
   const rootHandlers = {
     onContextMenu: (event: MouseEvent) => {
-      if (!rename) return;
+      if (!hasMenu) return;
       // A right-click opens the menu at the pointer. The context-menu key and Shift+F10 may send this event too,
       // after their own keydown has opened the menu at the tile: that one stays.
       event.preventDefault();
@@ -339,8 +354,8 @@ export function useTileMenu({
       );
     },
     onKeyDown: (event: KeyboardEvent) => {
-      if (!rename) return;
-      if (event.key === "F2" && !beingDeleted) {
+      if (!hasMenu) return;
+      if (event.key === "F2" && rename && !beingDeleted) {
         event.preventDefault();
         edit();
       } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
@@ -357,7 +372,7 @@ export function useTileMenu({
   const label = t("rail.tile.moreLabel", { title });
   const moreAndMenu: ReactNode = (
     <>
-      {rename && !editing && (
+      {hasMenu && !editing && (
         <IconButton
           ref={more}
           className="session-more"
@@ -374,7 +389,7 @@ export function useTileMenu({
           }
         />
       )}
-      {rename && (
+      {hasMenu && (
         <Menu
           label={label}
           entries={entries}
