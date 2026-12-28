@@ -4,12 +4,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { prepareCheckout, verifyAtMain } from "./daily-build.mjs";
+import { build, prepareCheckout, verifyAtMain } from "./daily-build.mjs";
+import { installFolder } from "./install-packages.mjs";
 import { sealGit } from "./test-support.mjs";
 
 // The tests' git and the script's git read none of the configuration of whoever runs them.
@@ -102,4 +103,27 @@ test("run from another clone, a checkout made by the first one still moves to th
   prepareCheckout(second, checkout);
   assert.equal(git(checkout, "rev-parse", "HEAD"), git(origin, "rev-parse", "main"));
   assert.doesNotThrow(() => verifyAtMain(checkout));
+});
+
+// The daily build and the sessions' offline install must run one pnpm version, so both start it where it is pinned.
+test("installs packages from the folder that pins pnpm", () => {
+  const root = mkdtempSync(join(tmpdir(), "daily-build-test-"));
+  roots.push(root);
+  const [bin, checkout, log] = [join(root, "bin"), join(root, "checkout"), join(root, "pnpm.log")];
+  mkdirSync(bin);
+  mkdirSync(installFolder(checkout), { recursive: true });
+  // A stand-in pnpm that records where and how it was started, then fails, so the build stops there.
+  writeFileSync(join(bin, "pnpm"), `#!/bin/sh\necho "$PWD" > "${log}"\necho "$@" >> "${log}"\nexit 1\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "pnpm.cmd"), `@cd > "${log}"\r\n@echo %*>> "${log}"\r\n@exit /b 1\r\n`);
+  const path = process.env.PATH;
+  // Nothing else is on the PATH: no real pnpm or cargo can start.
+  process.env.PATH = bin;
+  try {
+    assert.throws(() => build(checkout), /pnpm install --frozen-lockfile failed \(exit 1\)/);
+  } finally {
+    process.env.PATH = path;
+  }
+  const [cwd, args] = readFileSync(log, "utf8").split(/\r?\n/);
+  assert.equal(realpathSync.native(cwd), realpathSync.native(installFolder(checkout)));
+  assert.equal(args.trim(), "install --frozen-lockfile");
 });
