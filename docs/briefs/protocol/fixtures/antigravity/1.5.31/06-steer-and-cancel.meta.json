@@ -1,0 +1,85 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "steer-and-cancel",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Count from 1 to 40, one number per line, with a short word after each number.",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "update": "agent_message_chunk"
+    },
+    {
+      "step": "prompt",
+      "text": "Stop counting now and reply with only the word done.",
+      "wait": false
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo cancelled` and tell me what it printed.",
+      "answer": "none",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "request": "session/request_permission"
+    },
+    {
+      "step": "cancel"
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Count from 1 to 40, one number per line, with a short word after each number.",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "update": "agent_message_chunk"
+    },
+    {
+      "step": "cancel"
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

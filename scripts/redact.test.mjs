@@ -374,7 +374,20 @@ test("guard: a path cut after the users folder passes only when the next line go
 // A finding names the file, the line and the kind of detail, never the value:
 // the guard's output reaches CI's public log.
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
-const USED_RE = /"used"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+// Goldens and replays carry a window's share as Ersa projects it, `used`. A
+// `used` followed by `size` is a session's context count in tokens, as an
+// Agent Client Protocol server reports it: not a share of the login's usage.
+const USED_RE = /"used"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?![\d.eE])(?!\s*,\s*"size"\s*:)/g;
+const usedShares = (text) => [...text.matchAll(USED_RE)].filter((m) => Number(m[1]) !== PLACEHOLDER_USAGE);
+
+test("guard: a used followed by size is a session's context count, and every other used is a share", () => {
+  assert.equal(usedShares('{"sessionUpdate":"usage_update","used":15234,"size":1048576}').length, 0);
+  assert.equal(usedShares('{"used":0,"size":1000000,"_meta":{}}').length, 0);
+  assert.equal(usedShares('{"used":0.37,"resets_at":"2026-01-01T00:00:00Z"}').length, 1, "a share as recorded");
+  assert.equal(usedShares('{"used":0.5,"resets_at":"2026-01-01T00:00:00Z"}').length, 0, "the placeholder");
+  assert.equal(usedShares('{"used":15234}').length, 1, "no size beside it");
+  assert.equal(usedShares('{"size":1048576,"used":15234}').length, 1, "only the order a server sends is let through");
+});
 
 test("guard: no recording or golden carries a real email, home path, path on the owner's disk, account detail, token, key or code", () => {
   const found = [];
@@ -392,8 +405,7 @@ test("guard: no recording or golden carries a real email, home path, path on the
     }
     for (const { line, field } of accountDetails(text)) found.push(`${file}:${line}: ${field} as recorded`);
     for (const { line, kind } of secretsIn(text)) found.push(`${file}:${line}: ${kind}`);
-    // Goldens and replays carry a window's share as Ersa projects it, `used`.
-    for (const m of text.matchAll(USED_RE)) if (Number(m[1]) !== PLACEHOLDER_USAGE) at(m, "a usage window's share (used) as recorded");
+    for (const m of usedShares(text)) at(m, "a usage window's share (used) as recorded");
   }
   assert.deepEqual(found, []);
 });

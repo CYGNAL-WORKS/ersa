@@ -1,0 +1,31 @@
+Claude Desktop's Code tab while a new session starts from its first message, read 2026-12-15 from the installed app's program files, version 19.9903.1.0 (Windows).
+Read from the interface archive (ion-dist.asar) only. Nothing was run or observed in the app: it was not started, no debugger was attached, and none of its data folders or settings were read. The code is minified, so names below are the app's own field and string names where they survived, and the behavior is restated in plain words; this is not the code's text. Each statement is marked [read] when it was read from the code, or [inferred] when it is a conclusion drawn from what was read.
+
+1. Where the first message goes
+  [read] The request that starts a local session carries the first message itself, with its id, beside the folder, title, worktree choice and tools.
+  [read] The transcript keeps rows it has not yet had confirmed apart from confirmed ones ("optimistic" and "provisional" rows), places a sent prompt among them before the backend has it, and has a step that echoes a pending message into the transcript.
+  [inferred] So the first message shows in the transcript as soon as it is sent, before the session has started, and the composer does not hold it while the start runs.
+
+2. What shows while the session starts
+  [read] The transcript's list of rows has a loader row, placed after the last message, beside rows for the user's messages, the agent's, an init row and a pool row. While a session starts, the loader row is given a label, the "spawn label", and an optional detail and action.
+  [read] The label is one line that changes as the start moves on; the start is not drawn as a list of steps. Its words, by step:
+    - Creating worktree…
+    - Running your WorktreeCreate hook…
+    - Getting the latest changes…
+    - Fast-forwarding branch…
+    - Adding worktree…
+    - Setting up a clean copy to work in… (large folders may take a while)
+    - Setting up plugins…
+    - Downloading Claude Code…
+    - Starting session… (once the worktree is made, or when no step is known)
+  [read] For a remote host the same line says Connecting to {host}…, Setting up Claude Code on {host}…, Configuring machine…, Starting Claude Code… and Still connecting to {host}, retrying…, and a step that waits on the person says what it waits for ("Waiting for you: …").
+  [read] The steps reach the interface from the app's main process as an initialization status event that names the step and may carry a message of its own.
+  [read] One wait for a slow start draws a spinner with "Starting Claude's workspace…" and the seconds gone by beside it.
+  [read] Pairs such as "Starting session" and "Started session", "Asking which branch to use" and "Asked which branch to use" are the running and done labels of the app's own tools when a session calls them. They are not shown for a start the person made.
+
+3. When the start goes wrong
+  [read] The loader row's label can carry an action, such as Retry now or Restart now for a host that dropped, and a start refused for want of a folder opens the folder picker and keeps the words typed.
+  [read] The composer has a step that puts held text back in the box when a send does not go ("restage").
+  [inferred] So a start that fails before the session exists gives the message back to the composer.
+
+Not observed: whether the first message's row fades or moves in, how the loader row is drawn beyond a spinner and a label, what the composer's own line says during the start, whether the person can type in the box during it, and anything about the app's behavior that only running it would show.

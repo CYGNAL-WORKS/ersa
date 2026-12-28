@@ -11,6 +11,7 @@
 // `answerMcp(message, context)` takes one JSON-RPC message the client sent
 // and returns the JSON-RPC answer, or a promise of it for the slow tool.
 
+import { appendFileSync, constants, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,7 +34,9 @@ const ok = (id, result) => ({ jsonrpc: "2.0", id, result });
 
 // `context`: `picture`, the PNG bytes; `delayFor()`, the next slow call's
 // delay in ms; `wait(ms)`, a promise that resolves after that long (the
-// recorder's, so it can drop a call the CLI cancels).
+// recorder's, so it can drop a call the CLI cancels); `alwaysLoad`, when the
+// Antigravity recorder starts it, so each listed tool asks agy to load it at
+// once rather than on demand.
 export function answerMcp(message, context) {
   // A notification has no id; the Agent SDK answers one with an empty
   // result, and the CLI's own schema says the same ("a response with an empty
@@ -45,7 +48,7 @@ export function answerMcp(message, context) {
     return ok(id, { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: MCP_SERVER, version: "0.0.0" } });
   }
   if (method === "ping") return ok(id, {});
-  if (method === "tools/list") return ok(id, { tools: MCP_TOOLS });
+  if (method === "tools/list") return ok(id, { tools: context.alwaysLoad ? MCP_TOOLS.map((tool) => ({ ...tool, _meta: { "antigravity/alwaysLoad": true } })) : MCP_TOOLS });
   if (method === "tools/call") {
     const text = (t) => [{ type: "text", text: t }];
     switch (params?.name) {
@@ -69,10 +72,35 @@ export function answerMcp(message, context) {
 }
 
 // Run as a script: the same tools over stdio, newline-delimited JSON-RPC (MCP's
-// stdio transport), with the recordings' small picture and no delay.
+// stdio transport), with the recordings' small picture. `--always-load` sets
+// `alwaysLoad`; `--slow-ms <n>` is the slow tool's delay (none without it).
+// `--notes <file>` appends what the server saw to that file, a JSON object a
+// line, each with its time and process: its start, with the names of the
+// variables it was given and the value of GIVEN alone; each message's method
+// and id, and the request a cancel names; each answer's id; and its end, when
+// its input closes. A server that was killed notes no end. It answers a
+// canceled call all the same, so a recording shows what a late answer does.
+// Once the file is gone the server ends, whoever still holds its input: so a
+// recorder that removes it leaves none running, with no process to look for by
+// an id the system may have given to another since.
 export const MCP_CANNED = fileURLToPath(import.meta.url);
+// The one variable whose value the notes hold: the recording's own.
+export const GIVEN = "ERSA_RECORDER_GAVE";
 if (process.argv[1] && resolve(process.argv[1]) === MCP_CANNED) {
-  const context = { picture: PICTURE, delayFor: () => 0, wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
+  const option = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined);
+  const notes = option("--notes");
+  const note = (entry, flag = constants.O_WRONLY | constants.O_APPEND) => {
+    if (!notes) return;
+    try {
+      appendFileSync(notes, JSON.stringify({ at: Date.now(), pid: process.pid, ...entry }) + "\n", { flag });
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      process.exit(0);
+    }
+  };
+  const context = { picture: PICTURE, alwaysLoad: process.argv.includes("--always-load"), delayFor: () => Number(option("--slow-ms") ?? 0), wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
+  note({ started: { variables: Object.keys(process.env).sort(), given: process.env[GIVEN] ?? null } }, "a");
+  if (notes) setInterval(() => existsSync(notes) || process.exit(0), 250).unref();
   let buffer = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (text) => {
@@ -88,10 +116,18 @@ if (process.argv[1] && resolve(process.argv[1]) === MCP_CANNED) {
       } catch {
         continue;
       }
+      const { id, method, params } = message ?? {};
+      note({ method, id, ...(params?.requestId !== undefined && { request: params.requestId }) });
       // A notification gets no answer over stdio.
-      if (message?.id === undefined || message?.id === null) continue;
-      Promise.resolve(answerMcp(message, context)).then((answer) => process.stdout.write(JSON.stringify(answer) + "\n"));
+      if (id === undefined || id === null) continue;
+      Promise.resolve(answerMcp(message, context)).then((answer) => {
+        process.stdout.write(JSON.stringify(answer) + "\n");
+        note({ answered: id });
+      });
     }
   });
-  process.stdin.on("end", () => process.exit(0));
+  process.stdin.on("end", () => {
+    note({ ended: "its input closed" });
+    process.exit(0);
+  });
 }

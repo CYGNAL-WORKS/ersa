@@ -268,7 +268,7 @@ describe("the sign-in note on the new-session screen", () => {
 
   // verifies: FLOW-SIGN-IN-R21
   // verifies: FLOW-SIGN-IN-R22
-  // verifies: FLOW-NEW-SESSION-R57
+  // verifies: FLOW-NEW-SESSION-R61
   it("switches the sign-in note between signed-out backends when none can run", async () => {
     const copilot = { ...claudeCode("signed_out"), name: "copilot", label: "GitHub Copilot" };
     const core = fakeCore([copilot, claudeCode("signed_out")]);

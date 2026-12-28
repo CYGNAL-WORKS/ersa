@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { claudeConfigDir, encodeCwd } from "./real-claude";
 
 // Resume in the running window with real Claude Code (#321; FLOW-RESUME-SESSION-R01, R02, R08): a session stopped by
@@ -13,12 +13,7 @@ test("a session stopped by quitting Ersa continues in the same record when writt
   mkdirSync(folder);
 
   let page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Rail" }).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Reply with only the word one.");

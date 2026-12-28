@@ -239,12 +239,12 @@ describe("the new-session screen", () => {
     expect(html).toMatch(/<textarea[^>]*disabled/);
   });
 
-  // verifies: FLOW-NEW-SESSION-R57
+  // verifies: FLOW-NEW-SESSION-R61
   it("names the backend the session will start with when the host has one backend", () => {
     expect(chips(render({}))).toContain("Backend: Claude Code");
   });
 
-  // verifies: FLOW-NEW-SESSION-R57
+  // verifies: FLOW-NEW-SESSION-R61
   it("shows the backend as its icon alone at the leading edge of the line above the box, not in the row", () => {
     const html = render({});
     // The button, then the status line, in the line above the box; tooltipped by the backend's label.

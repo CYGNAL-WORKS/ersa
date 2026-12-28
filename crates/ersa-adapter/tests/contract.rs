@@ -35,11 +35,11 @@ impl Adapter for EchoAdapter {
         "echo"
     }
 
-    fn title_rules(&self) -> TitleRules {
-        TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
+        Some(TitleRules {
             max_chars: 80,
             one_line: true,
-        }
+        })
     }
 
     async fn start(

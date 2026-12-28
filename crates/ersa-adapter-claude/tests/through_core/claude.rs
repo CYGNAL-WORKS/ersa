@@ -75,7 +75,7 @@ impl Adapter for OnTransport {
         self.adapter.tested_versions()
     }
 
-    fn title_rules(&self) -> ersa_adapter::TitleRules {
+    fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
         self.adapter.title_rules()
     }
 
@@ -92,9 +92,10 @@ impl Adapter for OnTransport {
         transport: Arc<dyn Transport>,
         cwd: &str,
         backend_session_id: &str,
+        project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
         self.adapter
-            .read_record(transport, cwd, backend_session_id)
+            .read_record(transport, cwd, backend_session_id, project_trusted)
             .await
     }
 

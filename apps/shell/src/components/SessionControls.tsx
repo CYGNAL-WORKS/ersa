@@ -188,7 +188,7 @@ function WorktreeCheckbox({ checked, onChange, disabled, force }: { checked: boo
  * The backend button (docs/design/COMPOSER.md, The session controls): the backend's icon alone, as a rail tile shows
  * it, at the leading edge of the line above the composer's box, apart from the session controls' row. It shows
  * whenever the host's backends are listed, with one backend as with several, named by the backend's label
- * (FLOW-NEW-SESSION-R57), and lists a missing backend with its status (FLOW-NEW-SESSION-R07). With none chosen it
+ * (FLOW-NEW-SESSION-R61), and lists a missing backend with its status (FLOW-NEW-SESSION-R07). With none chosen it
  * shows the danger glyph, named No backend, or Detection failed when the host could not list them (R11). While they
  * are detected its place is kept empty, so the status line beside it does not shift when the listing comes. Under a
  * session it is there from the start, showing the session's backend by the label it is given, which is its id until a

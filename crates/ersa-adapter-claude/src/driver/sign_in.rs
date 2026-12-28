@@ -118,7 +118,9 @@ async fn ask_for_the_page(
             AdapterError::NotRunning | AdapterError::Io(_) => could_not(QUIT_EARLY),
             // The time ran out, the one other way a request fails before
             // an answer.
-            AdapterError::Protocol(_) | AdapterError::UnknownRequest(_) => could_not(NO_ANSWER),
+            AdapterError::Protocol(_)
+            | AdapterError::NotStarted(_)
+            | AdapterError::UnknownRequest(_) => could_not(NO_ANSWER),
         })?;
     if answer["subtype"] != "success" {
         // The backend refused, in its own words, unchanged (R91). Words that

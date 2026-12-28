@@ -587,7 +587,13 @@ impl SessionManager {
     /// (PROTO-CORE-API-R70).
     pub fn title_rules(&self, id: &str) -> Result<TitleRules, SessionError> {
         let handle = self.handle(id)?;
-        Ok(self.adapter_of(&handle.backend)?.title_rules())
+        let adapter = self.adapter_of(&handle.backend)?;
+        adapter.title_rules().ok_or_else(|| {
+            SessionError::InvalidState(format!(
+                "the {} backend can't rename a session",
+                adapter.backend()
+            ))
+        })
     }
 
     /// Receives `session.tile` notifications from now on, the latest per
@@ -1021,7 +1027,7 @@ impl SessionManager {
         lock(&handle.hub).subscribers.clear();
     }
 
-    /// Renames the session in its backend (PROTO-CORE-API-R12): through the
+    /// Renames the session in its backend (PROTO-CORE-API-R200): through the
     /// running backend when Core has it live, else in the backend's session
     /// record on the session's host, reached by `transport_for`. The title
     /// is then the backend's, so Core shows it without reading the record
@@ -1064,7 +1070,7 @@ impl SessionManager {
             // A session still starting takes the rename once its backend is
             // ready, which for Claude Code is once the CLI has answered
             // `initialize` (PROTO-CLAUDE-CODE-STREAM-R36,
-            // PROTO-CORE-API-R51): its id was chosen and stored before it
+            // PROTO-CORE-API-R201): its id was chosen and stored before it
             // started, so there is a session to name already.
             let session = live.wait_ready().await?;
             // Read once ready and its start's lines are projected: a
@@ -1752,11 +1758,11 @@ mod tests {
         fn backend(&self) -> &str {
             "gated"
         }
-        fn title_rules(&self) -> ersa_adapter::TitleRules {
-            ersa_adapter::TitleRules {
+        fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
+            Some(ersa_adapter::TitleRules {
                 max_chars: 10,
                 one_line: true,
-            }
+            })
         }
         async fn start(
             &self,
@@ -1774,6 +1780,7 @@ mod tests {
             _transport: Arc<dyn Transport>,
             _cwd: &str,
             _backend_session_id: &str,
+            _project_trusted: bool,
         ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
             self.record.notified().await;
             Ok(Arc::default())
@@ -2166,7 +2173,7 @@ mod tests {
     /// there must already be the session's title, or the rename answers
     /// with none.
     // verifies: PROTO-CLAUDE-CODE-STREAM-R36
-    // verifies: PROTO-CORE-API-R12
+    // verifies: PROTO-CORE-API-R200
     #[tokio::test(flavor = "multi_thread")]
     async fn an_announced_title_is_the_sessions_by_the_time_it_is_counted() {
         let adapter = Arc::new(GatedReads::default());

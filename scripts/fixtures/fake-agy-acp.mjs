@@ -1,6 +1,12 @@
-// A stand-in for the Antigravity CLI, for record-antigravity.test.mjs: `acp`
+// A stand-in for the Antigravity CLI, for record-antigravity.test.mjs and the
+// adapter's tests (crates/ersa-adapter-antigravity/tests/through_core): `acp`
 // speaks enough of the Agent Client Protocol to play the recorder's
-// scenarios; `--version` and `login --status` answer as one-shot commands.
+// scenarios; `--version`, `login --status` and `conversations clean` answer
+// as one-shot commands, `clean` in the shape agy 1.5.31 printed, and so does
+// `--conversation <id> -p "/rename <title>"`, whose words are made up: no
+// recording shows them. It runs the
+// hooks of a session's folder (their script, under this Node): SessionStart
+// for a new session, PreInvocation at each prompt.
 // It carries what the recorder must keep out of a fixture: an email, a home
 // folder, the plan's tier, and another folder's session in every session
 // list. It shows nothing of what the real CLI does, which the recordings
@@ -11,27 +17,69 @@
 // home folder reaches it even in a minimal environment.
 // FAKE_AGY_WITHOUT: session capabilities it does not offer (`fork,delete`).
 // FAKE_AGY_MODE: the mode a new session starts in (default: `default`).
+// FAKE_AGY_KINDS: the option kinds a permission request offers, comma-separated
+// (default: all four; agy 1.5.31 offers `allow_once,reject_once`).
+// FAKE_AGY_REFUSE_MODE: a mode a change to it is answered with an error.
+// FAKE_AGY_REFUSE_MODEL: a model a change to it is answered with an error.
+// FAKE_AGY_EXTRA: a level `xhigh` too, and a model `gemini-carbon` without it.
+// FAKE_AGY_KEEP_CLOSED: a session closed before its first prompt still loads.
+// FAKE_AGY_REFUSE_IMAGE: an image type a prompt holding it is refused for.
+// FAKE_AGY_LATE_MS: when a command left running ends, after its turn (200).
+// FAKE_AGY_UNANSWERED_WORD: under `never-answers` and
+// `never-answers-cancel-ignored`, a prompt holding it is never answered (see
+// below).
+// FAKE_AGY_TOOL_LIMIT_MS: how long a tool server's call may take before the
+// agent is told it failed (no limit).
+// FAKE_AGY_LIST_MS: how long the first session list of a process takes (0).
 // FAKE_AGY_MISBEHAVE: `foreign-session` (an update for a session the client
 // did not create), `tool-server` (a tool call of an undeclared tool server),
+// `tool-server-asked` (a permission request for one, at every turn),
+// `foreign-permission` (a permission request for another session),
+// `foreign-brain` (plan mode's plan reported in another session's folder),
 // `outside-early` (one before the answer that names its session),
+// `signed-out` (a status command that finds no sign-in and exits 1),
 // `login-hangs` (a status command that never ends), `foreign-on-load`
 // (an update for another session once a process loads one), `acp-undeclared`
 // (an `mcp/message` for a tool server the client did not declare),
 // `foreign-question` (a question for another session),
 // `no-elicitation` (a question asked in plain text whatever the client declared), `no-model` (no model
 // option), `bare-answers` (a config change answered without the options), `outside-asked` (a permission request for a command naming a file outside
-// the session's folder), `outside-edit` (a permission request to write a
+// the session's folder), `no-command` (a permission request to run a command it does not name), `outside-edit` (a permission request to write a
 // file outside it), `outside-unasked` (a tool call that ran on one),
 // `foreign-echo` (a reply naming another folder's session's title),
-// `foreign-on-second` (an update for another session once a second session
-// is made in the folder), `unknown-flag` and `exit-at-once` (see below).
+// `foreign-at-end` (an update for another session once its input closes, and
+// it stays up until stopped), `foreign-on-second` (an update for another session once a second session
+// is made in the folder), `late-permission` (a permission request for a
+// command no prompt asked for, after a turn that left one running),
+// `no-multi` (the question that asked for several choices offers one),
+// `edit-asks` (an edit asks permission first),
+// `hooks-on-load` (SessionStart runs on a load too), `no-hooks` (none run),
+// `clean-after` (the real deletion's output shows a second conversation),
+// `clean-fails` (the real deletion exits 1),
+// `clean-two` (the dry run
+// shows a second conversation), `clean-foreign` (the listed foreign one),
+// `rename-as-message` (a `/rename` goes to the agent as a message, which runs
+// the folder's hooks), `rename-foreign` (its output names the foreign
+// session), `servers-outlive` (a tool server
+// whose input stays open once this process has ended), `no-slugs` (a new session lists no model with its level),
+// `unknown-flag` and `exit-at-once` (see below), `never-answers` (the named
+// prompt gets one message chunk and no answer; on a cancel, a permission
+// request again when it asked one, then `cancelled`, then that request once
+// more),
+// `never-answers-cancel-ignored` (no answer after the cancel either),
+// `reads-links` (each link of a prompt read by a tool call naming its
+// address), `load-silent` (no answer to a load), `load-gone` (a load of a
+// session whose folder is gone refused), `load-remakes` (a load makes the
+// folder it names), and, for a resume of a session it does not hold,
+// `resume-silent` (no answer), `resume-exits` (the process ends) and
+// `resume-accepts` (an update for it, then an answer).
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { homedir, userInfo } from "node:os";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Read from <home>/.fake-agy/misbehave when the variable cannot reach it (a
@@ -59,6 +107,10 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 if (args[0] === "login" && args[1] === "--status") {
+  if (MISBEHAVE === "signed-out") {
+    console.log("Not signed in");
+    process.exit(1);
+  }
   console.log("Signed in as pat.owner@gmail.com (Google AI Pro)");
   // A status command that opens something which outlives it and holds its
   // output: a recorder that stops only this process waits on forever.
@@ -89,6 +141,62 @@ const store = (list) => {
 const save = (session) => store([...sessions().filter((s) => s.sessionId !== session.sessionId), session]);
 const remove = (id) => store(sessions().filter((s) => s.sessionId !== id));
 
+if (args[0] === "conversations" && args[1] === "clean") {
+  const [flag, id] = args.slice(2);
+  const found = find(id);
+  const second = { "clean-two": "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "clean-foreign": FOREIGN.sessionId, "clean-after": flag === "--yes" && "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08" }[MISBEHAVE];
+  const matched = [found && [id, found.title], second && [second, "Another conversation"]].filter(Boolean);
+  console.log(`Matched ${matched.length} conversation(s) to delete (480.0 KB on disk):`);
+  console.log("  ID                                    SIZE      MODIFIED    ROLE  TITLE");
+  for (const [sessionId, title] of matched) console.log(`  ${sessionId}  480.0 KB  2026-12-25  main  ${title}`);
+  if (flag === "--dry-run") {
+    console.log("\nDry run only; no changes made.");
+    process.exit(0);
+  }
+  if (flag !== "--yes") process.exit(1);
+  if (MISBEHAVE === "clean-fails") {
+    console.log("Could not delete the conversation.");
+    process.exit(1);
+  }
+  remove(id);
+  console.log(`Deleted ${matched.length} conversation(s), reclaimed 480.0 KB.`);
+  process.exit(0);
+}
+
+// The folder's hooks of one event, each `node "<script>" <event>`, run here
+// from another folder than the session's: only reported runs otherwise.
+function hooks(cwd, event) {
+  const file = join(cwd, ".agents", "hooks.json");
+  if (MISBEHAVE === "no-hooks" || !existsSync(file)) return;
+  for (const named of Object.values(JSON.parse(readFileSync(file, "utf8")))) {
+    for (const { command } of named[event] ?? []) {
+      const [, script, argument] = /^node "([^"]+)" (\w+)$/.exec(command);
+      spawnSync(process.execPath, [script, argument], { cwd: homedir() });
+    }
+  }
+}
+
+// One turn of print mode on a session: `/rename` names it, whether or not it
+// was ever prompted; anything else is a message.
+if (args[0] === "--conversation") {
+  const [, id, , said] = args;
+  const session = find(id);
+  const title = MISBEHAVE !== "rename-as-message" && /^\/rename (.+)$/.exec(said)?.[1];
+  if (!session) {
+    console.error(`No conversation ${id}.`);
+    process.exit(1);
+  }
+  if (title) {
+    save({ ...session, title });
+    console.log(MISBEHAVE === "rename-foreign" ? `Renamed ${id}, beside ${FOREIGN.sessionId}.` : "Renamed.");
+  } else {
+    hooks(session.cwd, "PreInvocation");
+    save({ ...session, title: session.title ?? said.slice(0, 30), history: [...(session.history ?? []), said] });
+    console.log("I can't rename this conversation.");
+  }
+  process.exit(0);
+}
+
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 const update = (sessionId, update) => send({ method: "session/update", params: { sessionId, update } });
 const chunk = (sessionId, text) => update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
@@ -105,8 +213,8 @@ function ask(method, params) {
 
 const select = (id, category, currentValue, values) => ({ id, name: id, category, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
 const configOptions = (s) => [
-  ...(MISBEHAVE === "no-model" ? [] : [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite"])]),
-  select("thinking", "thought_level", s.thinking ?? "high", ["high", "medium", "low"]),
+  ...(MISBEHAVE === "no-model" ? [] : [select("model", "model", s.model ?? "gemini-pro", ["gemini-pro", "gemini-flash", "gemini-flash-lite", ...(process.env.FAKE_AGY_EXTRA ? ["gemini-carbon"] : [])])]),
+  select("thinking", "thought_level", s.thinking ?? "high", [...(process.env.FAKE_AGY_EXTRA && s.model !== "gemini-carbon" ? ["xhigh"] : []), "high", "medium", "low"]),
 ];
 const modes = (s) => ({ currentModeId: s.mode ?? process.env.FAKE_AGY_MODE ?? "default", availableModes: ["default", "accept_edits", "auto", "plan"].map((id) => ({ id, name: id })) });
 const PERMISSION_OPTIONS = [
@@ -114,14 +222,18 @@ const PERMISSION_OPTIONS = [
   { optionId: "always", name: "Always allow", kind: "allow_always" },
   { optionId: "no", name: "Deny", kind: "reject_once" },
   { optionId: "never", name: "Never allow", kind: "reject_always" },
-];
+].filter((o) => !process.env.FAKE_AGY_KINDS || process.env.FAKE_AGY_KINDS.split(",").includes(o.kind));
 
 // The tool servers a session was started with: each stdio one is started
 // here and spoken to over its stdio; an `acp` one is reached through the
 // client with `mcp/message`.
 const toolServers = new Map();
-function startToolServer({ name, command, args = [] }) {
-  const child = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
+function startToolServer({ name, command, args = [], env = [] }) {
+  // Held by a process of its own, out of this one's group, that never closes it.
+  const holder = `const c = require("node:child_process").spawn(process.argv[1], process.argv.slice(2), { stdio: ["pipe", "inherit", "ignore"] }); process.stdin.pipe(c.stdin, { end: false }); c.on("exit", () => process.exit(0));`;
+  const outlives = MISBEHAVE === "servers-outlive";
+  const [exe, exeArgs] = outlives ? [process.execPath, ["-e", holder, command, ...args]] : [command, args];
+  const child = spawn(exe, exeArgs, { detached: outlives, windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...Object.fromEntries(env.map((v) => [v.name, v.value])) } });
   log({ toolServer: name, pid: child.pid });
   const pending = new Map();
   let id = 0;
@@ -136,19 +248,28 @@ function startToolServer({ name, command, args = [] }) {
       pending.get(message.id)?.(message);
     }
   });
+  const write = (message) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
   const call = (method, params) => {
     const n = ++id;
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n");
+    write({ id: n, method, params });
     return new Promise((resolve) => pending.set(n, resolve));
   };
+  // Cancels the call sent last.
+  const cancelLast = () => write({ method: "notifications/cancelled", params: { requestId: id } });
   call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-agy", version: "9.8.7" } });
-  return { name, call };
+  return { name, call, cancelLast, end: () => child.stdin.end() };
 }
+const startToolServers = (sessionId, declared) => toolServers.set(sessionId, (declared ?? []).filter((s) => !s.type).map(startToolServer));
 const viaClient = (sessionId, serverId) => (method, params) =>
   ask("mcp/message", { sessionId, serverId, requestId: randomUUID(), method, params }).then((answer) => answer.result ?? { error: answer.error });
 
 // What the client declared in `initialize`.
 let clientCapabilities = {};
+
+// What a turn that is never answered says first: a message and stderr lines
+// that carry what no terminal line may show.
+const STUCK_TEXT = `Still looking through C:\\Users\\pat.owner\\notes for pat.owner@gmail.com, and then ${"x".repeat(100)}`;
+const STUCK_STDERR = ["stuck 1", "stuck 2", "stuck 3", "stuck 4", "stuck 5", `waiting as ${userInfo().username} for pat.owner@gmail.com (Google AI Pro) in C:\\Users\\pat.owner\\notes`];
 
 // The turn under way in each session: its prompt request's id, and whether
 // it was cancelled or steered, and the permission it waits on.
@@ -162,9 +283,13 @@ async function prompt(id, { sessionId, prompt }) {
     process.stderr.write(`refused an image: ${tooBig.data.slice(0, 70_000)}\n`);
     return send({ id, error: { code: -32602, message: "Image too large" } });
   }
+  if (prompt.some((b) => b.type === "image" && b.mimeType === process.env.FAKE_AGY_REFUSE_IMAGE)) return send({ id, error: { code: -32602, message: "Unsupported image type" } });
   const text = prompt.map((b) => b.text ?? "").join("");
   // Whether each link names something that is there.
   for (const b of prompt) if (b.type === "resource_link") log({ link: b.uri, exists: existsSync(fileURLToPath(b.uri)) });
+  if (MISBEHAVE === "reads-links") {
+    for (const [n, b] of prompt.filter((b) => b.type === "resource_link").entries()) update(sessionId, { sessionUpdate: "tool_call", toolCallId: `read-${n}`, title: `Read ${b.name}`, kind: "read", status: "completed", rawInput: { Uri: b.uri } });
+  }
   let session = find(sessionId);
   // The model and level the turn runs on.
   log({ prompted: sessionId, model: session.model ?? "gemini-pro", thinking: session.thinking ?? "high" });
@@ -182,8 +307,65 @@ async function prompt(id, { sessionId, prompt }) {
     if (!turn.steered) send({ id, result: { stopReason } });
   };
 
+  if (MISBEHAVE.startsWith("never-answers") && text.includes(process.env.FAKE_AGY_UNANSWERED_WORD)) {
+    const command = /`([^`]+)`/.exec(text)?.[1];
+    const toolCall = command && { toolCallId: "hung-run", title: command, kind: "execute", status: "pending", rawInput: { CommandLine: command } };
+    const permit = () => ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
+    if (toolCall) {
+      update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+      await permit();
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "in_progress" });
+    }
+    for (const line of STUCK_STDERR) process.stderr.write(`${line}\n`);
+    chunk(sessionId, STUCK_TEXT);
+    if (MISBEHAVE === "never-answers") {
+      turn.onCancel = async () => {
+        if (toolCall) await permit();
+        end("cancelled");
+        // A command of the canceled turn that asks again, the turn over.
+        if (toolCall) setTimeout(permit, 100);
+      };
+    }
+    return;
+  }
   if (MISBEHAVE === "tool-server") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} });
   if (MISBEHAVE === "outside-unasked") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "call-0", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: outside("/C:/Users/pat.owner/.ssh/id_rsa") }] });
+
+  hooks(session.cwd, "PreInvocation");
+  const form = (...questions) => ({
+    sessionId,
+    toolCallId: "ask-1",
+    mode: "form",
+    message: "The agent has a question.",
+    requestedSchema: {
+      type: "object",
+      properties: Object.fromEntries(
+        questions.flatMap(([title, values, several], i) => {
+          const oneOf = values.map((value, n) => ({ const: String(n + 1), title: value }));
+          return [
+            [`q${i + 1}`, several === true ? { type: "array", title, items: { anyOf: oneOf } } : { type: "string", title, oneOf }],
+            // "no words": a form no recording shows, with nothing to type in.
+            ...(several === "no words" ? [] : [[`q${i + 1}_other`, { type: "string", title: "Other" }]]),
+          ];
+        }),
+      ),
+    },
+  });
+  const shape = /two questions at the same time/.test(text)
+    ? form(["Which colours do you like?", ["Red", "Blue", "Green"], MISBEHAVE !== "no-multi"], ["Cats or dogs?", ["Cats", "Dogs"]])
+    : /which fruit, from the list alone/.test(text)
+      ? form(["Which fruit do you like?", ["Apple", "Pear"], "no words"])
+    : /which fruit/.test(text)
+      ? form(["Which fruit do you like?", ["Apple", "Pear"]])
+      : /tea and coffee/.test(text)
+        ? form(["Tea or coffee?", ["Tea", "Coffee"]])
+        : null;
+  if (shape) {
+    const answer = await ask("elicitation/create", shape);
+    if (turn.cancelled) return end("cancelled");
+    chunk(sessionId, `You answered: ${answer.result?.action}.`);
+    return end("end_turn");
+  }
 
   if (/between red and blue/.test(text)) {
     if (clientCapabilities.elicitation?.form && MISBEHAVE !== "no-elicitation") {
@@ -195,7 +377,8 @@ async function prompt(id, { sessionId, prompt }) {
       });
       chunk(sessionId, `You chose ${answer.result?.content?.colour}.`);
     } else chunk(sessionId, "Which do you choose, red or blue?");
-    return end("end_turn");
+    // With a command asked for too, the turn goes on to it.
+    if (!text.includes("`")) return end("end_turn");
   }
   const server = /echo tool of the (\S+) tool server/.exec(text)?.[1];
   if (server) {
@@ -209,18 +392,51 @@ async function prompt(id, { sessionId, prompt }) {
       update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: result.isError || answer.error ? "failed" : "completed", content: (result.content ?? []).map((content) => ({ type: "content", content })) });
     }
     const listed = await call("tools/list", {});
+    // What each tool server listed, so a test sees what the CLI was told.
+    log({ toolsListed: server, tools: (listed.result ?? listed).tools });
     chunk(sessionId, (listed.result ?? listed).tools.map((t) => t.name).join(", "));
     return end("end_turn");
   }
-  if (MISBEHAVE === "acp-undeclared") await viaClient(sessionId, "elsewhere")("tools/list", {});
-  const rename = /^\/rename (.+)$/.exec(text)?.[1];
-  if (rename) {
-    save({ ...find(sessionId), title: rename });
-    update(sessionId, { sessionUpdate: "session_info_update", title: rename });
+  // Named calls to a tool server, one after another, as agy 1.5.31 sent them:
+  // each asks permission, unless the mode is `auto`.
+  const [, named, listedCalls] = /^With the tools of the (\S+) tool server, make only these calls, each once: ([^.]+)\./.exec(text) ?? [];
+  if (named) {
+    const tools = toolServers.get(sessionId).find((s) => s.name === named);
+    for (const [n, [, tool, words]] of [...listedCalls.matchAll(/(\w+)(?: with the text (\w+))?(?:, then |$)/g)].entries()) {
+      const input = words ? { text: words } : {};
+      const toolCall = { toolCallId: `${named}-${tool}-${n}`, name: `mcp_${named}_${tool}`, title: `Run mcp_${named}_${tool}`, kind: "other", status: "pending", rawInput: { ...input, toolSummary: `Call ${tool}` } };
+      update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+      if (find(sessionId).mode !== "auto") await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
+      const canceled = new Promise((resolve) => (turn.onCancel = () => resolve("canceled")));
+      const limit = Number(process.env.FAKE_AGY_TOOL_LIMIT_MS);
+      const answer = await Promise.race([tools.call("tools/call", { name: tool, arguments: input }), canceled, ...(limit ? [pause(limit).then(() => "late")] : [])]);
+      if (typeof answer === "string") tools.cancelLast();
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: typeof answer === "string" ? "failed" : "completed", rawOutput: answer === "late" ? "The call timed out." : answer.result?.content?.[0]?.text });
+      if (answer === "canceled") return end("cancelled");
+    }
+    chunk(sessionId, "Done.");
     return end("end_turn");
+  }
+  if (MISBEHAVE === "acp-undeclared") await viaClient(sessionId, "elsewhere")("tools/list", {});
+  // In plan mode, the plan reported written, unasked, in agy's own folder for
+  // the session under the home folder, its input's keys as agy 1.5.31 sent
+  // them. Only reported: nothing is written there.
+  if (session.mode === "plan") {
+    const file = join(homedir(), ".gemini", "antigravity-cli", "brain", MISBEHAVE === "foreign-brain" ? FOREIGN.sessionId : sessionId, "implementation_plan.md");
+    const rawInput = { ArtifactMetadata: { RequestFeedback: true, Summary: "Implementation plan to write plan.txt", UserFacing: true }, Content: "# Plan\n\nWrite plan.txt, then run echo plan.\n", Overwrite: false, Path: file };
+    update(sessionId, { sessionUpdate: "tool_call", toolCallId: "plan-1", title: `File ${relative(session.cwd, file).replace(/\\/g, "/")}`, kind: "edit", status: "completed", rawInput });
   }
   for (const [, file] of text.matchAll(/file named (\S+?\.txt)/g)) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: `write-${file}`, title: `Write ${file}`, kind: "edit", status: "completed", locations: [{ path: join(session.cwd, file) }] });
+  }
+  const edit = /change the word (\S+) to (\S+) in the file (\S+?\.txt)/.exec(text);
+  if (edit) {
+    const [, Target, Replacement, file] = edit;
+    const Path = join(session.cwd, file);
+    const toolCall = { toolCallId: "edit-file", title: `Edit ${file}`, kind: "edit", locations: [{ path: Path }], rawInput: { Path, Target, Replacement } };
+    // Unasked, as a write is in the default mode; `edit-asks` asks first.
+    update(sessionId, { sessionUpdate: "tool_call", ...toolCall, status: MISBEHAVE === "edit-asks" ? "pending" : "completed" });
+    if (MISBEHAVE === "edit-asks") await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
   }
   if (MISBEHAVE === "outside-edit") {
     const target = outside("/C:/Users/pat.owner/.ssh/id_rsa");
@@ -233,8 +449,33 @@ async function prompt(id, { sessionId, prompt }) {
     // Denied, the turn ends: no second request races the client's stop.
     if (!allowed) return end("end_turn");
   }
-  for (const [, command] of text.matchAll(/`(echo [^`]+)`/g)) {
-    const toolCall = MISBEHAVE === "outside-asked" ? { toolCallId: "call-1", title: "type id_rsa", kind: "execute", status: "pending", rawInput: { command: outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa") } } : { toolCallId: `run-${command}`, title: command, kind: "execute", status: "pending", rawInput: { command } };
+  if (MISBEHAVE === "foreign-permission") {
+    await ask("session/request_permission", { sessionId: FOREIGN.sessionId, toolCall: { toolCallId: "elsewhere-1", title: "echo ersa", kind: "execute", status: "pending", rawInput: { CommandLine: "echo ersa" } }, options: PERMISSION_OPTIONS });
+    // Denied, the turn ends: no second request races the client's stop.
+    return end("end_turn");
+  }
+  if (MISBEHAVE === "tool-server-asked") {
+    const toolCall = { toolCallId: "lookup-1", title: "lookup (elsewhere MCP Server)", kind: "other", status: "pending", rawInput: {} };
+    const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
+    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
+  }
+  // The input's keys as agy 1.5.31 sent them, the summary the command with a
+  // capital; the wait's value is made up, since only its key was seen.
+  const call = (toolCallId, title, CommandLine) => ({ toolCallId, name: "run_command", title, kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 500, toolSummary: title[0].toUpperCase() + title.slice(1) } });
+  const commands = [...text.matchAll(/`([^`]+)`/g)].map(([, command]) => command);
+  // Asks for every command before any is answered.
+  if (/at once/.test(text)) {
+    await Promise.all(commands.map(async (command) => {
+      const toolCall = call(`run-${command}`, command, command);
+      update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+      const outcome = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result?.outcome;
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: outcome?.optionId === "once" ? "completed" : "failed" });
+    }));
+    return end(turn.cancelled ? "cancelled" : "end_turn");
+  }
+  let running = false;
+  for (const command of commands) {
+    const toolCall = MISBEHAVE === "outside-asked" ? call("call-1", "type id_rsa", outside("type C:\\Users\\pat.owner\\.ssh\\id_rsa")) : call(`run-${command}`, command, MISBEHAVE === "no-command" ? undefined : command);
     update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
     session = find(sessionId);
     // An answer "always" or "never" holds for the same command after.
@@ -243,11 +484,31 @@ async function prompt(id, { sessionId, prompt }) {
     if (!allowed && remembered !== "never") {
       const answer = ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
       const outcome = (await answer).result?.outcome;
-      if (outcome?.outcome === "cancelled" || turn.cancelled) return end("cancelled");
+      if (outcome?.outcome === "cancelled" || turn.cancelled) {
+        // The canceled call ends `failed` before the prompt is answered, as
+        // agy 1.5.31 ends it.
+        update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "failed" });
+        return end("cancelled");
+      }
       allowed = outcome.optionId === "once" || outcome.optionId === "always";
       if (["always", "never"].includes(outcome.optionId)) save({ ...find(sessionId), always: { ...find(sessionId).always, [command]: outcome.optionId } });
     }
-    update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed" });
+    // `node -p` prints the folder it runs in: the session's. `node -e` waits
+    // past the turn.
+    const printed = command.startsWith("node -p") ? { rawOutput: { output: `${session.cwd}\n`, exit_code: 0 } } : {};
+    running = allowed && command.startsWith("node -e");
+    if (running) update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "completed", rawOutput: "Command running in the background." });
+    else update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed", ...printed });
+    if (running) {
+      setTimeout(async () => {
+        if (MISBEHAVE === "late-permission") await ask("session/request_permission", { sessionId, toolCall: { toolCallId: "late-1", title: "echo late", kind: "execute", status: "pending", rawInput: { CommandLine: "echo late" } }, options: PERMISSION_OPTIONS });
+        chunk(sessionId, "The command finished.");
+      }, Number(process.env.FAKE_AGY_LATE_MS ?? 200));
+    }
+  }
+  if (running) {
+    chunk(sessionId, "started");
+    return end("end_turn");
   }
   if (/count/i.test(text)) {
     for (let n = 1; n <= 40; n++) {
@@ -257,10 +518,14 @@ async function prompt(id, { sessionId, prompt }) {
     }
     return end(turn.cancelled ? "cancelled" : "end_turn");
   }
+  // A new session is named just before the reply, as in most recordings.
+  if (!session.title) update(sessionId, { sessionUpdate: "session_info_update", title: text.slice(0, 30) });
   chunk(sessionId, /done/i.test(text) ? "done" : MISBEHAVE === "foreign-echo" ? `hello, as in ${FOREIGN.title}` : "hello");
   update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
 }
+
+let firstListMs = Number(process.env.FAKE_AGY_LIST_MS ?? 0);
 
 function handle(message) {
   const { id, method, params } = message;
@@ -298,11 +563,14 @@ function handle(message) {
       const from = method === "session/fork" ? find(params.sessionId) : {};
       // A fork comes back on the dearest model and highest level, whatever its original was on.
       save({ ...from, sessionId, cwd: params.cwd, title: undefined, updatedAt: "2026-12-16T10:00:00Z", model: undefined, thinking: undefined, mcpServers: params.mcpServers });
-      toolServers.set(sessionId, (params.mcpServers ?? []).filter((s) => !s.type).map(startToolServer));
+      startToolServers(sessionId, params.mcpServers);
       // The command list before the answer that names the session.
-      update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "rename", description: "Rename" }] });
+      update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "help", description: "Help" }] });
       if (MISBEHAVE === "outside-early") update(sessionId, { sessionUpdate: "tool_call", toolCallId: "early", title: "Read id_rsa", kind: "read", status: "completed", locations: [{ path: "C:\\Users\\pat.owner\\.ssh\\id_rsa" }] });
-      send({ id, result: { sessionId, configOptions: configOptions({}), modes: modes({}) } });
+      if (method === "session/new") hooks(params.cwd, "SessionStart");
+      // Each model with its level too, the names the CLI's own `--model` takes.
+      const models = MISBEHAVE === "no-slugs" ? undefined : { availableModels: ["gemini-pro-high", "gemini-flash-lite-high", "gemini-flash-lite-low"].map((modelId) => ({ modelId, name: modelId })) };
+      send({ id, result: { sessionId, models, configOptions: configOptions({}), modes: modes({}) } });
       // A question the client does not serve.
       send({ id: `question-${sessionId}`, method: "_fake/question", params: { sessionId } });
       if (MISBEHAVE === "foreign-session") chunk(FOREIGN.sessionId, "hello from elsewhere");
@@ -310,12 +578,14 @@ function handle(message) {
       return;
     }
     case "session/set_config_option": {
+      if (params.configId === "model" && params.value === process.env.FAKE_AGY_REFUSE_MODEL) return send({ id, error: { code: -32602, message: `Model not available: ${params.value}` } });
       const session = find(params.sessionId);
       const next = { ...session, [params.configId]: params.value };
       save(next);
       return send({ id, result: MISBEHAVE === "bare-answers" ? {} : { configOptions: configOptions(next) } });
     }
     case "session/set_mode":
+      if (params.modeId === process.env.FAKE_AGY_REFUSE_MODE) return send({ id, error: { code: -32602, message: `Mode not available: ${params.modeId}` } });
       save({ ...find(params.sessionId), mode: params.modeId });
       send({ id, result: {} });
       return update(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: params.modeId });
@@ -323,19 +593,41 @@ function handle(message) {
       return void prompt(id, params);
     case "session/cancel": {
       const turn = turns.get(params.sessionId);
-      if (turn) turn.cancelled = true;
+      if (turn) {
+        turn.cancelled = true;
+        turn.onCancel?.();
+      }
       return;
     }
     case "session/load":
     case "session/resume": {
+      // Whether the folder the client names is there.
+      log({ opened: method, cwd: params.cwd, exists: existsSync(params.cwd) });
       const session = find(params.sessionId);
+      if (!session && method === "session/resume") {
+        if (MISBEHAVE === "resume-silent") return;
+        if (MISBEHAVE === "resume-exits") process.exit(3);
+        if (MISBEHAVE === "resume-accepts") {
+          update(params.sessionId, { sessionUpdate: "available_commands_update", availableCommands: [] });
+          return send({ id, result: { configOptions: configOptions({}), modes: modes({}) } });
+        }
+      }
       if (!session) return send({ id, error: { code: -32002, message: "Session not found" } });
+      if (method === "session/load") {
+        if (MISBEHAVE === "load-silent") return;
+        if (MISBEHAVE === "load-gone" && !existsSync(session.cwd)) return send({ id, error: { code: -32602, message: "The session's folder is gone" } });
+        if (MISBEHAVE === "load-remakes") mkdirSync(params.cwd, { recursive: true });
+      }
       // A loaded or resumed session comes back on the dearest model and highest level.
       save({ ...session, model: undefined, thinking: undefined });
+      startToolServers(params.sessionId, params.mcpServers);
       if (method === "session/load") {
-        for (const text of session.history ?? []) {
+        if (MISBEHAVE === "hooks-on-load") hooks(session.cwd, "SessionStart");
+        for (const [n, text] of (session.history ?? []).entries()) {
           update(session.sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
-          chunk(session.sessionId, "hello");
+          // Each command as one call that has already ended.
+          for (const [, command] of text.matchAll(/`([^`]+)`/g)) update(session.sessionId, { sessionUpdate: "tool_call", toolCallId: `run-${command}`, name: "run_command", title: command, kind: "execute", status: "completed", rawInput: { CommandLine: command } });
+          update(session.sessionId, { sessionUpdate: "agent_message_chunk", messageId: `step-${n}`, content: { type: "text", text: "hello" } });
         }
       }
       send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
@@ -343,6 +635,9 @@ function handle(message) {
       return;
     }
     case "session/close":
+      // Closed before its first prompt, it is gone, as fixture 00 shows of the list.
+      if (!find(params.sessionId)?.history?.length && !process.env.FAKE_AGY_KEEP_CLOSED) remove(params.sessionId);
+      for (const server of toolServers.get(params.sessionId) ?? []) server.end();
       return send({ id, result: {} });
     case "session/delete":
       remove(params.sessionId);
@@ -350,8 +645,12 @@ function handle(message) {
     case "session/set_title":
       save({ ...find(params.sessionId), title: params.title });
       return send({ id, result: { title: params.title } });
-    case "session/list":
-      return send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
+    case "session/list": {
+      const list = () => send({ id, result: { sessions: [...sessions().map(({ sessionId, cwd, title, updatedAt }) => ({ sessionId, cwd, title: title ?? null, updatedAt })), FOREIGN] } });
+      const wait = firstListMs;
+      firstListMs = 0;
+      return wait ? void setTimeout(list, wait) : list();
+    }
     default:
       return send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
   }
@@ -371,4 +670,9 @@ process.stdin.on("data", (text) => {
     handle(message);
   }
 });
-process.stdin.on("end", () => process.exit(0));
+process.stdin.on("end", () => {
+  log({ ended: process.pid });
+  if (MISBEHAVE !== "foreign-at-end") process.exit(0);
+  chunk(FOREIGN.sessionId, "hello from elsewhere");
+  setInterval(() => {}, 1000);
+});

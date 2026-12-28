@@ -12,6 +12,12 @@ import { settled } from "./settled";
 // cannot hold still long enough for its screenshot.
 const TALLEST = 8192;
 
+// How long a section has to hold still. A screenshot counts once two in a row are equal, and on a busy machine the
+// first can be a pixel off, so the check needs three. Of the tallest section, 17,000 pixels, each takes over a second on
+// CI: Playwright's own 5 seconds ran out before the third (#1092). A limit, not a pause: the check ends at the first
+// equal pair, right or wrong.
+const HOLDS_STILL = 20_000;
+
 for (const theme of ["light", "dark"]) {
   for (const component of components) {
     test(`${component} in ${theme}`, async ({ page }) => {
@@ -34,7 +40,7 @@ for (const theme of ["light", "dark"]) {
         await page.goto(url);
       }
       const section = page.locator(`[data-theme="${theme}"] [data-component="${component}"]`);
-      await expect(section).toHaveScreenshot(`${component}-${theme}.png`);
+      await expect(section).toHaveScreenshot(`${component}-${theme}.png`, { timeout: HOLDS_STILL });
       expect(errors).toEqual([]);
     });
   }
@@ -570,7 +576,7 @@ test("every session control is reachable and works from the keyboard", async ({ 
     .filter({ hasText: "Ready, at the defaults" });
   const chips = screen.locator("button.chip");
   // Host and project, then model, effort and permission mode; the backend is the button above the box, which shows
-  // with one backend (FLOW-NEW-SESSION-R57), and Shift+Tab from the words reaches it, attach being unavailable here.
+  // with one backend (FLOW-NEW-SESSION-R61), and Shift+Tab from the words reaches it, attach being unavailable here.
   await expect(chips).toHaveCount(5);
   const names = await chips.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
   const backend = screen.locator("button.chip-mark");

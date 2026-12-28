@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Attached } from "./attachments";
-import { answered, localDraft, movingDraft, sessionDrafts } from "./draft";
+import { answered, localDraft, movingDraft, restaged, sessionDrafts } from "./draft";
 
 const file = (path: string): Attached => ({ path, name: path.split("/").at(-1) ?? path, kind: "file", detail: "1 KB" });
 
@@ -30,6 +30,22 @@ describe("a draft once its message is answered", () => {
   });
 });
 
+describe("a draft given back its first message", () => {
+  const a = file("D:/code/a.txt");
+  const b = file("D:/code/b.txt");
+
+  // verifies: FLOW-NEW-SESSION-R59
+  it("holds the message, then anything written meanwhile on a new line, and the message's attachments first", () => {
+    const sent = { text: "Fix the build", attachments: [a] };
+    expect(restaged({ text: "", attachments: [] }, sent)).toEqual(sent);
+    expect(restaged({ text: "and the tests", attachments: [b] }, sent)).toEqual({ text: "Fix the build\nand the tests", attachments: [a, b] });
+    // An attachment the message already holds is not held twice, whatever the letter case of its path.
+    expect(restaged({ text: "", attachments: [file("d:/CODE/a.txt"), b] }, sent).attachments).toEqual([a, b]);
+    // A message of attachments alone keeps what was written meanwhile as it was.
+    expect(restaged({ text: "and the tests", attachments: [] }, { text: "", attachments: [a] })).toEqual({ text: "and the tests", attachments: [a] });
+  });
+});
+
 describe("a session's draft", () => {
   // verifies: FLOW-SEND-MESSAGE-R25
   it("is one per session, the same each time, and tells who listens when it changes", () => {
@@ -48,7 +64,6 @@ describe("a session's draft", () => {
 });
 
 describe("the new-session screen's draft", () => {
-  // verifies: FLOW-NEW-SESSION-R56
   it("moves to the session its first message starts: seeded from what it held, then writing there, heard as before", () => {
     const draftOf = sessionDrafts();
     const screen = movingDraft();

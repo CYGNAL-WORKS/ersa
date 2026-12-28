@@ -1,0 +1,114 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "history-elsewhere",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "restart",
+      "second": true
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "call",
+      "method": "session/load",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "mayFail": true,
+      "asAnswered": true,
+      "recordSilence": 180000
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "remove"
+    },
+    {
+      "step": "start",
+      "second": true
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "call",
+      "method": "session/load",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "mayFail": true,
+      "asAnswered": true,
+      "recordSilence": 180000
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 3,
+      "method": "session/load",
+      "why": "the model and level are left as answered, so updatedAt shows the load alone"
+    },
+    {
+      "step": 8,
+      "method": "session/load",
+      "why": "the model and level are left as answered, so updatedAt shows the load alone"
+    }
+  ],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 176
+}

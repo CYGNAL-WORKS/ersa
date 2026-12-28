@@ -1,6 +1,6 @@
 # 0039: A finding the review loop cannot act on goes to a planning pass first
 
-- Status: accepted; superseded by 0054 in part
+- Status: superseded by 0059
 - Date: 2026-11-21
 - Related briefs: none
 

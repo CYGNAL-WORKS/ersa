@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 
 // Diff cards in the running window (#333): a real Claude Code turn edits a file and writes a new one; each call shows
@@ -13,14 +13,8 @@ test("an edit and a new file show as diff cards, with the change in view while t
   const folder = path.join(ersa.dir, "diffs-check");
   mkdirSync(path.join(folder, "docs"), { recursive: true });
   writeFileSync(path.join(folder, "docs", "notes.txt"), "First line.\nThe diff card check changes this line.\nLast line.\n");
-  const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await rail.getByRole("button", { name: /^New session in / }).click();
+  await addProject(ersa, folder);
   await page
     .getByRole("textbox", { name: "Message" })
     .fill(

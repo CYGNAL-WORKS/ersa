@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // What arrives in the transcript in the running window (DESIGN.md, Motion: a sent message, streaming prose): while the
 // person watches, a sent message fades in over motion-slow and each piece of the agent's streamed words over
@@ -10,21 +10,15 @@ import { expect, test } from "./harness";
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Rail" });
 
-async function addProject(ersa: { page: Page; dir: string; answerDialog: (answer: string) => Promise<unknown> }, name: string) {
-  const { page } = ersa;
+async function addFolder(ersa: { page: Page; dir: string; answerDialog: (answer: string) => Promise<unknown> }, name: string) {
   const folder = path.join(ersa.dir, name);
   mkdirSync(folder);
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const added = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await added;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail(page).getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 }
 
 /** Starts a session with a turn the stand-in plays to its end: a recorded short answer. */
 async function newSession(page: Page, text: string, count: number) {
-  await rail(page).getByRole("button", { name: /^New session in / }).click();
+  await rail(page).getByRole("button", { name: "New session", exact: true }).click();
   // Its own composer, not the one of the session shown before it, which has the same name.
   const words = page.getByRole("region", { name: "New session" }).getByRole("textbox", { name: "Message" });
   await expect(words).toBeVisible();
@@ -69,7 +63,7 @@ const runningInTranscript = (page: Page) =>
 test("what arrives live fades in, the composer takes input meanwhile, and a session chosen again shows at once", async ({ ersa }) => {
   test.setTimeout(240_000);
   const { page } = ersa;
-  await addProject(ersa, "arrivals");
+  await addFolder(ersa, "arrivals");
   await newSession(page, "play short", 1);
   const transcript = page.getByRole("region", { name: "Transcript" });
   const words = page.getByRole("textbox", { name: "Message" });
@@ -139,7 +133,7 @@ test("with reduced motion on, what arrives live appears at once", async ({ ersa 
   test.setTimeout(240_000);
   const { page } = ersa;
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await addProject(ersa, "arrivals-still");
+  await addFolder(ersa, "arrivals-still");
   await newSession(page, "play short", 1);
   const transcript = page.getByRole("region", { name: "Transcript" });
   const words = page.getByRole("textbox", { name: "Message" });

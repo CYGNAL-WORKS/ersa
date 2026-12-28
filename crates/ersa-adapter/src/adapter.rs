@@ -69,9 +69,10 @@ pub trait Adapter: Send + Sync {
     }
 
     /// The titles the backend takes for a session, which Core applies to
-    /// `session.set_title` (PROTO-CORE-API-R70). No default: every backend
-    /// has its own.
-    fn title_rules(&self) -> TitleRules;
+    /// `session.set_title` (PROTO-CORE-API-R70); `None` when the backend
+    /// can't rename a session, which Core then tells the Interface
+    /// (PROTO-CORE-API-R197). No default: every backend has its own.
+    fn title_rules(&self) -> Option<TitleRules>;
 
     /// The backend version that made `recording`, read from its notes, when
     /// the recording is one of this adapter's backend; otherwise why it is
@@ -151,11 +152,15 @@ pub trait Adapter: Send + Sync {
     /// (PROTO-AGENT-EVENTS-R11). A backend without a record has no history,
     /// which is the default. Shared rather than owned, so an adapter that
     /// keeps what it read hands it on without copying it.
+    ///
+    /// `project_trusted` is [`SessionConfig::project_trusted`] as it is now,
+    /// for a backend that opens the session in its folder to read it.
     async fn read_record(
         &self,
         _transport: Arc<dyn Transport>,
         _cwd: &str,
         _backend_session_id: &str,
+        _project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
         Ok(Arc::default())
     }
@@ -186,8 +191,10 @@ pub trait Adapter: Send + Sync {
     /// carried on in another it lists is left out, and that one names it
     /// ([`ListedRecord::earlier_records`]). A record that cannot be read, or
     /// names no folder, is left out;
-    /// a folder that cannot be read is an error. A backend without records
-    /// lists none, which is the default.
+    /// a folder that cannot be read is an error. An `Io` error of kind
+    /// `NotFound` says that the backend's command, which the listing needs,
+    /// is not on the host, and nothing else (PROTO-CORE-API-R199). A backend
+    /// without records lists none, which is the default.
     async fn list_records(
         &self,
         _transport: Arc<dyn Transport>,
@@ -231,7 +238,7 @@ pub trait Adapter: Send + Sync {
 
     /// Renames session `backend_session_id`, which no process of Ersa's has
     /// open, in the backend's own session record, so the backend's own tools
-    /// show the new title too (PROTO-CORE-API-R12). A live session is renamed
+    /// show the new title too (PROTO-CORE-API-R200). A live session is renamed
     /// through [`AdapterSession::rename`] instead. A session with no record
     /// is an `Io` error of kind `NotFound`. The default: the backend cannot
     /// rename a session.
@@ -1004,6 +1011,9 @@ pub enum AdapterError {
     /// The backend said something the adapter did not expect, such as a
     /// failed handshake.
     Protocol(String),
+    /// The session could not be started, for a reason in words a person
+    /// reads: Core shows them after its own words for a failed start.
+    NotStarted(String),
     /// The session's backend process is no longer running.
     NotRunning,
     /// `decide_permission` or `answer_question` named a request the backend
@@ -1018,6 +1028,7 @@ impl fmt::Display for AdapterError {
         match self {
             AdapterError::Io(e) => write!(f, "transport error: {e}"),
             AdapterError::Protocol(detail) => write!(f, "protocol error: {detail}"),
+            AdapterError::NotStarted(reason) => f.write_str(reason),
             AdapterError::NotRunning => write!(f, "the backend is not running"),
             AdapterError::UnknownRequest(id) => write!(f, "no pending request with id {id}"),
         }
@@ -1055,11 +1066,8 @@ mod tests {
         fn label(&self) -> &str {
             "Bare Backend"
         }
-        fn title_rules(&self) -> TitleRules {
-            TitleRules {
-                max_chars: 10,
-                one_line: true,
-            }
+        fn title_rules(&self) -> Option<TitleRules> {
+            None
         }
         async fn start(
             &self,

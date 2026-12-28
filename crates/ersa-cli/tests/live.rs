@@ -137,6 +137,8 @@ async fn a_prompt_with_a_permission_round_trip_through_the_core_process() {
     }
     let mut core = core
         .envs(SEALED_GIT)
+        // The user's word here is for Claude Code alone.
+        .env("ERSA_AGY", "no-antigravity-in-tests")
         .args(["serve", "--endpoint", &label, "--data-dir"])
         .arg(dir.path().join("data"))
         .stdin(Stdio::null())

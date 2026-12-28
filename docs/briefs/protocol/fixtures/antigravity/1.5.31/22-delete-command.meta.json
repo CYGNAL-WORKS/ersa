@@ -1,0 +1,91 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "delete-command",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "clean",
+      "session": "$SESSION"
+    },
+    {
+      "step": "start"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [
+    {
+      "args": [
+        "conversations",
+        "clean",
+        "--dry-run",
+        "b3b52778-9752-4013-b512-0dfe94e61f9b"
+      ],
+      "exit": 0,
+      "stdout": "Matched 1 conversation(s) to delete (480.0 KB on disk):\n  ID                                    SIZE      MODIFIED    ROLE  TITLE\n  b3b52778-9752-4013-b512-0dfe94e61f9b  480.0 KB  2026-12-26  main  Greeting Response Test\n\nDry run only; no changes made.\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "conversations",
+        "clean",
+        "--yes",
+        "b3b52778-9752-4013-b512-0dfe94e61f9b"
+      ],
+      "exit": 0,
+      "stdout": "Matched 1 conversation(s) to delete (480.0 KB on disk):\n  ID                                    SIZE      MODIFIED    ROLE  TITLE\n  b3b52778-9752-4013-b512-0dfe94e61f9b  480.0 KB  2026-12-26  main  Greeting Response Test\nDeleted 1 conversation(s), reclaimed 480.0 KB.\n",
+      "stderr": ""
+    }
+  ],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 94
+}

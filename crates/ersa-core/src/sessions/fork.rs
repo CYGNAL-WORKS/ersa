@@ -56,6 +56,7 @@ struct ForkReads {
     /// Whether this is itself a fork, which has no record of its own until
     /// its first message.
     is_fork: bool,
+    project_trusted: bool,
     adapter: Arc<dyn Adapter>,
     transport: Arc<dyn Transport>,
 }
@@ -150,6 +151,7 @@ impl SessionManager {
             cwd: row.cwd,
             own: usize::from(handle.live().is_some()),
             is_fork: row.forked_from.is_some(),
+            project_trusted: self.project_trusted(&row.workspace_id).await?,
             adapter: Arc::clone(&adapter),
             transport,
         };
@@ -170,7 +172,8 @@ impl SessionManager {
         // It was not sent to or deleted meanwhile: admission refuses both
         // while it is marked.
         let handle = self.handle(id)?;
-        let max_chars = adapter.title_rules().max_chars;
+        // A backend that can't rename a session names its fork itself.
+        let rules = adapter.title_rules();
         Ok(Forkable {
             backend_id,
             adapter,
@@ -178,7 +181,8 @@ impl SessionManager {
                 .session()?
                 .title
                 .as_deref()
-                .map(|title| fork_title(title, max_chars)),
+                .zip(rules)
+                .map(|(title, rules)| fork_title(title, rules.max_chars)),
             beginning: Beginning {
                 title: None,
                 record,
@@ -227,6 +231,7 @@ async fn read_for_fork(
         cwd,
         own,
         is_fork,
+        project_trusted,
         adapter,
         transport,
     } = reads;
@@ -292,7 +297,7 @@ async fn read_for_fork(
         ));
     }
     adapter
-        .read_record(transport, &cwd, &backend_id)
+        .read_record(transport, &cwd, &backend_id, project_trusted)
         .await
         .map_err(unreadable)
 }

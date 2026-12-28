@@ -1,0 +1,58 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "question-shapes",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Use your question tool once to ask me two questions at the same time: first, which colours I like out of red, blue and green, where I may choose more than one; second, whether I prefer cats or dogs. Wait for my answers.",
+      "question": {
+        "several": 2
+      },
+      "expect": "several",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Use your question tool to ask me which fruit I like, offering apple and pear, and wait for my answer.",
+      "question": {
+        "own": "mango"
+      },
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Use your question tool to ask me to choose between tea and coffee, and wait for my answer.",
+      "question": {
+        "decline": true
+      },
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {
+    "elicitation": {
+      "form": {}
+    }
+  },
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

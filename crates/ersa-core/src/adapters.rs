@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use ersa_adapter::{Adapter, AdapterError, ModelReport, Transport};
 use ersa_protocol::core_api::{
-    BackendInfo, BackendState, BackendStatus, Choice, ModelChoice, TestedRange,
+    BackendInfo, BackendState, BackendStatus, Cannot, Choice, ModelChoice, TestedRange,
 };
 
 use crate::transport::{self, RunError};
@@ -43,6 +43,8 @@ pub struct Detected {
     pub models: Vec<ModelChoice>,
     /// Its display name, from its adapter.
     pub label: String,
+    /// What it can't do, from its adapter.
+    pub cannot: Vec<Cannot>,
 }
 
 impl Detected {
@@ -63,6 +65,7 @@ impl Detected {
             version: self.version.clone(),
             status: self.state,
             signing_in: None,
+            cannot: self.cannot.clone(),
             tested: TestedRange {
                 min: self.tested.0.clone(),
                 max: self.tested.1.clone(),
@@ -163,6 +166,12 @@ pub async fn detect(
             efforts,
             permission_modes: choices.permission_modes,
             label: adapter.label().to_string(),
+            // A backend with no rules for a title takes none
+            // (PROTO-CORE-API-R197).
+            cannot: match adapter.title_rules() {
+                Some(_) => Vec::new(),
+                None => vec![Cannot::Rename],
+            },
         });
     }
     found
@@ -180,11 +189,8 @@ mod tests {
         fn backend(&self) -> &str {
             "probe"
         }
-        fn title_rules(&self) -> ersa_adapter::TitleRules {
-            ersa_adapter::TitleRules {
-                max_chars: 10,
-                one_line: true,
-            }
+        fn title_rules(&self) -> Option<ersa_adapter::TitleRules> {
+            None
         }
         async fn start(
             &self,
