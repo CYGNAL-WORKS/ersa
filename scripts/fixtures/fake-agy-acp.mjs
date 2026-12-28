@@ -60,7 +60,8 @@
 // shows a second conversation), `clean-foreign` (the listed foreign one),
 // `rename-as-message` (a `/rename` goes to the agent as a message, which runs
 // the folder's hooks), `rename-foreign` (its output names the foreign
-// session), `no-slugs` (a new session lists no model with its level),
+// session), `servers-outlive` (a tool server
+// whose input stays open once this process has ended), `no-slugs` (a new session lists no model with its level),
 // `unknown-flag` and `exit-at-once` (see below), `never-answers` (the named
 // prompt gets one message chunk and no answer; on a cancel, a permission
 // request again when it asked one, then `cancelled`, then that request once
@@ -228,7 +229,11 @@ const PERMISSION_OPTIONS = [
 // client with `mcp/message`.
 const toolServers = new Map();
 function startToolServer({ name, command, args = [], env = [] }) {
-  const child = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...Object.fromEntries(env.map((v) => [v.name, v.value])) } });
+  // Held by a process of its own, out of this one's group, that never closes it.
+  const holder = `const c = require("node:child_process").spawn(process.argv[1], process.argv.slice(2), { stdio: ["pipe", "inherit", "ignore"] }); process.stdin.pipe(c.stdin, { end: false }); c.on("exit", () => process.exit(0));`;
+  const outlives = MISBEHAVE === "servers-outlive";
+  const [exe, exeArgs] = outlives ? [process.execPath, ["-e", holder, command, ...args]] : [command, args];
+  const child = spawn(exe, exeArgs, { detached: outlives, windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...Object.fromEntries(env.map((v) => [v.name, v.value])) } });
   log({ toolServer: name, pid: child.pid });
   const pending = new Map();
   let id = 0;
