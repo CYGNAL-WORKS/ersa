@@ -156,7 +156,7 @@ const waitFor = (what) => ({ step: "wait", ...what });
 const call = (method, params, { as, notify, in: process, mayFail, asAnswered, recordSilence, mayExit } = {}) => ({ step: "call", method, params, ...(as && { as }), ...(notify && { notify }), ...(process && { in: process }), ...(mayFail && { mayFail }), ...(asAnswered && { asAnswered }), ...(recordSilence && { recordSilence }), ...(mayExit && { mayExit }) });
 // A change of the session's model, reasoning level or mode: `pick` names
 // which of the server's choices (see choose()). With `wait` false, one made
-// during a turn: the run goes on at once and `turns` waits for its answer,
+// during a turn: the run goes on without its answer, which `turns` waits for,
 // since the server may give it only as the turn ends. No answer in a turn's
 // time is noted, and a refusal is only recorded.
 const change = (setting, pick, { wait = true } = {}) => ({ step: "change", setting, pick, ...(!wait && { wait }) });
@@ -1442,7 +1442,7 @@ function cancelTurn(run, server, sessionId) {
 // Whether the call a permission request is for has gone on since: agy 1.5.31
 // reports it `pending` until the answer, and in another status after it
 // (fixtures 06, 08 and 14).
-function wentOn(run, { server, message }) {
+export function wentOn(run, { server, message }) {
   const since = run.lines.slice(run.lines.findIndex((l) => l.message === message) + 1);
   return since.some(({ process, from, message: { method, params } = {} }) => process === server.n && from === "server" && method === "session/update" && params?.update?.sessionUpdate === "tool_call_update" && params.update.toolCallId === message.params.toolCall?.toolCallId && params.update.status !== "pending");
 }
@@ -1652,8 +1652,10 @@ async function play(run, latest, steps) {
     if (s.step === "left") run.left.push({ step: i, ...(await serversLeft(run)) });
     if (run.refused) throw new Stop(run.refused);
     // A quiet wait only once nothing is under way: during a turn the server
-    // is never quiet, and the next step must land inside it.
-    if (!(s.step === "prompt" && !s.wait) && !(s.step === "change" && s.wait === false) && !["wait", "cancel", "clean", "answer"].includes(s.step)) await settle(run);
+    // is never quiet, and the next step must land inside it. A change or an
+    // answer in one takes it all the same: only a hold or the turn's end
+    // follows them.
+    if (s.step !== "wait" && !(s.step === "prompt" && !s.wait) && s.step !== "cancel" && s.step !== "clean") await settle(run);
   }
   run.at = "after the last step";
   run.step = null;
