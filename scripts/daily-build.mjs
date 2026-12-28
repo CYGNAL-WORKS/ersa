@@ -17,6 +17,8 @@ import { copyFileSync, existsSync, readdirSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { installFolder } from "./install-packages.mjs";
+
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
 function git(cwd, ...args) {
@@ -72,7 +74,7 @@ function run(cwd, cmd, args, targetDir) {
 
 // Builds the installer in `dir` and returns its path.
 export function build(dir) {
-  const shell = join(dir, "apps", "shell");
+  const shell = installFolder(dir);
   const target = join(dir, "target");
   const release = join(target, "release");
   const nsis = join(release, "bundle", "nsis");
