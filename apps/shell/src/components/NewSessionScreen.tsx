@@ -69,6 +69,8 @@ interface NewSessionScreenProps {
   onCancelSignIn?: (hostId: string, name: string) => void;
   /** Clears failure words held for a backend once its sign-in note leaves this screen (FLOW-SIGN-IN-R15). */
   onForgetSignIn?: (hostId: string, name: string) => void;
+  /** Reports the backend currently chosen on this screen (absent when none or unmounted), so `signIns.listed` keeps only its note's words (FLOW-SIGN-IN-R15). */
+  onChosenBackend?: (chosen: { hostId: string; name: string } | undefined) => void;
   /** Hears the window shown or taking the focus; returns a way to stop. Absent without the Shell. */
   onWindowBack?: (handler: () => void) => () => void;
   /** The project the user chose New session for; else the local host's most recently used (FLOW-NEW-SESSION-R15). */
@@ -490,11 +492,19 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   cancelSignIn.current = props.onCancelSignIn;
   const forgetSignIn = useRef(props.onForgetSignIn);
   forgetSignIn.current = props.onForgetSignIn;
-  useEffect(() => {
+  const chosenBackendRef = useRef(props.onChosenBackend);
+  chosenBackendRef.current = props.onChosenBackend;
+  const chosenName = values.backend;
+  useLayoutEffect(() => {
+    chosenBackendRef.current?.(chosenName === undefined ? undefined : { hostId, name: chosenName });
+  }, [hostId, chosenName]);
+  useLayoutEffect(() => {
     const was = wasFor.current;
     if (noteFor) {
-      if (was && (was.hostId !== hostId || was.name !== noteFor.name)) {
-        forgetSignIn.current?.(was.hostId, was.name);
+      if (!was || was.hostId !== hostId || was.name !== noteFor.name) {
+        if (was) forgetSignIn.current?.(was.hostId, was.name);
+        // A note opening fresh on this screen starts without stale words from any note that went before it (R15).
+        forgetSignIn.current?.(hostId, noteFor.name);
       }
       wasFor.current = { hostId, name: noteFor.name };
       return;
@@ -515,8 +525,9 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     }
   }, [noteFor, hostId, hostBackends, shown]);
   // Leaving or reopening the new-session screen takes its note away, dropping any failure words it held (R15).
-  useEffect(
+  useLayoutEffect(
     () => () => {
+      chosenBackendRef.current?.(undefined);
       if (wasFor.current) forgetSignIn.current?.(wasFor.current.hostId, wasFor.current.name);
     },
     [],

@@ -451,4 +451,64 @@ describe("the box, send and status line under a session with the sign-in note", 
     expect(core.called("session.send")).toHaveLength(2);
     expect(note()).toBeNull();
   });
+
+  // verifies: FLOW-SIGN-IN-R15
+  it("drops a session note's failure words when opening New session onto an available backend, both on the reading and on returning to the session", async () => {
+    const core = fakeCore();
+    const copilot = backend("copilot", "GitHub Copilot");
+    core.backends = [copilot, backend("claude-code", "Claude Code (work)", { status: "signed_out" })];
+    await open(core);
+    await failedTurn(core);
+    await act(async () => fireEvent.click(within(note()!).getByRole("button", { name: "Sign in" })));
+    await settled();
+    await core.ended({ outcome: "timed_out" });
+    await settled();
+    expect(note()?.textContent).toContain("took too long and was stopped.");
+
+    // Open New session: starts on the available backend, reads the host's backends again, and clears the stale words.
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    await settled();
+    expect(note()).toBeNull();
+
+    // Returning to the session shows the note without the cleared timeout words (proves `signIns.listed` cleared them).
+    await act(async () => fireEvent.click(document.querySelector<HTMLElement>(".session")!));
+    await settled();
+    expect(note()?.textContent).toContain("Claude Code (work) isn't signed in on this host. Sign in, then send your message again.");
+    expect(note()?.textContent).not.toContain("took too long");
+
+    // And choosing the signed-out backend from New session starts fresh too.
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    await settled();
+    const line = document.querySelector<HTMLElement>(".composer-line")!;
+    fireEvent.click(within(line).getByRole("button", { name: /^Backend:/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code \(work\)/ }));
+    await settled();
+    expect(note()?.textContent).toContain("Claude Code (work) isn't signed in on this host. Sign in to start a session.");
+    expect(note()?.textContent).not.toContain("took too long");
+  });
+
+  // verifies: FLOW-SIGN-IN-R15
+  it("drops a session note's failure words when choosing the signed-out backend on New session before the new backend reading answers", async () => {
+    const core = fakeCore();
+    const copilot = backend("copilot", "GitHub Copilot");
+    core.backends = [copilot, backend("claude-code", "Claude Code (work)", { status: "signed_out" })];
+    await open(core);
+    await failedTurn(core);
+    await act(async () => fireEvent.click(within(note()!).getByRole("button", { name: "Sign in" })));
+    await settled();
+    await core.ended({ outcome: "timed_out" });
+    await settled();
+    expect(note()?.textContent).toContain("took too long and was stopped.");
+
+    // Hold the reading New session starts so only the new-session note opening fresh can clear the stale words.
+    core.reading = new Promise<void>(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    await settled();
+    const line = document.querySelector<HTMLElement>(".composer-line")!;
+    fireEvent.click(within(line).getByRole("button", { name: /^Backend:/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code \(work\)/ }));
+    await settled();
+    expect(note()?.textContent).toContain("Claude Code (work) isn't signed in on this host. Sign in to start a session.");
+    expect(note()?.textContent).not.toContain("took too long");
+  });
 });
