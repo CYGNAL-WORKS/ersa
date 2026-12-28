@@ -1,0 +1,4 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/resume","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
