@@ -1918,6 +1918,21 @@ for (const [misbehave, answered] of [["never-answers", true], ["never-answers-ca
   });
 }
 
+test("a step's own deadline is the one its turn gets", async () => {
+  // Shorter than the usual 180 s here, where the scenarios' is longer.
+  SCENARIOS.limited = { steps: [{ step: "prompt", text: "Reply with only the word hello.", unanswered: "record", turnMs: 600, wait: true }] };
+  const t = setup();
+  try {
+    const result = await inProcess(t, "limited", { FAKE_AGY_MISBEHAVE: "never-answers", FAKE_AGY_UNANSWERED_WORD: "hello" });
+    assert.ok(!result.refused, result.refused);
+    const [{ waited_ms }] = meta(written(t), "00-limited").unanswered;
+    assert.ok(waited_ms >= 500 && waited_ms < 10_000, String(waited_ms));
+  } finally {
+    delete SCENARIOS.limited;
+    t.done();
+  }
+});
+
 test("a process that does not answer the cancel is ended before the next step", async () => {
   SCENARIOS.ends = { steps: [{ step: "prompt", text: "Reply with only the word hello.", unanswered: "record", wait: true }, { step: "start" }] };
   const t = setup();
