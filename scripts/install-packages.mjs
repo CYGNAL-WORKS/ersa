@@ -88,7 +88,7 @@ export function install({ run = defaultRun, print = (s) => process.stdout.write(
     print(NO_PNPM);
     return 1;
   }
-  print(`Installing with pnpm ${version.output.trim()}, which apps/shell/package.json pins, offline.`);
+  print(`Installing offline from apps/shell with pnpm ${version.output.trim()}.`);
   const result = run(INSTALL_ARGS);
   if (result.output) print(result.output.trimEnd());
   const why = explain(result.status, result.output);
