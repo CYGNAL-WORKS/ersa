@@ -113,7 +113,7 @@ import { stripVTControlCharacters } from "node:util";
 import { GIVEN, MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
 import { GIF, JPEG, WEBP, png } from "./pictures.mjs";
 import { nextFixtureNumber, redact, scrubUserName, writeRecording } from "./redact.mjs";
-import { eachLine, isStandIn, keepFolder, ownerWordRefusal, removeAtExit, removeScratch, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
+import { eachLine, isStandIn, keepFolder, ownerWordRefusal, removeAtExit, removeFolder, removeScratch, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -181,7 +181,8 @@ const clean = (session = "$SESSION") => ({ step: "clean", session });
 // Has the CLI's own command name `session`, from the run's second folder,
 // which stays empty: every process ended first, or with `open`, all still up.
 const rename = (title, { session = "$SESSION", open } = {}) => ({ step: "rename", session, title, ...(open && { open }) });
-// Ends the latest process by force, and nothing it started.
+// Ends the latest process by force, and nothing it started: a tool server that
+// outlives it ends with the run (record).
 const kill = () => ({ step: "kill" });
 // Notes which of the run's tool server processes still run, up to five
 // seconds on.
@@ -1766,6 +1767,10 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     if (!(error instanceof Stop || error instanceof Ended)) throw error;
   } finally {
     clearTimeout(deadline);
+    // Read, then removed, which ends a tool server still running: one that
+    // outlived its process, which stopTree no longer reaches.
+    run.toolNotes = toolNotes(run).notes;
+    removeFolder(join(run.folder, TOOL_NOTES));
   }
   if (run.refused) {
     await run.denial;
@@ -1792,7 +1797,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     env_removed: removed,
     commands: run.commands,
     ...(scenario.hooks && { hooks: hookRuns(run) }),
-    ...(scenario.toolNotes && { tool_server_notes: toolNotes(run).notes, tool_servers_left: run.left }),
+    ...(scenario.toolNotes && { tool_server_notes: run.toolNotes, tool_servers_left: run.left }),
     processes: run.servers.map((s, i) => ({ exit: run.exits[i], stderr: s.stderr })),
     dropped_list_entries: dropped.length,
     ...(run.finding && { finding: run.finding }),
