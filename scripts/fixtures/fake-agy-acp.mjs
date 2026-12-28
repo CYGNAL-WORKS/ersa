@@ -72,7 +72,13 @@
 // session whose folder is gone refused), `load-remakes` (a load makes the
 // folder it names), and, for a resume of a session it does not hold,
 // `resume-silent` (no answer), `resume-exits` (the process ends) and
-// `resume-accepts` (an update for it, then an answer).
+// `resume-accepts` (an update for it, then an answer); and for a change of
+// mode during a turn, `mode-waits` (answered, reported and in force only as the
+// turn ends), `mode-takes-back` (to `auto`, a command whose request waits runs
+// with no answer), `mode-refused` (an error) and `mode-silent` (no answer).
+// A `node -e` command runs past its turn when the prompt says "in the
+// background"; else the turn waits for it, until its own time passes or the
+// mode is changed, so a test need not wait it out.
 // Sessions live in <home>/.fake-agy/sessions.json, so a second process loads one.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -275,6 +281,9 @@ const STUCK_STDERR = ["stuck 1", "stuck 2", "stuck 3", "stuck 4", "stuck 5", `wa
 // it was cancelled or steered, and the permission it waits on.
 const turns = new Map();
 
+// Resolves at the next change of mode during `turn`.
+const modeChange = (turn) => new Promise((resolve) => (turn.onMode = resolve));
+
 async function prompt(id, { sessionId, prompt }) {
   // An image over 5 MB is refused, the turn never starts.
   const tooBig = prompt.find((b) => b.type === "image" && (b.data?.length ?? 0) * 0.75 > 5 * 1024 * 1024);
@@ -304,6 +313,7 @@ async function prompt(id, { sessionId, prompt }) {
   turns.set(sessionId, turn);
   const end = (stopReason) => {
     if (turns.get(sessionId) === turn) turns.delete(sessionId);
+    turn.setMode?.();
     if (!turn.steered) send({ id, result: { stopReason } });
   };
 
@@ -483,7 +493,8 @@ async function prompt(id, { sessionId, prompt }) {
     let allowed = session.mode === "auto" || remembered === "always";
     if (!allowed && remembered !== "never") {
       const answer = ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
-      const outcome = (await answer).result?.outcome;
+      const takenBack = MISBEHAVE === "mode-takes-back" ? [modeChange(turn).then(() => ({ result: { outcome: { optionId: "once" } } }))] : [];
+      const outcome = (await Promise.race([answer, ...takenBack])).result?.outcome;
       if (outcome?.outcome === "cancelled" || turn.cancelled) {
         // The canceled call ends `failed` before the prompt is answered, as
         // agy 1.5.31 ends it.
@@ -493,10 +504,14 @@ async function prompt(id, { sessionId, prompt }) {
       allowed = outcome.optionId === "once" || outcome.optionId === "always";
       if (["always", "never"].includes(outcome.optionId)) save({ ...find(sessionId), always: { ...find(sessionId).always, [command]: outcome.optionId } });
     }
-    // `node -p` prints the folder it runs in: the session's. `node -e` waits
-    // past the turn.
+    // `node -p` prints the folder it runs in: the session's.
     const printed = command.startsWith("node -p") ? { rawOutput: { output: `${session.cwd}\n`, exit_code: 0 } } : {};
-    running = allowed && command.startsWith("node -e");
+    const waits = allowed && command.startsWith("node -e");
+    running = waits && text.includes("in the background");
+    if (waits && !running) {
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "in_progress" });
+      await Promise.race([modeChange(turn), pause(Number(/(\d+)\)"$/.exec(command)[1]))]);
+    }
     if (running) update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "completed", rawOutput: "Command running in the background." });
     else update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed", ...printed });
     if (running) {
@@ -523,6 +538,19 @@ async function prompt(id, { sessionId, prompt }) {
   chunk(sessionId, /done/i.test(text) ? "done" : MISBEHAVE === "foreign-echo" ? `hello, as in ${FOREIGN.title}` : "hello");
   update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
   return end("end_turn");
+}
+
+// A change of mode, during `turn` when there is one.
+function changeMode(id, { sessionId, modeId }, turn) {
+  const set = () => {
+    save({ ...find(sessionId), mode: modeId });
+    send({ id, result: {} });
+    update(sessionId, { sessionUpdate: "current_mode_update", currentModeId: modeId });
+  };
+  if (turn && MISBEHAVE === "mode-refused") send({ id, error: { code: -32603, message: "A turn is running" } });
+  else if (turn && MISBEHAVE === "mode-waits") turn.setMode = set;
+  else if (!turn || MISBEHAVE !== "mode-silent") set();
+  turn?.onMode?.();
 }
 
 let firstListMs = Number(process.env.FAKE_AGY_LIST_MS ?? 0);
@@ -586,9 +614,7 @@ function handle(message) {
     }
     case "session/set_mode":
       if (params.modeId === process.env.FAKE_AGY_REFUSE_MODE) return send({ id, error: { code: -32602, message: `Mode not available: ${params.modeId}` } });
-      save({ ...find(params.sessionId), mode: params.modeId });
-      send({ id, result: {} });
-      return update(params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: params.modeId });
+      return changeMode(id, params, turns.get(params.sessionId));
     case "session/prompt":
       return void prompt(id, params);
     case "session/cancel": {
@@ -618,8 +644,9 @@ function handle(message) {
         if (MISBEHAVE === "load-gone" && !existsSync(session.cwd)) return send({ id, error: { code: -32602, message: "The session's folder is gone" } });
         if (MISBEHAVE === "load-remakes") mkdirSync(params.cwd, { recursive: true });
       }
-      // A loaded or resumed session comes back on the dearest model and highest level.
-      save({ ...session, model: undefined, thinking: undefined });
+      // A loaded or resumed session comes back on the dearest model and highest level, in the
+      // default mode (fixtures 03, 13 and 21).
+      save({ ...session, model: undefined, thinking: undefined, mode: undefined });
       startToolServers(params.sessionId, params.mcpServers);
       if (method === "session/load") {
         if (MISBEHAVE === "hooks-on-load") hooks(session.cwd, "SessionStart");
@@ -630,7 +657,7 @@ function handle(message) {
           update(session.sessionId, { sessionUpdate: "agent_message_chunk", messageId: `step-${n}`, content: { type: "text", text: "hello" } });
         }
       }
-      send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
+      send({ id, result: { configOptions: configOptions({}), modes: modes({}) } });
       if (MISBEHAVE === "foreign-on-load") chunk(FOREIGN.sessionId, "hello from elsewhere");
       return;
     }

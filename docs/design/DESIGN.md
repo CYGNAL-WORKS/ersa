@@ -17,6 +17,8 @@ colors:
     positive: "#217D4C"
     caution: "#7A5E00"
     danger: "#BE4539"
+    mark-claude-code: "#AE5528"
+    mark-antigravity: "#0B7F7F"
     wash-primary: "#3D6BFF0F"
     wash-secondary: "#8FA6FF0D"
   dark:
@@ -32,6 +34,8 @@ colors:
     positive: "#32A166"
     caution: "#E6B93A"
     danger: "#E66858"
+    mark-claude-code: "#E7885D"
+    mark-antigravity: "#53C2C1"
     wash-primary: "#3D6BFF14"
     wash-secondary: "#8FA6FF12"
 typography:
@@ -217,7 +221,7 @@ The colors in the front matter are Midnight, the default palette; the faces, typ
 
 Principles that resolve trade-offs:
 
-- **Quiet surfaces, one accent.** Almost everything is neutral. Color means something: the accent for what you can act on, an agent at work and a question waiting for you; caution for a permission request and a gauge filling up; danger for a failure and a gauge near its limit.
+- **Quiet surfaces, one accent.** Almost everything is neutral. Color means something: the accent for what you can act on, an agent at work and a question waiting for you; caution for a permission request and a gauge filling up; danger for a failure and a gauge near its limit; and a backend's own color on its mark, so a person sees whose session each one is.
 - **Familiar conversation, readable output.** The user's messages sit in chat bubbles. The agent's output has no bubble and reads as a document in `prose` at the `measure` column. No avatars.
 - **Calm and luminous.** One thing draws the eye at a time. Light and depth carry the design: soft tonal gradients give surfaces and primary controls a sense of material, a faint wash keeps the canvas from being flat, and a gentle accent glow marks the one thing that is focused or waiting for you. A screen has one focal glow; everything else rests.
 - **Nothing pops in.** Things fade, slide, or glow into place, and leave the same way. Motion shows where something came from or went to, stays calm, never delays input, and uses the motion tokens. With reduced motion on, everything appears at once and nothing loops: the ring and a working glyph hold still at full tone. Motion gives the kinds of motion, the one way to do each, and each moving thing's motion.
@@ -229,7 +233,9 @@ Principles that resolve trade-offs:
 
 Two token sets, `light` and `dark`, with identical names, so components name a role and never a value. `canvas` is the window background; `surface` is a pane or card; `surface-raised` is a hovered or focused card. `ink` levels carry text hierarchy. `line` is the only border color. `accent` marks what can be acted on, an agent at work, and a question waiting for the user. `caution` is yellow and marks a permission request and a gauge past half; `danger` marks a failure and a gauge near its limit; `positive` marks success. Semantic colors appear on glyphs, icons and inline status, never as large fills; the one tint is a diff line's (`material-diff-added`, `material-diff-removed`), faint enough that its text keeps `ink`.
 
-Text meets 4.5:1 against its background; a control's edge and a state glyph meet 3:1. Every `ink` level, `ink-faint` included, meets 4.5:1 against `canvas`, `surface`, and `surface-raised`, so `ink-faint` is safe for placeholders and disabled text, and `ink-muted` stays a clear step above it. A disabled control faded to `opacity-disabled` (Pointer and press) falls below that, the one exception, as the accessibility guidelines exempt an inactive control from contrast. Generate the palette from these targets (the Leonardo method: name each role's contrast against the canvas and derive both themes from it) rather than picking hex values by eye. `caution` is the one role set by eye: the owner chose yellow, and its light value is as light as keeps 4.5:1 on every fill a tile can take (`docs/design/RAIL.md`).
+`mark-claude-code` and `mark-antigravity` color a backend's mark and nothing else, so a person tells their sessions' backends apart at a glance. The owner, 2026-12-28: "it'd be good to have the icons be colored, we're very monochrome right now" (ADR 0060). Claude Code's is a warm orange and Antigravity's a teal, far apart in hue from each other and set between the hues of `danger`, `caution`, `positive` and `accent`, so neither reads as a state. A backend that is added takes a color the same way. `RAIL.md` (The backend's icon) says how a mark wears it.
+
+Text meets 4.5:1 against its background; a control's edge, a state glyph and a backend's mark meet 3:1, the mark on every fill a tile, a row or the backend button can take, pressed included. Every `ink` level, `ink-faint` included, meets 4.5:1 against `canvas`, `surface`, and `surface-raised`, so `ink-faint` is safe for placeholders and disabled text, and `ink-muted` stays a clear step above it. A disabled control faded to `opacity-disabled` (Pointer and press) falls below that, the one exception, as the accessibility guidelines exempt an inactive control from contrast. Generate the palette from these targets (the Leonardo method: name each role's contrast against the canvas and derive both themes from it) rather than picking hex values by eye. `caution` is the one role set by eye: the owner chose yellow, and its light value is as light as keeps 4.5:1 on every fill a tile can take (`docs/design/RAIL.md`).
 
 `wash-primary` and `wash-secondary` are the two colors of the canvas wash, carrying their own low alpha, so a palette sets how faint its wash is.
 
@@ -313,7 +319,7 @@ Corners come from a small set of radii assigned by role, so things of one kind s
 
 ## Iconography
 
-Icons are Lucide, drawn as Lucide draws them: an even stroke with round ends, 2 units wide on Lucide's 24-unit grid, so the stroke scales with the icon and stays in step with the type beside it. Each icon is sized to that type. Which Lucide package the interface takes is decided by the first ticket that draws an icon, under ADR 0015. An icon sits beside a label unless it is universally understood (close, copy, search), and then it has a tooltip and an accessible name. Icons take ink colors, except a mark that carries state: a tile's chevron, and the shield on a project that is not trusted. That shield is also the one icon that stands without its label though it isn't universally understood, on a collapsed project heading; `RAIL.md` gives the rule. The exceptions are a backend's mark in the rail, a filled glyph that is the backend's own (ADR 0036, `RAIL.md`), and the window buttons in the title bar, which Ersa draws in the shapes of Windows' own caption glyphs, with `hairline` strokes, so the window's corner looks like every other window's (`TITLE-BAR.md`).
+Icons are Lucide, drawn as Lucide draws them: an even stroke with round ends, 2 units wide on Lucide's 24-unit grid, so the stroke scales with the icon and stays in step with the type beside it. Each icon is sized to that type. Which Lucide package the interface takes is decided by the first ticket that draws an icon, under ADR 0015. An icon sits beside a label unless it is universally understood (close, copy, search), and then it has a tooltip and an accessible name. Icons take ink colors, except a mark that carries state: a tile's chevron, and the shield on a project that is not trusted. That shield is also the one icon that stands without its label though it isn't universally understood, on a collapsed project heading; `RAIL.md` gives the rule. The exceptions are a backend's mark, a filled glyph of the backend's own in the backend's color (ADR 0060, `RAIL.md`), and the window buttons in the title bar, which Ersa draws in the shapes of Windows' own caption glyphs, with `hairline` strokes, so the window's corner looks like every other window's (`TITLE-BAR.md`).
 
 ## Components
 
