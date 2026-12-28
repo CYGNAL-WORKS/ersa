@@ -17,7 +17,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { GIVEN, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
-import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, slugOf, stepLine, stopFindings, turnDeadline } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, slugOf, stepLine, stopFindings, turnDeadline, wentOn } from "./record-antigravity.mjs";
 import { ownerWordRefusal, removeFolder } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -1886,6 +1886,15 @@ test("mode-mid-turn: a waiting request whose command went on by itself is not an
   }
 });
 
+test("a request's call has gone on once an update after it gives that call, in that process, a status other than pending", () => {
+  const update = (toolCallId, status, process = 1) => ({ process, from: "server", message: { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId, status } } } });
+  const request = { process: 1, from: "server", message: { method: "session/request_permission", params: { toolCall: { toolCallId: "a" } } } };
+  const goneOn = (before, ...after) => wentOn({ lines: [...before, request, ...after] }, { server: { n: 1 }, message: request.message });
+  assert.equal(goneOn([], update("a", "pending"), update("a", "in_progress")), true);
+  assert.equal(goneOn([], update("a", "completed")), true);
+  assert.equal(goneOn([update("a", "in_progress")], update("a", "pending"), update("b", "completed"), update("a", "completed", 2)), false);
+});
+
 for (const [misbehave, noted] of [["mode-refused", []], ["mode-silent", [{ step: 2, method: "session/set_mode" }]]]) {
   test(`${misbehave}: a change during a turn that is refused or never answered does not stop the run`, async () => {
     const t = setup();
@@ -1895,7 +1904,7 @@ for (const [misbehave, noted] of [["mode-refused", []], ["mode-silent", [{ step:
       const files = written(t);
       const { unanswered } = meta(files, "00-quick-mode");
       assert.deepEqual(unanswered.map(({ waited_ms: _waited, ...rest }) => rest), noted);
-      for (const { waited_ms } of unanswered) assert.ok(waited_ms >= TURN_MS - 100, String(waited_ms));
+      for (const { waited_ms } of unanswered) assert.ok(waited_ms >= TURN_MS - 100 && waited_ms < TURN_MS + 10_000, String(waited_ms));
       assert.deepEqual(outcomes(t), ["once", "once", "once", "once"]);
     } finally {
       t.done();
