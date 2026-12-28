@@ -1,0 +1,20 @@
+/* Each backend's mark in its own color (docs/design/DESIGN.md, Colors), kept in every state of the control or tile it
+   sits in. One with no color here, Copilot's, takes the ink around it. */
+.icon[data-backend] {
+  transition: color var(--motion-quick) var(--motion-ease-out);
+}
+
+.icon[data-backend="claude-code"] {
+  color: var(--color-mark-claude-code);
+}
+
+.icon[data-backend="antigravity"] {
+  color: var(--color-mark-antigravity);
+}
+
+/* In an unavailable control it reads as the control's words do. Under a session the backend button is disabled only so
+   that it opens nothing, and is at rest. */
+:disabled:not([data-read-only]) .icon[data-backend],
+[aria-disabled="true"] .icon[data-backend] {
+  color: inherit;
+}
