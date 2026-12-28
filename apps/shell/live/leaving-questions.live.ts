@@ -47,7 +47,7 @@ test("chip lists and the trust questions leave the way they came, and at once wi
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   const rail = page.getByRole("navigation", { name: "Rail" });
   const screen = page.getByRole("region", { name: "New session" });
-  const words = page.getByRole("textbox", { name: "Message" });
+  const words = screen.getByRole("textbox", { name: "Message" });
   const chip = screen.getByRole("button", { name: /^Project:/ });
   const [first, stranger, other] = ["first", "stranger", "other"].map((name) => {
     const folder = path.join(ersa.dir, name);
@@ -126,7 +126,11 @@ test("chip lists and the trust questions leave the way they came, and at once wi
     expect(landed[1], key).toBe(landed[0]);
   }
 
-  // The rail's trust question, for the project once its trust is withdrawn.
+  // The rail's trust question, for the project once its trust is withdrawn. The rail shows a project once it has a
+  // session (LAY-SHELL, The rail: Projects), so it gets one first: a turn the stand-in plays to its end.
+  await words.fill("play short");
+  await words.press("Enter");
+  await expect(rail.locator("[data-session-id]")).toHaveCount(1, { timeout: 60_000 });
   const more = rail.getByRole("button", { name: /stranger/ }).and(rail.locator("[aria-haspopup=menu]"));
   const choose = async (item: string) => {
     await more.click();

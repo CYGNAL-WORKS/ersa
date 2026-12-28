@@ -16,11 +16,13 @@ path = "src/main.rs"
 # One feature per adapter, each on by default: building without one leaves
 # its backend out, and its sessions dormant (ADR 0031).
 [features]
-default = ["claude-code"]
+default = ["antigravity", "claude-code"]
+antigravity = ["dep:ersa-adapter-antigravity"]
 claude-code = ["dep:ersa-adapter-claude"]
 
 [dependencies]
 clap.workspace = true
+ersa-adapter-antigravity = { path = "../ersa-adapter-antigravity", optional = true }
 ersa-adapter-claude = { path = "../ersa-adapter-claude", optional = true }
 ersa-core = { path = "../ersa-core" }
 # The replay server's private, throwaway data directory.

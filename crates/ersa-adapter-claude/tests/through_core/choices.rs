@@ -27,6 +27,8 @@ async fn backend_list_offers_claude_codes_choices_with_their_defaults() {
     assert_eq!(claude["label"], json!("Claude Code"));
     assert_eq!(claude["status"], json!("missing"));
     assert_eq!(claude["models"], json!([]));
+    // It can do all that Ersa offers.
+    assert_eq!(claude.get("cannot"), None);
     let offered = |list: &str| -> Vec<(String, bool)> {
         claude[list]
             .as_array()

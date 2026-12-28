@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 import { heldPartWay, holdNextExit, letGo } from "./held";
 
@@ -17,15 +17,9 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
   const rail = page.getByRole("navigation", { name: "Rail" });
 
   // Added from the new-session screen's project chip, the folder dialog answered from the test.
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
   // The first session asks to write a file.
-  await rail.getByRole("button", { name: /^New session in / }).click();
   await page.getByRole("textbox", { name: "Message" }).fill("write shelf-check.txt");
   await page.keyboard.press("Enter");
   // While it is the active session, its chevron is a mark: its transcript answers it.
@@ -33,7 +27,7 @@ test("the chevron opens the shelf with the oldest permission request, leaving th
   await expect(rail.getByRole("button", { name: /^Request from / })).toHaveCount(0);
 
   // A second session becomes the active one.
-  await rail.getByRole("button", { name: /^New session in / }).click();
+  await rail.getByRole("button", { name: "New session", exact: true }).click();
   await page.getByRole("textbox", { name: "Message" }).fill("Reply with the single word ready.");
   await page.keyboard.press("Enter");
   const chevron = rail.getByRole("button", { name: /^Request from / });
@@ -101,19 +95,13 @@ test("an answer from the shelf reaches the session, which goes on, and the shelf
   const rail = page.getByRole("navigation", { name: "Rail" });
 
   // Added from the new-session screen's project chip, the folder dialog answered from the test.
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
 
-  await rail.getByRole("button", { name: /^New session in / }).click();
   await page.getByRole("textbox", { name: "Message" }).fill("write answered.txt");
   await page.keyboard.press("Enter");
   await expect(rail.getByText("Needs permission")).toBeVisible({ timeout: 60_000 });
 
-  await rail.getByRole("button", { name: /^New session in / }).click();
+  await rail.getByRole("button", { name: "New session", exact: true }).click();
   await page.getByRole("textbox", { name: "Message" }).fill("Reply with the single word ready.");
   await page.keyboard.press("Enter");
   const chevron = rail.getByRole("button", { name: /^Request from / });

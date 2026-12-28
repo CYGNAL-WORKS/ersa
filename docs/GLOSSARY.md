@@ -96,6 +96,7 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Settings page**: the dialog over the window that Settings in the title bar's File menu opens: Ersa's settings, in sections. Storage is the first.
 - **Clean up**: the list under Storage of what Ersa can remove and removes only once the user approves: the folders of sessions gone unused, the folders kept after archiving and the leftovers that hold unsaved work, branches no session uses, and folders Ersa can't identify.
 - **New-session screen**: what the transcript area shows while no session is active: the composer and the session controls, ready for the first message, which starts the session.
+- **Start row**: the row beneath a new session's first message, in the transcript area, that says which step the session's start is at, from the send until the session's transcript shows (FLOW-NEW-SESSION-R58).
 - **Workbench**: the right-hand area holding panes.
 - **Pane**: a purpose-built area in the workbench: Files, Diff, Terminal, Browser, Developer.
 - **Terminal pane**: a full hosted terminal (a real shell in a pseudo-terminal) opened in the session's workspace, for the user. Backends are never driven through it; the agent's own commands appear as cards in the transcript.
@@ -114,7 +115,6 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Brief**: a source-of-truth document describing behavior from the user's perspective. Types: product, flow, layout, component, protocol, architecture.
 - **Requirement**: one testable statement inside a flow or protocol brief, carrying a stable ID such as `FLOW-NEW-SESSION-R03`.
 - **ADR**: an architecture decision record. One decision per file, superseded rather than edited.
-- **Inbox**: the committed file where a session building a ticket records what a brief or design page gets wrong, for a planning pass to settle before the branch merges.
 - **Merge review**: the review Docket posts on a pull request's head once CI passes, and the only review a change gets. A clean merge review lets the pull request merge (ADR 0030).
 - **Docket**: the review service on the owner's machine that runs the merge review on each pull request whose CI passed, gates the merge, and answers an implementing session's question about its pull request's state (ADR 0030).
 - **Call**: a decision a session made that nothing written settled, listed under its pull request's Calls.
@@ -125,6 +125,6 @@ One term per concept. Use these words in briefs, identifiers, and UI copy. Add a
 - **Daily build**: the Ersa the owner installs and uses every day: an unsigned installer built locally from `main`, running on its own endpoint label and data folder so development builds and live checks never touch it (ADR 0035). *Not: release, production build.*
 - **Reviewer agent**: an agent the merge review runs on one diff for one concern (Spec, Code or Design) that reports only findings it confirmed.
 - **Ticket**: an ephemeral unit of implementation work sized to one fresh agent context, derived from a brief.
-- **Planning pass**: work that settles what is to be built, by a session that is not building it: a new brief, a breakdown into tickets, or a change to an existing requirement or to a design several tickets share (ADR 0054).
+- **Planning pass**: work that settles what is to be built, by a session that is not building it: a new brief, a breakdown into tickets, or a design several tickets share (ADR 0054).
 - **Planning session**: a session doing a planning pass. It says what the session is doing, not what it may edit.
-- **Implementing session**: a session building a ticket. It adds to a brief what the brief is silent on, and sends what it finds wrong to the inbox.
+- **Implementing session**: a session building a ticket. It adds to a brief what the brief is silent on, and changes what it finds wrong.

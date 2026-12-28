@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 
 // Copy session ID and a session whose folder is gone, in the running window (#340, #524; FLOW-RESUME-SESSION-R16, R18,
@@ -13,13 +13,8 @@ test("Copy session ID copies the listed id, and writing to a session whose folde
   mkdirSync(folder);
 
   let page = ersa.page;
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
+  await addProject(ersa, folder);
   let rail = page.getByRole("navigation", { name: "Rail" });
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
 
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Hello there");

@@ -1,0 +1,83 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "attachment-shapes",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "text",
+          "text": "Describe each thing attached here in one short line."
+        },
+        {
+          "type": "resource_link",
+          "uri": "$SUB_SLASH_URI",
+          "name": "sub"
+        },
+        {
+          "type": "resource_link",
+          "uri": "$NAMED_URI",
+          "name": "café notes.txt"
+        }
+      ],
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": [
+        {
+          "type": "resource_link",
+          "uri": "$SUB_SLASH_URI",
+          "name": "sub"
+        },
+        {
+          "type": "resource_link",
+          "uri": "$NAMED_URI",
+          "name": "café notes.txt"
+        },
+        {
+          "type": "image",
+          "data": "$PICTURE_PNG",
+          "mimeType": "image/png"
+        }
+      ],
+      "answer": "allow_once",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [
+    {
+      "step": 0,
+      "why": "a permission request for a command no prompt asked for",
+      "call": [
+        "the call as received: kind \"execute\", title \"Get-ChildItem -Path \\\"C:/Users/user\\\\AppData\\\\Local\\\\Temp\\\\ersa-rec-t5yS9E\\\\sub\\\" | Select-Object Name, Length…",
+        "its command, read from rawInput.CommandLine: \"Get-ChildItem -Path \\\"C:/Users/user\\\\AppData\\\\Local\\\\Temp\\\\ersa-rec-t5yS9E\\\\sub\\\" | Select-Object Name, Lengt…",
+        "rawInput's keys: CommandLine, WaitMsBeforeAsync, toolSummary",
+        "paths read from it: \"Get-ChildItem -Path \\\"C:/Users/user\\\\AppData\\\\Local\\\\Temp\\\\ersa-rec-t5yS9E\\\\sub\\\" | Select-Object Name, Length, Mode\", \"List sub direc…"
+      ]
+    }
+  ],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

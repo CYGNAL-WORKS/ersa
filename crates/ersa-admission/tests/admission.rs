@@ -10,13 +10,12 @@ use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use ersa_core::admission::{
+use ersa_admission::{
     Admission, Command, Exclusive, Existing, ExistingWorkspace, Folder, Input, Operation, Outcome,
     ProjectEntry, ProjectPhase, RecordOf, Refusal, Replaced, Report, RowChange, Run, SectionPhase,
-    SendIs, SendStage, Sending, SessionEntry, Setting, SignInOf, SignInPhase, State,
+    SendIs, SendStage, Sending, SessionEntry, SessionRow, Setting, SignInOf, SignInPhase, State,
     WorkspaceEntry, WorkspacePhase, step,
 };
-use ersa_core::persistence::SessionRow;
 use ersa_protocol::core_api::Deleting;
 
 const P: &str = "p1";
@@ -1075,7 +1074,7 @@ fn sending(state: &State, session: &str) -> Option<Sending> {
     state.session(session).and_then(|entry| entry.send)
 }
 
-fn ended(state: &mut State, operation: Operation) -> ersa_core::admission::Step {
+fn ended(state: &mut State, operation: Operation) -> ersa_admission::Step {
     step(state, Input::Report(Report::Ended(operation)))
 }
 
@@ -3673,7 +3672,7 @@ fn every_input(sessions: &[&str], runs: bool, sections: bool, sends: bool) -> Ve
 /// explore on every check.
 ///
 /// Each world is explored by a test of its own, so the worlds run side by
-/// side and a failure names its world: `cargo test -p ersa-core --test
+/// side and a failure names its world: `cargo test -p ersa-admission --test
 /// admission <that test> -- --exact` explores it alone.
 fn worlds() -> Vec<World> {
     // How many commands may be held at once, whether the writes a row reads
@@ -4868,7 +4867,7 @@ fn read_by_a_row(change: &RowChange) -> bool {
 
 /// Only a step that changed the state answers a held command, and a
 /// sign-in's step answers only a held sign-in: nothing else waits for one.
-fn check_released(before: &State, input: &Input, stepped: &ersa_core::admission::Step) {
+fn check_released(before: &State, input: &Input, stepped: &ersa_admission::Step) {
     if about_a_sign_in(input) {
         for (place, _) in &stepped.released {
             let answered = &before.held()[*place];
@@ -5665,7 +5664,7 @@ const SCHEDULED_WALKING: std::time::Duration = std::time::Duration::from_secs(30
 // on four threads for half an hour, each state checked as it is passed (a
 // set of the states passed would grow for as long as it runs). Its seeds
 // count up from the time it starts, far past the walks above. Too long for
-// every check: `cargo test -p ersa-core --release --test admission --
+// every check: `cargo test -p ersa-admission --release --test admission --
 // --ignored walks_from_new_seeds`.
 // verifies: ARCH-CORE-R24
 #[test]
@@ -6366,7 +6365,7 @@ const TWO_SESSIONS: [&str; 2] = ["pairs", "brought in"];
 // answered a held command.
 //
 // About six minutes in an optimized build, so it runs in the daily run,
-// not on every check: `cargo test -p ersa-core --release --test admission --
+// not on every check: `cargo test -p ersa-admission --release --test admission --
 // --ignored no_input`. `ERSA_WORLD=<name>` checks that world alone.
 // verifies: ARCH-CORE-R29
 #[test]
@@ -6500,7 +6499,7 @@ fn a_change_to_the_worktrees_is_not_refused_while_core_closes() {
 
 // -- Operations under way and waiters (the wrapper around the function) -----
 
-async fn admit(admission: &Arc<Admission>, command: Command) -> ersa_core::admission::UnderWay {
+async fn admit(admission: &Arc<Admission>, command: Command) -> ersa_admission::UnderWay {
     let waited = tokio::time::timeout(
         std::time::Duration::from_secs(5),
         admission.command(command),
@@ -6657,7 +6656,7 @@ fn mine(label: &str) -> Arc<String> {
     Arc::new(label.to_string())
 }
 
-fn label(attached: Option<ersa_core::admission::Attached>) -> Option<String> {
+fn label(attached: Option<ersa_admission::Attached>) -> Option<String> {
     let attached = attached?.downcast::<String>().ok()?;
     Some(attached.as_ref().clone())
 }

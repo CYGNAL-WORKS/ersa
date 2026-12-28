@@ -1,0 +1,87 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "resume-shapes",
+  "steps": [
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "plan"
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$UNKNOWN",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "mayFail": true,
+      "recordSilence": 90000,
+      "mayExit": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [
+    {
+      "step": 5,
+      "method": "session/resume",
+      "why": "the server answered it with an error: Failed to read session 25cca5fc-fcd3-46c7-bb67-974c9fcd08af; retry, or load it with session/load"
+    }
+  ],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

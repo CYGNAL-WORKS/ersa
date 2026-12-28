@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 import { settled } from "../e2e/settled";
 
 // Sections in the running window, on the stand-in backend (FLOW-ORGANIZE-SESSIONS, steps 3 and 5): a tile's Move to
@@ -15,12 +15,7 @@ test("sections made from the window, a heading renames in place and deletes keep
   mkdirSync(folder);
   const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("Hello");
   await words.press("Enter");

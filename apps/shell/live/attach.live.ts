@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // The attach menu in the running window with real Claude Code (#191; FLOW-SEND-MESSAGE-R07, R12, R13, R17, R26, R27):
 // each choice opens the system's dialog, the paths picked are attached once, a file or folder with its detail and an
@@ -23,14 +23,8 @@ test("attaches files, an image and a folder from the attach menu, and the agent 
   writeFileSync(outside, PNG);
   const outsideText = path.join(ersa.dir, "outside.txt");
   writeFileSync(outsideText, "Outside.\n");
-  const rail = page.getByRole("navigation", { name: "Rail" });
 
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const added = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await added;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
-  await expect(rail.getByRole("button", { name: /^New session in / })).toBeVisible();
+  await addProject(ersa, folder);
   // A folder without git runs in the project folder itself, with no Worktree checkbox, so its files are inside the
   // workspace.
   await expect(page.getByRole("checkbox", { name: "Worktree" })).toHaveCount(0);

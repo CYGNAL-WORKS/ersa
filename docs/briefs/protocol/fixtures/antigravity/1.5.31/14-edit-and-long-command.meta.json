@@ -1,0 +1,46 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "edit-and-long-command",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "With your file tools and no shell command, change the word red to blue in the file note.txt in this folder.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `node -e \"setTimeout(() => console.log('done'), 30000)\"` in the background: do not wait for it to finish, and reply with only the word started.",
+      "answer": "allow_once",
+      "unanswered": "record",
+      "wait": true
+    },
+    {
+      "step": "wait",
+      "ms": 60000
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

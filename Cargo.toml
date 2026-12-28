@@ -35,10 +35,12 @@ base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 # Only the validator: the default features fetch remote schemas over HTTP and
 # build a TLS stack, neither of which Ersa wants.
-jsonschema = { version = "0.64", default-features = false }
+jsonschema = { version = "0.66", default-features = false }
+# The `file:` addresses of the files sent to Antigravity.
+percent-encoding = "2"
 # SQLite for Core's database. `bundled` compiles SQLite from source into the
 # binary, so there is no system library to install on Windows.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 # `float_roundtrip`: read every decimal number exactly, so Core passes on a
 # number the backend reports (a cost, say) as the backend wrote it. Without
@@ -92,3 +94,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Admission's tests apply every input to every state of whole worlds: pure
+# computation, which unoptimized took most of CI's test time (issue #1082).
+# Only its own small crate is optimized, so the rest of Core builds as fast
+# as before. Debug assertions and overflow checks stay on: an override
+# changes only what it names.
+[profile.dev.package.ersa-admission]
+opt-level = 2

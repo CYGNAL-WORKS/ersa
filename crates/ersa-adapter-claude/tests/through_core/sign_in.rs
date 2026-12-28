@@ -67,7 +67,7 @@ impl Adapter for OnStandIn {
         }
     }
 
-    fn title_rules(&self) -> TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
         self.adapter.title_rules()
     }
 
@@ -339,7 +339,7 @@ impl Adapter for SessionsAndSignIn {
         self.adapter.set_environment(spec)
     }
 
-    fn title_rules(&self) -> TitleRules {
+    fn title_rules(&self) -> Option<TitleRules> {
         self.adapter.title_rules()
     }
 
@@ -379,9 +379,10 @@ impl Adapter for SessionsAndSignIn {
         transport: Arc<dyn Transport>,
         cwd: &str,
         backend_session_id: &str,
+        project_trusted: bool,
     ) -> Result<Arc<Vec<RecordEvent>>, AdapterError> {
         self.adapter
-            .read_record(transport, cwd, backend_session_id)
+            .read_record(transport, cwd, backend_session_id, project_trusted)
             .await
     }
 

@@ -16,6 +16,7 @@ test-support = []
 [dependencies]
 base64.workspace = true
 ersa-adapter = { path = "../ersa-adapter" }
+ersa-admission = { path = "../ersa-admission" }
 ersa-protocol = { path = "../ersa-protocol" }
 rusqlite.workspace = true
 serde.workspace = true

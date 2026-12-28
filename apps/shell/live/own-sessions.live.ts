@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test, titleMenuItem } from "./harness";
+import { addProject, expect, test, titleMenuItem } from "./harness";
 import { encodeCwd } from "./real-claude";
 
 // Ersa lists only its own sessions (#706; FLOW-RESUME-SESSION-R24, R34, R35): a folder that holds a conversation had in
@@ -36,17 +36,13 @@ test("a project added with a conversation from the CLI brings no tile, and the R
   const page = ersa.page;
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("A first message, not sent");
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
+  await addProject(ersa, folder);
 
-  // The project is in the rail and chosen, with no tile under it: the new-session screen stays as it was.
+  // The project is chosen, with no tile, so the rail doesn't show it yet (LAY-SHELL, The rail: Projects): the
+  // new-session screen stays as it was.
   const rail = page.getByRole("navigation", { name: "Rail" });
-  await expect(rail.getByText("own-check", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("button", { name: "Project: own-check" })).toBeVisible();
   await expect(rail.locator("[data-session-id]")).toHaveCount(0);
+  await expect(rail.getByText("own-check", { exact: true })).toHaveCount(0);
   await expect(words).toHaveValue("A first message, not sent");
   await ersa.shot("added");
 

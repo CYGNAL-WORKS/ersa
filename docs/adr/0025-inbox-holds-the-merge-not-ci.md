@@ -1,6 +1,6 @@
 # 0025: An open inbox entry holds the merge at the gate, not CI
 
-- Status: accepted
+- Status: superseded by 0059
 - Date: 2026-11-05
 - Related briefs: none
 

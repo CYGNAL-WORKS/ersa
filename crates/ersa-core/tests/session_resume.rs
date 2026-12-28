@@ -727,6 +727,61 @@ async fn a_start_that_succeeds_forgets_why_an_earlier_one_failed() {
     assert!(!message.contains("refused to start"), "{response:#}");
 }
 
+/// A send that starts a stopped session reports `starting` only once the
+/// start has the session's turn, so a stop sent after that report, while the
+/// backend is still starting, ends the start: the message is refused and the
+/// session is left stopped. While
+/// another request has the turn, here a window opening the session whose
+/// record is slow to read, the send reports `checking`.
+// verifies: PROTO-CORE-API-R202
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_after_starting_is_reported_ends_the_start() {
+    let fake = FakeAdapter::quiet_restart(Records::default());
+    let (read_gate, start_gate) = (Arc::clone(&fake.read_gate), Arc::clone(&fake.start_gate));
+    let (core, stats) = start_fake(fake).await;
+    let mut client = core.client().await;
+    let id = stopped_session(&core, &mut client).await;
+    client.clear_notifications();
+
+    let reading = read_gate.lock().await;
+    let starting = start_gate.lock().await;
+    let mut window = core.client().await;
+    let opening = window
+        .request("session.subscribe", json!({ "id": id, "from_seq": 0 }))
+        .await;
+    until("the window's record is being read", || {
+        stats.at_gate.load(Ordering::SeqCst) > 0
+    })
+    .await;
+    let send = client
+        .request("session.send", json!({ "id": id, "text": "again" }))
+        .await;
+    until_behind_the_run(&core.core(), &id).await;
+    assert_eq!(session_row(&mut client, &id).await["sending"], "checking");
+
+    // The window's record is read: the start has its turn, and says so.
+    drop(reading);
+    window.response(opening).await;
+    client
+        .notification_where(|n| {
+            n["method"] == "session.send_progress" && n["params"]["phase"] == "starting"
+        })
+        .await;
+    let stop = client.request("session.stop", json!({ "id": id })).await;
+    let sent = client.response(send).await;
+    assert_eq!(kind(&sent["error"]), "invalid_state", "{sent:#}");
+    drop(starting);
+    assert_eq!(client.response(stop).await["result"]["state"], "ended");
+    let texts: Vec<String> = stats
+        .messages
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|m| m.text.clone())
+        .collect();
+    assert_eq!(texts, ["hello"], "the stopped message was never sent");
+}
+
 /// A resumed session is `starting` until its backend answers Core's first
 /// request, then `idle`, though the backend reports no turn.
 // verifies: PROTO-AGENT-EVENTS-R25
