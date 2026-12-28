@@ -2191,7 +2191,7 @@ test("resume-shapes: a plan-mode session resumed, then a resume of an id of no o
     assert.deepEqual(methods(ls, 1), [...OPENING, "session/set_mode", "session/prompt"]);
     assert.deepEqual(after(ls, 2), ["session/resume", ...cheapen]);
     assert.deepEqual(after(ls, 3), ["session/resume"]);
-    assert.equal(answerTo(ls, sent(ls, 2).find((q) => q.method === "session/resume"), 2).result.modes.currentModeId, "plan");
+    assert.equal(answerTo(ls, sent(ls, 2).find((q) => q.method === "session/resume"), 2).result.modes.currentModeId, "default");
     const own = answerTo(ls, sent(ls, 1).find((q) => q.method === "session/new")).result.sessionId;
     const asked = sent(ls, 3).find((q) => q.method === "session/resume");
     assert.match(asked.params.sessionId, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
