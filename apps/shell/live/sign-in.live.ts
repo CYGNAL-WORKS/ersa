@@ -100,3 +100,55 @@ test("with the trust question open, the note grows and fades out, and no ResizeO
   const heard = await page.evaluate(() => (window as unknown as { seen: { errors: string[] } }).seen.errors);
   expect([...heard, ...reported].filter((m) => m.includes("ResizeObserver"))).toEqual([]);
 });
+
+// Choosing a signed-out backend beside an available one (#1116; FLOW-SIGN-IN-R21 to R23, FLOW-NEW-SESSION-R61):
+// Antigravity is available and Claude Code is signed out.
+test.describe("choosing a signed-out backend beside an available one", () => {
+  test.use({ signedOut: true, antigravity: true });
+
+  test("switches to the signed-out backend, shows its sign-in note, switches back, and keeps it once signed in", async ({ ersa }) => {
+    const { page } = ersa;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const screen = page.getByRole("region", { name: "New session" });
+    const backend = screen.getByRole("button", { name: /^Backend:/ });
+    const words = screen.getByRole("textbox", { name: "Message" });
+
+    // Starts on Antigravity (available), with no note and the composer ready.
+    await expect(backend).toHaveAccessibleName("Backend: Antigravity", { timeout: 60_000 });
+    await expect(page.locator(".sign-in-note")).toHaveCount(0);
+    await expect(words).toBeEnabled();
+
+    // Open the backend list: Claude Code reads Signed out and is choosable.
+    await backend.click();
+    const claudeOption = page.getByRole("option", { name: /Claude Code/ });
+    await expect(claudeOption).toContainText("Signed out");
+    await expect(claudeOption).not.toHaveAttribute("aria-disabled", "true");
+    await claudeOption.click();
+
+    // Claude Code is selected with its icon, its sign-in note shows, and the composer is unavailable.
+    await expect(backend).toHaveAccessibleName("Backend: Claude Code");
+    await expect(page.locator(".sign-in-words")).toHaveText("Claude Code isn't signed in on this host. Sign in to start a session.");
+    await expect(words).toBeDisabled();
+    await ersa.shot("chosen-signed-out-beside-available");
+
+    // Switching back to Antigravity hides the note and restores the composer.
+    await backend.click();
+    await page.getByRole("option", { name: /Antigravity/ }).click();
+    await expect(backend).toHaveAccessibleName("Backend: Antigravity");
+    await expect(page.locator(".sign-in-note")).toHaveCount(0);
+    await expect(words).toBeEnabled();
+
+    // Choose Claude Code again, then sign in elsewhere and return to the window: Claude Code stays selected and ready.
+    await backend.click();
+    await page.getByRole("option", { name: /Claude Code/ }).click();
+    await expect(page.locator(".sign-in-note")).toBeVisible();
+    ersa.signInElsewhere();
+    await ersa.closeWindow();
+    await expect.poll(() => ersa.windowShown(), { timeout: 10_000 }).toBe(false);
+    await ersa.openWindow();
+    await expect(page.locator(".sign-in-note")).toHaveCount(0, { timeout: 15_000 });
+    await expect(backend).toHaveAccessibleName("Backend: Claude Code");
+    await expect(words).toBeEnabled();
+    await expect(words).toBeFocused();
+  });
+});
