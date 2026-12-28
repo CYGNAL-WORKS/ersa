@@ -1,6 +1,6 @@
 # 0036: Each backend shows its own mark as an ink-toned glyph
 
-- Status: accepted
+- Status: accepted; superseded by 0060 in part
 - Date: 2026-11-15
 - Related briefs: LAY-SHELL
 
