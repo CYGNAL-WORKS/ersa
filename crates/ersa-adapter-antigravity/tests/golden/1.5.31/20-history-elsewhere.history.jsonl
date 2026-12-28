@@ -1,0 +1,2 @@
+{"event":{"origin":"human","text":"Reply with only the word hello.","type":"user.message"},"message_id":null}
+{"event":{"block_id":"record-1","final":true,"text":"hello","type":"assistant.text"},"message_id":"step-1"}

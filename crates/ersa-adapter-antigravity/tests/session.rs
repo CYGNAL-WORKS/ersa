@@ -345,7 +345,8 @@ async fn a_session_to_fork_starts_no_process() {
 }
 
 /// Fixture 13 resumed a session in a second process: it went on, and came
-/// back with the server's own model and level, so all three are set again.
+/// back with the server's own model and level, and fixture 21's with its own
+/// mode, so all three are set again.
 // verifies: PROTO-ANTIGRAVITY-ACP-R41
 // verifies: PROTO-ANTIGRAVITY-ACP-R02
 #[tokio::test]

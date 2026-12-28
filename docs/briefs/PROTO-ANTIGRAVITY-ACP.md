@@ -31,9 +31,9 @@ The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what
 2. `session/new`, or `session/resume` for a session that exists, each with `cwd` and the tool servers the session gets (`mcpServers`, Tool servers). The answer names the session (`sessionId`), its current model, thinking level and mode, and the values each can take (`configOptions`).
 3. The model, the thinking level and the mode Core named, in that order, since the levels depend on the model (Controls). A value Core did not name is left to the server.
 
-A resume is a `session/resume` in a new process: the conversation goes on from where it stood, and the server repeats none of it (fixture 13). `session/load` goes on from there too, but repeats the conversation before it answers (fixtures 02 and 03), so only a read of the history uses it (Session record). A resumed session comes back with the server's own model and level (fixture 13). Whether it brings back the mode is not recorded, so the adapter sets all three as for a new session.
+A resume is a `session/resume` in a new process: the conversation goes on from where it stood, and the server repeats none of it (fixture 13). `session/load` goes on from there too, but repeats the conversation before it answers (fixtures 02 and 03), so only a read of the history uses it (Session record). A resumed session comes back with the server's own model, level and mode, whatever it was left with: one left in `plan` came back in `default` (fixtures 13 and 21). So the adapter sets all three as for a new session.
 
-The server names a new session itself and takes no id from Ersa. A session closed before its first message is not in the server's list (fixture 00), so Core can hold an id the server no longer knows. Core looks for a session in the list before it resumes it, and for one that is not there the adapter opens a new session at once: asked to load such a session, the server took a minute and answered with no models (fixture 12). Any other session it asks to resume, and a refusal fails the start, so a conversation is never replaced by an empty one without anyone being told (R41, R42).
+The server names a new session itself and takes no id from Ersa. A session closed before its first message is not in the server's list (fixture 00), so Core can hold an id the server no longer knows. Core looks for a session in the list before it resumes it, and for one that is not there the adapter opens a new session at once: asked to load such a session, the server took a minute and answered with no models (fixture 12). Any other session it asks to resume, and a refusal, which for an id the server does not know came in about a second with the error -32603 (fixture 21), fails the start, so a conversation is never replaced by an empty one without anyone being told (R41, R42).
 
 No step asked whether the folder is trusted, though each folder was new (every fixture). The vendor's page says the server runs the workspace's hooks, and names no switch that leaves the workspace's configuration out. So the adapter cannot run a session in a project the person does not trust without running what ADR 0028 keeps from running, and it opens none there, to read or to start (R08).
 
@@ -62,17 +62,17 @@ A turn runs for as long as a prompt is unanswered, so a session is working or id
 
 ### Tools
 
-A call carries `toolCallId`, `name`, `kind`, `title`, `rawInput` and, for one that touches files, `locations`; its end carries `content` and `rawOutput`. Recorded: `run_command` (kind `execute`), `write_file` (`edit`), `read_file` (`read`) (fixture 01), `ask_question` (`other`, fixture 09) and a tool server's tools (`other`, fixture 10).
+A call carries `toolCallId`, `name`, `kind`, `title`, `rawInput` and, for one that touches files, `locations`; its end carries `content` and `rawOutput`. Recorded: `run_command` (kind `execute`), `write_file` (`edit`), `read_file` (`read`) (fixture 01), `edit_file` (`edit`, fixture 14), `ask_question` (`other`, fixture 09) and a tool server's tools (`other`, fixture 10).
 
 | Kind | `target` | `edits` |
 |---|---|---|
 | `execute` | `rawInput.CommandLine`, a `command` | none |
-| any other, with `locations` | the first location's path, a `path` | for `write_file`, one with `new_text` from `rawInput.Content` and no `old_text` |
+| any other, with `locations` | the first location's path, a `path` | for `write_file`, one with `new_text` from `rawInput.Content` and no `old_text`; for `edit_file`, one with `old_text` from `rawInput.Target` and `new_text` from `rawInput.Replacement`, and none when the call lacks either |
 | any other | none | none |
 
-The result's `content` is the text blocks of the update's `content`, joined into one string with a newline between them; a write's is a diff, which the request already shows. An image block is not carried: none is recorded, and a tool server's picture arrived as text (fixture 10). Both events carry the call's id as the message's id, as its history does (R29), and neither a `display_name` nor a `duration_ms`, as Claude Code's carry none.
+The result's `content` is the text blocks of the update's `content`, joined into one string with a newline between them; a write's or an edit's is a diff, and the request already shows the change (fixtures 01 and 14). An edit's diff gives the whole line, `colour: red` to `colour: blue`, where its call gives the words alone, `red` to `blue`, and the card shows the call's. An image block is not carried: none is recorded, and a tool server's picture arrived as text (fixture 10). Both events carry the call's id as the message's id, as its history does (R29), and neither a `display_name` nor a `duration_ms`, as Claude Code's carry none.
 
-A command can run on after its turn ends, so a call and its ending are projected whether or not a turn is running.
+A command run in the background, past the wait its call names, holds its turn open: the agent said it had started, the prompt stayed unanswered until the command ended half a minute later, and the agent spoke again before the answer (fixture 14). No recording has a command end after its turn. Should one, its card still finishes, since a call and its ending are projected whether or not a turn is running.
 
 A path comes with backslashes in a call's input and as `/C:/…` in its end, its title and the session list. The adapter gives the paths it states, a `target`, an edit's and a session's folder, in the host's own form. A call's `input` and a result's `content` are the tool's own and stay as sent.
 
@@ -84,17 +84,18 @@ A permission request or a question that waits holds the session at `waiting_user
 
 A deny ends the turn: the call ends `failed`, the prompt is answered `end_turn`, and the agent says nothing more (fixture 08). The person writes what to do instead as the next message.
 
-What asks, in a new folder (fixtures 01, 08, 10, 11):
+What asks, in a new folder (fixtures 01, 08, 10, 11, 18):
 
 | Mode | A command | A write in the folder | A tool server's tool |
 |---|---|---|---|
 | `default` | asks | does not ask | asks |
 | `accept-edits` | asks | does not ask | not recorded |
 | `auto` | did not ask (`echo`) | does not ask | not recorded |
+| `plan`, once the person has approved | asks | does not ask | not recorded |
 
 Reading a file did not ask. The server describes `default` as asking before edits, which no recording shows for a write inside the folder. The person's own rules in the CLI's settings apply first (the vendor's page).
 
-**Plan mode.** The agent writes its plan with `write_file`, unasked, to `implementation_plan.md` in the CLI's own folder for the session, then asks in its text for a review, and the turn ends (fixture 11). There is no request to approve and the mode stays `plan`. Ersa shows what the backend sends: the plan as that call's edit, and the text. The person approves in their next message, and leaves plan mode with the mode control.
+**Plan mode.** The agent writes its plan with `write_file`, unasked, to `implementation_plan.md` in the CLI's own folder for the session, then asks in its text for a review, and the turn ends (fixture 11). There is no request to approve and the mode stays `plan`. Ersa shows what the backend sends: the plan as that call's edit, and the text. The person approves in their next message, which was enough for the agent to carry the plan out, with the mode still `plan` after it (fixture 18), and leaves plan mode with the mode control.
 
 ### Questions
 
@@ -119,7 +120,7 @@ The reference page says `agy login --status` exits 0 when signed in, which fixtu
 
 ### Attachments
 
-An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09). The address is percent-encoded as UTF-8, and a folder's ends in `/`, which is how a file is told from a folder when a sent message is read back; a file's link names no `mimeType`, since Ersa would have to make one up. A message with attachments and no text has no text block. A workspace on a network share is the exception to the three slashes: its address names the server, as in `file://nas/team/repo/src/a.rs`. The vendor's limit is Ersa's limit for one image; Core's total of 10 MB for a message's images (PROTO-CORE-API) applies below it.
+An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and GIF are recorded, a PNG of about 6 MB among them (fixture 09), and so are JPEG and WebP (fixture 17). The vendor's page allows 20 MiB for each. A file or a folder goes as a `resource_link` with its `file:///` address and its name, which the server took without a request to read it (fixture 09). The address is percent-encoded as UTF-8, and a folder's ends in `/`, which is how a file is told from a folder when a sent message is read back (fixture 09's folder, written by the recorder without one, reads as a file); a file's link names no `mimeType`, since Ersa would have to make one up. A message with attachments and no text has no text block. The server took all four, and the agent read the file at its encoded address (fixture 19). A workspace on a network share is the exception to the three slashes: its address names the server, as in `file://nas/team/repo/src/a.rs`. The vendor's limit is Ersa's limit for one image; Core's total of 10 MB for a message's images (PROTO-CORE-API) applies below it.
 
 ### Usage
 
@@ -135,9 +136,9 @@ The record is the backend's (ADR 0042), and Ersa reads it only by asking the ser
 
 **The list.** `session/list` gives each session's id, `cwd`, `title` and `updatedAt`, the time of its last turn, and no creation time, model, level or mode (fixture 03). On 1.5.31 it does not filter by folder: whatever `cwd` it was given, and with none, it returned the folder's session among other folders' (fixture 03). So the adapter asks for the whole list and picks a folder's sessions itself. Core asks for many folders and sessions side by side, so one answer serves every ask that comes while it is on its way. The protocol lets a server give a list in pages, each naming the next in `nextCursor` (https://agentclientprotocol.com/protocol/session-list, read on 2026-12-25). No recorded answer does, but the adapter reads to the last page, since a session missing from the list is taken to have no record (R42). The adapter keeps no copy after that: the list is the backend's. A first list took about 1.5 seconds with its process's start (fixture 03).
 
-**History.** A process of its own loads the session, and the lines before load's answer are its history: `user_message_chunk` with neither an id nor a time, each tool call as one `tool_call` that has already ended, with its result and the same `toolCallId`, and each reply whole under its `messageId` (fixtures 03 and 15). A denied call has ended `failed`, a question is the call `ask_question`, a message sent during a turn comes after the reply it cut short, and a canceled turn's reply stops where it did (fixture 15). It has no times, no turn ends, no permission requests and no images: a message that held one comes with its text alone, so the history shows none (fixture 15). The process runs in an empty folder and names the session's own in the load, since a put-away workspace's folder is gone. A session the list does not hold is not loaded, for the minute that takes (Opening).
+**History.** A process of its own loads the session, and the lines before load's answer are its history: `user_message_chunk` with neither an id nor a time, each tool call as one `tool_call` that has already ended, with its result and the same `toolCallId`, and each reply whole under its `messageId` (fixtures 03 and 15). A denied call has ended `failed`, a question is the call `ask_question`, a message sent during a turn comes after the reply it cut short, and a canceled turn's reply stops where it did (fixture 15). It has no times, no turn ends, no permission requests and no images: a message that held one comes with its text alone, so the history shows none (fixture 15). The process runs in an empty folder and names the session's own in the load, since a put-away workspace's folder is gone; a load from another folder repeated the conversation, with the session's folder there and with it gone (fixture 20). A session the list does not hold is not loaded, for the minute that takes (Opening).
 
-A load ran none of the folder's hooks, and the session's `updatedAt` was two seconds later after it than before (fixture 15), so opening a session can change its record's version.
+A load ran none of the folder's hooks (fixture 15). In the process that loaded, the session's `updatedAt` was then a second or two later than before (fixtures 15 and 20). That is not the load's own time, since loads 7 and 16 seconds after the turn gave the same one, and a new process's list had the old time again (fixture 20). Ersa lists on a process of its own, so for it such a session keeps its place in the list and its record's version.
 
 **Deleting.** The server offers no way to delete a session (fixture 03's notes list it as skipped); the CLI's own command does it: `agy conversations clean --yes <id>`, which exits 0 and says what it matched and deleted, and a new process's list no longer holds the session (fixture 22). Core has ended the session's process by the time it asks (PROTO-CORE-API, `session.delete`).
 
@@ -148,6 +149,8 @@ Whether the session is gone is read from the server's list, not from what the co
 The command runs in an empty folder: Core can have deleted the session's own by then, and it can be one the person does not trust. A deletion opens no session, so it needs no trust (R08). Core gives a deletion 30 seconds, and nothing may be deleted once it has told the person that it failed (PROTO-CORE-API-R91), so the adapter ends its command before that.
 
 **What the server cannot do.** It offers no way to rename a session (fixture 03's notes list it as skipped), so the adapter says it can't (R46), Ersa offers no Rename there (FLOW-ORGANIZE-SESSIONS-R52), and a session keeps the title the server gives it. Nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
+
+**Forking.** `session/fork` works in a process that has not loaded the original, and into another folder, as a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05): the fork held as many tokens as the original, and a command in it ran in the new folder (fixture 13). It opened with the server's own model, level and mode, and the list gave it the new folder and, for a title, the original's first message. The adapter does not fork yet (Open questions).
 
 ## Sequencing
 
@@ -178,7 +181,7 @@ Tested on 1.5.31, the minimum and the maximum. The protocol's version stays 1 wh
 
 ## Conformance
 
-The adapter's tests replay every fixture above through its projection, with a golden file for each, and drive a stand-in server that answers as the fixtures do.
+The adapter's tests replay every fixture that holds a turn through its projection, with a golden file for each, and drive a stand-in server that answers as the fixtures do. Fixtures 03, 15 and 20 were recorded for the load of a session, so their golden is of the history it gives, and none is of their live turns, whose lines are of kinds the other goldens hold. Fixtures 00 and 12 hold no turn and have none.
 
 ## Requirements
 
@@ -250,26 +253,18 @@ The connection:
 
 What a recording would settle. Each names what the adapter does until one does.
 
-- **Resuming a session the server does not know.** The vendor's page gives -32002 for a load of one and does not name resume. Whatever the error, it fails the start (R41).
-- **The mode after a resume.** The adapter sets it again.
-- **A fork from a process that had not loaded the original, and into another folder**, which a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05). Fixture 03 forks in the original's folder, in a process that had loaded it. Until it is recorded the adapter does not fork.
 - **A folder whose name an address escapes**, such as one with a space. The adapter reads an entry's `cwd` as written.
 - **A list long enough for a second page.**
-- **An edit to an existing file** (`edit_file`). Its call shows its path and no diff.
-- **A command that runs on**, past the wait its call names, and what arrives when it ends after the turn, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
-- **A folder's address ending in `/` and a file's link with no `mimeType`**, which is what Ersa sends. Fixture 09's folder, written by the recorder without a slash, reads as a file.
-- **A percent-encoded address.** Ersa sends one for a path with a space, a character outside ASCII or another an address escapes.
-- **A message with attachments and no text.**
+- **An `edit_file` whose text occurs more than once in the file.** Fixture 14's occurred once, and its call has nothing that says how many it replaces. The card shows one change.
+- **A command that ends after its turn**, and what arrives then, or when anything but a title, usage or settings arrives with no turn running. The agent's words that arrive so are not shown (R35), since nothing recorded says when a turn opened for them would end.
 - **The address of a file on a network share**, which names its server.
-- **A load from a process in another folder than the session's, or of a session whose folder is gone.** A fork into another folder went on (fixture 13).
 - **A load of a long reply, or of a message with files.** The adapter shows each chunk as a block of its own, and no attachments.
-- **Where a load moves `updatedAt` to**, for a session last used long before: were it the time of the load, opening an old session would bring it to the top of the list.
+- **`updatedAt` after a load of a session last used long before.** Fixtures 15 and 20 loaded theirs within seconds of its last turn. Were it to move in a new process's list too, opening an old session would bring it to the top.
 - **A session whose server ended before its first message without `session/close`**, which is how Ersa stops one. Fixture 00's was closed. Should the CLI keep one and not list it, a deletion leaves it there.
 - **A deletion from another folder than the session's.** Fixture 22's command ran in the session's own, and Ersa's runs in an empty one. Were the command to look only in its folder, every deletion would fail, with nothing deleted.
 - **A deletion while another process has the session open**, such as a terminal. The conversations page says the command skips it. The deletion then fails with the command's words, after Core has deleted an isolated workspace's folder, since nothing tells the adapter of the other process before (What the server cannot do; FLOW-ARCHIVE-DELETE-SESSION, Variations and errors).
 - **A deletion of a session with subagents**, and what the command prints for it.
 - **A deletion ended part way.** The conversations page says subagents go before their parent, so what is left is still listed, and can be deleted again.
-- **Plan mode after the person approves**, with the mode still `plan`, and what asks in it.
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
 - **A message during a turn more than once.**
 - **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
@@ -278,5 +273,5 @@ What a recording would settle. Each names what the adapter does until one does.
 
 ## Open questions
 
-- How an Antigravity session is renamed and forked. The server has no way to rename one, and the owner wants it soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Until then Ersa offers no Rename (R46). Fork waits on a recording (Not observed), and Core refuses it until then.
+- How an Antigravity session is renamed and forked. The server has no way to rename one, and the owner wants it soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Until then Ersa offers no Rename (R46). Fork is recorded (Forking) and not built, and the adapter refuses it until it is.
 - How Ersa's harness tools reach an Antigravity session: as a process the CLI starts, which then has to reach Core and say which session it speaks for, or over HTTP (PROTO-HARNESS-TOOLS, Open questions). The first version may go without them, and they come right after it, on the same words of the owner's. And whether an agent may start or message one, which the owner holds. Asked for its tools, the agent named `send_message` and tools for its own subagents, and none that lists sessions (fixture 10); whether `send_message` reaches another session is not recorded.
