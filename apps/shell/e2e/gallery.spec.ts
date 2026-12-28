@@ -335,6 +335,46 @@ test("the context ring's arc takes its band's colour, in both themes", async ({ 
   }
 });
 
+// DESIGN.md, Colors: a backend's mark takes its own color wherever it is drawn and in every state, the ink of an
+// unavailable control, and, for a backend with no color, the ink around it.
+test("each backend's mark takes its own color, in both themes", async ({ page }) => {
+  const own = { "claude-code": "--color-mark-claude-code", antigravity: "--color-mark-antigravity" };
+  // The section, what holds the marks in it, and whether they are unavailable there.
+  const places = [
+    ["RailTree", ".session", false],
+    ["ResumeList", '.resume-list-choice:not([aria-disabled="true"])', false],
+    ["ResumeList", '.resume-list-choice[aria-disabled="true"]', true],
+    ["BackendButton", ".chip-mark:not(:disabled)", false],
+    ["BackendButton", ".chip-mark[data-read-only]:disabled", false],
+    ["BackendButton", ".chip-mark:disabled:not([data-read-only])", true],
+  ] as const;
+  for (const [component, holder, unavailable] of places) {
+    await page.goto(`/gallery.html?component=${component}`);
+    for (const theme of ["light", "dark"]) {
+      const root = page.locator(`[data-theme="${theme}"]`).first();
+      const token = (name: string) => root.evaluate((el, n) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${n})`;
+        el.appendChild(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      }, name);
+      const colors = (mark: string) => root.locator(`[data-component="${component}"] ${holder} ${mark}`)
+        .evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).color))]);
+      for (const [backend, name] of Object.entries(own)) {
+        expect(await colors(`[data-backend="${backend}"]`), `${backend} in ${component} ${holder}, ${theme}`)
+          .toEqual([await token(unavailable ? "--color-ink-faint" : name)]);
+      }
+      if (component === "RailTree") {
+        const muted = [await token("--color-ink-muted")];
+        expect(await colors('[data-backend="copilot"]'), `copilot in ${theme}`).toEqual(muted);
+        expect(await colors(".session-backend .lucide-square-terminal"), `an unknown backend in ${theme}`).toEqual(muted);
+      }
+    }
+  }
+});
+
 // The open list's shadow is soft enough to sit inside the screenshots' per-pixel threshold, so it is checked here.
 // Its options take radius-md, so their corners nest within the list's (DESIGN.md, Shapes).
 test("an open chip list floats: a shadow and the floating radius, its options nested, in both themes", async ({ page }) => {
