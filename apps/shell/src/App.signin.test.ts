@@ -140,7 +140,7 @@ const SIGNED_OUT = "Claude Code isn't signed in on this host. Sign in to start a
 const WAITING = "Waiting for you to sign in to Claude Code in your browser…";
 
 describe("the sign-in note on the new-session screen", () => {
-  // verifies: FLOW-SIGN-IN-R01
+  // verifies: FLOW-SIGN-IN-R21
   it("stands above the composer for the first signed-out backend while none can run, the composer unavailable", async () => {
     const copilot = { ...claudeCode("signed_out"), name: "copilot", label: "GitHub Copilot" };
     const core = fakeCore([{ ...claudeCode("missing"), version: undefined }, copilot, claudeCode("signed_out")]);
@@ -153,12 +153,201 @@ describe("the sign-in note on the new-session screen", () => {
     expect(note()!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  // verifies: FLOW-SIGN-IN-R01
-  it("shows no note while another backend can run", async () => {
+  // verifies: FLOW-SIGN-IN-R21
+  it("starts with no note while another backend can run", async () => {
     const core = fakeCore([{ ...claudeCode("available"), name: "copilot", label: "GitHub Copilot" }, claudeCode("signed_out")]);
     await start(core);
     expect(note()).toBeNull();
     expect(words().disabled).toBe(false);
+  });
+
+  // verifies: FLOW-SIGN-IN-R21
+  // verifies: FLOW-SIGN-IN-R22
+  it("lets the person choose a signed-out backend beside an available one, shows its icon and sign-in note, and switches back", async () => {
+    const copilot = { ...claudeCode("available"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([copilot, claudeCode("signed_out")]);
+    await start(core);
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: GitHub Copilot");
+    expect(chip("Model").textContent).toContain("Default");
+    expect(note()).toBeNull();
+
+    // Open the backend button's list and choose the signed-out backend.
+    fireEvent.click(chip("Backend"));
+    const option = screen.getByRole("option", { name: /Claude Code/ });
+    expect(option.getAttribute("aria-disabled")).toBeNull();
+    expect(option.textContent).toContain("Signed out");
+    fireEvent.click(option);
+    await settled();
+
+    // Its icon is shown in the backend button, its how chips are hidden, the composer is unavailable, and its note shows.
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: Claude Code");
+    expect(chip("Backend").querySelector(".glyph")).toBeNull();
+    expect(within(controls()).queryByRole("button", { name: /^Model:/ })).toBeNull();
+    expect(within(controls()).queryByRole("button", { name: /^Effort:/ })).toBeNull();
+    expect(within(controls()).queryByRole("button", { name: /^Permission mode:/ })).toBeNull();
+    expect(words().disabled).toBe(true);
+    expect(noteWords()).toBe(SIGNED_OUT);
+    expect(shownLabel()).toBe("Sign in");
+
+    // Switching back to the available backend takes the note away and restores the controls and composer.
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /GitHub Copilot/ }));
+    await settled();
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: GitHub Copilot");
+    expect(note()).toBeNull();
+    expect(words().disabled).toBe(false);
+    expect(chip("Model").textContent).toContain("Default");
+  });
+
+  // verifies: FLOW-SIGN-IN-R21
+  // verifies: FLOW-SIGN-IN-R22
+  // verifies: FLOW-SIGN-IN-R23
+  it("signs in to a chosen signed-out backend beside an available one, keeping it chosen once it can run", async () => {
+    const copilot = { ...claudeCode("available"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([copilot, claudeCode("signed_out")]);
+    await start(core);
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+
+    core.listing = [copilot, claudeCode("signed_out", true)];
+    await signIn();
+    expect(core.called("backend.sign_in").map((c) => c.params)).toEqual([{ host_id: "local", name: "claude-code" }]);
+    expect(openLink).toHaveBeenCalledWith(PAGE);
+    expect(noteWords()).toBe(WAITING);
+    expect(shownLabel()).toBe("Cancel");
+
+    // Even when focus is outside the note (on the backend button), signing in moves focus to the composer's words.
+    chip("Backend").focus();
+    core.listing = [copilot, claudeCode("available")];
+    await core.ended({ outcome: "signed_in" });
+    await settled();
+    expect(note()).toBeNull();
+    expect(words().disabled).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(words()));
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: Claude Code");
+    expect(chip("Model").textContent).toContain("Default");
+    expect(core.called("session.create")).toHaveLength(0);
+    expect(core.called("session.send")).toHaveLength(0);
+  });
+
+  // verifies: FLOW-SIGN-IN-R15
+  // verifies: FLOW-SIGN-IN-R22
+  it("keeps a chosen signed-out backend's failure words through readings beside an available backend, and drops them on switch", async () => {
+    const copilot = { ...claudeCode("available"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([copilot, claudeCode("signed_out")]);
+    await start(core);
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+
+    core.listing = [copilot, claudeCode("signed_out", true)];
+    await signIn();
+    core.listing = [copilot, claudeCode("signed_out")];
+    await core.ended({ outcome: "timed_out" });
+    await settled();
+    expect(noteWords()).toBe("Claude Code's sign-in took too long and was stopped.");
+
+    // A later reading keeps the failure words while the note stays.
+    await windowBack();
+    expect(noteWords()).toBe("Claude Code's sign-in took too long and was stopped.");
+
+    // Switching away takes the note away, dropping the failure words so they don't return if chosen again.
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /GitHub Copilot/ }));
+    await settled();
+    expect(note()).toBeNull();
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+    expect(noteWords()).toBe(SIGNED_OUT);
+  });
+
+  // verifies: FLOW-SIGN-IN-R21
+  // verifies: FLOW-SIGN-IN-R22
+  // verifies: FLOW-NEW-SESSION-R61
+  it("switches the sign-in note between signed-out backends when none can run", async () => {
+    const copilot = { ...claudeCode("signed_out"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([copilot, claudeCode("signed_out")]);
+    await start(core);
+    expect(noteWords()).toBe("GitHub Copilot isn't signed in on this host. Sign in to start a session.");
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: Claude Code");
+    expect(chip("Backend").querySelector(".glyph")).toBeNull();
+    expect(noteWords()).toBe(SIGNED_OUT);
+  });
+
+  // verifies: FLOW-SIGN-IN-R22
+  it("does not treat picking a model as an explicit backend pick if that backend later signs out beside an available one", async () => {
+    const claudeWithTwoModels: BackendInfo = {
+      ...claudeCode("available"),
+      models: [
+        { id: "default", label: "Default (recommended)", default: true, resolved: "claude-opus-5-5", efforts: ["high"] },
+        { id: "sonnet", label: "Sonnet", default: false, resolved: "claude-sonnet-5-5", efforts: ["high"] },
+      ],
+    };
+    const copilot = { ...claudeCode("available"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([claudeWithTwoModels, copilot]);
+    await start(core);
+
+    // Pick a model on Claude Code without picking the backend itself.
+    fireEvent.click(chip("Model"));
+    fireEvent.click(screen.getByRole("option", { name: "Sonnet" }));
+    await settled();
+
+    // Claude Code signs out while GitHub Copilot stays available: screen falls back to GitHub Copilot with no note.
+    core.listing = [{ ...claudeWithTwoModels, status: "signed_out" }, copilot];
+    await windowBack();
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: GitHub Copilot");
+    expect(note()).toBeNull();
+    expect(words().disabled).toBe(false);
+  });
+
+  // verifies: FLOW-SIGN-IN-R15
+  it("drops a chosen signed-out backend's failure words when the person clicks New session to reopen the screen", async () => {
+    const copilot = { ...claudeCode("available"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([copilot, claudeCode("signed_out")]);
+    await start(core);
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+
+    core.signIn = () => Promise.reject({ kind: "rpc", error: { code: -32000, message: "No.", data: { kind: "invalid_state" } } });
+    await signIn();
+    expect(noteWords()).toBe("Claude Code's sign-in couldn't be started. No.");
+
+    // Clicking New session remounts the screen onto the available backend; picking Claude Code again starts fresh.
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    await settled();
+    expect(note()).toBeNull();
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+    expect(noteWords()).toBe(SIGNED_OUT);
+  });
+
+  // verifies: FLOW-SIGN-IN-R21
+  it("hides an error backend's status line once a signed-out backend is explicitly chosen", async () => {
+    const broken = { ...claudeCode("error"), name: "copilot", label: "GitHub Copilot" };
+    const core = fakeCore([claudeCode("signed_out"), broken]);
+    await start(core);
+    expect(document.querySelector(".composer-status-line")?.textContent).toContain("GitHub Copilot isn't working");
+
+    fireEvent.click(chip("Backend"));
+    fireEvent.click(screen.getByRole("option", { name: /Claude Code/ }));
+    await settled();
+    expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: Claude Code");
+    expect(chip("Backend").querySelector(".glyph")).toBeNull();
+    expect(noteWords()).toBe(SIGNED_OUT);
+    expect(document.querySelector(".composer-status-line")).toBeNull();
   });
 
   it("keeps the status line beneath the note, saying what it says, as for a backend that isn't working", async () => {
@@ -320,7 +509,7 @@ describe("the sign-in note on the new-session screen", () => {
     expect(core.called("backend.cancel_sign_in")).toHaveLength(0);
   });
 
-  // verifies: FLOW-SIGN-IN-R11
+  // verifies: FLOW-SIGN-IN-R23
   it("chooses the backend once it can run, makes the composer available with focus in its words, and sends nothing", async () => {
     const core = fakeCore([claudeCode("signed_out")]);
     await start(core);

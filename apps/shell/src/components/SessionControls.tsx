@@ -4,7 +4,6 @@ import { t } from "../catalog";
 import type { BackendInfo, Choice, CoreHelloResult, ModelChoice, PermissionModeChoice, Project } from "../protocol/core-api.gen";
 import {
   type SessionValues,
-  available,
   effortsFor,
   listedModelFor,
   workspaceKinds,
@@ -72,9 +71,9 @@ interface SessionControlsProps {
 }
 
 /**
- * A backend in the backend button's list: its version while it can run, else why it can't, and then it is shown and not
- * choosable (FLOW-NEW-SESSION-R07); a signed-out one reads Signed out, as a missing one reads its status
- * (FLOW-SIGN-IN-R02).
+ * A backend in the backend button's list: its version while it can run, else why it can't. A missing or failed one is
+ * shown and not choosable (FLOW-NEW-SESSION-R07); a signed-out one reads Signed out and is choosable so the person can
+ * select it and sign in (FLOW-SIGN-IN-R22).
  */
 const backendOption = (b: BackendInfo): ChipOption => ({
   id: b.name,
@@ -89,7 +88,7 @@ const backendOption = (b: BackendInfo): ChipOption => ({
           ? t("sessionControls.signedOutStatus")
           : b.version,
   failed: b.status === "error",
-  unavailable: b.status !== "available",
+  unavailable: b.status !== "available" && b.status !== "signed_out",
 });
 
 /**
@@ -189,7 +188,7 @@ function WorktreeCheckbox({ checked, onChange, disabled, force }: { checked: boo
  * The backend button (docs/design/COMPOSER.md, The session controls): the backend's icon alone, as a rail tile shows
  * it, at the leading edge of the line above the composer's box, apart from the session controls' row. It shows
  * whenever the host's backends are listed, with one backend as with several, named by the backend's label
- * (FLOW-NEW-SESSION-R48), and lists a missing backend with its status (FLOW-NEW-SESSION-R07). With none that can run it
+ * (FLOW-NEW-SESSION-R61), and lists a missing backend with its status (FLOW-NEW-SESSION-R07). With none chosen it
  * shows the danger glyph, named No backend, or Detection failed when the host could not list them (R11). While they
  * are detected its place is kept empty, so the status line beside it does not shift when the listing comes. Under a
  * session it is there from the start, showing the session's backend by the label it is given, which is its id until a
@@ -218,8 +217,9 @@ export function BackendButton({ backends, detectionFailed, value, onChoose, onOp
       value={value}
       // A listing that failed is not a host without backends (FLOW-NEW-SESSION-R11).
       placeholder={t(detectionFailed ? "sessionControls.detectionFailedStatus" : "sessionControls.noBackendStatus")}
-      // Under a session the button shows the session's backend, whatever the listing says of it.
-      problem={!readOnly && available(backends).length === 0}
+      // Under a session the button shows the session's backend, whatever the listing says of it; on the new-session
+      // screen it shows the danger glyph only while no backend is chosen.
+      problem={!readOnly && value === undefined}
       options={backends.map(backendOption)}
       onChoose={onChoose}
       onOpen={onOpen}
@@ -239,7 +239,10 @@ export function BackendButton({ backends, detectionFailed, value, onChoose, onOp
  */
 export function SessionControls({ hosts, localHostId, projects, backends, values, onChoose, onAddProject, disabled, readOnly, changeable, waiting, onOpen, used, windows, open, force }: SessionControlsProps) {
   const project = projects.find((p) => p.id === values.project_id);
-  const backend = backends?.find((b) => b.name === values.backend);
+  const listedBackend = backends?.find((b) => b.name === values.backend);
+  // Under a session its controls stay whatever the listing says; on the new-session screen a signed-out backend shows
+  // no model, effort or permission mode chips until it can run (FLOW-SIGN-IN-R22).
+  const backend = listedBackend && (readOnly || listedBackend.status === "available") ? listedBackend : undefined;
   const chip = (key: ControlKey): ChipHandlers => ({
     onChoose: (id: string) => onChoose(key, id),
     onOpen,

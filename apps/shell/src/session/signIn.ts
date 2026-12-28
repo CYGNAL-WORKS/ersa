@@ -44,11 +44,15 @@ export type SignIns = Readonly<Record<string, SignInLocal>>;
 export const signInKey = (hostId: string, name: string) => `${hostId}\n${name}`;
 
 /**
- * The backend the new-session screen's sign-in note is for: while no backend on the host can run, the first the
- * listing reports `signed_out` (FLOW-SIGN-IN-R01); none otherwise.
+ * The backend the new-session screen's sign-in note is for: the chosen backend when the listing reports it
+ * `signed_out`, else, while no backend on the host can run, the first the listing reports `signed_out`
+ * (FLOW-SIGN-IN-R21); none otherwise.
  */
-export function noteBackend(listing: readonly BackendInfo[] | undefined): BackendInfo | undefined {
-  if (!listing || listing.some((b) => b.status === "available")) return undefined;
+export function noteBackend(listing: readonly BackendInfo[] | undefined, chosenBackend?: string): BackendInfo | undefined {
+  if (!listing) return undefined;
+  const chosen = chosenBackend !== undefined ? listing.find((b) => b.name === chosenBackend) : undefined;
+  if (chosen?.status === "signed_out") return chosen;
+  if (listing.some((b) => b.status === "available")) return undefined;
   return listing.find((b) => b.status === "signed_out");
 }
 
@@ -225,19 +229,24 @@ export function useSignIns(client: Pick<CoreClient, "call">, openLink: ShellCont
 
   // The new-session screen's note went for this host's listing: what a failure said about any backend no note is for
   // goes with it (R15). `kept`, by `signInKey`, is the backend the shown session's note is for (R17), whose words stay
-  // while that note does, whatever the listing says.
-  const listed = useCallback((hostId: string, listing: readonly BackendInfo[], kept?: string) => {
-    const shown = noteBackend(listing)?.name;
-    setSignIns((all) => {
-      let next: Record<string, SignInLocal> | undefined;
-      for (const [key, local] of Object.entries(all)) {
-        if (!key.startsWith(`${hostId}\n`) || local.said === undefined || key === signInKey(hostId, shown ?? "") || key === kept) continue;
-        next ??= { ...all };
-        next[key] = { ...local, said: undefined };
-      }
-      return next ?? all;
-    });
-  }, []);
+  // while that note does, whatever the listing says. `screenBackend` is the backend the new-session screen currently
+  // has chosen, so its chosen signed-out note (R21) keeps its words through readings while unchosen signed-out
+  // backends do not.
+  const listed = useCallback(
+    (hostId: string, listing: readonly BackendInfo[], kept?: string, screenBackend?: { hostId: string; name: string }) => {
+      const shown = noteBackend(listing, screenBackend?.hostId === hostId ? screenBackend.name : undefined)?.name;
+      setSignIns((all) => {
+        let next: Record<string, SignInLocal> | undefined;
+        for (const [key, local] of Object.entries(all)) {
+          if (!key.startsWith(`${hostId}\n`) || local.said === undefined || key === signInKey(hostId, shown ?? "") || key === kept) continue;
+          next ??= { ...all };
+          next[key] = { ...local, said: undefined };
+        }
+        return next ?? all;
+      });
+    },
+    [],
+  );
 
   // A session's note shows for a failure it has not shown for before: what an earlier sign-in's failure said is not
   // about this one, and goes (R15), so the note says only that the backend isn't signed in.
@@ -274,7 +283,8 @@ export function useSessionNote(
   const now = useRef(current);
   now.current = current;
 
-  const onListed = (hostId: string, listing: readonly BackendInfo[]) => signIns.listed(hostId, listing, now.current.key);
+  const onListed = (hostId: string, listing: readonly BackendInfo[], screenBackend?: { hostId: string; name: string }) =>
+    signIns.listed(hostId, listing, now.current.key, screenBackend);
   const ended = (ending: BackendSignInEndedNotification): Promise<void> => {
     // Signed in: every session of that backend on that host loses its note, until a failure after this one (R17), once
     // the host's backends read on this end no longer report it signed out; until that reading answers, every note stays

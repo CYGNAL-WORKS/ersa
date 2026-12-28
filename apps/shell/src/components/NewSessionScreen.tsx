@@ -3,7 +3,6 @@ import { t } from "../catalog";
 import type { BackendInfo, Project } from "../protocol/core-api.gen";
 import {
   type SessionValues,
-  available,
   howFor,
   seedScreen,
   startingProject,
@@ -68,6 +67,10 @@ interface NewSessionScreenProps {
   onSignIn?: (hostId: string, name: string) => void;
   /** Cancel on the sign-in note, and a sign-in left under way for a backend that can run (FLOW-SIGN-IN-R07, R10). */
   onCancelSignIn?: (hostId: string, name: string) => void;
+  /** Clears failure words held for a backend once its sign-in note leaves this screen (FLOW-SIGN-IN-R15). */
+  onForgetSignIn?: (hostId: string, name: string) => void;
+  /** Reports the backend currently chosen on this screen (absent when none or unmounted), so `signIns.listed` keeps only its note's words (FLOW-SIGN-IN-R15). */
+  onChosenBackend?: (chosen: { hostId: string; name: string } | undefined) => void;
   /** Hears the window shown or taking the focus; returns a way to stop. Absent without the Shell. */
   onWindowBack?: (handler: () => void) => () => void;
   /** The project the user chose New session for; else the local host's most recently used (FLOW-NEW-SESSION-R15). */
@@ -118,6 +121,8 @@ interface NewSessionScreenProps {
   open?: ControlKey;
   force?: { key: ControlKey; state: "hover" | "focus" | "pressed" };
   initialText?: string;
+  /** For the gallery: a backend already chosen on the screen, including a signed-out one. */
+  initialBackend?: string;
   /** For the gallery: the trust question already asked about this folder, with Cancel shown focused or not. */
   initialAsking?: string;
   forceCancelFocus?: boolean;
@@ -138,7 +143,17 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   const projects = added && !props.projects.some((p) => p.id === added.id) ? [added, ...props.projects] : props.projects;
   const first = startingProject(projects, localHostId, props.projectId);
   // Where the screen starts and what the user has chosen since; it starts afresh as seedScreen says.
-  const [seed, setSeed] = useState(() => seedScreen(undefined, first, props.projectId, lastUsed));
+  const [seed, setSeed] = useState(() => {
+    const initial = seedScreen(undefined, first, props.projectId, lastUsed);
+    if (props.initialBackend === undefined) return initial;
+    return {
+      ...initial,
+      touched: true,
+      wanted: { ...initial.wanted, backend: props.initialBackend },
+      picked: { backend: props.initialBackend },
+      pickedBackend: true,
+    };
+  });
   const now = seedScreen(seed, first, props.projectId, lastUsed);
   if (now !== seed) setSeed(now);
   const wanted = now.wanted;
@@ -213,9 +228,21 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     return onWindowBack?.(read);
   }, [shown, hostId, onWindowBack]);
 
+  const hostBackends = backends[hostId];
+  // Only an explicit backend pick on this screen keeps a signed-out backend chosen (FLOW-SIGN-IN-R22); picking a
+  // model, effort or permission mode does not.
+  const allowSignedOut = now.pickedBackend === true;
+  // With no project yet, the where values are the local host's alone; the how values still show (R19).
+  const values: SessionValues = project
+    ? valuesFor(project, hostBackends ?? [], wanted, allowSignedOut)
+    : { host_id: localHostId, project_id: "", workspace: "root", ...howFor(hostBackends ?? [], wanted, allowSignedOut) };
+  const chosenBackend = hostBackends?.find((b) => b.name === values.backend);
+  // The sign-in note, for a chosen signed-out backend or while no backend on the host can run and one is signed out
+  // (FLOW-SIGN-IN-R21), following the host's listing and what this window knows of the sign-in.
+  const noteFor = noteBackend(hostBackends, values.backend);
   // Whether the sign-in note shows: the trust question fits itself afresh when it comes or goes, since the room above
   // the box is in the column only with it (docs/design/COMPOSER.md, The sign-in note).
-  const noteShown = noteBackend(backends[hostId]) !== undefined;
+  const noteShown = noteFor !== undefined;
   // The folder the trust question asks about, while it is open.
   const [asking, setAsking] = useState(props.initialAsking);
   // The card is drawn while it is asked, and while it leaves, still naming the folder it asked about.
@@ -243,6 +270,7 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
       touched: true,
       wanted: next,
       picked: key === "backend" ? { backend: next.backend } : { ...s.picked, backend: next.backend, [key]: next[key] },
+      pickedBackend: key === "backend" ? true : s.pickedBackend,
     }));
 
   // The trust question opens upward over the room above the box, so the box and the session controls stay where they
@@ -402,11 +430,6 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const hostBackends = backends[hostId];
-  // With no project yet, the where values are the local host's alone; the how values still show (R19).
-  const values: SessionValues = project
-    ? valuesFor(project, hostBackends ?? [], wanted)
-    : { host_id: localHostId, project_id: "", workspace: "root", ...howFor(hostBackends ?? [], wanted) };
   // Attachments are judged against the project folder's root workspace when it is chosen, and against none for a new
   // workspace, which is not made yet and holds nothing (FLOW-SEND-MESSAGE-R17).
   const attachTo = project && values.workspace === "root" ? props.rootWorkspaces?.[project.id] : undefined;
@@ -415,9 +438,10 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     // Another project or host chosen moves past a failed add: its reason no longer applies (FLOW-NEW-SESSION-R44).
     if (addFailed && (key === "host" || key === "project")) props.onPassAddFailure?.();
     if (key === "host") {
-      // A host's own projects follow it; its most recently used one, at what was last used there.
+      // A host's own projects follow it; its most recently used one, at what was last used there. A backend picked on
+      // the previous host does not carry over as an explicit signed-out pick on the new host.
       const next = startingProject(projects, id);
-      if (next) chooseProject(next.id);
+      if (next) setSeed((s) => ({ ...s, touched: true, wanted: { ...lastUsed[next.id], ...s.picked, project_id: next.id }, pickedBackend: false }));
     } else if (key === "project") {
       chooseProject(id);
     } else if (key === "backend") {
@@ -435,10 +459,11 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
   };
 
   // The box is unavailable while Ersa can't reach the sessions, while the host's backends are being detected
-  // (FLOW-NEW-SESSION-R23), and while the host has no backend to run.
+  // (FLOW-NEW-SESSION-R23), while the chosen backend is signed out (FLOW-SIGN-IN-R21), and while the host has no
+  // backend to run.
   // With none to run, the line says why the host could not list them (R11), else names a backend that failed
-  // detection (R07), else says nothing while one is signed out (the chip says so, FLOW-SIGN-IN-R02), else says Ersa
-  // can't find one, by its label when the host lists one alone (R52).
+  // detection (R07), else says nothing while one is signed out (the sign-in note says so, FLOW-SIGN-IN-R21), else says
+  // Ersa can't find one, by its label when the host lists one alone (R52).
   const failed = hostBackends?.find((b) => b.status === "error");
   const signedOut = hostBackends?.some((b) => b.status === "signed_out");
   const listingFailed = backendFailures[hostId];
@@ -446,38 +471,67 @@ export function NewSessionScreen(props: NewSessionScreenProps) {
     props.away ??
     (hostBackends === undefined
       ? "detecting"
-      : available(hostBackends).length > 0
+      : chosenBackend?.status === "available"
         ? undefined
-        : listingFailed !== undefined
-          ? { detectionFailed: listingFailed }
-          : failed
-            ? { failedBackend: failed.label }
-            : signedOut
-              ? "signed-out"
-              : { cantFind: hostBackends.length === 1 ? hostBackends[0]?.label : undefined });
+        : chosenBackend?.status === "signed_out"
+          ? "signed-out"
+          : listingFailed !== undefined
+            ? { detectionFailed: listingFailed }
+            : failed
+              ? { failedBackend: failed.label }
+              : signedOut
+                ? "signed-out"
+                : { cantFind: hostBackends.length === 1 ? hostBackends[0]?.label : undefined });
 
-  // The sign-in note, while no backend on the host can run and one is signed out (FLOW-SIGN-IN-R01), following the
-  // host's listing and what this window knows of the sign-in.
-  const noteFor = noteBackend(hostBackends);
   const note = noteFor && noteState(noteFor, props.signIns?.[signInKey(hostId, noteFor.name)]);
-  // The note went because a backend can run: a sign-in the listing still reports under way for the backend it was
-  // for, as when the person signed in elsewhere, is stopped (R10), and the words take the focus (R11).
+  // When the note leaves (whether because its backend can now run or because another backend was chosen), any failure
+  // words it held go with it (R15); when it left because its backend can run, a sign-in still reported under way for
+  // it is stopped (R10) and the words take focus (R23).
   const wasFor = useRef<{ hostId: string; name: string }>(undefined);
   const cancelSignIn = useRef(props.onCancelSignIn);
   cancelSignIn.current = props.onCancelSignIn;
-  useEffect(() => {
+  const forgetSignIn = useRef(props.onForgetSignIn);
+  forgetSignIn.current = props.onForgetSignIn;
+  const chosenBackendRef = useRef(props.onChosenBackend);
+  chosenBackendRef.current = props.onChosenBackend;
+  const chosenName = values.backend;
+  useLayoutEffect(() => {
+    chosenBackendRef.current?.(chosenName === undefined ? undefined : { hostId, name: chosenName });
+  }, [hostId, chosenName]);
+  useLayoutEffect(() => {
+    const was = wasFor.current;
     if (noteFor) {
+      if (!was || was.hostId !== hostId || was.name !== noteFor.name) {
+        if (was) forgetSignIn.current?.(was.hostId, was.name);
+        // A note opening fresh on this screen starts without stale words from any note that went before it (R15).
+        forgetSignIn.current?.(hostId, noteFor.name);
+      }
       wasFor.current = { hostId, name: noteFor.name };
       return;
     }
-    const was = wasFor.current;
-    if (!was || was.hostId !== hostId) return;
-    const now = hostBackends?.find((b) => b.name === was.name);
-    if (!hostBackends || available(hostBackends).length === 0) return;
+    if (!was) return;
+    if (was.hostId !== hostId) {
+      wasFor.current = undefined;
+      forgetSignIn.current?.(was.hostId, was.name);
+      return;
+    }
+    if (!hostBackends) return;
+    const current = hostBackends.find((b) => b.name === was.name);
     wasFor.current = undefined;
-    if (now?.status === "available" && now.signing_in) cancelSignIn.current?.(hostId, now.name);
-    if (shown) backToWords();
+    forgetSignIn.current?.(was.hostId, was.name);
+    if (current?.status === "available") {
+      if (current.signing_in) cancelSignIn.current?.(hostId, current.name);
+      if (shown) backToWords();
+    }
   }, [noteFor, hostId, hostBackends, shown]);
+  // Leaving or reopening the new-session screen takes its note away, dropping any failure words it held (R15).
+  useLayoutEffect(
+    () => () => {
+      chosenBackendRef.current?.(undefined);
+      if (wasFor.current) forgetSignIn.current?.(wasFor.current.hostId, wasFor.current.name);
+    },
+    [],
+  );
 
   // While the note shows, the room above the box is in the screen's top row, beneath the wordmark: the box and the
   // session controls keep their place, and the wordmark moves up to stay space-xl above the note and what stands

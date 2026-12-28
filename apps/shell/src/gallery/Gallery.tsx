@@ -2114,11 +2114,15 @@ const entries: Entry[] = [
       ["The first send, copying its attachments", <FirstSend row={{ step: "copying", share: 0.4 }} />],
       ["Project without version control", <NewSessionScreen {...newSession} backends={oneBackend} projectId="p3" />],
       ["Backend missing, beside one available", room(<NewSessionScreen {...newSession} open="backend" />)],
-      // FLOW-SIGN-IN-R02: a signed-out backend reads Signed out, shown and not choosable; alone, the chip reads No
-      // backend and the status line leaves it to the sign-in note above it.
+      // FLOW-SIGN-IN-R22: a signed-out backend reads Signed out and is choosable; alone with none chosen, the button
+      // reads No backend and the status line leaves it to the sign-in note above it.
       [
         "Backend signed out, beside one available",
         room(<NewSessionScreen {...newSession} backends={{ local: [claudeCode, { ...copilot("signed_out"), version: "1.0.0" }] }} open="backend" />),
+      ],
+      [
+        "Signed-out backend chosen, beside one available",
+        <NewSessionScreen {...newSession} backends={{ local: [claudeCode, { ...copilot("signed_out"), version: "1.0.0" }] }} initialBackend="copilot" />,
       ],
       ["Backend signed out, the only one", <NewSessionScreen {...newSession} backends={{ local: [{ ...claudeCode, status: "signed_out" }] }} />],
       // FLOW-SIGN-IN: the sign-in note above the composer, in each of its states (docs/design/COMPOSER.md).

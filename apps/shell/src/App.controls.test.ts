@@ -405,7 +405,7 @@ describe("the session controls' ring", () => {
 });
 
 // A running session nobody chose a model for, whose default a listed model stands for (FLOW-NEW-SESSION-R46), and its
-// backend chip (FLOW-NEW-SESSION-R48).
+// backend chip (FLOW-NEW-SESSION-R61).
 describe("the session controls of a session at the backend's default model", () => {
   // verifies: FLOW-NEW-SESSION-R46
   it.each([
@@ -431,7 +431,7 @@ describe("the session controls of a session at the backend's default model", () 
     expect(core.calls.find((c) => c.method === "session.set_model")?.params).toEqual({ id: "s1", model: "sonnet" });
   });
 
-  // verifies: FLOW-NEW-SESSION-R48
+  // verifies: FLOW-NEW-SESSION-R61
   it("names the session's backend by its label though the host has one backend", async () => {
     await start(fakeCore(session()));
     expect(chip("Backend").getAttribute("aria-label")).toBe("Backend: Claude Code");

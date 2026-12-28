@@ -205,22 +205,24 @@ describe("the new-session screen", () => {
     expect(html).toMatch(/<textarea[^>]*disabled/);
   });
 
-  // verifies: FLOW-SIGN-IN-R02
-  it("lists a signed-out backend as Signed out, shown and not choosable, as it shows a missing one", () => {
+  // verifies: FLOW-SIGN-IN-R22
+  it("lists a signed-out backend as Signed out, shown and choosable", () => {
     const html = render({ backends: { local: [claude(), { ...copilot("signed_out"), version: "1.0.0" }] }, open: "backend" });
     expect(chips(html)).toContain("Backend: Claude Code");
-    // Its status in place of its version, unavailable, and not marked as failed.
-    expect(html).toMatch(/aria-disabled="true"[^>]*>.*GitHub Copilot.*Signed out/);
+    // Its status in place of its version, choosable (not aria-disabled), and not marked as failed.
+    expect(html).toMatch(/<li[^>]*data-id="copilot"[^>]*>.*GitHub Copilot.*Signed out/);
+    expect(html).not.toMatch(/<li[^>]*data-id="copilot"[^>]*aria-disabled="true"/);
     expect(html).not.toMatch(/GitHub Copilot[^<]*<[^>]*>[^<]*1\.0\.0/);
     expect(html).not.toContain("data-failed");
   });
 
-  // verifies: FLOW-SIGN-IN-R02
-  it("offers no backend while the lone one is signed out, and the status line leaves it to the chip", () => {
+  // verifies: FLOW-SIGN-IN-R22
+  it("offers no backend while the lone one is signed out and unchosen, keeping it choosable in the list", () => {
     const html = render({ backends: { local: [claude("signed_out")] }, open: "backend" });
     expect(chips(html)).toContain("Backend: No backend");
-    expect(html).toMatch(/aria-disabled="true"[^>]*>.*Claude Code.*Signed out/);
-    // Not said to be missing or broken: the sign-in note says it, once it lands (docs/design/COMPOSER.md).
+    expect(html).toMatch(/<li[^>]*data-id="claude-code"[^>]*>.*Claude Code.*Signed out/);
+    expect(html).not.toMatch(/<li[^>]*data-id="claude-code"[^>]*aria-disabled="true"/);
+    // Not said to be missing or broken: the sign-in note says it (docs/design/COMPOSER.md).
     expect(html).not.toContain("No backend is available on this host.");
     expect(html).not.toContain("isn&#x27;t working");
     expect(html).not.toContain("composer-status-line");
@@ -237,12 +239,12 @@ describe("the new-session screen", () => {
     expect(html).toMatch(/<textarea[^>]*disabled/);
   });
 
-  // verifies: FLOW-NEW-SESSION-R48
+  // verifies: FLOW-NEW-SESSION-R61
   it("names the backend the session will start with when the host has one backend", () => {
     expect(chips(render({}))).toContain("Backend: Claude Code");
   });
 
-  // verifies: FLOW-NEW-SESSION-R48
+  // verifies: FLOW-NEW-SESSION-R61
   it("shows the backend as its icon alone at the leading edge of the line above the box, not in the row", () => {
     const html = render({});
     // The button, then the status line, in the line above the box; tooltipped by the backend's label.

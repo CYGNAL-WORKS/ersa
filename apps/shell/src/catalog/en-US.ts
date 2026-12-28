@@ -478,7 +478,7 @@ export const enUS = {
     // sign-in note). {label} is the backend's label. A failure's sentence is followed by the reason Core or the
     // backend gave, when there is one.
     signIn: {
-      // On the new-session screen, while no backend on the host can run and this one is signed out (FLOW-SIGN-IN-R01).
+      // On the new-session screen, while the chosen backend is signed out or none can run and this one is signed out (FLOW-SIGN-IN-R21).
       signedOutNote: "{label} isn't signed in on this host. Sign in to start a session.",
       // Under a live session whose latest message failed as not signed in (FLOW-SIGN-IN-R17).
       sessionNote: "{label} isn't signed in on this host. Sign in, then send your message again.",
@@ -613,8 +613,8 @@ export const enUS = {
     detectionFailedStatus: "Detection failed",
     // A `missing` backend in the chip's list (FLOW-NEW-SESSION-R52): Ersa didn't find it where it looked.
     notFoundStatus: "Not found",
-    // A backend in the backend chip's list that is installed and reports that it isn't signed in; it can't be
-    // chosen (FLOW-SIGN-IN-R02).
+    // A backend in the backend button's list that is installed and reports that it isn't signed in; it can be
+    // chosen to show its sign-in note (FLOW-SIGN-IN-R22).
     signedOutStatus: "Signed out",
     // The backend chip when the host lists none that can run, and while its backends are detected (R07, R23).
     noBackendStatus: "No backend",
