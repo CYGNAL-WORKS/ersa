@@ -16,7 +16,7 @@
 // tool servers still run, another process (in the run's second folder
 // where the step says), the removal of the scratch folder once every process
 // has ended, or an answer to a permission request by the
-// kind of option, or none at all. A method the server's `initialize` answer does
+// kind of option, or none at all until a later step gives one. A method the server's `initialize` answer does
 // not offer is skipped, and the meta file says so; so is a prompt answered by
 // a kind the run's latest permission request did not offer, which would
 // spend its turn only to stop the run. A prompt marked
@@ -155,8 +155,15 @@ const waitFor = (what) => ({ step: "wait", ...what });
 // goes on; with `mayExit` too, so is a server that ends instead.
 const call = (method, params, { as, notify, in: process, mayFail, asAnswered, recordSilence, mayExit } = {}) => ({ step: "call", method, params, ...(as && { as }), ...(notify && { notify }), ...(process && { in: process }), ...(mayFail && { mayFail }), ...(asAnswered && { asAnswered }), ...(recordSilence && { recordSilence }), ...(mayExit && { mayExit }) });
 // A change of the session's model, reasoning level or mode: `pick` names
-// which of the server's choices (see choose()).
-const change = (setting, pick) => ({ step: "change", setting, pick });
+// which of the server's choices (see choose()). With `wait` false, one made
+// during a turn: the run goes on without its answer, which `turns` waits for,
+// since the server may give it only as the turn ends. No answer in a turn's
+// time is noted, and a refusal is only recorded.
+const change = (setting, pick, { wait = true } = {}) => ({ step: "change", setting, pick, ...(!wait && { wait }) });
+// Answers each permission request left waiting with the option of `kind`, but
+// for one whose call has gone on without an answer, which is noted; the turn's
+// later requests get `kind` too.
+const answerWaiting = (kind) => ({ step: "answer", kind });
 // Sets each model the server lists, in turn; a model it refuses is noted and
 // the next is set. No turn is spent.
 const models = () => ({ step: "models" });
@@ -242,6 +249,15 @@ const LATE_MS = 30_000;
 const CALL_MS = 5_000;
 const toolCalls = (...calls) => `With the tools of the ersa tool server, make only these calls, each once: ${calls.join(", then ")}. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.`;
 const useTools = (server) => `Call the echo tool of the ${server} tool server with the text hi, then its picture tool, then its fail tool. Then list the names of every tool you have.`;
+
+// A command that still runs as a change of mode is sent, and how long after its
+// call that is: past the second an allowed `echo` took in Auto (fixture 08),
+// and before the agent goes on where it left a command running (fixture 14).
+const TEN_SECONDS = "node -e \"setTimeout(() => console.log('done'), 10000)\"";
+const RUNNING_MS = 1_500;
+// How long a permission request is left waiting after a change of mode.
+const STILL_ASKING_MS = 5_000;
+const runInTurn = (...commands) => `Run these shell commands, each as a call of its own, in this order: ${commands.map((c) => `\`${c}\``).join(", ")}. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.`;
 
 // Each scenario: its steps after the opening, the arguments its processes
 // start with (`args`, else `acp` alone), the tool servers it declares
@@ -558,6 +574,40 @@ export const SCENARIOS = {
       left(),
     ],
   },
+  // The mode changed while a turn runs: to Auto while a permission request
+  // waits, then a turn begun in Auto to compare; to Auto while a command runs;
+  // out of Auto while one runs. Last, Auto set on a resumed session. Whether
+  // a later command asks, and when the change is answered, is in the
+  // transcript; nothing here judges it. In Auto the commands may run unasked,
+  // so each only prints or waits.
+  "mode-mid-turn": {
+    steps: [
+      prompt(runInTurn("echo one", "echo two", "echo three", "echo four"), { answer: "none", unanswered: "record", wait: false }),
+      waitFor({ request: "session/request_permission" }),
+      change("mode", "auto", { wait: false }),
+      waitFor({ ms: STILL_ASKING_MS }),
+      answerWaiting("allow_once"),
+      turns(),
+      prompt(runEcho("five"), { answer: "allow_once" }),
+      change("mode", "default"),
+      // By the call, not its permission request, which Auto does not send.
+      prompt(runInTurn(TEN_SECONDS, "echo six", "echo seven"), { answer: "allow_once", unanswered: "record", wait: false }),
+      waitFor({ update: "tool_call" }),
+      waitFor({ ms: RUNNING_MS }),
+      change("mode", "auto", { wait: false }),
+      turns(),
+      change("mode", "auto"),
+      prompt(runInTurn(TEN_SECONDS, "echo eight", "echo nine"), { answer: "allow_once", unanswered: "record", wait: false }),
+      waitFor({ update: "tool_call" }),
+      waitFor({ ms: RUNNING_MS }),
+      change("mode", "default", { wait: false }),
+      turns(),
+      restart(),
+      call("session/resume", { sessionId: "$SESSION", ...OWN }),
+      change("mode", "auto"),
+      prompt(runEcho("ten"), { answer: "allow_once" }),
+    ],
+  },
 };
 
 // How long a run waits, in milliseconds.
@@ -859,7 +909,7 @@ export const stopFindings = (message, refusal) => (refusal && refusal !== NOT_OW
 export function stepLine(steps, i) {
   const s = steps[i];
   const said = Array.isArray(s.text) ? s.text.find((b) => b.type === "text")?.text : s.text;
-  const what = said !== undefined ? shown(said) : (s.method ?? s.update ?? s.request ?? (s.setting && `${s.setting} ${s.pick}`) ?? s.title);
+  const what = said !== undefined ? shown(said) : (s.method ?? s.update ?? s.request ?? (s.setting && `${s.setting} ${s.pick}`) ?? s.title ?? s.kind);
   return cut(`during step ${i + 1} of ${steps.length}: ${s.step}${what ? ` ${what}` : ""}`);
 }
 
@@ -1307,15 +1357,20 @@ async function initialize(run, cwd = run.folder) {
   return server;
 }
 
-// Sets `setting` to the choice `pick` names, or notes it skipped.
-async function changeSetting(run, server, setting, pick, at, sessionId = run.names.$SESSION) {
+// Sets `setting` to the choice `pick` names, or notes it skipped. With
+// `inTurn`, an answer that never comes is noted and a refusal passes.
+async function changeSetting(run, server, setting, pick, at, sessionId = run.names.$SESSION, { inTurn } = {}) {
   const choice = choose(setting, pick, run.state, setting === "model" ? run.wantModel : undefined);
   if (!choice) {
     run.skipped.push({ step: at, setting, pick, why: `the server lists no ${pick} ${setting}` });
     return null;
   }
   const params = choice.method === "session/set_mode" ? { sessionId, modeId: choice.value } : { sessionId, configId: choice.configId, value: choice.value };
-  return setChoice(run, server, setting, choice, answered(run, await server.request(choice.method, params), choice.method), sessionId);
+  if (!inTurn) return setChoice(run, server, setting, choice, answered(run, await server.request(choice.method, params), choice.method), sessionId);
+  const sent = Date.now();
+  const response = await server.wait(server.send(choice.method, params), turnDeadline(run.agy), `the answer to ${choice.method}`, { mayPass: true, mayExit: true });
+  if (!response) run.unanswered.push({ step: at, method: choice.method, waited_ms: Date.now() - sent });
+  return response?.result ? setChoice(run, server, setting, choice, response.result, sessionId) : null;
 }
 
 // Takes `result`, the server's answer to setting `choice`, as the session's
@@ -1382,6 +1437,14 @@ const KINDS = ["allow_once", "allow_always", "reject_once", "reject_always"];
 function cancelTurn(run, server, sessionId) {
   server.notify("session/cancel", { sessionId });
   for (const w of run.waiting.splice(0)) answerPermission(run, w.server, w.message, "cancelled");
+}
+
+// Whether the call a permission request is for has gone on since: agy 1.5.31
+// reports it `pending` until the answer, and in another status after it
+// (fixtures 06, 08 and 14).
+export function wentOn(run, { server, message }) {
+  const since = run.lines.slice(run.lines.findIndex((l) => l.message === message) + 1);
+  return since.some(({ process, from, message: { method, params } = {} }) => process === server.n && from === "server" && method === "session/update" && params?.update?.sessionUpdate === "tool_call_update" && params.update.toolCallId === message.params.toolCall?.toolCallId && params.update.status !== "pending");
 }
 
 // A prompt whose silence is itself a finding: past its deadline it is
@@ -1516,7 +1579,20 @@ async function play(run, latest, steps) {
         }
       }
     }
-    if (s.step === "change") await changeSetting(run, server, s.setting, s.pick, i);
+    if (s.step === "change") {
+      const changed = changeSetting(run, server, s.setting, s.pick, i, undefined, { inTurn: s.wait === false });
+      if (s.wait === false) {
+        owed.add(changed);
+        changed.catch(() => {});
+      } else await changed;
+    }
+    if (s.step === "answer") {
+      run.answer = s.kind;
+      for (const w of run.waiting.splice(0)) {
+        if (wentOn(run, w)) skip(`the call ${w.message.params.toolCall?.title} went on before its permission request was answered`);
+        else answerPermission(run, w.server, w.message, s.kind);
+      }
+    }
     if (s.step === "models") {
       // The list as it stood when the step began: each answer may change it.
       const option = (run.state.configOptions ?? []).find((o) => o.category === "model");
@@ -1576,7 +1652,9 @@ async function play(run, latest, steps) {
     if (s.step === "left") run.left.push({ step: i, ...(await serversLeft(run)) });
     if (run.refused) throw new Stop(run.refused);
     // A quiet wait only once nothing is under way: during a turn the server
-    // is never quiet, and the next step must land inside it.
+    // is never quiet, and the next step must land inside it. A change or an
+    // answer in one takes it all the same: only a hold or the turn's end
+    // follows them.
     if (s.step !== "wait" && !(s.step === "prompt" && !s.wait) && s.step !== "cancel" && s.step !== "clean") await settle(run);
   }
   run.at = "after the last step";
