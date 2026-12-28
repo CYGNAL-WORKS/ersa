@@ -11,7 +11,9 @@
 // steps. A step is a prompt, a wait (for a message, or a time), a named
 // method with its params, a change of the model, level or mode, every model
 // the server lists set in turn, the deletion of the run's own conversation
-// (`agy conversations clean`), another process (in the run's second folder
+// (`agy conversations clean`), a rename of one of its sessions by the CLI's
+// own command, the end of the latest process alone by force, a look at which
+// tool servers still run, another process (in the run's second folder
 // where the step says), the removal of the scratch folder once every process
 // has ended, or an answer to a permission request by the
 // kind of option, or none at all. A method the server's `initialize` answer does
@@ -34,7 +36,9 @@
 //                               process's exit and stderr, the session list
 //                               entries dropped, and the probe's commands
 // A scenario with hooks also has, in the meta file, per hook event when it
-// ran (before or after the load) or `never`.
+// ran (before or after the load, or during which command) or `never`. One whose
+// tool server keeps notes has them too (scripts/mcp-canned.mjs), and which of
+// its servers still ran where a step looked.
 // The version is the one the server names in its `initialize` answer.
 // Method names are the protocol's pages' (agentclientprotocol.com, read
 // 2026-12-16).
@@ -74,8 +78,12 @@
 // Beside `acp` it starts only `--version`, `login --status` and `conversations
 // clean` with `--dry-run` or `--yes` and the whole id of one session the run
 // made (guardCommand); the real deletion only when the dry run shows that
-// conversation alone (cleanRefusal). Each needs the owner's word. What
-// `clean` printed is written only when it shows no other conversation, whose
+// conversation alone (cleanRefusal); and `--conversation <id> -p "/rename
+// <title>" --model <the cheapest>`, from the run's empty second folder, for
+// the whole id of a session the run made and a title its scenario fixes: a
+// `/rename` the CLI does not take goes to the model as a message, so the model
+// is named. Each needs the owner's word. What `clean` or a rename
+// printed is written only when it shows no other conversation, whose
 // title is the person's prompt. What is not written, and a deletion that
 // failed, the terminal and the meta file's skipped entries say.
 // Every stop names on the terminal the step in play (stepLine); a prompt
@@ -102,10 +110,10 @@ import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
-import { MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
+import { GIVEN, MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
 import { GIF, JPEG, WEBP, png } from "./pictures.mjs";
 import { nextFixtureNumber, redact, scrubUserName, writeRecording } from "./redact.mjs";
-import { eachLine, isStandIn, keepFolder, ownerWordRefusal, removeAtExit, removeScratch, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
+import { eachLine, isStandIn, keepFolder, ownerWordRefusal, removeAtExit, removeFolder, removeScratch, scratchFolder, startProcess, stopTree, within } from "./recorder-process.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
@@ -131,8 +139,9 @@ export const namedAgy = () => process.env.ERSA_AGY || "agy";
 // this prompt's questions (answerQuestion), else the scenario's `question`;
 // `expect: "several"` notes when no question offered several choices;
 // `unanswered: "record"` cancels it past its deadline and goes on
-// (promptOrCancel), where any other prompt stops the run.
-const prompt = (text, { answer, session, wait = true, in: process, needs, question, expect, unanswered } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), ...(process && { in: process }), ...(needs && { needs }), ...(question && { question }), ...(expect && { expect }), ...(unanswered && { unanswered }), wait });
+// (promptOrCancel), where any other prompt stops the run; `turnMs` is this
+// turn's deadline where the usual one is too short.
+const prompt = (text, { answer, session, wait = true, in: process, needs, question, expect, unanswered, turnMs } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), ...(process && { in: process }), ...(needs && { needs }), ...(question && { question }), ...(expect && { expect }), ...(unanswered && { unanswered }), ...(turnMs && { turnMs }), wait });
 // A wait for a session update of a kind, a request of a method (each since
 // the latest prompt), or a time.
 const waitFor = (what) => ({ step: "wait", ...what });
@@ -169,6 +178,15 @@ const reply = (text) => ({ step: "reply", text });
 // Ends every process, has `agy conversations clean` preview the deletion of
 // `session`, then delete it when the preview shows that conversation alone.
 const clean = (session = "$SESSION") => ({ step: "clean", session });
+// Has the CLI's own command name `session`, from the run's second folder,
+// which stays empty: every process ended first, or with `open`, all still up.
+const rename = (title, { session = "$SESSION", open } = {}) => ({ step: "rename", session, title, ...(open && { open }) });
+// Ends the latest process by force, and nothing it started: a tool server that
+// outlives it ends with the run (record).
+const kill = () => ({ step: "kill" });
+// Notes which of the run's tool server processes still run, up to five
+// seconds on.
+const left = () => ({ step: "left" });
 
 const COUNT = "Count from 1 to 40, one number per line, with a short word after each number.";
 const HELLO = "Reply with only the word hello.";
@@ -207,11 +225,28 @@ const RESUME_SILENCE_MS = 90_000;
 // A load of the run's session, listed before and after, so `updatedAt` shows
 // what the load alone did.
 const LISTED_LOAD = [call("session/list", {}), call("session/load", { sessionId: "$SESSION", ...OWN }, { asAnswered: true, mayFail: true, recordSilence: LOAD_SILENCE_MS }), call("session/list", {})];
+// How long the recording stays open after a rename for what a process that
+// holds the session sends.
+const RENAME_HOLD_MS = 5_000;
+// 300 characters, numbered so that a cut shows where it fell.
+const LONG_TITLE = `Ersa scratch long titles ${Array.from({ length: 69 }, (_, i) => String(i + 1).padStart(3, "0")).join(" ")}`;
+// What the canned server's notes are kept in, in the run's folder; how long
+// its slow tool takes, past the 180 s a vendor's collaborator names
+// (https://github.com/google-antigravity/antigravity-cli/issues/1701, read
+// 2026-12-27); the deadline of a turn that calls it; how long after that turn
+// a late answer is waited for; and how long a call runs before it is canceled.
+const TOOL_NOTES = "tool-server-notes.jsonl";
+const SLOW_MS = 200_000;
+const SLOW_TURN_MS = 300_000;
+const LATE_MS = 30_000;
+const CALL_MS = 5_000;
+const toolCalls = (...calls) => `With the tools of the ersa tool server, make only these calls, each once: ${calls.join(", then ")}. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.`;
 const useTools = (server) => `Call the echo tool of the ${server} tool server with the text hi, then its picture tool, then its fail tool. Then list the names of every tool you have.`;
 
 // Each scenario: its steps after the opening, the arguments its processes
 // start with (`args`, else `acp` alone), the tool servers it declares
-// (a list, or a function of the initialize answer), the client capabilities
+// (a list, or a function of the initialize answer and the folder), whether one
+// keeps notes (`toolNotes`), the client capabilities
 // it declares (none but where named), the answer it gives a question, the
 // files it puts in its folder (or a function of the folder), whether it has
 // hooks to report or a second folder, the environment its process gets, and
@@ -451,13 +486,85 @@ export const SCENARIOS = {
       call("session/resume", { sessionId: "$UNKNOWN", ...OWN }, { mayFail: true, recordSilence: RESUME_SILENCE_MS, mayExit: true }),
     ],
   },
+  // The CLI's own rename of a session `agy acp` made: with no process up, then
+  // listed, loaded and resumed by others; while a process holds it open, then
+  // after that process's next turn; of a session never prompted, then after its
+  // first turn; and to a long title. What the command prints is recorded and
+  // never read, so each prompt after it is sent whatever it said.
+  "rename-command": {
+    secondFolder: true,
+    hooks: true,
+    files: hookFiles,
+    steps: [
+      prompt(HELLO),
+      rename("Ersa scratch renamed closed"),
+      start(),
+      call("session/list", {}),
+      call("session/load", { sessionId: "$SESSION", ...OWN }, { mayFail: true, recordSilence: LOAD_SILENCE_MS }),
+      restart(),
+      call("session/resume", { sessionId: "$SESSION", ...OWN }),
+      rename("Ersa scratch renamed open", { open: true }),
+      waitFor({ ms: RENAME_HOLD_MS }),
+      prompt(HELLO, { unanswered: "record" }),
+      call("session/list", {}),
+      start(),
+      call("session/list", {}),
+      call("session/new", OWN, { as: "$SECOND" }),
+      rename("Ersa scratch renamed unprompted", { session: "$SECOND", open: true }),
+      waitFor({ ms: RENAME_HOLD_MS }),
+      call("session/list", {}),
+      prompt(HELLO, { session: "$SECOND", unanswered: "record" }),
+      call("session/list", {}),
+      rename(LONG_TITLE),
+      start(),
+      call("session/list", {}),
+    ],
+  },
+  // A tool server given a variable, in a new session, a fork and a resumed one:
+  // which start it, and with the variable; one answer to two calls; a call
+  // that outlasts the CLI's limit, and its late answer; a call canceled; a call
+  // in `auto`; and whether the server goes when the session's process ends,
+  // the session is closed, or the process is killed. The fork and the resume each
+  // follow a process that ended as its stdin closed, as fixture 13's did: a
+  // refusal would stop the run and lose every turn before it.
+  "tool-servers-again": {
+    toolNotes: true,
+    toolServers: (_init, folder) => [
+      { name: "ersa", command: process.execPath.replace(/\\/g, "/"), args: [MCP_CANNED.replace(/\\/g, "/"), "--always-load", "--slow-ms", String(SLOW_MS), "--notes", join(folder, TOOL_NOTES).replace(/\\/g, "/")], env: [{ name: GIVEN, value: "lantern" }] },
+    ],
+    steps: [
+      prompt(toolCalls("echo with the text one", "echo with the text two"), { answer: "allow_once" }),
+      prompt(toolCalls("slow"), { answer: "allow_once", turnMs: SLOW_TURN_MS, unanswered: "record" }),
+      waitFor({ ms: LATE_MS }),
+      // By the call, not its permission request: whether a second call asks is
+      // one of the questions.
+      prompt(toolCalls("slow"), { answer: "allow_once", turnMs: SLOW_TURN_MS, unanswered: "record", wait: false }),
+      waitFor({ update: "tool_call" }),
+      waitFor({ ms: CALL_MS }),
+      cancel(),
+      turns(),
+      restart(),
+      left(),
+      call("session/fork", { sessionId: "$SESSION", ...OWN }, { as: "$FORK" }),
+      prompt(toolCalls("echo with the text forked"), { session: "$FORK", answer: "allow_once" }),
+      call("session/close", { sessionId: "$FORK" }),
+      left(),
+      restart(),
+      call("session/resume", { sessionId: "$SESSION", ...OWN }),
+      prompt(toolCalls("echo with the text resumed"), { answer: "allow_once" }),
+      change("mode", "auto"),
+      prompt(toolCalls("echo with the text auto"), { answer: "allow_once" }),
+      kill(),
+      left(),
+    ],
+  },
 };
 
 // How long a run waits, in milliseconds.
-const DEADLINE = { response: 60_000, turn: 180_000, cancel: 15_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000, denial: 2_000 };
-// A prompt's deadline. A stand-in's run may shorten it, so a test need not
-// wait it out; the installed CLI's never is.
-export const turnDeadline = (agy, env = process.env) => (isStandIn(agy) && Number(env.ERSA_RECORDER_STANDIN_TURN_MS)) || DEADLINE.turn;
+const DEADLINE = { response: 60_000, turn: 180_000, cancel: 15_000, wait: 120_000, run: 900_000, quietCap: 15_000, exitGrace: 10_000, command: 30_000, denial: 2_000, left: 5_000 };
+// A prompt's deadline: `turnMs` where its step sets one. A stand-in's run may
+// shorten it, so a test need not wait it out; the installed CLI's never is.
+export const turnDeadline = (agy, env = process.env, turnMs = DEADLINE.turn) => (isStandIn(agy) && Number(env.ERSA_RECORDER_STANDIN_TURN_MS)) || turnMs;
 
 // The variables `probe`'s process gets, matched without regard to case. On
 // Windows, Node's start of a process copies a further few from this one
@@ -648,21 +755,42 @@ export function guardOutgoing(message, run) {
   return null;
 }
 
-// A session id as agy 1.5.31 writes it. Only a whole one reaches `clean`,
-// which also takes a prefix, and nothing of its shape can be read as a flag.
+// A session id as agy 1.5.31 writes it. Only a whole one reaches a one-shot
+// command (`clean` also takes a prefix), and nothing of its shape can be read
+// as a flag.
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-// Why the run may not start the one-shot command `args`, or null.
-export function guardCommand(args, run) {
+// Why the run may not start the one-shot command `args` in the folder `cwd`,
+// or null.
+export function guardCommand(args, run, cwd) {
   const line = args.join(" ");
   if (line === "--version" || line === "login --status") return null;
+  if (args[0] === "--conversation") return renameRefusal(args, run, cwd);
   const [command, verb, flag, id, ...more] = args;
   if (command !== "conversations" || verb !== "clean" || !["--dry-run", "--yes"].includes(flag) || more.length) return `a command the recorder does not start (${line})`;
   if (!run.sessions.has(id) || !SESSION_ID.test(id)) return "a deletion of a session the run did not create";
   return null;
 }
 
-// What `clean` printed, without colour codes, and the ids in it.
+// Why the run may not start `args`, a command that opens a session, or null:
+// only the rename its scenario fixes passes, word for word.
+function renameRefusal(args, run, cwd) {
+  const [, id, print, said, flag, model, ...more] = args;
+  if (print !== "-p" || flag !== "--model" || more.length) return `a command the recorder does not start (${args.join(" ")})`;
+  if (!run.sessions.has(id) || !SESSION_ID.test(id)) return "a rename of a session the run did not create";
+  if (!run.titles.some((title) => said === `/rename ${title}`)) return "a prompt that is not a rename its scenario fixes";
+  if (!run.slug || model !== run.slug) return "a rename that does not name the cheapest model";
+  if (!run.second || cwd !== run.second) return "a rename from a folder other than the run's empty one";
+  return null;
+}
+
+// The cheapest model at its lowest level as the CLI's `--model` takes it: a
+// new session's answer lists each model with its level in the id
+// (`gemini-4-hydrogen-low`, fixture 10), and the CLI exits 1 on a name it does
+// not know (https://antigravity.google/docs/cli/headless, read 2026-12-27).
+export const slugOf = (created, model, level) => (created.models?.availableModels ?? []).map((m) => m.modelId).find((id) => id === [model, level].filter(Boolean).join("-"));
+
+// What `clean` or a rename printed, without colour codes, and the ids in it.
 const printed = (result) => stripVTControlCharacters(`${result.stdout}\n${result.stderr}`);
 const showsOther = (result, id) => (printed(result).match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? []).some((other) => other !== id);
 // A command's result without what it printed.
@@ -731,7 +859,7 @@ export const stopFindings = (message, refusal) => (refusal && refusal !== NOT_OW
 export function stepLine(steps, i) {
   const s = steps[i];
   const said = Array.isArray(s.text) ? s.text.find((b) => b.type === "text")?.text : s.text;
-  const what = said !== undefined ? shown(said) : (s.method ?? s.update ?? s.request ?? (s.setting && `${s.setting} ${s.pick}`));
+  const what = said !== undefined ? shown(said) : (s.method ?? s.update ?? s.request ?? (s.setting && `${s.setting} ${s.pick}`) ?? s.title);
   return cut(`during step ${i + 1} of ${steps.length}: ${s.step}${what ? ` ${what}` : ""}`);
 }
 
@@ -1219,7 +1347,7 @@ function onCheapest(run, server, sessionId) {
 // mode, then the cheapest model and lowest reasoning level.
 async function open(run, scenario) {
   const server = await initialize(run);
-  run.toolServers = typeof scenario.toolServers === "function" ? scenario.toolServers(run.init) : (scenario.toolServers ?? []);
+  run.toolServers = typeof scenario.toolServers === "function" ? scenario.toolServers(run.init, run.folder) : (scenario.toolServers ?? []);
   const created = await createSession(run, server, "session/new", { cwd: run.folder, mcpServers: run.toolServers });
   if (!created.sessionId) run.stop("session/new answered no session id");
   if (run.refused) throw new Stop(run.refused);
@@ -1238,7 +1366,10 @@ async function open(run, scenario) {
     run.stop(`name the cheapest model with --model; the server offers: ${choicesOf((run.state.configOptions ?? []).find((o) => o.category === "model")).map((c) => c.value).join(", ") || "no model option"}`);
   }
   if (run.refused) throw new Stop(run.refused);
-  await changeSetting(run, server, "thought_level", "lowest", "opening");
+  const level = await changeSetting(run, server, "thought_level", "lowest", "opening");
+  run.slug = slugOf(created, run.model, level);
+  // Known before a turn is spent on a session that could not be renamed.
+  if (run.titles.length && !run.slug) run.stop("the server lists no name for the cheapest model that the CLI's own command takes");
   await settle(run);
   return server;
 }
@@ -1256,11 +1387,11 @@ function cancelTurn(run, server, sessionId) {
 // A prompt whose silence is itself a finding: past its deadline it is
 // canceled, noted for the meta file, and the run goes on. A process that does
 // not answer the cancel either is ended, as a restart ends one.
-async function promptOrCancel(run, server, params, step) {
+async function promptOrCancel(run, server, params, step, turnMs) {
   const sent = Date.now();
   const answer = server.send("session/prompt", params);
   const what = "the answer to session/prompt";
-  const inTime = await server.wait(answer, run.turnMs, what, { mayPass: true });
+  const inTime = await server.wait(answer, turnMs, what, { mayPass: true });
   if (inTime) return inTime;
   const waited = Date.now() - sent;
   // A permission the turn still asks for is for a turn the client canceled;
@@ -1285,6 +1416,11 @@ async function play(run, latest, steps) {
     run.step = i;
     run.mark = run.lines.length;
     const skip = (why) => run.skipped.push({ step: i, ...(s.method && { method: s.method }), why });
+    // What the owner has to know of: noted, and shown to him at the terminal.
+    const report = (why, result) => {
+      skip(why);
+      console.error(`${why}. It printed:\n${printed(result)}`);
+    };
     const server = s.in ? run.servers[s.in - 1] : latest;
     // A message of content blocks to the step's session, owed an answer, and
     // only to a session this process has on the cheapest model and lowest level.
@@ -1301,7 +1437,8 @@ async function play(run, latest, steps) {
       // The commands a text block asks for, in backticks: the only ones a
       // permission request may run.
       for (const block of params.prompt) if (block?.type === "text") for (const [, command] of block.text.matchAll(/`([^`]+)`/g)) run.asked.add(command.trim());
-      const answer = s.unanswered === "record" ? promptOrCancel(run, server, params, i) : server.request("session/prompt", params, run.turnMs);
+      const turnMs = turnDeadline(run.agy, process.env, s.turnMs);
+      const answer = s.unanswered === "record" ? promptOrCancel(run, server, params, i, turnMs) : server.request("session/prompt", params, turnMs);
       owed.add(answer);
       return answer;
     };
@@ -1411,11 +1548,6 @@ async function play(run, latest, steps) {
       for (const each of run.servers) if (!each.ended) await each.end();
       const id = resolveParams(s.session, run).params;
       const preview = await oneShot(run, ["conversations", "clean", "--dry-run", id]);
-      // What the owner has to know of: noted, and shown to him at the terminal.
-      const report = (why, result) => {
-        skip(why);
-        console.error(`${why}. It printed:\n${printed(result)}`);
-      };
       const why = cleanRefusal(preview, id);
       if (why) {
         run.commands.push(unprinted(preview));
@@ -1428,6 +1560,20 @@ async function play(run, latest, steps) {
         else if (done.exit !== 0) report(`the deletion exited ${done.exit}`, done);
       }
     }
+    if (s.step === "rename") {
+      if (!s.open) for (const each of run.servers) if (!each.ended) await each.end();
+      const id = resolveParams(s.session, run).params;
+      const done = await oneShot(run, ["--conversation", id, "-p", `/rename ${s.title}`, "--model", run.slug], run.second);
+      const other = showsOther(done, id);
+      run.commands.push(other ? unprinted(done) : done);
+      if (other) report("the rename's output named another conversation, so it is not written: check your Antigravity session list", done);
+    }
+    if (s.step === "kill") {
+      server.ended = true;
+      server.child.kill("SIGKILL");
+      run.exits[server.n - 1] = (await within(server.exited, DEADLINE.exitGrace)) ?? { code: null, signal: "not stopped" };
+    }
+    if (s.step === "left") run.left.push({ step: i, ...(await serversLeft(run)) });
     if (run.refused) throw new Stop(run.refused);
     // A quiet wait only once nothing is under way: during a turn the server
     // is never quiet, and the next step must land inside it.
@@ -1437,17 +1583,19 @@ async function play(run, latest, steps) {
   run.step = null;
 }
 
-// A one-shot command (the probe's, or `clean`), in the scratch folder with
-// the run's environment: its exit and output. One still running after its
+// A one-shot command (the probe's, `clean` or a rename), in the scratch
+// folder unless `cwd` names the second, with the run's environment: when it
+// started on the transcript's clock, how long it took, its exit and output. One still running after its
 // deadline is stopped with everything it started (a sign-in it opened among
 // them), and says so.
-async function oneShot(run, args) {
-  const refusal = guardCommand(args, run);
+async function oneShot(run, args, cwd = run.folder) {
+  const refusal = guardCommand(args, run, cwd);
   if (refusal) {
     run.stop(`the recorder would start ${refusal}`);
     throw new Stop(run.refused);
   }
-  const child = startProcess(run.agy, args, WORD, { cwd: run.folder, env: run.env });
+  const began = Date.now();
+  const child = startProcess(run.agy, args, WORD, { cwd, env: run.env });
   child.stdin.end();
   let stdout = "";
   let stderr = "";
@@ -1462,14 +1610,16 @@ async function oneShot(run, args) {
     stopTree(child);
     exit = { ...((await within(exited, DEADLINE.exitGrace)) ?? { code: null }), stopped: `still running after ${DEADLINE.command} ms` };
   }
+  const took = { t: began - run.started, ms: Date.now() - began };
   // The sign-in status's text is left out: it names the account and its plan,
   // and its exit code says what the brief needs.
   const output = args[0] === "login" ? {} : { stdout, stderr };
-  return { args, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), ...output };
+  return { args, ...took, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), ...output };
 }
 
 // Each hook event's runs, as the folder's hook noted them: when, on the
-// transcript's clock, and on which side of the run's load; or "never".
+// transcript's clock, and during which of its commands or on which side of
+// its load; or "never".
 function hookRuns(run) {
   let noted = "";
   try {
@@ -1478,12 +1628,49 @@ function hookRuns(run) {
     if (error.code !== "ENOENT") throw error;
   }
   const load = run.lines.find((l) => l.from === "client" && l.message?.method === "session/load")?.t;
+  const when = (t) => {
+    const command = run.commands.findIndex((c) => t >= c.t && t <= c.t + c.ms);
+    return command !== -1 ? `during command ${command + 1}` : t < load ? "before the load" : "after the load";
+  };
   return Object.fromEntries(
     HOOK_EVENTS.map((event) => {
-      const runs = [...noted.matchAll(/^(\S+) (\d+)\r?$/gm)].filter(([, name]) => name === event).map(([, , at]) => ({ t: at - run.started, when: at - run.started < load ? "before the load" : "after the load" }));
+      const runs = [...noted.matchAll(/^(\S+) (\d+)\r?$/gm)].filter(([, name]) => name === event).map(([, , at]) => ({ t: at - run.started, when: when(at - run.started) }));
       return [event, runs.length ? runs : "never"];
     }),
   );
+}
+
+// What the run's tool servers noted (scripts/mcp-canned.mjs), in order: each
+// with its time on the transcript's clock and its server, numbered in the
+// order they started.
+function toolNotes(run) {
+  const file = join(run.folder, TOOL_NOTES);
+  const notes = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
+  const pids = notes.filter((n) => n.started).map((n) => n.pid);
+  return { pids, notes: notes.map(({ at, pid, ...rest }) => ({ t: at - run.started, server: pids.indexOf(pid) + 1, ...rest })) };
+}
+
+// Whether a process is still running.
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+// The tool servers still running, by number, once none is or five seconds
+// have passed, and how long that took.
+async function serversLeft(run) {
+  const began = Date.now();
+  for (;;) {
+    const { pids } = toolNotes(run);
+    const running = pids.flatMap((pid, i) => (isRunning(pid) ? [i + 1] : []));
+    const ms = Date.now() - began;
+    if (!running.length || ms >= DEADLINE.left) return { started: pids.length, running, ms };
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 
 // Records `scenario`. Answers the files written, or why nothing was.
@@ -1515,6 +1702,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     scenario: name,
     args: scenario.args ?? ["acp"],
     toolServers: [],
+    // The titles its rename steps give, the only ones a rename may.
+    titles: scenario.steps.filter((s) => s.step === "rename").map((s) => s.title),
     clientCapabilities: scenario.clientCapabilities ?? {},
     question: scenario.question,
     wantModel,
@@ -1536,7 +1725,6 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     // The marked prompts canceled, and the marked calls given up on, for
     // want of an answer.
     unanswered: [],
-    turnMs: turnDeadline(agy),
     // Where the lines of the step under way begin.
     mark: 0,
     waiting: [],
@@ -1544,6 +1732,8 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     unclaimed: [],
     // The one-shot commands run, for the meta file.
     commands: [],
+    // Which tool servers still ran, each time a step looked.
+    left: [],
     // The commands the run's prompts asked for, in backticks.
     asked: new Set(),
     // Where the run is, for a stop to name, and the step's index (null
@@ -1577,6 +1767,10 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     if (!(error instanceof Stop || error instanceof Ended)) throw error;
   } finally {
     clearTimeout(deadline);
+    // Read, then removed, which ends a tool server still running: one that
+    // outlived its process, which stopTree no longer reaches.
+    run.toolNotes = toolNotes(run).notes;
+    removeFolder(join(run.folder, TOOL_NOTES));
   }
   if (run.refused) {
     await run.denial;
@@ -1603,6 +1797,7 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
     env_removed: removed,
     commands: run.commands,
     ...(scenario.hooks && { hooks: hookRuns(run) }),
+    ...(scenario.toolNotes && { tool_server_notes: run.toolNotes, tool_servers_left: run.left }),
     processes: run.servers.map((s, i) => ({ exit: run.exits[i], stderr: s.stderr })),
     dropped_list_entries: dropped.length,
     ...(run.finding && { finding: run.finding }),
@@ -1610,9 +1805,10 @@ export async function record({ scenario: name, agy = namedAgy(), wantModel, out,
   // A long line a process wrote (a server logging a request) is cut too.
   const metaText = replaceAll(JSON.stringify(elideLong(redactTiers(meta)), null, 2) + "\n", tiers);
   // A dropped entry's value found in a file, unless the run itself carries
-  // it too (its own prompt as a title, its own entry's time): only another
-  // session's own values are its to hide.
-  const own = JSON.stringify([lines.filter((l) => l.from === "client"), lines.filter((l) => Array.isArray(l.message?.result?.sessions)).map((l) => l.message.result.sessions)]);
+  // it too (its own prompt as a title, its own entry's time, a title its steps
+  // give, which an earlier run's session has too, its own folders): only
+  // another session's own values are its to hide.
+  const own = JSON.stringify([scenario.steps, foldersOf(run), lines.filter((l) => l.from === "client"), lines.filter((l) => Array.isArray(l.message?.result?.sessions)).map((l) => l.message.result.sessions)]);
   const strays = droppedStrings(dropped).filter((s) => !own.includes(s) && (jsonl.some((l) => l.includes(s)) || metaText.includes(s)));
   if (strays.length) return { written: [], refused: `${strays.length} value(s) of a dropped session list entry appear elsewhere in the run; nothing was written`, folder };
 
