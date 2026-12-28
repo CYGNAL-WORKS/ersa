@@ -17,7 +17,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { GIVEN, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
-import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, slugOf, stepLine, stopFindings, turnDeadline } from "./record-antigravity.mjs";
+import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, slugOf, stepLine, stopFindings, turnDeadline, wentOn } from "./record-antigravity.mjs";
 import { ownerWordRefusal, removeFolder } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
@@ -1136,6 +1136,7 @@ test("a stop's line says what each kind of step was", () => {
   assert.equal(stepLine(SCENARIOS["turn-and-controls"].steps, 1), "during step 2 of 6: change thought_level next");
   assert.equal(stepLine(SCENARIOS.models.steps, 0), "during step 1 of 3: models");
   assert.equal(stepLine(SCENARIOS["rename-command"].steps, 1), "during step 2 of 22: rename Ersa scratch renamed closed");
+  assert.equal(stepLine(SCENARIOS["mode-mid-turn"].steps, 4), "during step 5 of 23: answer allow_once");
   const steer = SCENARIOS["steer-and-cancel"].steps;
   assert.deepEqual([1, 3, 5, 6].map((i) => stepLine(steer, i)), ["during step 2 of 14: wait agent_message_chunk", "during step 4 of 14: turns", "during step 6 of 14: wait session/request_permission", "during step 7 of 14: cancel"]);
 });
@@ -1790,6 +1791,141 @@ test("tool-servers-again: started for a new, a forked and a resumed session with
   }
 });
 
+// ---- mode-mid-turn
+
+// Each turn of a run, in order: the commands that asked, its lines from its
+// prompt up to the next (or the next process), and where its answer is.
+const turnsOf = (ls) => {
+  const starts = ls.flatMap((l, i) => (l.message.method === "session/prompt" ? [i] : []));
+  return starts.map((from, n) => {
+    const own = ls.slice(from, starts[n + 1]).filter((l) => l.process === ls[from].process);
+    const at = (want) => own.findIndex((l) => want(l.message, l));
+    return { own, at, end: at((m, l) => l.from === "server" && m.id === own[0].message.id && !m.method), asked: own.filter((l) => l.message.method === "session/request_permission").map((l) => l.message.params.toolCall.rawInput.CommandLine) };
+  });
+};
+// Where a turn's change of mode was sent, answered and reported.
+const changeIn = ({ own, at }) => {
+  const sentAt = at((m) => m.method === "session/set_mode");
+  return [sentAt, at((m, l) => l.from === "server" && m.id === own[sentAt].message.id && !m.method), at((m) => m.params?.update?.sessionUpdate === "current_mode_update")];
+};
+const LONG = "node -e \"setTimeout(() => console.log('done'), 10000)\"";
+// The scenario's steps with its waits cut, in this process. The stand-in's
+// long command ends as the mode is changed, so nothing rests on their length.
+const quickMode = (t, misbehave, steps, env) => {
+  SCENARIOS["quick-mode"] = { steps: steps.map((s) => (s.ms ? { ...s, ms: 50 } : s)) };
+  return inProcess(t, "quick-mode", { FAKE_AGY_MISBEHAVE: misbehave, ...env }).finally(() => delete SCENARIOS["quick-mode"]);
+};
+
+test("mode-mid-turn: to auto while a request waits and while a command runs, out of auto while one runs, and auto on a resumed session; five turns", async () => {
+  const t = setup();
+  try {
+    const { ls, meta: m } = await recorded(t, "mode-mid-turn");
+    assert.deepEqual([m.skipped, m.denied, m.unanswered, m.processes.length], [[], [], [], 2]);
+    assert.equal(ls.filter((l) => l.message.method === "session/new").length, 1);
+    const turns = turnsOf(ls);
+    // A mode in force at once: only what came before the change asks, or after it.
+    assert.deepEqual(turns.map((x) => x.asked), [["echo one"], [], [LONG], ["echo eight", "echo nine"], []]);
+    assert.deepEqual(sent(ls).filter((x) => x.method === "session/set_mode").map((x) => x.params.modeId), ["auto", "default", "auto", "auto", "default", "auto"]);
+    // The first request waits through the change and the five seconds after it.
+    const [first, , third, fourth] = turns;
+    const [changed, answered, reported] = changeIn(first);
+    const request = first.at((x) => x.method === "session/request_permission");
+    const allowed = first.at((x, l) => l.from === "client" && x.id === first.own[request].message.id);
+    assert.ok(request < changed && changed < answered && answered < reported && reported < allowed && allowed < first.end);
+    assert.ok(first.own[allowed].t - first.own[changed].t >= 4_900);
+    assert.equal(first.own[allowed].message.result.outcome.optionId, "once");
+    // The others are sent 1.5 s into the long command, before the next call.
+    for (const turn of [third, fourth]) {
+      const calls = turn.own.flatMap((l, i) => (l.message.params?.update?.sessionUpdate === "tool_call" ? [i] : []));
+      const [at] = changeIn(turn);
+      assert.equal(calls.length, 3);
+      assert.ok(calls[0] < at && at < calls[1]);
+      assert.ok(turn.own[at].t - turn.own[calls[0]].t >= 1_400);
+    }
+    // The last turn follows a resume and a change of its own.
+    assert.deepEqual(methods(ls, 2).filter((x) => x !== "session/set_config_option"), ["initialize", "session/resume", "session/set_mode", "session/prompt"]);
+    assertCheap(t);
+  } finally {
+    t.done();
+  }
+});
+
+test("mode-mid-turn: a change the server answers and applies only as the turn ends is recorded so, and holds nothing up", async () => {
+  const t = setup();
+  try {
+    const result = await quickMode(t, "mode-waits", SCENARIOS["mode-mid-turn"].steps);
+    assert.ok(!result.refused, result.refused);
+    const files = written(t);
+    const turns = turnsOf(lines(files, "00-quick-mode"));
+    assert.deepEqual(turns.map((x) => x.asked), [["echo one", "echo two", "echo three", "echo four"], [], [LONG, "echo six", "echo seven"], [], []]);
+    for (const turn of [turns[0], turns[2], turns[3]]) {
+      const lastCall = turn.own.findLastIndex((l) => l.message.params?.update?.sessionUpdate === "tool_call_update");
+      const [changed, answered, reported] = changeIn(turn);
+      assert.ok(changed < lastCall && lastCall < answered && answered < reported && reported < turn.end);
+    }
+    const { skipped, unanswered } = meta(files, "00-quick-mode");
+    assert.deepEqual([skipped, unanswered], [[], []]);
+  } finally {
+    t.done();
+  }
+});
+
+test("mode-mid-turn: a waiting request whose command went on by itself is not answered, and the meta file says so", async () => {
+  const t = setup();
+  try {
+    // Until the command has gone on, in place of the five seconds.
+    const steps = SCENARIOS["mode-mid-turn"].steps.slice(0, 6).map((s) => (s.ms ? { step: "wait", update: "tool_call_update" } : s));
+    const result = await quickMode(t, "mode-takes-back", steps);
+    assert.ok(!result.refused, result.refused);
+    const files = written(t);
+    assert.deepEqual(meta(files, "00-quick-mode").skipped, [{ step: 4, why: "the call echo one went on before its permission request was answered" }]);
+    assert.deepEqual(outcomes(t), []);
+    assert.deepEqual(turnsOf(lines(files, "00-quick-mode"))[0].asked, ["echo one"]);
+  } finally {
+    t.done();
+  }
+});
+
+test("a request's call has gone on once an update after it gives that call, in that process, a status other than pending", () => {
+  const update = (toolCallId, status, process = 1) => ({ process, from: "server", message: { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId, status } } } });
+  const request = { process: 1, from: "server", message: { method: "session/request_permission", params: { toolCall: { toolCallId: "a" } } } };
+  const goneOn = (before, ...after) => wentOn({ lines: [...before, request, ...after] }, { server: { n: 1 }, message: request.message });
+  assert.equal(goneOn([], update("a", "pending"), update("a", "in_progress")), true);
+  assert.equal(goneOn([], update("a", "completed")), true);
+  assert.equal(goneOn([update("a", "in_progress")], update("a", "pending"), update("b", "completed"), update("a", "completed", 2)), false);
+});
+
+for (const [misbehave, noted] of [["mode-refused", []], ["mode-silent", [{ step: 2, method: "session/set_mode" }]]]) {
+  test(`${misbehave}: a change during a turn that is refused or never answered does not stop the run`, async () => {
+    const t = setup();
+    try {
+      const result = await quickMode(t, misbehave, SCENARIOS["mode-mid-turn"].steps.slice(0, 6), { ERSA_RECORDER_STANDIN_TURN_MS: String(TURN_MS) });
+      assert.ok(!result.refused, result.refused);
+      const files = written(t);
+      const { unanswered } = meta(files, "00-quick-mode");
+      assert.deepEqual(unanswered.map(({ waited_ms: _waited, ...rest }) => rest), noted);
+      for (const { waited_ms } of unanswered) assert.ok(waited_ms >= TURN_MS - 100 && waited_ms < TURN_MS + 10_000, String(waited_ms));
+      assert.deepEqual(outcomes(t), ["once", "once", "once", "once"]);
+    } finally {
+      t.done();
+    }
+  });
+}
+
+test("a change during a turn still unanswered when its process ends is noted, and the run goes on", async () => {
+  const t = setup();
+  try {
+    // The turn's end is read before the kill: the list is answered after it.
+    const between = [{ step: "wait", update: "usage_update" }, { step: "call", method: "session/list", params: {} }, { step: "kill" }];
+    const [asks, waits, change, , answer, turns] = SCENARIOS["mode-mid-turn"].steps;
+    const result = await quickMode(t, "mode-silent", [asks, waits, change, answer, ...between, turns]);
+    assert.ok(!result.refused, result.refused);
+    assert.deepEqual(meta(written(t), "00-quick-mode").unanswered.map((u) => [u.step, u.method]), [[2, "session/set_mode"]]);
+  } finally {
+    t.done();
+  }
+});
+
 test("a tool server still running when a step looks is named", async () => {
   const t = setup();
   // A call first, so the server has started before the look.
@@ -1901,7 +2037,7 @@ test("a prompt's deadline is 180 s, and only a stand-in's run takes a shorter on
   assert.equal(turnDeadline(FAKE, env, 300_000), 50);
 });
 
-test("the prompts that record a silence: a resumed question, a long command, one after each rename, and each call of the slow tool", () => {
+test("the prompts that record a silence: a resumed question, a long command, one after each rename, each call of the slow tool, and each turn whose mode is changed", () => {
   const marked = Object.entries(SCENARIOS).flatMap(([name, { steps }]) => steps.filter((s) => s.unanswered !== undefined).map((s) => [name, s.unanswered, s.text.slice(0, 21)]));
   assert.deepEqual(marked, [
     ["resume-and-fork", "record", "Which word did I ask "],
@@ -1910,6 +2046,9 @@ test("the prompts that record a silence: a resumed question, a long command, one
     ["rename-command", "record", "Reply with only the w"],
     ["tool-servers-again", "record", "With the tools of the"],
     ["tool-servers-again", "record", "With the tools of the"],
+    ["mode-mid-turn", "record", "Run these shell comma"],
+    ["mode-mid-turn", "record", "Run these shell comma"],
+    ["mode-mid-turn", "record", "Run these shell comma"],
   ]);
   assert.match(SCENARIOS["edit-and-long-command"].steps[1].text, /in the background/);
 });
@@ -2191,7 +2330,7 @@ test("resume-shapes: a plan-mode session resumed, then a resume of an id of no o
     assert.deepEqual(methods(ls, 1), [...OPENING, "session/set_mode", "session/prompt"]);
     assert.deepEqual(after(ls, 2), ["session/resume", ...cheapen]);
     assert.deepEqual(after(ls, 3), ["session/resume"]);
-    assert.equal(answerTo(ls, sent(ls, 2).find((q) => q.method === "session/resume"), 2).result.modes.currentModeId, "plan");
+    assert.equal(answerTo(ls, sent(ls, 2).find((q) => q.method === "session/resume"), 2).result.modes.currentModeId, "default");
     const own = answerTo(ls, sent(ls, 1).find((q) => q.method === "session/new")).result.sessionId;
     const asked = sent(ls, 3).find((q) => q.method === "session/resume");
     assert.match(asked.params.sessionId, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);

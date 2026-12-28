@@ -99,6 +99,8 @@
   --color-positive: #217D4C;
   --color-caution: #7A5E00;
   --color-danger: #BE4539;
+  --color-mark-claude-code: #AE5528;
+  --color-mark-antigravity: #0B7F7F;
   --color-wash-primary: #3D6BFF0F;
   --color-wash-secondary: #8FA6FF0D;
   --material-wash: radial-gradient(90% 70% at 100% 0%, var(--color-wash-primary), transparent 75%), radial-gradient(80% 70% at 20% 100%, var(--color-wash-secondary), transparent 75%), var(--color-canvas);
@@ -133,6 +135,8 @@
     --color-positive: #32A166;
     --color-caution: #E6B93A;
     --color-danger: #E66858;
+    --color-mark-claude-code: #E7885D;
+    --color-mark-antigravity: #53C2C1;
     --color-wash-primary: #3D6BFF14;
     --color-wash-secondary: #8FA6FF12;
     --material-wash: radial-gradient(90% 70% at 100% 0%, var(--color-wash-primary), transparent 75%), radial-gradient(80% 70% at 20% 100%, var(--color-wash-secondary), transparent 75%), var(--color-canvas);
@@ -167,6 +171,8 @@
   --color-positive: #32A166;
   --color-caution: #E6B93A;
   --color-danger: #E66858;
+  --color-mark-claude-code: #E7885D;
+  --color-mark-antigravity: #53C2C1;
   --color-wash-primary: #3D6BFF14;
   --color-wash-secondary: #8FA6FF12;
   --material-wash: radial-gradient(90% 70% at 100% 0%, var(--color-wash-primary), transparent 75%), radial-gradient(80% 70% at 20% 100%, var(--color-wash-secondary), transparent 75%), var(--color-canvas);
