@@ -1792,7 +1792,8 @@ test("tool-servers-again: started for a new, a forked and a resumed session with
 
 test("a tool server still running when a step looks is named", async () => {
   const t = setup();
-  SCENARIOS.lingers = { ...SCENARIOS["tool-servers-again"], steps: [{ step: "prompt", text: "Reply with only the word hello.", wait: true }, { step: "left" }] };
+  // A call first, so the server has started before the look.
+  SCENARIOS.lingers = { ...SCENARIOS["tool-servers-again"], steps: [SCENARIOS["tool-servers-again"].steps[0], { step: "left" }] };
   try {
     const result = await inProcess(t, "lingers");
     assert.ok(!result.refused, result.refused);
