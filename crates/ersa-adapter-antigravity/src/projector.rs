@@ -489,17 +489,27 @@ impl AntigravityProjector {
         };
         let name = update["name"].as_str().unwrap_or_default();
         let (target, target_kind) = target(update).unzip();
-        // Only a whole file written says what it writes; a command names no
-        // file of its own.
+        // The text a call replaces, none for a whole file written, and the
+        // text it puts there. An edit needs both: without the first it would
+        // read as a whole file.
+        let text = |field: &str| update["rawInput"][field].as_str().map(String::from);
+        let change = match name {
+            "write_file" => text("Content").map(|new| (None, new)),
+            "edit_file" => text("Target")
+                .zip(text("Replacement"))
+                .map(|(old, new)| (Some(old), new)),
+            _ => None,
+        };
+        // A command names no file of its own.
         let edits = target
             .as_ref()
-            .filter(|_| name == "write_file" && target_kind == Some(TargetKind::Path))
-            .zip(update["rawInput"]["Content"].as_str())
-            .map(|(path, content)| {
+            .filter(|_| target_kind == Some(TargetKind::Path))
+            .zip(change)
+            .map(|(path, (old_text, new_text))| {
                 vec![FileEdit {
                     path: path.clone(),
-                    old_text: None,
-                    new_text: content.to_string(),
+                    old_text,
+                    new_text,
                     every_occurrence: false,
                 }]
             });
@@ -531,7 +541,8 @@ impl AntigravityProjector {
         if !self.calls.remove(id) {
             return None;
         }
-        // Text blocks only: a write's diff is already in the request.
+        // Text blocks only: the request already says what a write or an edit
+        // changes, so the diff in its end is left out.
         let blocks = update["content"].as_array().into_iter().flatten();
         let words: Vec<&str> = blocks
             .filter_map(|block| block["content"]["text"].as_str())
