@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { GIVEN, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
 import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, slugOf, stepLine, stopFindings, turnDeadline } from "./record-antigravity.mjs";
-import { ownerWordRefusal } from "./recorder-process.mjs";
+import { ownerWordRefusal, removeFolder } from "./recorder-process.mjs";
 
 const HERE = join(fileURLToPath(import.meta.url), "..");
 const RECORDER = join(HERE, "record-antigravity.mjs");
@@ -35,7 +35,7 @@ function setup() {
   // What the stand-in received, and its environment's names.
   t.log = join(t.home, ".fake-agy", "log.jsonl");
   for (const d of [t.bin, t.temp, t.home]) mkdirSync(d);
-  t.done = () => rmSync(root, { recursive: true, force: true });
+  t.done = () => removeFolder(root);
   return t;
 }
 // Moves a run's home folder, which the recorder and the stand-in both take
@@ -1809,7 +1809,7 @@ test("a tool server that outlives a killed process is noted, then ended with the
   const stop = { step: "rename", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", title: "Ersa" };
   for (const more of [[], [stop]]) {
     const t = setup();
-    SCENARIOS.outlived = { ...SCENARIOS["tool-servers-again"], secondFolder: true, steps: [{ step: "prompt", text: "Reply with only the word hello.", wait: true }, { step: "kill" }, { step: "left" }, ...more] };
+    SCENARIOS.outlived = { ...SCENARIOS["tool-servers-again"], secondFolder: true, steps: [SCENARIOS["tool-servers-again"].steps[0], { step: "kill" }, { step: "left" }, ...more] };
     try {
       const result = await inProcess(t, "outlived", { FAKE_AGY_MISBEHAVE: "servers-outlive" });
       assert.equal(result.refused ?? null, more.length ? "the recorder would start a rename of a session the run did not create" : null);
