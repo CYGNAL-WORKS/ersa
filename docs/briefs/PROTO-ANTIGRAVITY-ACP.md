@@ -95,6 +95,8 @@ What asks, in a new folder (fixtures 01, 08, 10, 11, 18):
 
 Reading a file did not ask. The server describes `default` as asking before edits, which no recording shows for a write inside the folder. The person's own rules in the CLI's settings apply first (the vendor's page).
 
+**What Auto skips.** The vendor's sandbox page (https://antigravity.google/docs/sandbox, read on 2026-12-28) says Auto runs a command without asking inside the CLI's own terminal sandbox, which has no network by default. A command that has to run outside it, as some package installs and commands that reach a server do on Windows, is judged each time: one the CLI finds safe and reversible runs, and one it finds irreversible asks. With allow once the only yes, each asks again unless a rule in the CLI's settings allows it. How often real work asks is not recorded (Not observed). A request can say why it came: the one in `accept-edits` carries `_meta.antigravity.autoReview` with `decision` `escalated`, the `mode` the server was in and a `trigger` (fixture 08), and those in `default` carry none. So the raw log of a session that asks too often can show whether the server was in Auto.
+
 **Plan mode.** The agent writes its plan with `write_file`, unasked, to `implementation_plan.md` in the CLI's own folder for the session, then asks in its text for a review, and the turn ends (fixture 11). There is no request to approve and the mode stays `plan`. Ersa shows what the backend sends: the plan as that call's edit, and the text. The person approves in their next message, which was enough for the agent to carry the plan out, with the mode still `plan` after it (fixture 18), and leaves plan mode with the mode control.
 
 ### Questions
@@ -269,7 +271,8 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A message during a turn more than once.**
 - **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
 - **A permission request or a question that arrives after a cancel and the answers to what was pending.** The adapter leaves it for the person, who can stop again.
-- **A change of model, level or mode during a turn.** The adapter sends it at once (R24).
+- **A change of model, level or mode during a turn.** The adapter sends it at once (R24). Whether a change to `auto` takes back a request already waiting is not known: the adapter leaves it for the person.
+- **What Auto asks for beyond an `echo` and a write in the folder**: git, a build, a command that needs the network, a write outside the folder, and whether a command allowed once asks again. The adapter shows whatever the server asks.
 
 ## Open questions
 
