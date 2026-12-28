@@ -339,7 +339,7 @@ const sessionsPage: Parameters<typeof SessionsPage>[0] = {
 /** Made-up sessions to resume: one in a project's own folder, one in an isolated workspace, one untitled, one on another host. */
 const resumeRows: OutsideSession[] = [
   { backend: "claude-code", backend_session_id: "b1", workspace_id: "w1", host_id: "local", title: "Sketch the release notes", created_at: "2026-11-07T09:00:00Z", last_activity_at: "2026-11-07T14:56:00Z" },
-  { backend: "claude-code", backend_session_id: "b2", workspace_id: "w-iso", host_id: "local", title: "Try a faster parser", created_at: "2026-11-06T09:00:00Z", last_activity_at: "2026-11-07T11:30:00Z" },
+  { backend: "antigravity", backend_session_id: "b2", workspace_id: "w-iso", host_id: "local", title: "Try a faster parser", created_at: "2026-11-06T09:00:00Z", last_activity_at: "2026-11-07T11:30:00Z" },
   { backend: "claude-code", backend_session_id: "b3", workspace_id: "w1", host_id: "local", created_at: "2026-11-06T08:00:00Z" },
   { backend: "claude-code", backend_session_id: "b4", workspace_id: "w-dev", host_id: "devbox", title: "Check the nightly job", created_at: "2026-11-01T08:00:00Z", last_activity_at: "2026-11-02T08:00:00Z" },
 ];
@@ -354,7 +354,7 @@ const resumeList: Parameters<typeof ResumeList>[0] = {
   onChoose: () => {},
   onBack: () => {},
 };
-const resumeKey = (id: string) => rowKey({ backend: "claude-code", backend_session_id: id });
+const resumeKey = (id: string) => rowKey(resumeRows.find((row) => row.backend_session_id === id)!);
 /** The marks the other rows don't show. */
 const pageMarks: SessionsView = {
   state: "ready",
@@ -405,28 +405,27 @@ const unseenPair: Parameters<typeof RailTree>[0] = {
   sessions: { state: "ready", sessions: pointerPair.map((s) => (s.id === "p1" ? { ...s, unseen: true } : s)) },
   activeId: "p2",
 };
-/** A tile for each backend's mark (issue 399): Claude Code, Copilot, and one Ersa doesn't know. */
+/** A tile for each backend's mark (docs/design/RAIL.md, The backend's icon): Claude Code, Antigravity, Copilot, and one Ersa doesn't know. */
 const eachBackend: Parameters<typeof RailTree>[0] = {
   ...ersaOnly,
   sessions: {
     state: "ready",
     sessions: [
       { ...session("b1", "Fix the flaky reconnect test", "2026-11-01T09:00:00Z", { state: "idle", pending: [] }), backend: "claude-code" },
-      { ...session("b2", "Tidy the gallery", "2026-11-01T08:00:00Z", { state: "idle", pending: [] }), backend: "copilot" },
-      { ...session("b3", "Explain the raw log", "2026-11-01T07:00:00Z", { state: "idle", pending: [] }), backend: "codex" },
+      { ...session("b2", "Tidy the gallery", "2026-11-01T08:00:00Z", { state: "idle", pending: [] }), backend: "antigravity" },
+      { ...session("b3", "Sort the open issues", "2026-11-01T07:30:00Z", { state: "idle", pending: [] }), backend: "copilot" },
+      { ...session("b4", "Explain the raw log", "2026-11-01T07:00:00Z", { state: "idle", pending: [] }), backend: "codex" },
     ],
   },
   activeId: undefined,
 };
+/** Antigravity as Core lists it, which can't rename a session. */
+const antigravity: BackendInfo = { name: "antigravity", label: "Antigravity", status: "available", cannot: ["rename"], tested: { min: "1.5.0", max: "1.6.0" }, models: [], efforts: [], permission_modes: [] };
 /** A session whose backend can't rename one, as Core says of Antigravity (FLOW-ORGANIZE-SESSIONS-R52). */
 const cannotRename: Parameters<typeof RailTree>[0] = {
   ...pairOnly,
   sessions: { state: "ready", sessions: pointerPair.map((s) => ({ ...s, backend: "antigravity" })) },
-  backends: {
-    local: [
-      { name: "antigravity", label: "Antigravity", status: "available", cannot: ["rename"], tested: { min: "1.5.0", max: "1.6.0" }, models: [], efforts: [], permission_modes: [] },
-    ],
-  },
+  backends: { local: [antigravity] },
 };
 /** One session being deleted and one whose deletion failed. */
 // Core stops a session before it deletes anything, so both are stopped.
@@ -1657,7 +1656,7 @@ const entries: Entry[] = [
       ["Every tile state", <RailTree {...ersaOnly} sessions={{ state: "ready", sessions: everyState }} activeId={undefined} />],
       ["Each backend's mark", <RailTree {...eachBackend} />],
       ["Each backend's mark, active", <RailTree {...eachBackend} activeId="b2" />],
-      ["Each backend's mark, pointer over it", <RailTree {...eachBackend} force={{ id: "b3", state: "hover" }} />],
+      ["Each backend's mark, pointer over it", <RailTree {...eachBackend} force={{ id: "b1", state: "hover" }} />],
       ["Tile, pointer over it", <RailTree {...pairOnly} force={{ id: "p2", state: "hover" }} />],
       ["Tile, pressed", <RailTree {...pairOnly} force={{ id: "p2", state: "pressed" }} />],
       ["Tile, keyboard focus", <RailTree {...pairOnly} force={{ id: "p2", state: "focus" }} />],
@@ -2208,12 +2207,15 @@ const entries: Entry[] = [
       ["Pressed", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} force="pressed" />],
       // While the first message is on its way.
       ["Disabled", <BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} disabled />],
-      ["Copilot", <BackendButton backends={[claudeCode, copilot("available")]} value="copilot" onChoose={() => {}} />],
+      ["Antigravity", <BackendButton backends={[claudeCode, antigravity]} value="antigravity" onChoose={() => {}} />],
+      ["Antigravity, hover", <BackendButton backends={[claudeCode, antigravity]} value="antigravity" onChoose={() => {}} force="hover" />],
+      ["Antigravity, disabled", <BackendButton backends={[claudeCode, antigravity]} value="antigravity" onChoose={() => {}} disabled />],
       // FLOW-NEW-SESSION-R07, R11: none can run, or the host couldn't list them.
       ["No backend", <BackendButton backends={[copilot("missing")]} onChoose={() => {}} />],
       ["Detection failed", <BackendButton backends={[]} detectionFailed onChoose={() => {}} />],
       // FLOW-NEW-SESSION-R49: under a session it shows the session's backend and opens nothing.
       ["Under a session", sessionBackend],
+      ["Under a session, Antigravity", <BackendButton backends={[antigravity]} value="antigravity" onChoose={() => {}} readOnly />],
       // Its list opens upward, as the attach menu's does.
       ["Open", <div className="gallery-room-before gallery-list-above"><BackendButton backends={[claudeCode, copilot("missing")]} value="claude-code" onChoose={() => {}} open /></div>],
     ],

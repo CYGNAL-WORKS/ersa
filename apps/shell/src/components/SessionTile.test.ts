@@ -92,7 +92,7 @@ describe("a session's tile", () => {
     expect(draw({})).toContain('<span class="session-backend" role="img" aria-label="claude-code">');
   });
 
-  // Issue 399: each backend draws its own mark, chosen by its name; a backend Ersa doesn't know draws a terminal.
+  // docs/design/RAIL.md, The backend's icon: each backend draws its own mark, chosen by its name; a backend Ersa doesn't know draws a terminal.
   it("draws each backend's own mark, and a terminal for a backend it doesn't know", () => {
     const markOf = (backend: string) =>
       renderToStaticMarkup(
@@ -100,7 +100,8 @@ describe("a session's tile", () => {
       ).match(/<span class="session-backend"[^>]*>(.*?)<\/span>/)?.[1] ?? "";
     expect(markOf("claude-code")).toContain('d="m4.7144 15.9555');
     expect(markOf("copilot")).toContain('d="M23.922 16.997');
-    for (const known of ["claude-code", "copilot"]) expect(markOf(known)).toContain('fill="currentColor"');
+    expect(markOf("antigravity")).toContain('d="M5.25 12a6.75');
+    for (const known of ["claude-code", "copilot", "antigravity"]) expect(markOf(known)).toContain('fill="currentColor"');
     const unknown = markOf("codex");
     expect(unknown).toContain("lucide-square-terminal");
     expect(unknown).not.toContain("lucide-bot");
