@@ -1805,6 +1805,25 @@ test("a tool server still running when a step looks is named", async () => {
   }
 });
 
+test("a tool server that outlives a killed process is noted, then ended with the run, whether it finishes or stops", async () => {
+  const stop = { step: "rename", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", title: "Ersa" };
+  for (const more of [[], [stop]]) {
+    const t = setup();
+    SCENARIOS.outlived = { ...SCENARIOS["tool-servers-again"], secondFolder: true, steps: [{ step: "prompt", text: "Reply with only the word hello.", wait: true }, { step: "kill" }, { step: "left" }, ...more] };
+    try {
+      const result = await inProcess(t, "outlived", { FAKE_AGY_MISBEHAVE: "servers-outlive" });
+      assert.equal(result.refused ?? null, more.length ? "the recorder would start a rename of a session the run did not create" : null);
+      if (!more.length) assert.deepEqual(meta(written(t), "00-outlived").tool_servers_left.map((x) => x.running), [[1]]);
+      const held = fakeLog(t).filter((e) => e.toolServer).map((e) => e.pid);
+      assert.equal(held.length, 1);
+      assert.deepEqual(await outliving(held), []);
+    } finally {
+      delete SCENARIOS.outlived;
+      t.done();
+    }
+  }
+});
+
 test("the canned tool server asks for its tools to be loaded at once only when told to", () => {
   // As the Claude Code recorders call it: the tools as they are.
   assert.deepEqual(answerMcp({ id: 1, method: "tools/list" }, {}).result.tools, MCP_TOOLS);
