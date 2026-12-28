@@ -25,6 +25,12 @@ struct Stopped {
 
 /// Starts a session, sends it `messages`, a turn each, and stops it.
 async fn stopped_after(messages: &[&str]) -> Stopped {
+    stopped_in("auto", None, messages).await
+}
+
+/// As [`stopped_after`], started in `mode` and, once it has answered
+/// `messages`, changed to `then`.
+async fn stopped_in(mode: &str, then: Option<&str>, messages: &[&str]) -> Stopped {
     let cli = tempdir();
     let program = install(cli.path(), "");
     let adapter = || {
@@ -39,13 +45,17 @@ async fn stopped_after(messages: &[&str]) -> Stopped {
         "backend": "antigravity",
         "model": "gemini-flash",
         "effort": "low",
-        "permission_mode": "auto",
+        "permission_mode": mode,
     });
     let id = client.result("session.create", params).await["id"].clone();
     let backend_id = open(&mut client, &id, "session.started").await.pop();
     let backend_id = backend_id.unwrap()["backend_session_id"].clone();
     for text in messages {
         say(&mut client, &id, text).await;
+    }
+    if let Some(then) = then {
+        let change = json!({ "id": id, "permission_mode": then });
+        client.result("session.set_permission_mode", change).await;
     }
     client.result("session.stop", json!({ "id": id })).await;
     client.events_until("session.ended").await;
@@ -149,6 +159,27 @@ async fn a_stopped_session_opens_with_its_history_and_goes_on_with_nothing_shown
     assert_eq!(set, ["gemini-flash", "low", "auto"]);
     let prompted = noted.iter().find(|n| n.get("prompted").is_some()).unwrap();
     assert_eq!(prompted["prompted"], stopped.backend_id);
+}
+
+/// The server resumes a session in its default mode, whatever it was left in
+/// (fixture 21), so a mode chosen while it ran is Core's to give again.
+// verifies: PROTO-ANTIGRAVITY-ACP-R02
+// verifies: PROTO-CORE-API-R74
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mode_changed_while_the_session_ran_holds_after_a_resume() {
+    let mut stopped = stopped_in("default", Some("auto"), &["Say hello"]).await;
+    let (client, id) = (&mut stopped.client, &stopped.id);
+
+    open(client, id, "session.ended").await;
+    client.result("session.resume", json!({ "id": id })).await;
+    let events = say(client, id, "Run `echo ersa`").await;
+
+    assert!(
+        events.iter().all(|e| e["type"] != "permission.requested"),
+        "{events:#?}"
+    );
+    let row = client.result("session.list", json!({})).await[0].clone();
+    assert_eq!(row["permission_mode"], "auto");
 }
 
 /// The server forgets a session closed before its first message (fixture 00).

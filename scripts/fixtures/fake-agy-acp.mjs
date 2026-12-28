@@ -618,8 +618,9 @@ function handle(message) {
         if (MISBEHAVE === "load-gone" && !existsSync(session.cwd)) return send({ id, error: { code: -32602, message: "The session's folder is gone" } });
         if (MISBEHAVE === "load-remakes") mkdirSync(params.cwd, { recursive: true });
       }
-      // A loaded or resumed session comes back on the dearest model and highest level.
-      save({ ...session, model: undefined, thinking: undefined });
+      // A loaded or resumed session comes back on the dearest model and highest level, in the
+      // default mode (fixtures 03, 13 and 21).
+      save({ ...session, model: undefined, thinking: undefined, mode: undefined });
       startToolServers(params.sessionId, params.mcpServers);
       if (method === "session/load") {
         if (MISBEHAVE === "hooks-on-load") hooks(session.cwd, "SessionStart");
@@ -630,7 +631,7 @@ function handle(message) {
           update(session.sessionId, { sessionUpdate: "agent_message_chunk", messageId: `step-${n}`, content: { type: "text", text: "hello" } });
         }
       }
-      send({ id, result: { configOptions: configOptions({}), modes: modes(session) } });
+      send({ id, result: { configOptions: configOptions({}), modes: modes({}) } });
       if (MISBEHAVE === "foreign-on-load") chunk(FOREIGN.sessionId, "hello from elsewhere");
       return;
     }
