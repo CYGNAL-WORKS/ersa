@@ -780,6 +780,7 @@ test("rename-command: a session renamed closed, open, unprompted and to 300 char
     const [closed, open, unprompted, long] = SCENARIOS["rename-command"].steps.filter((x) => x.step === "rename").map((x) => x.title);
     assert.equal(long.length, 300);
     assert.equal(long.trim(), long);
+    assert.deepEqual(SCENARIOS["rename-command"].steps.filter((x) => x.ms).map((x) => x.ms), [5_000, 5_000]);
     const command = (id, title) => ["--conversation", id, "-p", `/rename ${title}`, "--model", "gemini-flash-lite-low"];
     const expected = [command(first, closed), command(first, open), command(second, unprompted), command(first, long)];
     assert.deepEqual(renames(t).map((e) => e.args), expected);
