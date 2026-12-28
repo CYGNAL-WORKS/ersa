@@ -4,13 +4,15 @@
 //
 //   node scripts/install-packages.mjs
 //
-// Runs `pnpm install --offline --frozen-lockfile` from the repository root, with
-// corepack told not to look anything up either. From the root, corepack runs the
-// pnpm it last installed rather than the older one apps/shell pins. pnpm 12.23
-// (the oldest version seen to do this; 12.15 does not) accepts a lockfile that
-// this machine's pnpm cache records as already checked against minimumReleaseAge
-// under the same policy, whichever checkout was checked. Older versions check it
-// again, which needs registry metadata the cache lacks offline.
+// Runs `pnpm install --offline --frozen-lockfile` from apps/shell, whose
+// package.json pins the one pnpm that installs here (`packageManager`), with
+// corepack told not to look anything up either. pnpm accepts a lockfile that this
+// machine's pnpm cache records as already checked against minimumReleaseAge,
+// whichever checkout was checked, but it reads only the newest record of that
+// lockfile and only under its own policy. Two pnpm versions can record different
+// policies (12.15 and 12.23 do), and then one's install makes the other check
+// again, which needs registry metadata the cache lacks offline. So everything
+// that installs, the daily build included, does it from installFolder.
 //
 // That record lives under %LOCALAPPDATA%\pnpm-cache. The Claude desktop app gives
 // the programs a session's Bash and PowerShell tools run a private copy of that
@@ -30,8 +32,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
-/** The oldest pnpm seen to reuse a lockfile verification recorded for another checkout (12.15.0 does not). */
-export const MIN_PNPM = [12, 23, 0];
+/** Where `checkout` installs its packages from: the folder whose package.json pins pnpm. */
+export const installFolder = (checkout) => join(checkout, "apps", "shell");
 
 /**
  * Corepack runs the pnpm it already has: it never asks the registry for a newer one, never downloads a missing one,
@@ -41,14 +43,6 @@ export const OFFLINE_ENV = { COREPACK_ENABLE_NETWORK: "0", COREPACK_DEFAULT_TO_L
 
 export const INSTALL_ARGS = ["install", "--offline", "--frozen-lockfile"];
 
-/** Whether `version` (as `pnpm --version` prints it) is at least MIN_PNPM. */
-export function newEnough(version) {
-  const parts = String(version).trim().split(/[.+-]/).slice(0, 3).map(Number);
-  if (parts.length < 3 || parts.some(Number.isNaN)) return false;
-  for (let i = 0; i < 3; i++) if (parts[i] !== MIN_PNPM[i]) return parts[i] > MIN_PNPM[i];
-  return true;
-}
-
 const NO_RECORD = [
   "pnpm found no record that this checkout's pnpm-lock.yaml passed the release-age check, and it can't",
   "check it again without the network.",
@@ -57,14 +51,14 @@ const NO_RECORD = [
   "under %LOCALAPPDATA%\\pnpm-cache, which misses lockfiles installed since the copy was made. Run this same",
   "command in the app's Terminal panel, which sees the real record, before you conclude anything else.",
   "",
-  "If it fails there too, or you're not in the desktop app, this branch changed pnpm-lock.yaml and the owner",
-  "hasn't installed that lockfile yet. Push the branch as a draft pull request and let CI run the",
-  "interface's tests. Don't install online, don't lower minimumReleaseAge or turn the check off, and don't",
-  "write pnpm's record by hand.",
+  "If it fails there too, or you're not in the desktop app, the owner hasn't installed this pnpm-lock.yaml",
+  "with this pnpm yet: this branch changed one of them, or another pnpm version installed it last. Push the",
+  "branch as a draft pull request and let CI run the interface's tests. Don't install online, don't lower",
+  "minimumReleaseAge or turn the check off, and don't write pnpm's record by hand.",
 ].join("\n");
 
 const NO_PNPM = [
-  "Corepack has no pnpm on disk to run from the repository root, and this script never lets it download one.",
+  "Corepack doesn't have the pnpm that apps/shell/package.json pins, and this script never lets it download one.",
   "Stop and tell the owner, who can install one.",
 ].join("\n");
 
@@ -75,9 +69,9 @@ export function explain(status, output) {
   return "pnpm install failed (its output is above). Don't retry it online or with a check turned off.";
 }
 
-/** How pnpm is started: from the repository root, with OFFLINE_ENV over the caller's environment. */
+/** How pnpm is started: from the pin's folder, with OFFLINE_ENV over the caller's environment. */
 export function spawnOptions(env = process.env) {
-  return { cwd: ROOT, encoding: "utf8", env: { ...env, ...OFFLINE_ENV }, shell: process.platform === "win32" };
+  return { cwd: installFolder(ROOT), encoding: "utf8", env: { ...env, ...OFFLINE_ENV }, shell: process.platform === "win32" };
 }
 
 function defaultRun(args) {
@@ -94,16 +88,7 @@ export function install({ run = defaultRun, print = (s) => process.stdout.write(
     print(NO_PNPM);
     return 1;
   }
-  const ran = version.output.trim();
-  if (!newEnough(ran)) {
-    print(
-      `From the repository root, pnpm is ${ran || "(no version)"}. This needs ${MIN_PNPM.join(".")} or later, ` +
-        "which reuses the release-age check recorded for another checkout. Stop and tell the owner, who can install a newer pnpm.",
-    );
-    return 1;
-  }
-  // The root pins no version, so which pnpm runs is corepack's default on this machine, not apps/shell's pin.
-  print(`Installing with pnpm ${ran}, corepack's default, from the repository root, offline.`);
+  print(`Installing with pnpm ${version.output.trim()}, which apps/shell/package.json pins, offline.`);
   const result = run(INSTALL_ARGS);
   if (result.output) print(result.output.trimEnd());
   const why = explain(result.status, result.output);
