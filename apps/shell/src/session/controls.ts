@@ -88,6 +88,8 @@ export interface ScreenSeed {
    * changes, over what that project last used, since the user saw and chose them here.
    */
   picked?: Partial<HowValues>;
+  /** Whether the user explicitly chose a backend on this screen (as opposed to only picking a model/effort/mode). */
+  pickedBackend?: boolean;
 }
 
 /**
@@ -167,10 +169,10 @@ function pickEffort(efforts: readonly Choice[], wanted: string | undefined): str
  * asks before every action outside the allow rules (FLOW-NEW-SESSION-R02, R06). An effort the model does not take
  * falls back to the default.
  */
-export function valuesFor(project: Project, backends: readonly BackendInfo[], wanted?: Partial<SessionValues>): SessionValues {
+export function valuesFor(project: Project, backends: readonly BackendInfo[], wanted?: Partial<SessionValues>, allowSignedOut = false): SessionValues {
   const kinds = workspaceKinds(project);
   const workspace = wanted?.workspace && kinds.includes(wanted.workspace) ? wanted.workspace : (kinds[0] ?? "root");
-  return { host_id: project.host_id, project_id: project.id, workspace, ...howFor(backends, wanted) };
+  return { host_id: project.host_id, project_id: project.id, workspace, ...howFor(backends, wanted, allowSignedOut) };
 }
 
 /** How a session runs, as `valuesFor` chooses it: the backend and its model, effort and permission mode. */
@@ -178,10 +180,13 @@ type HowValues = Pick<SessionValues, "backend" | "model" | "effort" | "permissio
 
 /**
  * The how values alone, from the host's backends: what `valuesFor` gives, and what the session controls show while
- * the host has no project yet (FLOW-NEW-SESSION-R19).
+ * the host has no project yet (FLOW-NEW-SESSION-R19). With `allowSignedOut`, a `signed_out` backend the user chose on
+ * the screen stays chosen, without model, effort or permission mode until it can run (FLOW-SIGN-IN-R22).
  */
-export function howFor(backends: readonly BackendInfo[], wanted?: Partial<SessionValues>): HowValues {
+export function howFor(backends: readonly BackendInfo[], wanted?: Partial<SessionValues>, allowSignedOut = false): HowValues {
   const runnable = available(backends);
+  const signedOut = allowSignedOut ? backends.find((b) => b.name === wanted?.backend && b.status === "signed_out") : undefined;
+  if (signedOut) return { backend: signedOut.name, model: undefined, effort: undefined, permission_mode: undefined };
   const backend = runnable.find((b) => b.name === wanted?.backend) ?? runnable[0];
   // A value chosen for another backend means nothing to this one.
   const same = backend !== undefined && backend.name === wanted?.backend;

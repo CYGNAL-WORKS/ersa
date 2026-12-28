@@ -97,6 +97,31 @@ describe("the session controls' starting values", () => {
     expect(values.model).toBeUndefined();
     expect(values.permission_mode).toBeUndefined();
   });
+
+  // verifies: FLOW-SIGN-IN-R22
+  it("keep a chosen signed-out backend without model, effort or permission mode only when signed-out selection is allowed", () => {
+    const list = [backend("copilot", "available"), backend("claude-code", "signed_out")];
+    // From last-used values (allowSignedOut false): starts on the available backend.
+    expect(valuesFor(project("git"), list, { backend: "claude-code", model: "claude-code-small" })).toMatchObject({
+      backend: "copilot",
+      model: "copilot-large",
+    });
+    // Explicitly chosen on the screen (allowSignedOut true): stays on the signed-out backend, with no how values.
+    expect(valuesFor(project("git"), list, { backend: "claude-code" }, true)).toEqual({
+      host_id: "local",
+      project_id: "p1",
+      workspace: "isolated",
+      backend: "claude-code",
+      model: undefined,
+      effort: undefined,
+      permission_mode: undefined,
+    });
+    // If that backend turns missing, falls back to the available backend.
+    expect(valuesFor(project("git"), [backend("copilot", "available"), backend("claude-code", "missing")], { backend: "claude-code" }, true)).toMatchObject({
+      backend: "copilot",
+      model: "copilot-large",
+    });
+  });
 });
 
 describe("the workspace choices", () => {

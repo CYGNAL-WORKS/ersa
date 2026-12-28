@@ -43,7 +43,7 @@ import { beneathOf } from "./session/tree";
 import { isOpen } from "./session/transcript";
 import { initialStage, showsScreen, stage } from "./session/stage";
 import { RESET_PATCH, choicePatch, collapsePatch, collapseStartedPatch, useLocalDay, useRailArrangement } from "./session/arrangement";
-import { useSessionNote, useSignIns } from "./session/signIn";
+import { signInKey, useSessionNote, useSignIns } from "./session/signIn";
 import { StartStop, lastUsedFrom, readBackends, rememberPatch, startSession } from "./session/start";
 import { mergeWorkspaces } from "./session/workspaces";
 import { useWorkbench } from "./session/workbench";
@@ -1496,6 +1496,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               signIns={signIns.signIns}
               onSignIn={signIns.signIn}
               onCancelSignIn={signIns.cancel}
+              onForgetSignIn={(hostId, name) => signIns.forget(signInKey(hostId, name))}
               onWindowBack={shell?.onWindowBack}
               lastUsed={lastUsed}
               projectId={composing?.projectId}

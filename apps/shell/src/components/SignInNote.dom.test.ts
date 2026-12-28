@@ -21,7 +21,7 @@ const button = () => note().querySelector("button") as HTMLButtonElement;
 const shownLabel = () => button().querySelector(".button-label[data-shown]")?.textContent;
 
 describe("the sign-in note", () => {
-  // verifies: FLOW-SIGN-IN-R01
+  // verifies: FLOW-SIGN-IN-R21
   it("says by the backend's label that it isn't signed in, with Sign in as the primary button and a caution glyph", () => {
     const signIn = vi.fn();
     draw({ kind: "signedOut" }, { onSignIn: signIn });

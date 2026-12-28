@@ -44,11 +44,15 @@ export type SignIns = Readonly<Record<string, SignInLocal>>;
 export const signInKey = (hostId: string, name: string) => `${hostId}\n${name}`;
 
 /**
- * The backend the new-session screen's sign-in note is for: while no backend on the host can run, the first the
- * listing reports `signed_out` (FLOW-SIGN-IN-R01); none otherwise.
+ * The backend the new-session screen's sign-in note is for: the chosen backend when the listing reports it
+ * `signed_out`, else, while no backend on the host can run, the first the listing reports `signed_out`
+ * (FLOW-SIGN-IN-R21); none otherwise.
  */
-export function noteBackend(listing: readonly BackendInfo[] | undefined): BackendInfo | undefined {
-  if (!listing || listing.some((b) => b.status === "available")) return undefined;
+export function noteBackend(listing: readonly BackendInfo[] | undefined, chosenBackend?: string): BackendInfo | undefined {
+  if (!listing) return undefined;
+  const chosen = chosenBackend !== undefined ? listing.find((b) => b.name === chosenBackend) : undefined;
+  if (chosen?.status === "signed_out") return chosen;
+  if (listing.some((b) => b.status === "available")) return undefined;
   return listing.find((b) => b.status === "signed_out");
 }
 
@@ -223,15 +227,15 @@ export function useSignIns(client: Pick<CoreClient, "call">, openLink: ShellCont
     return listing;
   };
 
-  // The new-session screen's note went for this host's listing: what a failure said about any backend no note is for
-  // goes with it (R15). `kept`, by `signInKey`, is the backend the shown session's note is for (R17), whose words stay
+  // A backend on this host is no longer `signed_out`, so its new-session note has gone and what a failure said about
+  // it goes too (R15). `kept`, by `signInKey`, is the backend the shown session's note is for (R17), whose words stay
   // while that note does, whatever the listing says.
   const listed = useCallback((hostId: string, listing: readonly BackendInfo[], kept?: string) => {
-    const shown = noteBackend(listing)?.name;
+    const signedOut = new Set(listing.filter((b) => b.status === "signed_out").map((b) => signInKey(hostId, b.name)));
     setSignIns((all) => {
       let next: Record<string, SignInLocal> | undefined;
       for (const [key, local] of Object.entries(all)) {
-        if (!key.startsWith(`${hostId}\n`) || local.said === undefined || key === signInKey(hostId, shown ?? "") || key === kept) continue;
+        if (!key.startsWith(`${hostId}\n`) || local.said === undefined || signedOut.has(key) || key === kept) continue;
         next ??= { ...all };
         next[key] = { ...local, said: undefined };
       }

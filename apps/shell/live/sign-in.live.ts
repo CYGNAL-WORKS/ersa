@@ -11,7 +11,7 @@ test("a signed-out backend shows the sign-in note, and a start Core refuses says
   const { page } = ersa;
   const screen = page.getByRole("region", { name: "New session" });
   await expect(page.locator(".sign-in-words")).toHaveText("Claude Code isn't signed in on this host. Sign in to start a session.");
-  // The composer is unavailable while the note shows (FLOW-SIGN-IN-R01).
+  // The composer is unavailable while the note shows (FLOW-SIGN-IN-R21).
   await expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
   await ersa.shot("signed-out");
   await screen.getByRole("button", { name: "Sign in" }).click();
