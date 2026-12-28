@@ -1175,9 +1175,11 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   const changeHere = shown ? (changing[shown.id] ?? NO_CHANGES) : NO_CHANGES;
 
   // The sign-in note under the shown session (FLOW-SIGN-IN-R17), and what readings of the backends and a sign-in's end
-  // tell it.
+  // tell it. `screenBackend` tracks the new-session screen's currently chosen backend so `listed` keeps failure words
+  // only for a note actually showing (FLOW-SIGN-IN-R15).
+  const screenBackend = useRef<{ hostId: string; name: string } | undefined>(undefined);
   const sessionNote = useSessionNote(client, signIns, backends, sessions.state === "ready" ? sessions.sessions : undefined, shown, connected);
-  onListed.current = sessionNote.listed;
+  onListed.current = (hostId, listing) => sessionNote.listed(hostId, listing, screenBackend.current);
   signInEnded.current = sessionNote.ended;
 
   // The open shelf as the rail draws it: the session's oldest request, with its readouts as its tile shows them.
@@ -1517,6 +1519,9 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               onSignIn={signIns.signIn}
               onCancelSignIn={signIns.cancel}
               onForgetSignIn={(hostId, name) => signIns.forget(signInKey(hostId, name))}
+              onChosenBackend={(chosen) => {
+                screenBackend.current = chosen;
+              }}
               onWindowBack={shell?.onWindowBack}
               lastUsed={lastUsed}
               projectId={composing?.projectId}
