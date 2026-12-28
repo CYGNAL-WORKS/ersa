@@ -91,7 +91,8 @@ fn sessions(recording: &[Recorded]) -> Vec<Log> {
             answers.find(|m| m.from_server && m.message["id"] == *id)
         };
         // The session a line of the client's or the server's belongs to;
-        // none for the handshake.
+        // none for the handshake. A fork names the original, and belongs to
+        // the session it opens.
         let session_of = |m: &Recorded| -> Option<String> {
             let request = match m.message.get("method") {
                 Some(_) => m,
@@ -104,7 +105,7 @@ fn sessions(recording: &[Recorded]) -> Vec<Log> {
             let named = request.message["params"]["sessionId"].as_str();
             let opened =
                 || answer_to(&request.message["id"])?.message["result"]["sessionId"].as_str();
-            named.or_else(opened).map(String::from)
+            opened().or(named).map(String::from)
         };
         let mut ids: Vec<String> = lines.iter().filter_map(|m| session_of(m)).collect();
         let mut seen = std::collections::HashSet::new();
@@ -194,8 +195,10 @@ fn each_recording_projects_to_its_golden_files() {
         ("07-models", 1),
         ("09-question-and-attachments", 1),
         ("10-tool-servers", 1),
+        ("13-resume-and-fork", 3),
         ("16-question-shapes", 1),
         ("17-images", 1),
+        ("22-delete-command", 1),
     ]);
 }
 
@@ -211,7 +214,24 @@ fn each_recording_with_paths_projects_to_its_golden_files() {
         ("01-turn-and-controls", 1),
         ("08-permissions-and-modes", 1),
         ("11-plan-mode", 1),
+        ("14-edit-and-long-command", 1),
+        ("18-plan-approved", 1),
+        ("19-attachment-shapes", 1),
+        ("21-resume-shapes", 3),
     ]);
+}
+
+/// Fixture 14's first prompt has one word of a file changed.
+// verifies: PROTO-ANTIGRAVITY-ACP-R12
+#[test]
+fn a_recorded_edit_carries_the_text_it_replaces_and_the_new_text() {
+    let events = events(&sessions(&fixture("14-edit-and-long-command"))[0]);
+    let call = events.iter().find(|e| e["name"] == "edit_file").unwrap();
+    assert_eq!(
+        call["edits"],
+        json!([{ "path": call["target"], "old_text": "red", "new_text": "blue" }])
+    );
+    assert!(call["target"].as_str().unwrap().ends_with("note.txt"));
 }
 
 /// Fixture 06's first turn: a message during it, and the answer to the first
@@ -931,6 +951,9 @@ fn a_call_carries_the_target_and_edits_its_kind_gives() {
     let path = (json!(file), json!("path"), Value::Null);
     let written = json!([{ "path": file, "new_text": "words" }]);
     let written = (json!(file), json!("path"), written);
+    let change = json!({ "Target": "old", "Replacement": "new" });
+    let changed = json!([{ "path": file, "old_text": "old", "new_text": "new" }]);
+    let changed = (json!(file), json!("path"), changed);
     let nothing = (Value::Null, Value::Null, Value::Null);
     for (name, kind, locations, input, expected) in [
         ("run_command", "execute", &Value::Null, &input, &command),
@@ -940,7 +963,27 @@ fn a_call_carries_the_target_and_edits_its_kind_gives() {
         ("write_file", "edit", &locations, &input, &written),
         ("write_file", "edit", &locations, &json!({}), &path),
         ("write_file", "edit", &Value::Null, &input, &nothing),
+        ("edit_file", "edit", &locations, &change, &changed),
+        // Half a change is none: with no text replaced it would read as a
+        // whole file written.
+        (
+            "edit_file",
+            "edit",
+            &locations,
+            &json!({ "Replacement": "new" }),
+            &path,
+        ),
+        (
+            "edit_file",
+            "edit",
+            &locations,
+            &json!({ "Target": "old" }),
+            &path,
+        ),
+        ("edit_file", "edit", &Value::Null, &change, &nothing),
+        // Each tool's own texts, and no other's.
         ("edit_file", "edit", &locations, &input, &path),
+        ("write_file", "edit", &locations, &change, &path),
         ("read_file", "read", &locations, &input, &path),
         ("mcp_ersa_echo", "other", &Value::Null, &input, &nothing),
         ("mcp_ersa_echo", "other", &json!([]), &input, &nothing),

@@ -30,13 +30,12 @@ async fn read(
         .await
 }
 
-/// The load of `recording`: its session, what the server wrote until the
-/// answer, that answer's result, and what it wrote after.
-fn recorded_load(recording: &[Recorded]) -> (String, Vec<String>, Value, Vec<String>) {
-    let at = recording
-        .iter()
-        .position(|m| m.message["method"] == "session/load")
-        .unwrap();
+/// The `nth` load of `recording`, from 0: its session, what the server wrote
+/// until the answer, that answer's result, and what it wrote after.
+fn recorded_load(recording: &[Recorded], nth: usize) -> (String, Vec<String>, Value, Vec<String>) {
+    let mut loads =
+        (0..recording.len()).filter(|&at| recording[at].message["method"] == "session/load");
+    let at = loads.nth(nth).unwrap();
     let load = &recording[at];
     let after: Vec<&Recorded> = recording[at + 1..]
         .iter()
@@ -57,9 +56,9 @@ fn recorded_load(recording: &[Recorded]) -> (String, Vec<String>, Value, Vec<Str
 }
 
 /// Reads the history of the session `name` loads, from a server that writes
-/// what the recorded one did.
-async fn recorded_history(name: &str) -> Arc<Vec<RecordEvent>> {
-    let (session, before, result, after) = recorded_load(&fixture(name));
+/// what the recorded one did at its `nth` load.
+async fn recorded_history(name: &str, nth: usize) -> Arc<Vec<RecordEvent>> {
+    let (session, before, result, after) = recorded_load(&fixture(name), nth);
     let server = lists(&["another", &session])
         .wait_for_stdin(|_| Ok(()))
         .then_stdout(before)
@@ -84,18 +83,21 @@ async fn recorded_history(name: &str) -> Arc<Vec<RecordEvent>> {
 
 /// Fixture 03: a command. Fixture 02: one message. Fixture 15: a picture, a
 /// question, a denied command, a message during a turn and two canceled
-/// turns.
+/// turns. Fixture 20: one message, loaded from another folder, then again
+/// with the session's folder gone.
 // verifies: PROTO-ANTIGRAVITY-ACP-R29
 #[tokio::test]
 async fn each_recorded_load_reads_as_its_golden_file() {
     let bless = std::env::var("ERSA_BLESS").is_ok_and(|v| v == "1");
-    for name in [
-        "02-open-elsewhere",
-        "03-history-and-list",
-        "15-history-shapes",
+    for (name, nth) in [
+        ("02-open-elsewhere", 0),
+        ("03-history-and-list", 0),
+        ("15-history-shapes", 0),
+        ("20-history-elsewhere", 0),
+        ("20-history-elsewhere", 1),
     ] {
         let mut text = String::new();
-        for one in recorded_history(name).await.iter() {
+        for one in recorded_history(name, nth).await.iter() {
             // The record gives neither, so none is made up.
             assert_eq!((&one.ts, &one.backend_version), (&None, &None));
             let event = json!(one.event);
@@ -109,7 +111,7 @@ async fn each_recorded_load_reads_as_its_golden_file() {
             std::fs::write(&file, &text).unwrap();
         }
         let expected = std::fs::read_to_string(&file).unwrap_or_default();
-        assert_eq!(text, expected.replace("\r\n", "\n"), "{name}");
+        assert_eq!(text, expected.replace("\r\n", "\n"), "{name}, load {nth}");
     }
 }
 
@@ -118,7 +120,7 @@ async fn each_recorded_load_reads_as_its_golden_file() {
 // verifies: PROTO-ANTIGRAVITY-ACP-R29
 #[tokio::test]
 async fn each_message_is_in_the_history_once_and_in_order() {
-    let history = recorded_history("15-history-shapes").await;
+    let history = recorded_history("15-history-shapes", 0).await;
 
     let mut seen: Vec<String> = Vec::new();
     for one in history.iter() {
