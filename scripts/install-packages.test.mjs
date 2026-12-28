@@ -44,7 +44,7 @@ test("installs offline from the lockfile as it is, with corepack kept off the ne
   const p = pnpm("12.23.0");
   assert.equal(install(p.opts), 0);
   assert.deepEqual(p.calls, [["--version"], INSTALL_ARGS]);
-  assert.match(p.printed[0], /pnpm 12\.23\.0, which apps\/shell\/package\.json pins/, "says which pnpm ran");
+  assert.match(p.printed[0], /from apps\/shell with pnpm 12\.23\.0/, "says which pnpm ran");
 });
 
 test("with no pnpm on disk for corepack to run, fails in plain words and installs nothing", () => {
