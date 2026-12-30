@@ -1,0 +1,67 @@
+/* A run of tool calls (docs/design/TRANSCRIPT.md, Tool groups). The card, its row and its open part are ToolCard.css's. */
+
+/* What the row shows, in one place: one face takes another's as they crossfade (DESIGN.md, Motion: Crossfade). */
+.tool-faces {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-face {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.tool-face[data-arriving] {
+  animation: motion-fade var(--motion-quick) var(--motion-ease-out);
+}
+
+/* The summary, cut with an ellipsis at its end; how many failed or stopped in ink-muted after it. */
+.tool-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-outcomes {
+  color: var(--color-ink-muted);
+}
+
+/* The open group: its cards and thinking in order, space-xs apart, padded space-sm by space-md under a line hairline,
+   which folds with it. */
+.tool-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-top: var(--line-hairline) solid var(--color-line);
+}
+
+/* The thinking below a run: the page's gap above it is inside its room, so the gap folds away with it. */
+.tool-below {
+  margin-top: calc(-1 * var(--space-md));
+}
+
+.tool-below[data-leaving] {
+  height: 0;
+  overflow: hidden;
+}
+
+.tool-below[data-easing] {
+  overflow: hidden;
+}
+
+.tool-below-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-top: var(--space-md);
+}
+
+.tool-below-rows[data-arriving] {
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
+}

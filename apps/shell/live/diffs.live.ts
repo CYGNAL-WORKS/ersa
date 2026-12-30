@@ -29,7 +29,8 @@ test("an edit and a new file show as diff cards, with the change in view while t
 
   const transcript = page.getByRole("region", { name: "Transcript" });
   // The edit waits for the user, open on its change, the counts on its row.
-  const edit = transcript.getByRole("button", { name: /^Edit docs[\\/]notes\.txt, Waiting for you, 1 line added, 1 line removed$/ });
+  // Its own card: when the model read the file first, the two are a tool group, whose row says the same above it.
+  const edit = transcript.getByRole("button", { name: /^Edit docs[\\/]notes\.txt, Waiting for you, 1 line added, 1 line removed$/ }).last();
   await expect(edit).toBeVisible({ timeout: 240_000 });
   await expect(edit).toHaveAttribute("aria-expanded", "true");
   const editCard = edit.locator("xpath=..");
@@ -37,7 +38,8 @@ test("an edit and a new file show as diff cards, with the change in view while t
   await expect(editCard.locator(".diff-line[data-sign='added'] .diff-text")).toHaveText(["The diff card check changed this line."]);
   await ersa.shot("edit-waiting-light");
   await transcript.getByRole("button", { name: "Allow", exact: true }).click();
-  await expect(transcript.getByRole("button", { name: /^Edit docs[\\/]notes\.txt, Done, 1 line added, 1 line removed$/ })).toBeVisible({ timeout: 60_000 });
+  // Present, not visible: in a group with the read before it, the card folds away once the wait ends.
+  await expect(transcript.locator(".tool-row[aria-label^='Edit '][aria-label$='notes.txt, Done, 1 line added, 1 line removed']")).toHaveCount(1, { timeout: 60_000 });
 
   // The new file: all added lines.
   const write = transcript.getByRole("button", { name: /^Write docs[\\/]new\.txt, Waiting for you, 2 lines added, 0 lines removed$/ });

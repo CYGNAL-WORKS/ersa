@@ -3,7 +3,7 @@
 // its subagent's calls and its output, or, for a call that changes files, to the change itself.
 
 import { Check, ChevronRight, LoaderCircle } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useMemo, useState } from "react";
 import { t } from "../catalog";
 import type { ToolInput } from "../protocol/agent-events.gen";
 import { type DiffLine, type FileDiff, diffCounts, fileDiffs } from "../session/diff";
@@ -73,9 +73,10 @@ export function StateMark({ state }: { state: ToolState | "none" }) {
  * through the motion module's size ease (DESIGN.md, Motion: Resize), as the rail's groups do, so what follows slides
  * rather than jumps.
  */
-function OpenPart({ id, open, settled, children }: { id: string; open: boolean; settled?: boolean; children: ReactNode }) {
-  // A result arriving while the card is open grows it, an image most of all: that eases too, as opening does.
-  const ref = useSizeEase<HTMLDivElement>(open && (settled ? "settled" : "open"));
+function OpenPart({ id, open, holds = "open", children }: { id: string; open: boolean; holds?: string; children: ReactNode }) {
+  // What it holds changing while it is open (a result arriving, an image most of all, or a call joining a group) grows
+  // it: that eases too, as opening does.
+  const ref = useSizeEase<HTMLDivElement>(open && holds);
   return (
     <div ref={ref} id={id} className="tool-open" data-open={open || undefined} inert={!open || undefined}>
       <div className="tool-open-inner">{children}</div>
@@ -124,6 +125,128 @@ export function InputFields({
   );
 }
 
+/** What one call's card says and holds, worked out once for its row, its name and its open part. */
+export interface CallShown {
+  item: Tool;
+  state: ToolState;
+  target?: ShownTarget;
+  /** For a call that changes files, its change, one diff per file (R09), and the lines it adds and removes. */
+  diffs?: readonly FileDiff[];
+  counts?: { added: number; removed: number };
+  /** Heard: the tool, its target, its state, and a diff card's counts; whether it is open is the row's own (R12). */
+  label: string;
+}
+
+export function useCall(item: Tool, context: ToolContext): CallShown {
+  const diffs = useMemo(() => (item.edits ? fileDiffs(item.edits) : undefined), [item.edits]);
+  const state = toolState(item, context.awaiting.has(item.key));
+  const counts = diffs ? diffCounts(diffs) : undefined;
+  const target = diffs ? diffTarget(diffs, context.workspace) : item.target === undefined ? undefined : shownTarget(item.target, item.targetKind, context.workspace);
+  const row = String(
+    target === undefined
+      ? t("transcript.tool.rowNoTargetLabel", { tool: item.name, state: stateName[state]() })
+      : t("transcript.tool.rowLabel", { tool: item.name, target: target.text, state: stateName[state]() }),
+  );
+  const label = counts
+    ? String(
+        t("transcript.diff.countsLabel", {
+          row,
+          added: String(t("transcript.diff.addedPart", { count: counts.added })),
+          removed: String(t("transcript.diff.removedPart", { count: counts.removed })),
+        }),
+      )
+    : row;
+  return { item, state, target, diffs, counts, label };
+}
+
+/** What a call's row shows, short of the chevron: its state, the tool, its target and the detail. */
+export function CallFace({ call, context }: { call: CallShown; context: ToolContext }) {
+  const { item, state, target, counts } = call;
+  // A diff card shows its counts in place of a clock (TRANSCRIPT.md, Diff cards), so it never ticks.
+  const unfinished = !counts && !item.result && item.live && !item.stopped && item.progress === undefined;
+  const now = useNow(unfinished, context.now);
+  return (
+    <>
+      <StateMark state={state} />
+      <span className="tool-name">
+        <Revealed text={item.name} />
+      </span>
+      {target && (
+        <span className="tool-target mono" data-path={target.path || undefined}>
+          {/* A path is cut at its start, so the file's own name stays in view: the box runs right to left, the
+              text inside it left to right. */}
+          <bdi>
+            <Revealed text={target.text} />
+          </bdi>
+        </span>
+      )}
+      <span className="tool-detail" data-failed={state === "failed" || undefined}>
+        <Detail item={item} state={state} counts={counts} now={now} />
+      </span>
+    </>
+  );
+}
+
+/** What a call's card opens to: its change, for one that changes files, else its input, its subagent's calls and its output. */
+export function CallBody({ call, context }: { call: CallShown; context: ToolContext }) {
+  const { item, diffs } = call;
+  return diffs ? <DiffChange diffs={diffs} item={item} workspace={context.workspace} /> : <ToolOpenBody item={item} calls={context.calls.get(item.key) ?? []} context={context} />;
+}
+
+/** A size to ease from: a call's open part grows when its result arrives. */
+export const callHolds = (item: Tool) => (item.result !== undefined ? "settled" : "open");
+
+/** For the gallery: a state shown without a pointer. */
+export type Forced = "hover" | "pressed" | "focus";
+
+/** The card a row and what it opens to sit in: a call's, or a tool group's. */
+export function CardFrame({
+  row,
+  label,
+  face,
+  open,
+  held,
+  onToggle,
+  holds,
+  force,
+  children,
+}: {
+  row?: Ref<HTMLButtonElement>;
+  label: string;
+  face: ReactNode;
+  open: boolean;
+  /** It is open and can't be closed for now (R23): the row says so and takes no press. */
+  held?: boolean;
+  onToggle: () => void;
+  /** What the open part holds, in a word that changes when its size does. */
+  holds: string;
+  force?: Forced;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="tool-card">
+      <button
+        ref={row}
+        type="button"
+        className="tool-row"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={label}
+        aria-disabled={held || undefined}
+        data-force={force}
+        onClick={() => !held && onToggle()}
+      >
+        {face}
+        <Chevron />
+      </button>
+      <OpenPart id={id} open={open} holds={holds}>
+        {children}
+      </OpenPart>
+    </div>
+  );
+}
+
 /**
  * One tool call as a card, closed at first (R07), with its subagent's calls inside it (R10). A call whose event carries
  * `edits` is a diff card (R09): the same row with the lines added and removed as its detail, open at first to the
@@ -137,67 +260,23 @@ export function ToolCard({
 }: {
   item: Tool;
   context: ToolContext;
-  /** For the gallery: a state shown without a pointer, and a card shown open. */
-  force?: "hover" | "pressed" | "focus";
+  force?: Forced;
   /** Whether the card starts open: a diff card does and a tool card doesn't, unless this says otherwise. */
   initialOpen?: boolean;
 }) {
-  const diffs = useMemo(() => (item.edits ? fileDiffs(item.edits) : undefined), [item.edits]);
-  const [open, setOpen] = useState(initialOpen ?? diffs !== undefined);
-  const id = useId();
-  const state = toolState(item, context.awaiting.has(item.key));
-  // A diff card shows its counts in place of a clock (TRANSCRIPT.md, Diff cards), so it never ticks.
-  const unfinished = !diffs && !item.result && item.live && !item.stopped && item.progress === undefined;
-  const now = useNow(unfinished, context.now);
-  const counts = diffs ? diffCounts(diffs) : undefined;
-  const target = diffs ? diffTarget(diffs, context.workspace) : item.target === undefined ? undefined : shownTarget(item.target, item.targetKind, context.workspace);
-  const calls = context.calls.get(item.key) ?? [];
-  // Heard: the tool, its target, its state, and a diff card's counts; whether it is open is the button's own (R12).
-  const row = String(
-    target === undefined
-      ? t("transcript.tool.rowNoTargetLabel", { tool: item.name, state: stateName[state]() })
-      : t("transcript.tool.rowLabel", { tool: item.name, target: target.text, state: stateName[state]() }),
-  );
-  const name = counts
-    ? t("transcript.diff.countsLabel", {
-        row,
-        added: String(t("transcript.diff.addedPart", { count: counts.added })),
-        removed: String(t("transcript.diff.removedPart", { count: counts.removed })),
-      })
-    : row;
+  const call = useCall(item, context);
+  const [open, setOpen] = useState(initialOpen ?? call.diffs !== undefined);
   return (
-    <div className="tool-card">
-      <button
-        type="button"
-        className="tool-row"
-        aria-expanded={open}
-        aria-controls={id}
-        aria-label={name}
-        data-force={force}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <StateMark state={state} />
-        <span className="tool-name">
-          <Revealed text={item.name} />
-        </span>
-        {target && (
-          <span className="tool-target mono" data-path={target.path || undefined}>
-            {/* A path is cut at its start, so the file's own name stays in view: the box runs right to left, the
-                text inside it left to right. */}
-            <bdi>
-              <Revealed text={target.text} />
-            </bdi>
-          </span>
-        )}
-        <span className="tool-detail" data-failed={state === "failed" || undefined}>
-          <Detail item={item} state={state} counts={counts} now={now} />
-        </span>
-        <Chevron />
-      </button>
-      <OpenPart id={id} open={open} settled={item.result !== undefined}>
-        {diffs ? <DiffChange diffs={diffs} item={item} workspace={context.workspace} /> : <ToolOpenBody item={item} calls={calls} context={context} />}
-      </OpenPart>
-    </div>
+    <CardFrame
+      label={call.label}
+      face={<CallFace call={call} context={context} />}
+      open={open}
+      onToggle={() => setOpen((was) => !was)}
+      holds={callHolds(item)}
+      force={force}
+    >
+      <CallBody call={call} context={context} />
+    </CardFrame>
   );
 }
 
@@ -338,8 +417,7 @@ export function ThinkingRow({
   initialOpen = false,
 }: {
   item: Extract<Item, { kind: "thinking" }>;
-  /** For the gallery, as a tool card's. */
-  force?: "hover" | "pressed" | "focus";
+  force?: Forced;
   initialOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initialOpen);

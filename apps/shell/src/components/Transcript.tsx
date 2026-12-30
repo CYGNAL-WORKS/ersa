@@ -1,5 +1,5 @@
 import { MessagesSquare } from "lucide-react";
-import { type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Exit, Presence, usePresence } from "../theme/motion";
 import { t } from "../catalog";
 import type { PermissionRequested } from "../protocol/agent-events.gen";
@@ -10,6 +10,7 @@ import type { StartRow } from "../session/start";
 import type { SessionView, Sending } from "../session/follow";
 import { pathName } from "../session/format";
 import { stateText } from "../session/states";
+import { type Row, type Tool, rowsOf } from "../session/toolGroup";
 import { type Item, type MessageAttachment, isOpen, isOpenQuestion } from "../session/transcript";
 import { Button } from "./Button";
 import { AgentText, type OpenLink } from "./AgentText";
@@ -20,8 +21,9 @@ import { PermissionAnswers } from "./PermissionAnswers";
 import type { Draft } from "../session/questionForm";
 import { QuestionForm } from "./QuestionForm";
 import { Revealed } from "./Revealed";
-import { InputFields, StateMark, ThinkingRow, ToolCard, type ToolContext } from "./ToolCard";
+import { InputFields, StateMark, ThinkingRow, type ToolContext } from "./ToolCard";
 import { SessionTitle } from "./SessionTitle";
+import { ToolRun } from "./ToolGroup";
 import { TurnFoot } from "./TurnFoot";
 import "./Transcript.css";
 
@@ -122,6 +124,7 @@ export function Transcript({
   };
 
   const tools = useToolContext(transcript.items, workspace, now);
+  const rows = useRows(transcript.items, tools.nested);
   // The screen's one focal glow: the oldest open permission request, the one to answer first (DESIGN.md, Elevation &
   // Depth); once it is answered, the next takes it.
   const focal = transcript.items.find((i) => i.kind === "permission" && isOpen(i))?.key;
@@ -169,24 +172,24 @@ export function Transcript({
           )}
           {withStartRow(
             holding ? [<SentBubble key="first-sent" message={first.message} />] : [],
-            transcript.items.map((item) =>
-            // A subagent's call is shown inside the card of the call that started it (FLOW-READ-TRANSCRIPT-R10).
-            item.kind === "tool" && tools.nested.has(item.key) ? null : (
-            <Block
-              key={item.key}
-              item={item}
-              answer={answerTo(item, answers)}
-              arrived={arrivals.arrived.has(item.key) || undefined}
-              arriving={arrivals.arriving.has(item.key) || undefined}
-              glows={item.key === focal || undefined}
-              tools={tools}
-              live={live}
-              onDecide={onDecide}
-              onAnswer={onAnswer}
-              onOpenLink={onOpenLink}
-              backend={backend}
-            />
-            ),
+            rows.map((row) =>
+              row.kind === "run" ? (
+                <ToolRun key={row.run.key} run={row.run} context={tools} />
+              ) : (
+                <Block
+                  key={row.item.key}
+                  item={row.item}
+                  answer={answerTo(row.item, answers)}
+                  arrived={arrivals.arrived.has(row.item.key) || undefined}
+                  arriving={arrivals.arriving.has(row.item.key) || undefined}
+                  glows={row.item.key === focal || undefined}
+                  live={live}
+                  onDecide={onDecide}
+                  onAnswer={onAnswer}
+                  onOpenLink={onOpenLink}
+                  backend={backend}
+                />
+              ),
             ),
             // Beneath the first message, held or the transcript's own, while there is one (heldFirst: none is otherwise).
             heldFirst.current ? transcript.items.find((i) => i.kind === "user")?.key : undefined,
@@ -259,7 +262,7 @@ interface Tools extends ToolContext {
 
 /**
  * The tool cards' shared context, rebuilt only when a tool call or an open permission request changes: streamed text
- * leaves it as it was, so it doesn't re-render every card it reaches (Block is memoised on it).
+ * leaves it as it was, so it doesn't re-render every card it reaches (ToolRun is memoised on it).
  */
 function useToolContext(items: readonly Item[], workspace: string | undefined, now: number | undefined): Tools {
   const tools = items.filter((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool");
@@ -294,10 +297,18 @@ function useToolContext(items: readonly Item[], workspace: string | undefined, n
   return context;
 }
 
+/** The transcript's rows, its tool calls gathered into runs (FLOW-READ-TRANSCRIPT-R20); a run nothing changed keeps its identity. */
+function useRows(items: readonly Item[], nested: ReadonlySet<string>): readonly Row[] {
+  const last = useRef<readonly Row[]>([]);
+  const rows = useMemo(() => rowsOf(items, nested, last.current), [items, nested]);
+  last.current = rows;
+  return rows;
+}
+
 const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 interface BlockProps {
-  item: Item;
+  item: Exclude<Item, Tool>;
   answer?: Answer;
   /** A message to the agent that arrived live: its bubble fades in. */
   arrived?: true;
@@ -305,8 +316,6 @@ interface BlockProps {
   arriving?: true;
   /** The permission request holds the screen's one focal glow. */
   glows?: true;
-  /** What tool cards share; unchanged while only text streams. */
-  tools: Tools;
   /** Whether answers can reach Core now. */
   live: boolean;
   onDecide: Decide;
@@ -455,7 +464,7 @@ function PeerBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; 
  * One block. Memoised: items keep their identity until their own event
  * changes them, so a streamed delta re-renders one block, not the page.
  */
-const Block = memo(function Block({ item, answer, arrived, arriving, glows, tools, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
+const Block = memo(function Block({ item, answer, arrived, arriving, glows, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
   switch (item.kind) {
     case "user":
       return item.origin === "peer_session" ? <PeerBubble item={item} arrived={arrived} /> : <UserBubble item={item} arrived={arrived} />;
@@ -464,8 +473,6 @@ const Block = memo(function Block({ item, answer, arrived, arriving, glows, tool
       return <AgentText text={item.text} onOpenLink={onOpenLink} item={item} arriving={arriving} />;
     case "thinking":
       return <ThinkingRow item={item} />;
-    case "tool":
-      return <ToolCard item={item} context={tools} />;
     case "permission":
       return <PermissionCard item={item} answer={answer} live={live} glows={glows} onDecide={onDecide} />;
     case "question":

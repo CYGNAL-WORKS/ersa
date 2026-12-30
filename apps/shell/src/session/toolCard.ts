@@ -62,6 +62,17 @@ export interface ShownTarget {
 /** A Windows folder by its spelling, from a drive letter (`D:\`, `d:/`) or a share (`\\server`): compared without case. */
 const WINDOWS_FOLDER = /^([a-z]:[\\/]|\\\\)/i;
 
+/** A path spelled one way, to compare: `\` and `/` alike, and without case where Windows compares so. */
+function folded(path: string, windows: boolean): string {
+  const slashed = path.replace(/\\/g, "/");
+  return windows ? slashed.toLowerCase() : slashed;
+}
+
+/** What tells one file from another, however a call spells its path: within the workspace or whole. */
+export function pathKey(path: string, workspace: string | undefined): string {
+  return folded(relativePath(path, workspace), WINDOWS_FOLDER.test(workspace ?? path));
+}
+
 /**
  * A path as the user reads it: relative to the session's workspace folder when it lies inside it (FLOW-READ-TRANSCRIPT-R08),
  * compared with `\` and `/` alike, as the backend and Core may each write them, and, for a Windows folder, without case,
@@ -71,10 +82,7 @@ const WINDOWS_FOLDER = /^([a-z]:[\\/]|\\\\)/i;
 export function relativePath(path: string, workspace: string | undefined): string {
   if (!workspace) return path;
   const windows = WINDOWS_FOLDER.test(workspace);
-  const norm = (p: string) => {
-    const slashed = p.replace(/\\/g, "/");
-    return windows ? slashed.toLowerCase() : slashed;
-  };
+  const norm = (p: string) => folded(p, windows);
   const root = norm(workspace).replace(/\/+$/, "");
   // Inside means past the folder and a separator: a sibling sharing its prefix ("ersa-old") is outside.
   const rest = path.slice(root.length + 1);

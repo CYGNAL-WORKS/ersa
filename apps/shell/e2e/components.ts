@@ -19,6 +19,7 @@ export const components = [
   "AgentText",
   "Transcript",
   "ToolCard",
+  "ToolGroup",
   "DiffCard",
   "ThinkingRow",
   "SessionTitle",
