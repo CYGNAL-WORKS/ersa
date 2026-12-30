@@ -420,7 +420,9 @@ describe("an interrupted turn read from the session's record", () => {
   it("ends neither the turn a send has just started nor the stop chosen for it", async () => {
     const event = (seq: number, e: unknown, input = "record") =>
       ({ v: EVENT_VERSION, session_id: "s-replay", seq, ts: "2026-01-01T00:00:00Z", source: { input }, event: e }) as never;
-    const { follower, last, calls } = following({ "session.send": () => Promise.resolve({ turn: 1 }), "session.interrupt": () => Promise.resolve({}) });
+    const { follower, last, calls } = following({ "session.subscribe": () => Promise.resolve({ last_seq: -1 }), "session.send": () => Promise.resolve({ turn: 1 }), "session.interrupt": () => Promise.resolve({}) });
+    follower.attached();
+    await settle();
     expect(await follower.send("go on")).toBe(true);
     await follower.interrupt();
     follower.receive(event(0, { type: "user.message", origin: "human", text: "Earlier" }));

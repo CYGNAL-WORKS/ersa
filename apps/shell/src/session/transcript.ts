@@ -246,7 +246,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       const working = next.working && typeof tokens === "number" ? { working: { ...next.working, outputTokens: tokens } } : {};
       return { ...next, ...windows, ...working };
     }
-    // Shown nowhere yet (#997 draws it as a note).
+    // Shown nowhere yet.
     case "task.ended":
     case "session.started":
     case "backend.passthrough":
