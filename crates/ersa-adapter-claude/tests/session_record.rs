@@ -2099,6 +2099,119 @@ fn a_message_from_another_session_is_from_that_session_read_back() {
     }
 }
 
+/// The `origin` of a subagent's hand-back, as a record holds it (fixture note
+/// `2.1.330/handback-notes-2026-12-15.txt`), or the same without its mark.
+fn hand_back_origin(marked: bool) -> Value {
+    let mut origin = json!({"kind": "peer", "from": "a1b2c3", "senderTaskId": "a1b2c3",
+        "name": "web-fetch", "body": "[Subagent hand-back] The report follows:\n  31 files",
+        "handbackReportText": "31 files", "handbackToolUseId": "toolu_1"});
+    if marked {
+        origin["handback"] = json!(true);
+    }
+    origin
+}
+
+/// A passthrough of `entry` under `id`, as the record's projection gives it.
+fn passed_through(id: &str, kind: &str, entry: &Value) -> RecordEvent {
+    RecordEvent {
+        message_id: Some(id.into()),
+        ts: Some("2026-12-15T10:00:00.000Z".into()),
+        backend_version: None,
+        event: Event::BackendPassthrough(BackendPassthrough {
+            backend: "claude-code".into(),
+            kind: kind.into(),
+            payload: entry.clone(),
+        }),
+    }
+}
+
+/// The origins of the messages a read gives, and the ids they are under.
+fn message_origins(read: &[RecordEvent]) -> Vec<(Option<&str>, MessageOrigin)> {
+    read.iter()
+        .filter_map(|e| match &e.event {
+            Event::UserMessage(m) => Some((e.message_id.as_deref(), m.origin)),
+            _ => None,
+        })
+        .collect()
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R102
+#[test]
+fn a_subagents_hand_back_that_started_a_turn_is_no_message_read_back() {
+    let entries = |marked| {
+        let mut entry = prompt("u2", Some("a1"), "<agent-message>31 files</agent-message>");
+        entry["timestamp"] = json!("2026-12-15T10:00:00.000Z");
+        entry["origin"] = hand_back_origin(marked);
+        [
+            prompt("u1", None, "Hello"),
+            reply("a1", "u1", "m1", "Started it"),
+            entry,
+            reply("a2", "u2", "m2", "31 files"),
+        ]
+    };
+    let hand_back = entries(true);
+    let read = project_record(&record(&hand_back));
+    assert_eq!(read.len(), 4, "{read:?}");
+    assert_eq!(read[2], passed_through("u2", "user", &hand_back[2]));
+    assert_eq!(
+        message_origins(&read),
+        [(Some("u1"), MessageOrigin::Human)],
+        "only the person's prompt is a message"
+    );
+    // The same entry without the mark is another session's message (R100).
+    assert_eq!(
+        message_origins(&project_record(&record(&entries(false)))),
+        [
+            (Some("u1"), MessageOrigin::Human),
+            (Some("u2"), MessageOrigin::PeerSession)
+        ]
+    );
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R102
+#[test]
+fn a_subagents_hand_back_taken_in_mid_turn_is_no_message_read_back() {
+    let entries = |marked| {
+        let report = "<agent-message from=\"a1b2c3\">31 files</agent-message>";
+        [
+            prompt("u1", None, "Hello"),
+            reply("a1", "u1", "m1", "Working"),
+            json!({"type": "attachment", "uuid": "q1", "parentUuid": "a1", "isSidechain": false,
+                "timestamp": "2026-12-15T10:00:00.000Z",
+                "attachment": {"type": "queued_command", "source_uuid": "c1", "isMeta": true,
+                    "prompt": report, "origin": hand_back_origin(marked)}}),
+            json!({"type": "queue-operation", "operation": "remove",
+                "timestamp": "2026-12-15T10:00:00.000Z",
+                "reason": "absorbed_mid_turn", "content": report, "commandUuid": "c1"}),
+            reply("a2", "q1", "m2", "31 files"),
+        ]
+    };
+    let hand_back = entries(true);
+    let read = project_record(&record(&hand_back));
+    assert_eq!(read.len(), 5, "{read:?}");
+    assert_eq!(read[2], passed_through("q1", "attachment", &hand_back[2]));
+    assert_eq!(
+        read[3],
+        passed_through("c1", "queue-operation", &hand_back[3])
+    );
+    assert_eq!(
+        message_origins(&read),
+        [(Some("u1"), MessageOrigin::Human)],
+        "only the person's prompt is a message"
+    );
+    // The same pair without the mark is one message from another session
+    // (R100), and the attachment nothing of its own.
+    let unmarked = project_record(&record(&entries(false)));
+    assert_eq!(unmarked.len(), 4, "{unmarked:?}");
+    assert_eq!(
+        message_origins(&unmarked),
+        [
+            (Some("u1"), MessageOrigin::Human),
+            (Some("c1"), MessageOrigin::PeerSession)
+        ]
+    );
+}
+
 // verifies: PROTO-CLAUDE-CODE-STREAM-R101
 // verifies: PROTO-AGENT-EVENTS-R28
 #[test]

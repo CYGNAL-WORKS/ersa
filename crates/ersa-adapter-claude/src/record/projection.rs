@@ -698,7 +698,8 @@ impl RecordProjector {
     }
 
     /// The events of one entry. Entries that carry no message (titles,
-    /// snapshots, attachments, and whatever else the CLI keeps) yield none.
+    /// snapshots, attachments, and whatever else the CLI keeps) yield none,
+    /// except the attachment of a subagent's hand-back, which passes through.
     fn project(&mut self, value: Value) -> Vec<RecordEvent> {
         let id = uuid(&value).map(String::from);
         let text = |key: &str| value.get(key).and_then(Value::as_str).map(String::from);
@@ -772,6 +773,17 @@ impl RecordProjector {
                 // has it, holds the message as sent, so it shows as it did
                 // live (inbox).
                 let (blocks, origin) = self.taken_in.remove(echo_id).unwrap_or((content, None));
+                // A subagent's report is no message, so the entry is kept as
+                // it came, under the id the message would have had
+                // (PROTO-CLAUDE-CODE-STREAM-R102).
+                if crate::peers::is_hand_back(origin.as_ref()) {
+                    return vec![RecordEvent {
+                        message_id: Some(echo_id.to_string()),
+                        ts,
+                        backend_version: version,
+                        event: passthrough(value),
+                    }];
+                }
                 let text = || user_message_of(&blocks).map(|m| m.text).unwrap_or_default();
                 return crate::peers::peer_message(origin.as_ref(), text)
                     .or_else(|| user_message_of(&blocks))
@@ -787,7 +799,14 @@ impl RecordProjector {
             RecordEntry::Other(_) => {
                 if let Some((echo_id, blocks)) = queued_command(&value) {
                     let origin = value.pointer("/attachment/origin").cloned();
+                    let hand_back = crate::peers::is_hand_back(origin.as_ref());
                     self.taken_in.insert(echo_id.to_string(), (blocks, origin));
+                    // Its `remove` is the message, except that a subagent's
+                    // report is none: both entries are kept as they came
+                    // (PROTO-CLAUDE-CODE-STREAM-R102).
+                    if hand_back {
+                        return vec![attribute(passthrough(value))];
+                    }
                     return Vec::new();
                 }
                 let kind = value.get("type").and_then(Value::as_str);
@@ -825,6 +844,10 @@ fn user_events(user: RecordUser) -> Vec<Event> {
     // The CLI's note of where it cached an attached image is not a message:
     // no events, so the entry passes through (fixture 2.1.316/07).
     if user.is_meta == Some(true) && names_cached_images(&user.message.content) {
+        return Vec::new();
+    }
+    // Nor is a subagent's report (PROTO-CLAUDE-CODE-STREAM-R102).
+    if crate::peers::is_hand_back(user.extra.get("origin")) {
         return Vec::new();
     }
     // A message another session sent, which the CLI wrote with its sender in

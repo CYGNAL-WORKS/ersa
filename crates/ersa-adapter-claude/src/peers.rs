@@ -10,6 +10,18 @@
 use ersa_protocol::events::{MessageOrigin, Peer, UserMessage};
 use serde_json::Value;
 
+/// Whether an `origin` is that of a background subagent's report, handed back
+/// to the session that started it. The CLI delivers it as it does another
+/// session's message, `kind` `peer` included, and marks it `handback: true`;
+/// no session sent it, so callers ask this before [`peer_message`] and show
+/// no message (PROTO-CLAUDE-CODE-STREAM-R102).
+pub(crate) fn is_hand_back(origin: Option<&Value>) -> bool {
+    origin.is_some_and(|origin| {
+        origin.get("kind").and_then(Value::as_str) == Some("peer")
+            && origin.get("handback").and_then(Value::as_bool) == Some(true)
+    })
+}
+
 /// The `user.message` of a message from another session, from its `origin`
 /// and, should the origin carry no `body`, the message's own text, which
 /// `text` gives; `None` when the origin is not a peer's, so the message is
@@ -102,6 +114,20 @@ This came from another Claude session."
             assert_eq!(message.peer, None, "{origin}");
             assert_eq!(message.text, "Hi");
         }
+    }
+
+    // verifies: PROTO-CLAUDE-CODE-STREAM-R102
+    #[test]
+    fn only_a_peer_origin_marked_true_is_a_hand_back() {
+        let marked = |kind: &str, handback: Value| {
+            is_hand_back(Some(&json!({ "kind": kind, "handback": handback })))
+        };
+        assert!(marked("peer", json!(true)));
+        assert!(!marked("peer", json!(false)));
+        assert!(!marked("peer", json!("true")));
+        assert!(!marked("human", json!(true)));
+        assert!(!is_hand_back(Some(&json!({ "kind": "peer" }))));
+        assert!(!is_hand_back(None));
     }
 
     #[test]

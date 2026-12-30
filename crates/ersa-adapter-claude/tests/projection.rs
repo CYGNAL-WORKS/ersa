@@ -2312,6 +2312,88 @@ Hi
     );
 }
 
+/// A `user` line whose `origin` is a hand-back's, shaped as the record's
+/// attachment holds it (fixture note `2.1.330/handback-notes-2026-12-15.txt`),
+/// with `handback` as given. The live line itself is not recorded.
+fn hand_back_line(handback: Option<Value>) -> Value {
+    let mut line = json!({
+        "type": "user",
+        "message": { "role": "user", "content": "<agent-message from=\"a1b2c3\">
+[Subagent hand-back] The report follows:
+  31 files
+</agent-message>" },
+        "session_id": "s",
+        "parent_tool_use_id": null,
+        "uuid": "hand-back-1",
+        "isReplay": true,
+        "origin": {
+            "kind": "peer",
+            "from": "a1b2c3",
+            "senderTaskId": "a1b2c3",
+            "name": "web-fetch",
+            "body": "[Subagent hand-back] The report follows:\n  31 files",
+            "handbackReportText": "31 files",
+            "handbackToolUseId": "toolu_1",
+        },
+    });
+    if let Some(handback) = handback {
+        line["origin"]["handback"] = handback;
+    }
+    line
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R102
+#[test]
+fn a_subagents_hand_back_is_no_message_and_opens_no_turn_live() {
+    let line = hand_back_line(Some(json!(true)));
+    let only_passthrough = Event::BackendPassthrough(BackendPassthrough {
+        backend: "claude-code".into(),
+        kind: "user".into(),
+        payload: line.clone(),
+    });
+    let text = line.to_string();
+
+    // An idle session: nothing but the passthrough, so no turn opened. It has
+    // the line's id, by which Core shows a message once (PROTO-AGENT-EVENTS-R12).
+    let idle = project(&log(&[(Backend, &text)]));
+    assert_eq!(idle.len(), 1, "{idle:?}");
+    assert_eq!(idle[0].1.event, only_passthrough);
+    assert_eq!(idle[0].1.message_id.as_deref(), Some("hand-back-1"));
+
+    // A busy one, its turn opened by another session's message: the hand-back
+    // adds the passthrough alone to the turn.
+    let opener = hand_back_line(None).to_string();
+    let before = events(&log(&[(Backend, &opener)]));
+    let busy = events(&log(&[(Backend, &opener), (Backend, &text)]));
+    assert_eq!(busy[..before.len()], before);
+    assert_eq!(busy[before.len()..], [only_passthrough]);
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R100
+#[test]
+fn a_peer_origin_not_marked_a_hand_back_is_still_another_sessions_message_live() {
+    for handback in [None, Some(json!(false))] {
+        let line = hand_back_line(handback).to_string();
+        let messages: Vec<_> = events(&log(&[(Backend, &line)]))
+            .into_iter()
+            .filter_map(|e| match e {
+                Event::UserMessage(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(messages.len(), 1, "{line}");
+        assert_eq!(messages[0].origin, MessageOrigin::PeerSession, "{line}");
+        assert_eq!(
+            messages[0].peer,
+            Some(Peer {
+                session_id: "a1b2c3".into(),
+                name: "web-fetch".into()
+            }),
+            "{line}"
+        );
+    }
+}
+
 /// The `tool.result` of one call in a fixture's live projection.
 fn tool_result_of(fixture_name: &str, tool_use_id: &str) -> ToolResult {
     project(&fixture(fixture_name).raw_log())
