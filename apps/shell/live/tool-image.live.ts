@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./harness";
+import { addProject, expect, test } from "./harness";
 
 // An image a tool returns, on its card in the running window (#853; FLOW-CO-WORK-R03): the stand-in, sent "image",
 // reads a picture with the Read tool as Claude Code carries one (2.1.330/05-read-image), and the card, opened, shows
@@ -12,11 +12,7 @@ test("an image a tool returns shows on its card, capped and in proportion", asyn
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
   const folder = path.join(ersa.dir, "tool-image-check");
   mkdirSync(folder);
-  await page.getByRole("button", { name: "Project: Choose a folder" }).click();
-  const answered = ersa.answerDialog(folder);
-  await page.getByRole("option", { name: /Add project…/ }).click();
-  await answered;
-  await page.getByRole("button", { name: "Trust", exact: true }).click();
+  await addProject(ersa, folder);
 
   const words = page.getByRole("textbox", { name: "Message" });
   await words.fill("image");
