@@ -3162,8 +3162,8 @@ describe("a message from another session", () => {
       },
     }) as CoreEvent;
   const opener = (name: string) => screen.queryByRole("button", { name: `Open ${name}` });
-  const shown = async () => {
-    const core = fakeCore({ "session.subscribe": () => ({ view: "v1", last_seq: -1 }), "session.unsubscribe": () => ({}) });
+  const shown = async (listed = sessions) => {
+    const core = fakeCore({ "session.list": () => listed, "session.subscribe": () => ({ view: "v1", last_seq: -1 }), "session.unsubscribe": () => ({}) });
     render(createElement(App, { client: core.client }));
     await settle();
     await settle();
@@ -3180,6 +3180,19 @@ describe("a message from another session", () => {
     await settle();
     expect(document.querySelector('.session[aria-current="true"]')?.closest("[data-session-id]")?.getAttribute("data-session-id")).toBe("s1");
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+  });
+
+  // verifies: FLOW-CO-WORK-R04
+  it("opens an archived session too, which has no composer, with focus in the rail", async () => {
+    const core = await shown(sessions.map((s) => (s.id === "s1" ? { ...s, archived: true } : s)));
+    await core.emit(from(0, { address: "uds:a", name: "planner", session_id: "s1" }));
+    opener("planner")!.focus();
+    fireEvent.click(opener("planner")!);
+    await settle();
+    await settle();
+    expect(opener("planner")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Rail" }).contains(document.activeElement)).toBe(true);
   });
 
   // verifies: FLOW-CO-WORK-R04
