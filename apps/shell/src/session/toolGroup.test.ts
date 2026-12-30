@@ -139,6 +139,8 @@ describe("a group's summary", () => {
     expect(summed([call("a"), done("a"), call("b"), done("b")]).outcomes).toBeUndefined();
     expect(summed([call("a"), done("a", true), call("b"), done("b", true)])).toMatchObject({ did: "Used 2 tools", outcomes: "2 failed", state: "failed" });
     expect(summed([call("a"), done("a"), call("b"), stop])).toMatchObject({ outcomes: "1 stopped", state: "stopped" });
+    // A result that came after its turn's end: the call finished after all.
+    expect(summed([call("a"), done("a"), call("b"), stop, done("b")]).outcomes).toBeUndefined();
     expect(summed([call("a"), call("b"), done("b", true), stop])).toMatchObject({ outcomes: "1 failed, 1 stopped", state: "failed" });
   });
 
