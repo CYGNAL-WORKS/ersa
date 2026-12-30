@@ -12,6 +12,7 @@ import type {
   PermissionRequested,
   QuestionAsked,
   SessionState,
+  TaskEnded,
   ToolInput,
   ToolRequested,
   ToolResult,
@@ -80,6 +81,8 @@ export type Item =
    *  place of `message` (FLOW-SIGN-IN-R16). `seq` is the event's, so a window can tell what came after it (R17). */
   | { kind: "problem"; key: string; seq: number; message: string; signIn?: true }
   | { kind: "notice"; key: string; message: string }
+  /** A background task ended (FLOW-READ-TRANSCRIPT-R26); `name` is what the call that started it acts on, when known. */
+  | { kind: "task"; key: string; status: TaskEnded["status"]; name?: string }
   | { kind: "ended"; key: string; reason: string };
 
 /** One `assistant.thinking` block as its latest event left it. */
@@ -246,8 +249,12 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       const working = next.working && typeof tokens === "number" ? { working: { ...next.working, outputTokens: tokens } } : {};
       return { ...next, ...windows, ...working };
     }
-    // Shown nowhere yet.
-    case "task.ended":
+    case "task.ended": {
+      // Named as its call's card is, whichever task it was: the call that started it stands in the transcript before it.
+      const call = next.items.find((i) => i.kind === "tool" && i.key === `tool:${event.tool_use_id}`);
+      const name = call?.kind === "tool" ? call.target : undefined;
+      return add(next, { kind: "task", key: `task:${envelope.seq}`, status: event.status, ...(name ? { name } : {}) });
+    }
     case "session.started":
     case "backend.passthrough":
       return next;

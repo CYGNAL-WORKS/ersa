@@ -195,6 +195,13 @@
   line-height: var(--type-ui-small-leading);
 }
 
+/* A background task's end: one line, a long name cut with an ellipsis at its end (docs/design/TRANSCRIPT.md, Notes). */
+.transcript-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .transcript-ended {
   padding-top: var(--space-sm);
   border-top: var(--line-hairline) solid var(--color-line);

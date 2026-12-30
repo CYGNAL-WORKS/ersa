@@ -64,6 +64,10 @@ A diff card is a tool card whose call changes files: the same row, then the chan
 
 An open permission request's title is in the `heading` face and weight at the `ui` size, as the titles of Ersa's own questions are, such as whether to trust a folder; the titles of every other card stay in `ui`.
 
+## Notes
+
+A line the transcript adds itself is a note: `ui-small` in `ink-muted`, with no card, such as how a turn ended when it didn't finish. A background task's end is one too (`FLOW-READ-TRANSCRIPT-R26`): how it ended, then the task's name, on one line, a long name cut with an ellipsis at its end.
+
 ## Thinking
 
 A thinking block is a quiet row with no card: the state mark (the ring while thinking; once done, its `size-icon` place kept empty, so the words don't move) and "Thinking…" or "Thought" in `ui-small` and `ink-muted`. When the backend gives a summary, the row opens as a tool card does and shows it in `prose` and `ink-muted`.

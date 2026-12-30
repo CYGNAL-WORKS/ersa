@@ -13,6 +13,7 @@ import type { Answer } from "./answers";
 import { events } from "./replays";
 import { EVENT_VERSION, type Transcript, apply, emptyTranscript, isOpen } from "./transcript";
 import { t } from "../catalog";
+import { rowsOf } from "./toolGroup";
 
 const play = (list: Envelope[], from: Transcript = emptyTranscript) => list.reduce(apply, from);
 
@@ -139,9 +140,38 @@ describe("what a session's record says ended", () => {
     expect(read.items.map((i) => (i.kind === "notice" ? i.message : i.kind === "tool" ? i.stopped : i.kind))).toEqual(["user", true, t("transcript.turn.interruptedNote")]);
   });
 
-  it("shows nothing for a background task yet, rather than an event it doesn't know", () => {
-    const shown = play([envelope(0, { type: "task.ended", tool_use_id: "a", status: "completed" })]);
-    expect([shown.items, shown.lastSeq]).toEqual([[], 0]);
+});
+
+describe("a background task that ended", () => {
+  const asked = (seq: number, id: string, more: object): Envelope => envelope(seq, { type: "tool.requested", tool_use_id: id, name: "Agent", input: {}, ...more } as Event);
+  const over = (seq: number, status: "completed" | "failed" | "stopped", id?: string): Envelope =>
+    envelope(seq, { type: "task.ended", status, ...(id === undefined ? {} : { tool_use_id: id }) });
+  const said = (transcript: Transcript) => [...render(transcript).matchAll(/<p class="transcript-note[^"]*">(.*?)<\/p>/g)].map((m) => m[1]);
+
+  // verifies: FLOW-READ-TRANSCRIPT-R26
+  it("shows as a note saying how it ended, named by what its call acts on", () => {
+    const count = asked(0, "a", { target: "Count files", target_kind: "task" });
+    const shown = play([count, over(1, "completed", "a"), over(2, "failed", "a"), over(3, "stopped", "a")]);
+    // A note for each, though one task's call started them all.
+    expect(shown.items.map((i) => i.kind)).toEqual(["tool", "task", "task", "task"]);
+    expect(said(shown)).toEqual(["Background task completed: Count files", "Background task failed: Count files", "Background task stopped: Count files"]);
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R26
+  it("has no name when its call isn't there, names nothing, or isn't said", () => {
+    const shown = play([asked(0, "a", {}), over(1, "completed", "a"), over(2, "failed", "gone"), over(3, "stopped")]);
+    expect(said(shown)).toEqual(["A background task completed.", "A background task failed.", "A background task stopped."]);
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R20
+  // verifies: FLOW-READ-TRANSCRIPT-R26
+  it("ends a tool group's run", () => {
+    const shown = play([asked(0, "a", {}), asked(1, "b", {}), over(2, "completed", "a"), asked(3, "c", {})]);
+    expect(rowsOf(shown.items, new Set()).map((row) => (row.kind === "run" ? row.run.calls.length : row.item.kind))).toEqual([2, "task", 1]);
+  });
+
+  it("shows what its name hides, as a card's target does", () => {
+    expect(said(play([asked(0, "a", { target: "Count\u202Efiles", target_kind: "task" }), over(1, "completed", "a")]))[0]).toContain("U+202E");
   });
 });
 

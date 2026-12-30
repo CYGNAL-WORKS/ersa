@@ -631,6 +631,20 @@ const fromPeerMidTurn: Event[] = [
   { type: "user.message", origin: "peer_session", text: "Done." },
   { type: "assistant.text", block_id: "m1/0", text: "Tests pass. Holding the merge until the harness tools land.", final: true },
 ];
+// Background tasks that ended (FLOW-READ-TRANSCRIPT-R26): each way, one with a name longer than the column, and one
+// whose call isn't there to name it.
+const tasksEnded: Event[] = [
+  { type: "user.message", origin: "human", text: "Check the docs and the tests in the background." },
+  ...[["k1", "Check the docs"], ["k2", "Run the tests"], ["k3", "Compare every design page with the components it describes, in both themes, and list each place where the two say different things"]].map(
+    ([id, target]) => ({ type: "tool.requested", tool_use_id: id, name: "Agent", input: {}, target_kind: "task", target }) as Event,
+  ),
+  ...["k1", "k2", "k3"].map((id) => ({ type: "tool.result", tool_use_id: id, content: "Started.", is_error: false }) as Event),
+  { type: "assistant.text", block_id: "m1/0", text: "Three checks are running. I'll report as they finish.", final: true },
+  { type: "task.ended", tool_use_id: "k1", status: "completed" },
+  { type: "task.ended", tool_use_id: "k2", status: "failed" },
+  { type: "task.ended", tool_use_id: "k3", status: "stopped" },
+  { type: "task.ended", status: "completed" },
+];
 const streaming: Event[] = [
   { type: "session.state", state: "running" },
   { type: "user.message", origin: "human", text: "Say ready." },
@@ -757,6 +771,7 @@ const transcriptStates: [string, SessionView, answers?: Record<string, Answer>][
   ["Attachments", sessionView(withAttachments)],
   ["Message from another session", sessionView(fromPeers)],
   ["Messages from other sessions mid-turn", sessionView(fromPeerMidTurn)],
+  ["Background tasks that ended", sessionView(tasksEnded)],
   ["Failed", sessionView(failing)],
   ["Not receiving events", sessionView([], { stream: { state: "failed", message: "Core closed the connection" } })],
 ];

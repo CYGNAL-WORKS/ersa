@@ -486,10 +486,23 @@ const Block = memo(function Block({ item, answer, arrived, arriving, glows, live
       );
     case "notice":
       return <p className="transcript-note">{item.message}</p>;
+    case "task":
+      return (
+        <p className="transcript-note transcript-task">
+          {item.name === undefined ? t(taskEnded[item.status].unnamed) : t(taskEnded[item.status].named, { name: <Revealed text={item.name} /> })}
+        </p>
+      );
     case "ended":
       return <p className="transcript-ended">{item.reason}</p>;
   }
 });
+
+/** What a background task's note says, by how the task ended (FLOW-READ-TRANSCRIPT-R26). */
+const taskEnded = {
+  completed: { named: "transcript.task.completedNote", unnamed: "transcript.task.unnamedCompletedNote" },
+  failed: { named: "transcript.task.failedNote", unnamed: "transcript.task.unnamedFailedNote" },
+  stopped: { named: "transcript.task.stoppedNote", unnamed: "transcript.task.unnamedStoppedNote" },
+} as const;
 
 /** A card's state: the shared glyph and a word. */
 function Status({ tone, children }: { tone?: "positive"; children: ReactNode }) {
