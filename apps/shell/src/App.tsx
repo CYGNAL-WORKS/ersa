@@ -896,6 +896,13 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // The question as last drawn: a deletion that ends speaks only for the question still showing it.
   const askNow = useRef(deleteAsk);
   askNow.current = deleteAsk;
+  const openable = useRef<ReadonlySet<string>>(new Set());
+  // The header chosen goes with its transcript, so focus goes on as from the sessions page: to the opened session's
+  // composer, else its tile.
+  const openSender = useCallback((id: string) => {
+    dispatch({ type: "select", id });
+    setRefocus({ to: id, composer: true });
+  }, []);
   const askDelete = (id: string, fromPage?: boolean) => {
     // One deletion at a time: while one runs, its question stays until it ends.
     if (askNow.current?.phase.kind === "deleting") return;
@@ -1154,6 +1161,9 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
   // The session controls under the active session show its own values, as Core lists them (FLOW-NEW-SESSION-R12);
   // a running one's model, effort and permission mode change through Core (R30). Absent until its workspace and project are known.
   const listed = sessions.state === "ready" ? sessions.sessions.find((s) => s.id === shown?.id) : undefined;
+  // The sessions a message's header can open (FLOW-CO-WORK-R04), as last listed: while Ersa can't reach Core its lists
+  // are gone, and the header stays, unavailable, rather than taking keyboard focus with it.
+  if (sessions.state === "ready") openable.current = new Set(sessions.sessions.filter((s) => !s.deleting).map((s) => s.id));
   // Ersa can't reach the sessions: the composer says so and is unavailable until it does (FLOW-SEND-MESSAGE-R06).
   const away = view.phase === "connected" ? undefined : view.phase === "failed" ? "unreachable" : "reconnecting";
   const listedWorkspace = listed && workspaces[listed.workspace_id];
@@ -1424,6 +1434,8 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               workspace={listedWorkspace?.path}
               // By its label, as its tile names it: the line for a message that failed as not signed in names it (FLOW-SIGN-IN-R16).
               backend={listed && backendLabel(listed, backends)}
+              sessions={openable.current}
+              onOpenSession={openSender}
             />
           </ErrorBoundary>
           <ErrorBoundary what={t("composer.boundaryName")} resetKey={shown.id}>

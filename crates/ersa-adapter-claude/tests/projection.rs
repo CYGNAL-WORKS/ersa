@@ -2256,8 +2256,9 @@ fn a_message_from_another_session_is_from_that_session_live() {
         assert_eq!(
             message.peer,
             Some(Peer {
-                session_id: from.into(),
-                name: sender.into()
+                address: from.into(),
+                name: sender.into(),
+                session_id: None,
             }),
             "{name}"
         );
@@ -2305,8 +2306,9 @@ Hi
                 text: "Hi".into(),
                 origin: MessageOrigin::PeerSession,
                 peer: Some(Peer {
-                    session_id: "uds:x".into(),
-                    name: "a".into()
+                    address: "uds:x".into(),
+                    name: "a".into(),
+                    session_id: None,
                 }),
                 attachments: Vec::new(),
             }),
@@ -2388,8 +2390,9 @@ fn a_peer_origin_not_marked_a_hand_back_is_still_another_sessions_message_live()
         assert_eq!(
             messages[0].peer,
             Some(Peer {
-                session_id: "a1b2c3".into(),
-                name: "web-fetch".into()
+                address: "a1b2c3".into(),
+                name: "web-fetch".into(),
+                session_id: None,
             }),
             "{line}"
         );
@@ -2592,4 +2595,57 @@ fn the_recorded_background_tasks_end_once_and_the_foreground_ones_never() {
         );
     }
     assert_eq!(ends("2.1.330/48-tool-agent"), []);
+}
+
+/// Where the projector says other sessions reach this one, after `lines`.
+fn address_after(lines: &[ersa_adapter::RawLine]) -> Option<String> {
+    let mut projector = ersa_adapter_claude::ClaudeProjector::new();
+    for line in lines {
+        ersa_adapter::Projector::project(&mut projector, line);
+    }
+    ersa_adapter::Projector::messaging_address(&projector).map(String::from)
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R108
+#[test]
+fn a_sessions_address_is_the_one_its_messages_name_it_by() {
+    // Each recorded pair: the message one session heard names the address the
+    // other's own stream gives.
+    for (sender, receiver) in [
+        ("2.1.330/06-pair-messaging-a", "2.1.330/06-pair-messaging-b"),
+        (
+            "2.1.330/07-pair-message-mid-turn-b",
+            "2.1.330/07-pair-message-mid-turn-a",
+        ),
+    ] {
+        let heard = events(&fixture(receiver).raw_log())
+            .into_iter()
+            .find_map(|e| match e {
+                Event::UserMessage(m) => m.peer,
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            address_after(&fixture(sender).raw_log()),
+            Some(heard.address),
+            "{sender}"
+        );
+    }
+    // The latest announcement's, kept through one that gives none, and none
+    // before any.
+    let init = |path: Option<&str>| {
+        let mut init = json!({"type": "system", "subtype": "init", "session_id": "s"});
+        if let Some(path) = path {
+            init["messaging_socket_path"] = path.into();
+        }
+        init.to_string()
+    };
+    let (none, one, two) = (init(None), init(Some("/tmp/1")), init(Some("/tmp/2")));
+    let after = |lines: &[&String]| {
+        let lines: Vec<_> = lines.iter().map(|l| (Backend, l.as_str())).collect();
+        address_after(&log(&lines))
+    };
+    assert_eq!(after(&[&none]), None);
+    assert_eq!(after(&[&one, &two]).as_deref(), Some("uds:/tmp/2"));
+    assert_eq!(after(&[&one, &none]).as_deref(), Some("uds:/tmp/1"));
 }

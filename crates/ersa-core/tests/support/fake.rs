@@ -82,7 +82,7 @@ use ersa_core::CoreConfig;
 use ersa_core::replay::{Pace, Replay};
 use ersa_protocol::core_api::{Choice, ModelChoice};
 use ersa_protocol::events::{
-    AssistantText, BackendPassthrough, DecidedBy, Event, LifecycleState, MessageOrigin,
+    AssistantText, BackendPassthrough, DecidedBy, Event, LifecycleState, MessageOrigin, Peer,
     PermissionBehavior, PermissionDecided, PermissionFlags, PermissionRequested, Question,
     QuestionAsked, SessionStarted, SessionState, TurnCompleted, TurnOutcome, TurnStarted,
     TurnTrigger, UsageUpdated, UserMessage,
@@ -324,6 +324,28 @@ pub fn recorded_user(id: &str, text: &str) -> RecordEvent {
             peer: None,
             attachments: Vec::new(),
         }),
+    }
+}
+
+/// A message another session sent, from the address `sender`, as the fake's
+/// record keeps it.
+pub fn recorded_peer(id: &str, sender: &str) -> RecordEvent {
+    RecordEvent {
+        event: Event::UserMessage(peer_message(sender)),
+        ..recorded_user(id, "")
+    }
+}
+
+fn peer_message(sender: &str) -> UserMessage {
+    UserMessage {
+        text: "Hello from A".into(),
+        origin: MessageOrigin::PeerSession,
+        peer: Some(Peer {
+            address: sender.into(),
+            name: "scratch-a".into(),
+            session_id: None,
+        }),
+        attachments: Vec::new(),
     }
 }
 
@@ -1000,6 +1022,7 @@ impl Adapter for FakeAdapter {
             working: false,
             held: Vec::new(),
             announced: None,
+            address: None,
         })
     }
 
@@ -1493,6 +1516,15 @@ impl AdapterSession for FakeSession {
             let (model, mode) = report.split_once(' ').expect("report <model> <mode>");
             self.backend(json!({ "t": "settings", "model": model, "permission_mode": mode }));
             self.backend(json!({ "t": "idle" }));
+        } else if let Some(address) = text.strip_prefix("address ") {
+            // The backend says where other sessions reach this one.
+            self.backend(json!({ "t": "address", "address": address }));
+            self.backend(json!({ "t": "idle" }));
+        } else if let Some(sender) = text.strip_prefix("hear from ") {
+            // Another session's message arrives, on the stream and in the record.
+            self.keep(recorded_peer(&self.next_id("p"), sender));
+            self.backend(json!({ "t": "peer", "from": sender }));
+            self.backend(json!({ "t": "idle" }));
         } else if text == "question" {
             self.backend(json!({ "t": "question", "id": "q-1" }));
         } else if text == "ask" {
@@ -1623,6 +1655,8 @@ struct FakeProjector {
     held: Vec<String>,
     /// The titles the stream announced: how many, and the latest.
     announced: Option<(u64, String)>,
+    /// Where other sessions reach this one, as the stream last said.
+    address: Option<String>,
 }
 
 impl Projector for FakeProjector {
@@ -1644,6 +1678,10 @@ impl Projector for FakeProjector {
             .map(|(count, title)| (*count, title.as_str()))
     }
 
+    fn messaging_address(&self) -> Option<&str> {
+        self.address.as_deref()
+    }
+
     fn waiting(&self) -> u32 {
         u32::try_from(self.held.len()).unwrap()
     }
@@ -1654,6 +1692,10 @@ impl Projector for FakeProjector {
         if (line.dir, value["t"].as_str()) == (Direction::Backend, Some("title")) {
             let count = self.announced.as_ref().map_or(0, |(count, _)| *count);
             self.announced = Some((count + 1, text("title")));
+            return Vec::new();
+        }
+        if (line.dir, value["t"].as_str()) == (Direction::Backend, Some("address")) {
+            self.address = Some(text("address"));
             return Vec::new();
         }
         if (line.dir, value["t"].as_str()) == (Direction::Backend, Some("settings")) {
@@ -1742,6 +1784,9 @@ impl Projector for FakeProjector {
                 capabilities: Vec::new(),
                 backend_session_id: Some(text("session_id")),
             })],
+            (Direction::Backend, Some("peer")) => {
+                vec![Event::UserMessage(peer_message(&text("from")))]
+            }
             (Direction::Backend, Some("idle")) => vec![Event::SessionState(SessionState {
                 state: LifecycleState::Idle,
                 reason: None,

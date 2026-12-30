@@ -309,6 +309,8 @@ export const enUS = {
     peerFrom: "From {name}",
     peerUnnamedLabel: "Message from another session",
     peerUnnamedFrom: "From another session",
+    // The header's name and tooltip when it opens the sending session (FLOW-CO-WORK-R04).
+    peerOpenLabel: "Open {name}",
     // Followed by the reason the subscription failed.
     streamFailedLabel: "Not receiving this session's events: {message}",
     retryButton: "Retry",

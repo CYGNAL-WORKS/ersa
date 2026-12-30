@@ -884,6 +884,15 @@ pub trait Projector: Send {
         None
     }
 
+    /// The backend's address for the session, by which the messages it sends
+    /// other sessions name it (`Peer::address`), from the lines projected so
+    /// far. Core matches the two to say which session sent a message
+    /// (PROTO-AGENT-EVENTS-R29). `None`, the default, before the backend
+    /// gives one, and for a backend whose sessions don't message each other.
+    fn messaging_address(&self) -> Option<&str> {
+        None
+    }
+
     /// How many messages the backend holds behind its running turn, from
     /// the lines projected so far: messages handed over during a turn that
     /// the backend has not yet taken in. Core shows it as the tile's

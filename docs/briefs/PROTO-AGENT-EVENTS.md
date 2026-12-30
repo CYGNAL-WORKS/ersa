@@ -50,7 +50,7 @@ Names are `family.verb`. Fields listed are required unless marked optional.
 
 ### User
 
-- `user.message`: `text`, `origin` one of `human`, `peer_session`, `system`; `peer` (optional, for origin `peer_session`: `{ session_id, name }`, where `session_id` is the backend's address for the sending session, for Claude Code its messaging address, not an Ersa session id, and `name` the name the backend gives that session); `attachments` (optional: in the order sent, each `{ kind: image, media_type, data }` with base64 `data`, or `{ kind: file | folder, path }` with the path as the agent was given it, relative to the workspace; PROTO-CORE-API, Turns and attachments). Projected from a user message in the session record, or emitted by Core when it sends one; a message written during a turn is emitted when the backend takes it in, which can be part way through the running turn (PROTO-CLAUDE-CODE-STREAM-R63).
+- `user.message`: `text`, `origin` one of `human`, `peer_session`, `system`; `peer` (optional, for origin `peer_session`: `{ address, name, session_id (optional) }`, where `address` is the backend's address for the sending session, for Claude Code its messaging address, `name` the name the backend gives that session, and `session_id` Ersa's id for it, which Core adds when it knows it: R29); `attachments` (optional: in the order sent, each `{ kind: image, media_type, data }` with base64 `data`, or `{ kind: file | folder, path }` with the path as the agent was given it, relative to the workspace; PROTO-CORE-API, Turns and attachments). Projected from a user message in the session record, or emitted by Core when it sends one; a message written during a turn is emitted when the backend takes it in, which can be part way through the running turn (PROTO-CLAUDE-CODE-STREAM-R63).
 
 ### Assistant
 
@@ -96,7 +96,7 @@ Names are `family.verb`. Fields listed are required unless marked optional.
 - Every raw log line yields at least one event (possibly only `backend.passthrough`); no line is dropped.
 - A raw line may yield several events (a Claude Code `result` yields `turn.completed` and `usage.updated`).
 - Events never contain backend-specific field names outside `backend.passthrough.payload` and `permission.requested.suggestions[].payload`. Tool data is not backend protocol: `tool.requested.input`, `permission.requested.input`, and structured `tool.result.content` carry the tool's own arguments and output as the tool defines them.
-- Projection is a pure function of its input and the adapter version; running it again over the same session record and raw log yields the same events with the same `seq`.
+- Projection is a pure function of its input and the adapter version; running it again over the same session record and raw log yields the same events with the same `seq`. The sender's `session_id` (R29) is no part of it: Core adds it as it publishes, from which sessions are live then.
 
 ## Opening a session
 
@@ -153,6 +153,7 @@ Each adapter's crate projects every fixture of its own backend under `docs/brief
 - **PROTO-AGENT-EVENTS-R26**: A `tool.requested` that carries `target` shall carry `target_kind`, one of `path`, `command`, `search`, `address` or `task`, saying which the target is; one without `target` shall carry none.
 - **PROTO-AGENT-EVENTS-R27**: From when a start again of a session, by `session.resume` or by a send, keeps the session's view or projects a new one, until that start fails or the run it began ends, the session shall have that view, which no subscriber's coming or going closes or replaces, so that every event of the run is in it and the session's tile follows the run; a start that fails with no subscriber shall let the view go.
 - **PROTO-AGENT-EVENTS-R28**: A `tool.result` whose result carries images shall carry each of them in `images`, in the result's order, as `{ media_type, data }` with base64 `data`, and shall leave them out of `content`, which shall be an empty string when the result held only images.
+- **PROTO-AGENT-EVENTS-R29**: When Core publishes a `user.message` whose `peer.address` is the address a live session's adapter has reported for it, Core shall set `peer.session_id` to that session's id, whether the message came from the live stream or was read from a record, and shall leave it out otherwise.
 
 ## Out of scope
 

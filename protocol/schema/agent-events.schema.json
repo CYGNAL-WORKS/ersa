@@ -12,7 +12,7 @@
       "properties": {
         "v": {
           "description": "Event schema version. Bumped when any event's meaning or shape changes, including the lifecycle events Core emits itself.",
-          "const": 10
+          "const": 11
         },
         "session_id": { "type": "string", "minLength": 1 },
         "seq": {
@@ -176,10 +176,11 @@
         "peer": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["session_id", "name"],
+          "required": ["address", "name"],
           "properties": {
-            "session_id": { "type": "string" },
-            "name": { "type": "string" }
+            "address": { "type": "string", "description": "The backend's address for the sending session, opaque to a client." },
+            "name": { "type": "string", "description": "The name the backend gives the sending session." },
+            "session_id": { "type": "string", "description": "Ersa's id for the sending session, added by Core when it knows which of its sessions has that address." }
           }
         },
         "attachments": {

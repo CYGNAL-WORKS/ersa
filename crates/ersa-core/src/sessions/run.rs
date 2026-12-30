@@ -131,6 +131,7 @@ impl SessionManager {
             adapter: Arc::clone(&adapter),
             transport: Arc::clone(&transport),
             holds: self.holds.clone(),
+            addresses: Arc::clone(&self.addresses),
         }));
         tokio::spawn(run_session(SessionTask {
             store: self.store.clone(),
@@ -657,6 +658,9 @@ pub(super) struct Pipeline {
     pub(super) transport: Arc<dyn Transport>,
     /// Where a test holds the pipeline before it stores the backend's id.
     pub(super) holds: Holds,
+    /// Where the session's address goes, and which session sent it a message
+    /// comes from.
+    pub(super) addresses: Arc<Addresses>,
 }
 
 pub(super) async fn run_pipeline(pipeline: Pipeline) {
@@ -669,6 +673,7 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
         adapter,
         transport,
         holds,
+        addresses,
     } = pipeline;
     let mut last_tile = handle.state_and_tile().1;
     let mut lines_done = progress.borrow().lines;
@@ -710,6 +715,12 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
                     Fed::Fact { fact, ts } => events.extend(view.lifecycle(&fact, &ts)),
                 }
             }
+            // Noted before the batch is published, so a message this session
+            // sends finds it wherever it arrives.
+            if let Some(address) = view.messaging_address() {
+                addresses.note(address, &handle.id);
+            }
+            addresses.name_senders(&mut events);
             let announced = view.backend_session_id().map(String::from);
             let reported = settings::Reported {
                 model: view.reported_model().map(String::from),
@@ -830,4 +841,5 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
             holding: last_tile.waiting.is_some(),
         });
     }
+    addresses.forget(&handle.id);
 }

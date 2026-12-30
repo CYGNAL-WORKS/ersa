@@ -88,6 +88,35 @@
   line-height: var(--type-ui-small-leading);
 }
 
+/* It opens the session that sent the message (FLOW-CO-WORK-R04): a quiet control, as the thinking row's is, reading ink
+   under the pointer and pressed, with an ink edge for keyboard focus. */
+button.transcript-peer-from {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color var(--motion-quick) var(--motion-ease-out);
+}
+
+button.transcript-peer-from:hover:not([aria-disabled="true"]),
+button.transcript-peer-from:active:not([aria-disabled="true"]) {
+  color: var(--color-ink);
+}
+
+button.transcript-peer-from:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--line-hairline) var(--color-ink);
+}
+
+/* While Ersa can't reach Core it opens nothing: faded, as any unavailable control. */
+button.transcript-peer-from[aria-disabled="true"] {
+  color: var(--color-ink-faint);
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
 .transcript-peer-from .icon {
   flex: none;
   color: var(--color-ink-faint);

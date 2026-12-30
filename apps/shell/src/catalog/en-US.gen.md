@@ -756,6 +756,10 @@ Message from another session
 
 From another session
 
+### `transcript.peerOpenLabel`
+
+Open {name}
+
 ### `transcript.streamFailedLabel`
 
 Not receiving this session's events: {message}

@@ -78,8 +78,9 @@ fn examples() -> Vec<Event> {
             text: "Rename the module".into(),
             origin: MessageOrigin::PeerSession,
             peer: Some(Peer {
-                session_id: "s-2".into(),
+                address: "uds:planner".into(),
                 name: "planner".into(),
+                session_id: Some("s-2".into()),
             }),
             attachments: Vec::new(),
         }),

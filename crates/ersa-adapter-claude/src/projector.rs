@@ -134,6 +134,10 @@ pub struct ClaudeProjector {
     /// `set_permission_mode` and each `system/status` that carries one
     /// (PROTO-CLAUDE-CODE-STREAM-R40).
     permission_mode: Option<String>,
+    /// Where other sessions' messages reach this one, as a message it sends
+    /// names it: `uds:` and the latest `system/init`'s
+    /// `messaging_socket_path` (PROTO-CLAUDE-CODE-STREAM-R108).
+    messaging_address: Option<String>,
     /// Messages the host wrote while a turn ran (or while others already
     /// waited) that the CLI has not taken in yet, in the order written. The
     /// CLI echoes what it takes in (`--replay-user-messages`): every waiting
@@ -234,6 +238,10 @@ impl Projector for ClaudeProjector {
 
     fn reported_permission_mode(&self) -> Option<&str> {
         self.permission_mode.as_deref()
+    }
+
+    fn messaging_address(&self) -> Option<&str> {
+        self.messaging_address.as_deref()
     }
 
     fn waiting(&self) -> u32 {
@@ -371,6 +379,9 @@ impl ClaudeProjector {
         }
         if let Some(mode) = value["permissionMode"].as_str() {
             self.permission_mode = Some(mode.to_string());
+        }
+        if let Some(path) = value["messaging_socket_path"].as_str() {
+            self.messaging_address = Some(format!("uds:{path}"));
         }
         // The CLI repeats `init` at the start of every turn; only the first
         // announces the session (PROTO-CLAUDE-CODE-STREAM-R06).

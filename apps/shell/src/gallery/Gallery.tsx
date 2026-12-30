@@ -616,7 +616,7 @@ const longPath: Event[] = [
 ];
 // FLOW-CO-WORK-R02: messages from other sessions. One starts a turn beside the person's own; one a turn takes in after
 // a tool; one from a session with a long name; one from a session the backend doesn't name.
-const peer = (name: string) => ({ session_id: `uds:${name}`, name });
+const peer = (name: string, session_id?: string) => ({ address: `uds:${name}`, name, ...(session_id ? { session_id } : {}) });
 const fromPeers: Event[] = [
   { type: "user.message", origin: "human", text: "Ask the reviewer session to check the composer." },
   { type: "assistant.text", block_id: "m1/0", text: "Sent. I'll go on when it answers.", final: true },
