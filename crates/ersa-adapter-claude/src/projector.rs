@@ -37,7 +37,7 @@ use crate::{BACKEND, MAX_TESTED_VERSION};
 
 /// The version of this projection. Bump it whenever the events produced for
 /// some raw log would change, so Core re-projects cached sessions.
-pub const PROJECTOR_VERSION: u32 = 13;
+pub const PROJECTOR_VERSION: u32 = 14;
 
 /// How long the CLI has to answer `generate_session_title`: a model writes
 /// the name, so longer than other control requests (PROTO-CLAUDE-CODE-STREAM-R49).
@@ -476,6 +476,15 @@ impl ClaudeProjector {
         uuid: String,
         value: Value,
     ) -> Vec<Projected> {
+        // A subagent's report, which is no message: it opens no turn, and goes
+        // under the line's id, since the record holds it too
+        // (PROTO-CLAUDE-CODE-STREAM-R102).
+        if crate::peers::is_hand_back(value.get("origin")) {
+            return vec![Projected::of_message(
+                Some(uuid),
+                passthrough(line, value).event,
+            )];
+        }
         // A message another session sent: the CLI marks it an echo too, but
         // no host message is behind it. It belongs to the turn it starts, or
         // to the one that took it in after a tool (FLOW-CO-WORK-R02).
