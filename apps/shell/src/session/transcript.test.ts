@@ -126,6 +126,35 @@ describe("a permission request (replay 11-stream-permission-prompt-tool-stdio)",
   });
 });
 
+describe("a message the backend wrote", () => {
+  const image = { kind: "image" as const, media_type: "image/png", data: "iVBORw0KGgo=" };
+  const written = (seq: number): Envelope => envelope(seq, { type: "user.message", origin: "system", text: "<system-reminder>Be brief.</system-reminder>", attachments: [image, { kind: "file", path: "notes.md" }] });
+  const said = (seq: number, text: string): Envelope => envelope(seq, { type: "user.message", origin: "human", text });
+  const ran = (seq: number, id: string): Envelope => envelope(seq, { type: "tool.requested", tool_use_id: id, name: "Bash", input: { command: id } });
+  const thought = (seq: number, id: string): Envelope => envelope(seq, { type: "assistant.thinking", block_id: id, final: true });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R25
+  it("is no block, and leaves the blocks around it as they are without it", () => {
+    const between = play([said(0, "First"), written(1), said(2, "Second"), ran(3, "a"), written(4), ran(5, "b"), thought(6, "x"), written(7), thought(8, "y")]);
+    expect(between.items.map((i) => (i.kind === "user" ? i.text : i.key))).toEqual(["First", "Second", "tool:a", "tool:b", "thinking:x"]);
+    expect(between.lastSeq).toBe(8);
+  });
+
+  // verifies: FLOW-READ-TRANSCRIPT-R25
+  it("draws nothing, attachments included, so the page is as it was before it", () => {
+    const before = play([said(0, "First"), ran(1, "a")]);
+    expect(render(apply(before, written(2)))).toBe(render(before));
+  });
+
+  it("is only the backend's: the person's and another session's show", () => {
+    const shown = play([said(0, "Mine"), envelope(1, { type: "user.message", origin: "peer_session", peer: { session_id: "p1", name: "Docs" }, text: "Theirs" })]);
+    expect(shown.items).toEqual([
+      { kind: "user", key: "user:0", text: "Mine" },
+      { kind: "user", key: "user:1", text: "Theirs", origin: "peer_session", peer: "Docs" },
+    ]);
+  });
+});
+
 describe("applying events", () => {
   const replay = events("11-stream-permission-prompt-tool-stdio");
 

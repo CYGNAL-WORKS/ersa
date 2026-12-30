@@ -78,8 +78,8 @@ export function noteState(backend: Pick<BackendInfo, "signing_in">, local: SignI
 export function sessionNoteFailure(items: readonly Item[], cleared: number): number | undefined {
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i]!;
-    // A message of the person's after any such failure: the note has gone with it. One the backend or another
-    // session wrote is not theirs.
+    // A message of the person's after any such failure: the note has gone with it. One another session
+    // sent is not theirs.
     if (item.kind === "user" && item.origin === undefined) return undefined;
     if (item.kind === "problem" && item.signIn) return item.seq > cleared ? item.seq : undefined;
   }
