@@ -245,78 +245,103 @@ fn record_messages_project_to_the_same_events_as_the_stream_messages() {
             // a message the CLI wrote itself mid-session (the interrupt
             // marker, a compaction's summary, a control's local-command
             // output) is a passthrough on the stream, which carries no user
-            // message of Ersa's (R43), and a `system` user message from the
-            // record. Which one live should show is open (inbox, #311).
-            const LIVE_DIFFERS: [(&str, &str); 14] = [
+            // message of Ersa's (R43). From the record the marker is an
+            // interrupted turn's end, which live comes from `result` (R105),
+            // the output is the agent's words (R104), and the summary a
+            // `system` user message.
+            const LIVE_DIFFERS: [(&str, &str, &str); 14] = [
                 (
                     "2.1.316/24-interrupt-with-waiting",
                     "81ed5a84-2659-408a-8579-9fd3bd5e552a",
+                    "turn.completed",
                 ),
                 (
                     "2.1.316/25-controls-between-turns",
                     "2133cd80-e536-4965-bd30-0bd1c6878d9c",
+                    "assistant.text",
                 ),
                 (
                     "2.1.316/26-controls-during-turn",
                     "aee13dda-0ccd-4b0d-b552-fee7e98444b8",
+                    "assistant.text",
                 ),
                 (
                     "2.1.316/27-compact-between-turns",
                     "edd25fc7-164c-4bdb-9cd7-c6dad3bc6290",
+                    "user.message",
                 ),
                 (
                     "2.1.316/27-compact-between-turns",
                     "4a38e294-a743-40c9-88f3-5bb34f74eaae",
+                    "assistant.text",
                 ),
                 (
                     "2.1.316/44-context-usage",
                     "d6ad44a0-b4d7-40d9-80fe-03e6b14a3198",
+                    "user.message",
                 ),
                 (
                     "2.1.316/46-context-usage-during-compact",
                     "b71e802e-b469-49f4-b181-a80e628d5f34",
+                    "user.message",
                 ),
                 // The interrupt marker after an MCP call stopped mid-wait.
                 (
                     "2.1.330/11-mcp-slow-call",
                     "2223baa4-6125-4c90-9f3c-dd4b8fc062be",
+                    "turn.completed",
                 ),
                 // 2.1.330's interrupt markers: between two tool results,
                 // during text, and with a message waiting.
                 (
                     "2.1.330/16-parallel-tools-interrupt-between-results",
                     "9b19ac5d-2bdb-4c95-91f1-4f2fd2f97c16",
+                    "turn.completed",
                 ),
                 (
                     "2.1.330/22-interrupt-during-text",
                     "a3a04afe-e623-44ab-b9a4-fba147536d0b",
+                    "turn.completed",
                 ),
                 (
                     "2.1.330/36-interrupt-with-waiting",
                     "b09dfca3-4ebe-4ab0-8fef-1e3fcaf7c2ee",
+                    "turn.completed",
                 ),
                 // 2.1.330's compaction summaries. Unlike 2.1.316, 2.1.330
                 // writes no local-command exchange for `set_model`.
                 (
                     "2.1.330/39-compact-between-turns",
                     "a8d72a2a-975b-4c99-8ba2-ea5cfbf7e01b",
+                    "user.message",
                 ),
                 (
                     "2.1.330/54-context-usage",
                     "52b5e76c-1964-4cec-a5ea-726985bb8170",
+                    "user.message",
                 ),
                 (
                     "2.1.330/56-context-usage-during-compact",
                     "19eea70a-6e91-4972-b3a7-eeb42bb7acb1",
+                    "user.message",
                 ),
             ];
-            if LIVE_DIFFERS.contains(&(stream.name.as_str(), uuid.as_str())) {
+            if let Some((_, _, expected)) = LIVE_DIFFERS
+                .iter()
+                .find(|(name, id, _)| *name == stream.name && *id == uuid)
+            {
+                let as_known = match (events.as_slice(), recorded.as_slice()) {
+                    ([Event::BackendPassthrough(live)], [from_record]) => {
+                        let nobodys = !matches!(
+                            from_record,
+                            Event::UserMessage(m) if m.origin != MessageOrigin::System
+                        );
+                        live.kind == "user" && from_record.type_name() == *expected && nobodys
+                    }
+                    _ => false,
+                };
                 assert!(
-                    matches!(
-                        (events.as_slice(), recorded.as_slice()),
-                        ([Event::BackendPassthrough(live)], [Event::UserMessage(from_record)])
-                            if live.kind == "user" && from_record.origin == MessageOrigin::System
-                    ),
+                    as_known,
                     "{}: {uuid}: no longer the known divergence; drop it from the list",
                     stream.name
                 );
@@ -777,9 +802,9 @@ fn prompts_are_user_messages_and_what_the_cli_wrote_is_system() {
         json!({"type": "user", "uuid": "u2", "isMeta": true,
             "message": {"role": "user", "content": "<local-command-caveat>Caveat</local-command-caveat>"}}),
         json!({"type": "user", "uuid": "u3",
-            "message": {"role": "user", "content": "<command-name>/rename</command-name>"}}),
-        json!({"type": "user", "uuid": "u4",
-            "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}}),
+            "message": {"role": "user", "content": "<bash-input>ls</bash-input>"}}),
+        json!({"type": "user", "uuid": "u4", "isCompactSummary": true,
+            "message": {"role": "user", "content": [{"type": "text", "text": "Before this"}]}}),
         json!({"type": "user", "uuid": "u5", "origin": {"kind": "task-notification"},
             "message": {"role": "user", "content": "A task finished"}}),
         json!({"type": "custom-title", "customTitle": "T", "sessionId": "s"}),
@@ -2246,4 +2271,232 @@ fn an_image_a_tool_returned_is_read_back_from_the_record_in_images() {
     assert_eq!(mcp[0].tool_use_id, "toolu_013FkCpMZWvNz37bfZFzqduz");
     assert_eq!(mcp[0].images, vec![picture]);
     assert_eq!(mcp[0].content, ToolResultContent::Text(String::new()));
+}
+
+/// The one event of a `user` entry of these words, with these fields beside
+/// its message.
+fn entry_event(content: Value, more: Value) -> Event {
+    let mut entry = json!({"type": "user", "uuid": "u1", "parentUuid": null, "isSidechain": false,
+        "message": {"role": "user", "content": content}});
+    entry
+        .as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let mut events = events_of(&[entry]);
+    assert_eq!(events.len(), 1, "{content}: {events:?}");
+    events.remove(0)
+}
+
+fn human(text: &str) -> Event {
+    message_from(MessageOrigin::Human, text)
+}
+
+fn message_from(origin: MessageOrigin, text: &str) -> Event {
+    Event::UserMessage(UserMessage {
+        text: text.into(),
+        origin,
+        peer: None,
+        attachments: Vec::new(),
+    })
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R103
+#[test]
+fn a_slash_command_is_the_persons_message_as_they_typed_it() {
+    for (written, typed) in [
+        // As 2.1.330/17-local-command writes it.
+        (
+            "<command-name>/rename</command-name>\n            <command-message>rename</command-message>\n            <command-args>Probe session</command-args>",
+            "/rename Probe session",
+        ),
+        (
+            "<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>",
+            "/compact",
+        ),
+        ("<command-name>/cost</command-name>", "/cost"),
+        (
+            "<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>  a <b> c\n</command-args>\n",
+            "/review a <b> c",
+        ),
+    ] {
+        assert_eq!(entry_event(written.into(), json!({})), human(typed));
+        let block = json!([{"type": "text", "text": written}]);
+        assert_eq!(entry_event(block, json!({})), human(typed));
+    }
+    // Anything else beside the elements, or no name, is no command.
+    for written in [
+        "<command-name>/rename</command-name> and more",
+        "<command-name>/rename</command-name><other>x</other>",
+        "<command-message>rename</command-message>",
+        "<command-name>/rename",
+    ] {
+        assert_eq!(
+            entry_event(written.into(), json!({})),
+            message_from(MessageOrigin::System, written)
+        );
+    }
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R104
+#[test]
+fn a_local_commands_output_in_a_user_entry_reads_as_its_system_entry_does() {
+    let (out, err) = (
+        "<local-command-stdout>  Compacted </local-command-stdout>",
+        "<local-command-stderr>No such model</local-command-stderr>",
+    );
+    for content in [
+        out.to_string(),
+        err.to_string(),
+        format!("{out}\n  {err}\n"),
+        format!("{err}{out}"),
+    ] {
+        let as_user = project_record(&record(&[prompt("u1", None, &content)]));
+        let as_system = project_record(&record(&[local_command("u1", None, content.into())]));
+        assert_eq!(as_user, as_system);
+        assert!(!as_user.is_empty());
+        for (index, event) in as_user.iter().enumerate() {
+            assert!(
+                matches!(&event.event, Event::AssistantText(t) if t.is_final && t.block_id == format!("u1/{index}")),
+                "{event:?}"
+            );
+        }
+    }
+    assert_eq!(
+        blocks(&events_of(&[prompt("u1", None, &format!("{err}{out}"))])),
+        [("u1/0", "No such model"), ("u1/1", "  Compacted ")]
+    );
+    // With anything beside it, it is still the CLI's, and shows nothing.
+    let more = format!("{out} and more");
+    assert_eq!(
+        entry_event(more.as_str().into(), json!({})),
+        message_from(MessageOrigin::System, &more)
+    );
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R105
+#[test]
+fn an_interrupt_marker_is_the_end_of_an_interrupted_turn() {
+    let ended = Event::TurnCompleted(TurnCompleted {
+        turn: None,
+        outcome: TurnOutcome::Interrupted,
+        duration_ms: None,
+        is_error: true,
+        final_text: None,
+    });
+    for marker in [
+        "[Request interrupted by user]",
+        "[Request interrupted by user for tool use]",
+    ] {
+        assert_eq!(entry_event(marker.into(), json!({})), ended);
+        let block = json!([{"type": "text", "text": marker}]);
+        assert_eq!(entry_event(block, json!({})), ended);
+    }
+    // Neither field is written at all, as a record keeps neither.
+    assert_eq!(
+        serde_json::to_value(&ended).unwrap(),
+        json!({"type": "turn.completed", "outcome": "interrupted", "is_error": true})
+    );
+    let quoted = "[Request interrupted by user] is what it said";
+    assert_eq!(
+        entry_event(quoted.into(), json!({})),
+        message_from(MessageOrigin::System, quoted)
+    );
+}
+
+/// A background task's report as the CLI writes it into a record
+/// (2.1.330/60-tool-agent-background), its words naming tags of their own.
+fn task_report(call: Option<&str>, status: &str) -> String {
+    let call = call.map_or(String::new(), |id| {
+        format!("<tool-use-id>{id}</tool-use-id>\n")
+    });
+    format!(
+        "<task-notification>\n<task-id>t1</task-id>\n{call}<output-file>C:/t1.output</output-file>\n\
+         <status>{status}</status>\n<summary>Agent \"Count files\" finished</summary>\n\
+         <result>It says <status>failed</status> and <tool-use-id>other</tool-use-id>.</result>\n\
+         </task-notification>"
+    )
+}
+
+fn task_ended(call: Option<&str>, status: TaskStatus) -> Event {
+    Event::TaskEnded(TaskEnded {
+        tool_use_id: call.map(String::from),
+        status,
+    })
+}
+
+fn from_origin(kind: &str) -> Value {
+    json!({"origin": {"kind": kind, "producer": "session-task"}})
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R106
+#[test]
+fn a_background_tasks_report_is_its_end_and_no_message() {
+    for (call, word, status) in [
+        (Some("toolu_1"), "completed", TaskStatus::Completed),
+        (Some("toolu_1"), "failed", TaskStatus::Failed),
+        (Some("toolu_1"), "killed", TaskStatus::Stopped),
+        (None, "completed", TaskStatus::Completed),
+    ] {
+        assert_eq!(
+            entry_event(
+                task_report(call, word).into(),
+                from_origin("task-notification")
+            ),
+            task_ended(call, status)
+        );
+    }
+    // The element without the origin, and the origin without the element.
+    let report = task_report(Some("toolu_1"), "completed");
+    assert_eq!(
+        entry_event(report.as_str().into(), json!({})),
+        message_from(MessageOrigin::System, &report)
+    );
+    assert_eq!(
+        entry_event("A task finished".into(), from_origin("task-notification")),
+        message_from(MessageOrigin::System, "A task finished")
+    );
+}
+
+// The shape a real record of CLI 2.1.358 has when a task ends while a turn
+// runs (fixture note task-notice-mid-turn-2026-12-30.txt).
+// verifies: PROTO-CLAUDE-CODE-STREAM-R107
+#[test]
+fn what_the_cli_hands_a_running_turn_is_no_message_of_the_persons() {
+    let taken_in = |origin: Option<&str>, words: &str| {
+        let mut attachment =
+            json!({"type": "queued_command", "source_uuid": "c1", "prompt": words});
+        if let Some(kind) = origin {
+            attachment["origin"] = json!({"kind": kind});
+        }
+        let read = project_record(&record(&[
+            prompt("u1", None, "Hello"),
+            reply("a1", "u1", "m1", "Working"),
+            json!({"type": "attachment", "uuid": "q1", "parentUuid": "a1", "isSidechain": false,
+                "attachment": attachment}),
+            json!({"type": "queue-operation", "operation": "remove", "reason": "absorbed_mid_turn",
+                "content": words, "commandUuid": "c1"}),
+            reply("a2", "q1", "m2", "Done"),
+        ]));
+        assert_eq!(read.len(), 4, "{read:?}");
+        assert_eq!(read[2].message_id.as_deref(), Some("c1"));
+        read[2].event.clone()
+    };
+    let report = task_report(Some("toolu_1"), "completed");
+    assert_eq!(
+        taken_in(Some("task-notification"), &report),
+        task_ended(Some("toolu_1"), TaskStatus::Completed)
+    );
+    for (origin, words) in [
+        ("task-notification", "A task finished"),
+        ("hook", "Checked"),
+    ] {
+        assert_eq!(
+            taken_in(Some(origin), words),
+            message_from(MessageOrigin::System, words)
+        );
+    }
+    // The person's own stays theirs, with or without its origin named.
+    for origin in [None, Some("human")] {
+        assert_eq!(taken_in(origin, "And the docs"), human("And the docs"));
+    }
 }

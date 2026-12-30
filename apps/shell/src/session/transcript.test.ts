@@ -126,6 +126,25 @@ describe("a permission request (replay 11-stream-permission-prompt-tool-stdio)",
   });
 });
 
+describe("what a session's record says ended", () => {
+  // verifies: FLOW-READ-TRANSCRIPT-R16
+  it("shows an interrupted turn as a live one shows, and the call it left as stopped", () => {
+    const events: Event[] = [
+      { type: "user.message", origin: "human", text: "Run it" },
+      { type: "tool.requested", tool_use_id: "a", name: "Bash", input: {} },
+    ];
+    const read = play([...events, { type: "turn.completed", outcome: "interrupted", is_error: true } as Event].map((e, seq) => envelope(seq, e)));
+    const live = play([...events, { type: "turn.completed", turn: 1, outcome: "interrupted", duration_ms: 5, is_error: true } as Event].map((e, seq) => envelope(seq, e)));
+    expect(read.items).toEqual(live.items);
+    expect(read.items.map((i) => (i.kind === "notice" ? i.message : i.kind === "tool" ? i.stopped : i.kind))).toEqual(["user", true, t("transcript.turn.interruptedNote")]);
+  });
+
+  it("shows nothing for a background task yet, rather than an event it doesn't know", () => {
+    const shown = play([envelope(0, { type: "task.ended", tool_use_id: "a", status: "completed" })]);
+    expect([shown.items, shown.lastSeq]).toEqual([[], 0]);
+  });
+});
+
 describe("a message the backend wrote", () => {
   const image = { kind: "image" as const, media_type: "image/png", data: "iVBORw0KGgo=" };
   const written = (seq: number): Envelope => envelope(seq, { type: "user.message", origin: "system", text: "<system-reminder>Be brief.</system-reminder>", attachments: [image, { kind: "file", path: "notes.md" }] });

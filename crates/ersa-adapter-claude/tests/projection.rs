@@ -322,9 +322,9 @@ fn result_projects_to_one_turn_completed_and_one_usage_update() {
         from_result,
         [
             &Event::TurnCompleted(TurnCompleted {
-                turn: 1,
+                turn: Some(1),
                 outcome: TurnOutcome::Success,
-                duration_ms: 10358,
+                duration_ms: Some(10358),
                 is_error: false,
                 final_text: Some(
                     "The command succeeded. It exited cleanly with no output, and `probe.txt` now \
@@ -756,7 +756,9 @@ fn summary(events: &[Event]) -> Vec<String> {
         .iter()
         .map(|e| match e {
             Event::TurnStarted(t) => format!("turn.started {} {:?}", t.turn, t.trigger),
-            Event::TurnCompleted(t) => format!("turn.completed {} {:?}", t.turn, t.outcome),
+            Event::TurnCompleted(t) => {
+                format!("turn.completed {} {:?}", t.turn.unwrap(), t.outcome)
+            }
             Event::SessionState(s) => format!("session.state {:?}", s.state),
             Event::AssistantText(t) => {
                 format!("assistant.text {} {:?} {}", t.block_id, t.text, t.is_final)
@@ -813,7 +815,7 @@ fn a_result_whose_shape_drifted_still_closes_the_turn() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(completed.duration_ms, 1200);
+    assert_eq!(completed.duration_ms, Some(1200));
     assert_eq!(completed.final_text, None);
     assert!(
         events
@@ -1790,7 +1792,7 @@ fn turns_and_messages(lines: &[ersa_adapter::RawLine]) -> Vec<(u64, String)> {
         .filter_map(|(at, projected)| {
             let what = match projected.event {
                 Event::TurnStarted(t) => format!("turn.started {}", t.turn),
-                Event::TurnCompleted(t) => format!("turn.completed {}", t.turn),
+                Event::TurnCompleted(t) => format!("turn.completed {}", t.turn.unwrap()),
                 Event::SessionState(s) => format!("session.state {:?}", s.state),
                 Event::UserMessage(m) => format!("user.message {}", m.text),
                 _ => return None,
@@ -2488,4 +2490,106 @@ fn a_results_images_keep_their_order_and_its_other_blocks_stay_content() {
             {"type": "image", "source": {"type": "url", "url": "https://example.com/c.png"}}
         ]))
     );
+}
+
+/// The `task.ended` events of a log, and how many passthroughs of each kind it
+/// gives.
+fn task_events(lines: &[ersa_adapter::RawLine]) -> (Vec<TaskEnded>, Vec<String>) {
+    let mut ended = Vec::new();
+    let mut passed = Vec::new();
+    for event in events(lines) {
+        match event {
+            Event::TaskEnded(task) => ended.push(task),
+            Event::BackendPassthrough(p) => passed.push(p.kind),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    (ended, passed)
+}
+
+// Only a background task's notification is a task's end: the CLI sends one for
+// a foreground call too, whose own result says it ended (2.1.330/48).
+// verifies: PROTO-CLAUDE-CODE-STREAM-R106
+#[test]
+fn a_background_tasks_notification_is_its_end_and_a_foreground_calls_is_not() {
+    let line = |v: Value| v.to_string();
+    let started = |task: &str, background: Value| {
+        line(
+            json!({"type": "system", "subtype": "task_started", "task_id": task,
+            "tool_use_id": format!("toolu_{task}"), "is_backgrounded": background}),
+        )
+    };
+    let notified = |task: &str, status: &str| {
+        line(
+            json!({"type": "system", "subtype": "task_notification", "task_id": task,
+            "tool_use_id": format!("toolu_{task}"), "status": status, "summary": "Done"}),
+        )
+    };
+    let lines = [
+        started("back", true.into()),
+        started("front", false.into()),
+        started("unsaid", Value::Null),
+        notified("front", "completed"),
+        notified("unsaid", "completed"),
+        notified("never-started", "completed"),
+        notified("back", "completed"),
+        notified("back", "failed"),
+        notified("back", "killed"),
+        // One that names no call.
+        line(json!({"type": "system", "subtype": "task_notification",
+            "task_id": "back", "status": "completed"})),
+    ];
+    let lines: Vec<_> = lines.iter().map(|l| (Backend, l.as_str())).collect();
+    let (ended, passed) = task_events(&log(&lines));
+    let end = |tool_use_id: Option<&str>, status| TaskEnded {
+        tool_use_id: tool_use_id.map(String::from),
+        status,
+    };
+    assert_eq!(
+        ended,
+        [
+            end(Some("toolu_back"), TaskStatus::Completed),
+            end(Some("toolu_back"), TaskStatus::Failed),
+            end(Some("toolu_back"), TaskStatus::Stopped),
+            end(None, TaskStatus::Completed),
+        ]
+    );
+    assert_eq!(
+        passed,
+        [["system/task_started"; 3], ["system/task_notification"; 3]].concat()
+    );
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R106
+#[test]
+fn the_recorded_background_tasks_end_once_and_the_foreground_ones_never() {
+    let ends = |name: &str| -> Vec<TaskEnded> {
+        events(&fixture(name).raw_log())
+            .into_iter()
+            .filter_map(|e| match e {
+                Event::TaskEnded(task) => Some(task),
+                _ => None,
+            })
+            .collect()
+    };
+    for (name, call) in [
+        (
+            "2.1.330/60-tool-agent-background",
+            "toolu_012aSzaetzJPRfamF7H4L4e5",
+        ),
+        (
+            "2.1.330/61-tool-agent-handback",
+            "toolu_01MQBKTMDcKuRiPY5Vum38Mq",
+        ),
+    ] {
+        assert_eq!(
+            ends(name),
+            [TaskEnded {
+                tool_use_id: Some(call.into()),
+                status: TaskStatus::Completed,
+            }],
+            "{name}"
+        );
+    }
+    assert_eq!(ends("2.1.330/48-tool-agent"), []);
 }

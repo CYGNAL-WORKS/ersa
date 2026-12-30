@@ -10,6 +10,7 @@ export type Event =
   | SessionNotice
   | TurnStarted
   | TurnCompleted
+  | TaskEnded
   | UserMessage
   | AssistantText
   | AssistantThinking
@@ -33,7 +34,7 @@ export interface Envelope {
   /**
    * Event schema version. Bumped when any event's meaning or shape changes, including the lifecycle events Core emits itself.
    */
-  v: 9;
+  v: 10;
   session_id: string;
   /**
    * Gap-free and increasing within a session; assigned by Core.
@@ -95,13 +96,27 @@ export interface TurnStarted {
   turn: TurnIndex;
   trigger: "user" | "resume" | "system";
 }
+/**
+ * A turn's end. Read from a session record's mark of an interrupted turn, it carries no turn and no duration_ms, since a record keeps neither.
+ */
 export interface TurnCompleted {
   type: "turn.completed";
-  turn: TurnIndex;
+  turn?: TurnIndex;
   outcome: "success" | "error" | "interrupted" | "max_turns";
-  duration_ms: number;
+  duration_ms?: number;
   is_error: boolean;
   final_text?: string;
+}
+/**
+ * A background task the agent started has ended and reported to the session.
+ */
+export interface TaskEnded {
+  type: "task.ended";
+  /**
+   * The call that started the task.
+   */
+  tool_use_id?: string;
+  status: "completed" | "failed" | "stopped";
 }
 export interface UserMessage {
   type: "user.message";

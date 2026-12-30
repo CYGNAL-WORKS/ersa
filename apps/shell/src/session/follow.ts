@@ -402,11 +402,14 @@ export function follow(client: CoreClient, id: string, update: (view: SessionVie
         const stream = v.stream.state === "failed" && v.stream.gap ? { state: "live" as const } : v.stream;
         // The turn the send started has shown: the transcript says whether it still works.
         const type = envelope.event?.type;
-        const turned = type === "turn.started" || type === "turn.completed" || type === "session.ended";
+        // One with no `turn` is read from the session's record, where a turn before this window's was interrupted: no
+        // turn a send started or a stop was chosen for ends with it.
+        const turnEnded = envelope.event?.type === "turn.completed" && envelope.event.turn !== undefined;
+        const turned = type === "turn.started" || turnEnded || type === "session.ended";
         if (turned) turnSeen = true;
         // The backend took in what waited (one user.message may carry several), or the session ended: every message
         // sent before this event no longer waits. Events replayed from before a send keep it.
-        const ended = type === "turn.completed" || type === "session.ended";
+        const ended = turnEnded || type === "session.ended";
         const taken = type === "user.message" || type === "session.ended";
         const waiting = taken ? v.waitingHere?.filter((w) => w.after >= envelope.seq) : v.waitingHere;
         return {

@@ -44,7 +44,10 @@ use serde_json::{Map, Value};
 /// 8: `usage.updated.rate_limit` carries the backend's usage `windows`.
 ///
 /// 9: `tool.result` carries the result's `images`, taken out of its `content`.
-pub const PROJECTION_VERSION: u32 = 9;
+///
+/// 10: `task.ended`; `turn.completed` read from a session record carries no
+/// `turn` and no `duration_ms`.
+pub const PROJECTION_VERSION: u32 = 10;
 
 /// One event as Core streams it: a typed payload plus where it came from.
 ///
@@ -120,6 +123,9 @@ pub enum Event {
     #[serde(rename = "turn.completed")]
     TurnCompleted(TurnCompleted),
 
+    #[serde(rename = "task.ended")]
+    TaskEnded(TaskEnded),
+
     #[serde(rename = "user.message")]
     UserMessage(UserMessage),
 
@@ -167,6 +173,7 @@ impl Event {
             Event::SessionNotice(_) => "session.notice",
             Event::TurnStarted(_) => "turn.started",
             Event::TurnCompleted(_) => "turn.completed",
+            Event::TaskEnded(_) => "task.ended",
             Event::UserMessage(_) => "user.message",
             Event::AssistantText(_) => "assistant.text",
             Event::AssistantThinking(_) => "assistant.thinking",
@@ -296,9 +303,13 @@ pub enum TurnTrigger {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnCompleted {
-    pub turn: u32,
+    /// Absent, as is `duration_ms`, when the end is read from a session
+    /// record's mark of an interrupted turn: a record keeps neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u32>,
     pub outcome: TurnOutcome,
-    pub duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
     pub is_error: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub final_text: Option<String>,
@@ -311,6 +322,27 @@ pub enum TurnOutcome {
     Error,
     Interrupted,
     MaxTurns,
+}
+
+// ---------------------------------------------------------------------------
+// Task
+
+/// A background task the agent started has ended and reported to the session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskEnded {
+    /// The call that started the task, when the backend names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_use_id: Option<String>,
+    pub status: TaskStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Completed,
+    Failed,
+    Stopped,
 }
 
 // ---------------------------------------------------------------------------

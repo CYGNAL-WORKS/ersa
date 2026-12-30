@@ -5,7 +5,8 @@
 //! stream does and yields the same events (PROTO-CLAUDE-CODE-STREAM-R15). What
 //! only the live stream carries (text as it arrives, permission prompts, turn
 //! ends, cost, rate limits) is not in the record, so neither are the events it
-//! yields: the record has no turns, only messages.
+//! yields: the record has no turns, only messages, and the mark the CLI leaves
+//! where a request was interrupted, which ends a turn it doesn't number (R105).
 //!
 //! The record is not a flat transcript. Each entry names its predecessor in
 //! `parentUuid`, and rewinding or editing a prompt in the terminal starts a new
@@ -21,17 +22,18 @@ use std::io::{self, BufRead, Read, Seek, SeekFrom};
 
 use ersa_adapter::ConversationEnd;
 use ersa_protocol::events::{
-    AssistantText, BackendPassthrough, ErrorCode, ErrorEvent, Event, MessageOrigin, UserMessage,
+    AssistantText, BackendPassthrough, ErrorCode, ErrorEvent, Event, MessageOrigin, TurnCompleted,
+    TurnOutcome, UserMessage,
 };
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::BACKEND;
 use crate::projector::{
     SYNTHETIC_MODEL, kind_of, names_cached_images, reply_events, tool_result_events,
     user_message_of,
 };
 use crate::wire::{LocalCommandOutput, MessageContent, RecordEntry, RecordUser, queued_command};
+use crate::{BACKEND, markup};
 
 /// The longest record line read as an entry: as long as the longest line
 /// Core reads from a backend (its transport's line limit), well above a
@@ -724,7 +726,7 @@ impl RecordProjector {
                 // Subagents' entries are not on the conversation's chain.
                 None,
             ),
-            RecordEntry::User(user) => user_events(user),
+            RecordEntry::User(user) => user_events(user, id.as_deref().unwrap_or_default()),
             // A local command's output, projected as the stream projects the
             // synthetic message it carried (PROTO-CLAUDE-CODE-STREAM-R23).
             // That message's own id is not in the record, so each block is
@@ -742,18 +744,7 @@ impl RecordProjector {
                     ];
                 }
                 LocalCommandOutput::Output(texts) => {
-                    let id = id.clone().unwrap_or_default();
-                    texts
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, text)| {
-                            Event::AssistantText(AssistantText {
-                                block_id: format!("{id}/{index}"),
-                                text: text.to_string(),
-                                is_final: true,
-                            })
-                        })
-                        .collect()
+                    output_events(texts, id.as_deref().unwrap_or_default())
                 }
             },
             // A message a turn took in part way has no prompt entry of its
@@ -785,13 +776,24 @@ impl RecordProjector {
                     }];
                 }
                 let text = || user_message_of(&blocks).map(|m| m.text).unwrap_or_default();
-                return crate::peers::peer_message(origin.as_ref(), text)
-                    .or_else(|| user_message_of(&blocks))
-                    .map(|message| RecordEvent {
+                let event = match crate::peers::peer_message(origin.as_ref(), text) {
+                    Some(message) => Some(Event::UserMessage(message)),
+                    None => user_message_of(&blocks).map(|message| {
+                        // One the CLI wrote, such as a background task's
+                        // report, is no person's (R107).
+                        if has_cli_origin(origin.as_ref()) {
+                            cli_message(message, origin.as_ref())
+                        } else {
+                            Event::UserMessage(message)
+                        }
+                    }),
+                };
+                return event
+                    .map(|event| RecordEvent {
                         message_id: Some(echo_id.to_string()),
                         ts,
                         backend_version: version,
-                        event: Event::UserMessage(message),
+                        event,
                     })
                     .into_iter()
                     .collect();
@@ -837,10 +839,12 @@ impl RecordProjector {
     }
 }
 
-/// A `user` entry: tool results, as on the stream, or a prompt. Prompts are not
-/// on the stream (Ersa sends them, and does not ask for them back), so the
-/// record is where they come from.
-fn user_events(user: RecordUser) -> Vec<Event> {
+/// A `user` entry: tool results, as on the stream, a prompt, or something the
+/// CLI wrote in its own markup, which shows as what it is rather than as a
+/// message (PROTO-CLAUDE-CODE-STREAM-R103 to R106). Prompts are not on the
+/// stream (Ersa sends them, and does not ask for them back), so the record is
+/// where they come from. `id` is the entry's `uuid`.
+fn user_events(user: RecordUser, id: &str) -> Vec<Event> {
     // The CLI's note of where it cached an attached image is not a message:
     // no events, so the entry passes through (fixture 2.1.316/07).
     if user.is_meta == Some(true) && names_cached_images(&user.message.content) {
@@ -857,6 +861,7 @@ fn user_events(user: RecordUser) -> Vec<Event> {
         return vec![Event::UserMessage(message)];
     }
     let from_cli = user.is_from_cli();
+    let origin = user.extra.get("origin").cloned();
     let content = user.message.content;
     let results = tool_result_events(content.clone());
     if !results.is_empty() {
@@ -874,17 +879,76 @@ fn user_events(user: RecordUser) -> Vec<Event> {
         // Images the adapter cannot read leave a prompt with nothing to show,
         // but it was still a turn: it stays in the transcript, empty.
         (None, true) if !has_image => Vec::new(),
-        (text, _) => vec![Event::UserMessage(UserMessage {
-            text: text.unwrap_or_default(),
-            origin: if from_cli {
-                MessageOrigin::System
-            } else {
-                MessageOrigin::Human
-            },
-            peer: None,
-            attachments,
-        })],
+        (text, _) => {
+            let mut message = UserMessage {
+                text: text.unwrap_or_default(),
+                origin: MessageOrigin::Human,
+                peer: None,
+                attachments,
+            };
+            if !from_cli {
+                return vec![Event::UserMessage(message)];
+            }
+            // A command is what the person typed, so it shows as theirs.
+            if let Some(typed) = markup::command_typed(&message.text) {
+                message.text = typed;
+                return vec![Event::UserMessage(message)];
+            }
+            if let Some(texts) = markup::command_output(&message.text) {
+                return output_events(texts, id);
+            }
+            if markup::marks_an_interrupt(&message.text) {
+                return vec![Event::TurnCompleted(TurnCompleted {
+                    turn: None,
+                    outcome: TurnOutcome::Interrupted,
+                    duration_ms: None,
+                    is_error: true,
+                    final_text: None,
+                })];
+            }
+            vec![cli_message(message, origin.as_ref())]
+        }
     }
+}
+
+/// A local command's output as the agent's words, one block for each output
+/// tag, numbered under its entry's `uuid`.
+fn output_events(texts: Vec<&str>, id: &str) -> Vec<Event> {
+    texts
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| {
+            Event::AssistantText(AssistantText {
+                block_id: format!("{id}/{index}"),
+                text: text.to_string(),
+                is_final: true,
+            })
+        })
+        .collect()
+}
+
+/// Whether an `origin` says the CLI wrote the message: any kind but a person's
+/// and another session's.
+fn has_cli_origin(origin: Option<&Value>) -> bool {
+    kind_of_origin(origin).is_some_and(|kind| !matches!(kind, "human" | "peer"))
+}
+
+fn kind_of_origin(origin: Option<&Value>) -> Option<&str> {
+    origin?.get("kind")?.as_str()
+}
+
+/// A message the CLI wrote: the end of a background task when it reports one
+/// (PROTO-CLAUDE-CODE-STREAM-R106), else a message that is nobody's.
+fn cli_message(message: UserMessage, origin: Option<&Value>) -> Event {
+    if kind_of_origin(origin) == Some("task-notification")
+        && let Some(ended) = markup::task_report(&message.text)
+    {
+        return Event::TaskEnded(ended);
+    }
+    Event::UserMessage(UserMessage {
+        origin: MessageOrigin::System,
+        ..message
+    })
 }
 
 /// The words of a message's content, without its attachments.

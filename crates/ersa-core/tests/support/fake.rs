@@ -1753,13 +1753,13 @@ impl Projector for FakeProjector {
             (Direction::Backend, Some(ended @ ("interrupted" | "completed"))) => {
                 let interrupted = ended == "interrupted";
                 vec![Event::TurnCompleted(TurnCompleted {
-                    turn: self.turn,
+                    turn: Some(self.turn),
                     outcome: if interrupted {
                         TurnOutcome::Interrupted
                     } else {
                         TurnOutcome::Success
                     },
-                    duration_ms: 0,
+                    duration_ms: Some(0),
                     is_error: interrupted,
                     final_text: None,
                 })]

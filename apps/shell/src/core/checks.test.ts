@@ -31,6 +31,12 @@ describe("events from Core", () => {
     expect(shown.lastSeq).toBe(3);
   });
 
+  it("have a background task's end read as one only when it says how the task ended", () => {
+    expect(eventProblem(envelope(0, { type: "task.ended", tool_use_id: "a", status: "failed" }))).toBeUndefined();
+    expect(eventProblem(envelope(0, { type: "task.ended", tool_use_id: "a" }))).toBe("task.ended has an unreadable status");
+    expect(eventProblem(envelope(0, { type: "task.ended", tool_use_id: 1, status: "failed" }))).toBe("task.ended has an unreadable tool_use_id");
+  });
+
   it("without a whole-number seq are not applied at all", () => {
     expect(apply(emptyTranscript, { seq: "0" } as unknown as Envelope)).toBe(emptyTranscript);
     expect(apply(emptyTranscript, null as unknown as Envelope)).toBe(emptyTranscript);

@@ -25,6 +25,7 @@ use ersa_protocol::events::{
 };
 use serde_json::Value;
 
+use crate::markup;
 use crate::questions::{self, QUESTION_TOOL};
 use crate::suggestions;
 use crate::tools;
@@ -37,7 +38,7 @@ use crate::{BACKEND, MAX_TESTED_VERSION};
 
 /// The version of this projection. Bump it whenever the events produced for
 /// some raw log would change, so Core re-projects cached sessions.
-pub const PROJECTOR_VERSION: u32 = 14;
+pub const PROJECTOR_VERSION: u32 = 15;
 
 /// How long the CLI has to answer `generate_session_title`: a model writes
 /// the name, so longer than other control requests (PROTO-CLAUDE-CODE-STREAM-R49).
@@ -146,6 +147,10 @@ pub struct ClaudeProjector {
     /// its turn, so its echo repeats it; an echo with more blocks also took
     /// in the messages written just after it.
     unechoed: VecDeque<Vec<Value>>,
+    /// The tasks the CLI said run in the background, by `task_id`: only their
+    /// notifications are a task's end, since a foreground call's repeats the
+    /// result the call itself gets (PROTO-CLAUDE-CODE-STREAM-R106).
+    background_tasks: HashSet<String>,
 }
 
 /// A `can_use_tool` request the CLI is waiting on.
@@ -273,6 +278,23 @@ impl ClaudeProjector {
                 if let Some(mode) = field("/permissionMode") {
                     self.permission_mode = Some(mode.to_string());
                 }
+            }
+            // Noted for its end; the line stays a passthrough.
+            (Some("system"), Some("task_started"), _) => {
+                if value["is_backgrounded"] == true
+                    && let Some(task) = field("/task_id")
+                {
+                    self.background_tasks.insert(task.to_string());
+                }
+            }
+            // A task may end more than once, when the person or the agent
+            // resumes it, so it stays noted.
+            (Some("system"), Some("task_notification"), _)
+                if field("/task_id").is_some_and(|task| self.background_tasks.contains(task)) =>
+            {
+                let ended =
+                    markup::task_ended(field("/tool_use_id").map(String::from), field("/status"));
+                return vec![at(line, Event::TaskEnded(ended))];
             }
             _ => {}
         }
@@ -700,9 +722,9 @@ impl ClaudeProjector {
         out.push(at(
             line,
             Event::TurnCompleted(TurnCompleted {
-                turn: self.turn,
+                turn: Some(self.turn),
                 outcome,
-                duration_ms: value["duration_ms"].as_u64().unwrap_or(0),
+                duration_ms: Some(value["duration_ms"].as_u64().unwrap_or(0)),
                 is_error: is_error.unwrap_or(drifted.is_some()),
                 // On an error `result` repeats the error text, which the error
                 // event already carries.

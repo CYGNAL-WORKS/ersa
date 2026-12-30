@@ -1,0 +1,11 @@
+How Claude Code's session record holds the notice of a background task that ends while a turn runs, read 2026-12-30 from the record of one session of CLI 2.1.358 (entrypoint `claude-desktop`, Windows): the record of the Claude session that built Ersa's reading of it, on the owner's computer. Only the entries' shapes are restated here; none of their words are, and nothing was run to make them. The entries of an idle session's notice are recorded in full in `2.1.330/record/60-tool-agent-background` and `61-tool-agent-handback`.
+
+Four notices, two of a background shell command and two of a background subagent, each arrived during a turn and was taken into it. For each the record holds, in this order:
+- A `queue-operation` entry with `operation` `enqueue`, whose `content` is the notice.
+- An `attachment` entry on the conversation's chain, `attachment.type` `queued_command`, with `commandMode` `task-notification`, `origin` `{kind: "task-notification", producer: "session-task"}`, a `source_uuid`, and `prompt`, a string that is one `<task-notification>` element and nothing else. It has no `isMeta`.
+- A `queue-operation` entry with `operation` `remove`, `reason` `absorbed_mid_turn`, `commandUuid` equal to that `source_uuid`, and `content` the same element.
+No `user` entry holds the notice. The element's parts come in the order fixtures 60 and 61 show.
+
+In two of the four a subagent's hand-back (`2.1.330/handback-notes-2026-12-15.txt`) was taken in at the same moment. Each kept an attachment and a remove of its own, so the notice's `prompt` held the notice alone.
+
+Not observed: a notice taken in at the same moment as a message the person wrote; the stream's lines for any of these; and the same on a CLI within Ersa's tested range.
