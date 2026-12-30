@@ -154,6 +154,7 @@ describe("a background task that ended", () => {
     const shown = play([count, over(1, "completed", "a"), over(2, "failed", "a"), over(3, "stopped", "a")]);
     // A note for each, though one task's call started them all.
     expect(shown.items.map((i) => i.kind)).toEqual(["tool", "task", "task", "task"]);
+    expect(new Set(shown.items.map((i) => i.key)).size).toBe(4);
     expect(said(shown)).toEqual(["Background task completed: Count files", "Background task failed: Count files", "Background task stopped: Count files"]);
   });
 
