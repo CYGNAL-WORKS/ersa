@@ -7,10 +7,10 @@ Step 5 of `implement-ticket`. Follow it from the moment the pull request is open
 Ask Docket for your pull request's state, never GitHub, with a 10-minute tool timeout:
 
 ```bash
-curl -sS --max-time 600 "http://127.0.0.1:4477/repos/CYGNAL-WORKS/ersa/pulls/<n>?head=<sha of your last push>&wait=540"
+curl -sS --max-time 600 "${DOCKET_URL:-http://127.0.0.1:4477}/repos/CYGNAL-WORKS/ersa/pulls/<n>?head=<sha of your last push>&wait=540"
 ```
 
-Docket holds the request until your head reaches a state in the table below, or for 9 minutes, and answers with the pull request's state as JSON. Act only on an answer whose `head` starts with your sha: one that carries a `note` still describes your previous head. When two answers in a row carry a `note`, `git fetch` and compare: when `origin/<branch>` is not the commit you pushed, someone pushed to your branch. Then `git pull --no-rebase`, read what it changed, and ask with the new head. Any other answer, including a 404 for a pull request Docket has not synced yet, means ask again. A 400 means the URL above is out of date, since Docket reviews more than one repository: report that to the owner and stop. When curl cannot connect, Docket is not running: report that to the owner and stop; never guess the state from GitHub.
+Docket holds the request until your head reaches a state in the table below, or for up to 9 minutes, and answers with the pull request's state as JSON. Act only on an answer whose `head` starts with your sha: one that carries a `note` still describes your previous head. When two answers in a row carry a `note`, `git fetch` and compare: when `origin/<branch>` is not the commit you pushed, someone pushed to your branch. Then `git pull --no-rebase`, read what it changed, and ask with the new head. Any other answer, including a 404 for a pull request Docket has not synced yet, means ask again. A 401 means the key is missing or wrong: the cloud environment's network secret adds it to the request, never the command, so report that to the owner and stop. A 400 means the URL above is out of date, since Docket reviews more than one repository: report that to the owner and stop. When curl cannot connect, Docket is not running: report that to the owner and stop; never guess the state from GitHub.
 
 | State | Do |
 | --- | --- |
