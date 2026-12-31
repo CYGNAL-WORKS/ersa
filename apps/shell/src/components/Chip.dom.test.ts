@@ -19,7 +19,7 @@ const draw = (props: Props = {}) => createElement(Chip, { name: "Model", value: 
 const chip = () => screen.getByRole("button", { name: /^Model:/ });
 
 describe("a chip whose change is on its way", () => {
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("keeps keyboard focus and its old value, and does not open until Core answers", () => {
     const chosen: string[] = [];
     const { rerender } = render(draw({ onChoose: (id) => chosen.push(id) }));

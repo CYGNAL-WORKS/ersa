@@ -1,0 +1,263 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "rename-command",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "wait": true
+    },
+    {
+      "step": "rename",
+      "session": "$SESSION",
+      "title": "Ersa scratch renamed closed"
+    },
+    {
+      "step": "start"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "call",
+      "method": "session/load",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "mayFail": true,
+      "recordSilence": 180000
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "rename",
+      "session": "$SESSION",
+      "title": "Ersa scratch renamed open",
+      "open": true
+    },
+    {
+      "step": "wait",
+      "ms": 5000
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "unanswered": "record",
+      "wait": true
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "start"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "call",
+      "method": "session/new",
+      "params": {
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "as": "$SECOND"
+    },
+    {
+      "step": "rename",
+      "session": "$SECOND",
+      "title": "Ersa scratch renamed unprompted",
+      "open": true
+    },
+    {
+      "step": "wait",
+      "ms": 5000
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "prompt",
+      "text": "Reply with only the word hello.",
+      "session": "$SECOND",
+      "unanswered": "record",
+      "wait": true
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    },
+    {
+      "step": "rename",
+      "session": "$SESSION",
+      "title": "Ersa scratch long titles 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069"
+    },
+    {
+      "step": "start"
+    },
+    {
+      "step": "call",
+      "method": "session/list",
+      "params": {}
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [
+    {
+      "args": [
+        "--conversation",
+        "185d535e-84fb-452d-8649-b1e66fe6e44d",
+        "-p",
+        "/rename Ersa scratch renamed closed",
+        "--model",
+        "gemini-4-hydrogen-low"
+      ],
+      "t": 13841,
+      "ms": 3271,
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: /rename is not available in print mode (print mode has no conversation manager); pass --disable-slash-commands to send /rename to the model as literal text\n"
+    },
+    {
+      "args": [
+        "--conversation",
+        "185d535e-84fb-452d-8649-b1e66fe6e44d",
+        "-p",
+        "/rename Ersa scratch renamed open",
+        "--model",
+        "gemini-4-hydrogen-low"
+      ],
+      "t": 35948,
+      "ms": 1091,
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: /rename is not available in print mode (print mode has no conversation manager); pass --disable-slash-commands to send /rename to the model as literal text\n"
+    },
+    {
+      "args": [
+        "--conversation",
+        "36331821-1dd1-4aaf-a4fa-ff7ddaaaa46c",
+        "-p",
+        "/rename Ersa scratch renamed unprompted",
+        "--model",
+        "gemini-4-hydrogen-low"
+      ],
+      "t": 56590,
+      "ms": 922,
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: /rename is not available in print mode (print mode has no conversation manager); pass --disable-slash-commands to send /rename to the model as literal text\n"
+    },
+    {
+      "args": [
+        "--conversation",
+        "185d535e-84fb-452d-8649-b1e66fe6e44d",
+        "-p",
+        "/rename Ersa scratch long titles 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069",
+        "--model",
+        "gemini-4-hydrogen-low"
+      ],
+      "t": 72135,
+      "ms": 957,
+      "exit": 2,
+      "stdout": "",
+      "stderr": "error: /rename is not available in print mode (print mode has no conversation manager); pass --disable-slash-commands to send /rename to the model as literal text\n"
+    }
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "t": 9642,
+        "when": "before the load"
+      },
+      {
+        "t": 65240,
+        "when": "after the load"
+      }
+    ],
+    "PreInvocation": [
+      {
+        "t": 10016,
+        "when": "before the load"
+      },
+      {
+        "t": 42412,
+        "when": "after the load"
+      },
+      {
+        "t": 65409,
+        "when": "after the load"
+      }
+    ]
+  },
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 288
+}

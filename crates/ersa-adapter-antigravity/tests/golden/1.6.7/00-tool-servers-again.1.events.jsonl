@@ -1,0 +1,71 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"af910e09-d807-4d04-84ac-7d2ccd938ef5","backend_version":"1.6.7","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-MGOqcf","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":13,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"With the tools of the ersa tool server, make only these calls, each once: echo with the text one, then echo with the text two. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.","type":"user.message"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":16,"event":{"context_tokens":13434,"context_window":1048576,"turn_output_tokens":179,"type":"usage.updated"}}
+{"raw":17,"message_id":"call_8097687342137332503","event":{"input":{"text":"one","toolSummary":"Echo text one"},"name":"mcp_ersa_echo","tool_use_id":"call_8097687342137332503","type":"tool.requested"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":19,"event":{"description":"Echo text one","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"text":"one","toolSummary":"Echo text one"},"request_id":"call_8097687342137332503/1","suggestions":[],"tool_name":"mcp_ersa_echo","tool_use_id":"call_8097687342137332503","type":"permission.requested"}}
+{"raw":19,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":20,"event":{"behavior":"allow","decided_by":"user","request_id":"call_8097687342137332503/1","type":"permission.decided"}}
+{"raw":20,"event":{"state":"running","type":"session.state"}}
+{"raw":21,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":22,"message_id":"call_8097687342137332503","event":{"content":"one","is_error":false,"tool_use_id":"call_8097687342137332503","type":"tool.result"}}
+{"raw":23,"message_id":"call_8097687342137333274","event":{"input":{"text":"two","toolSummary":"Echo text two"},"name":"mcp_ersa_echo","tool_use_id":"call_8097687342137333274","type":"tool.requested"}}
+{"raw":24,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":25,"event":{"description":"Echo text two","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"text":"two","toolSummary":"Echo text two"},"request_id":"call_8097687342137333274/2","suggestions":[],"tool_name":"mcp_ersa_echo","tool_use_id":"call_8097687342137333274","type":"permission.requested"}}
+{"raw":25,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":26,"event":{"behavior":"allow","decided_by":"user","request_id":"call_8097687342137333274/2","type":"permission.decided"}}
+{"raw":26,"event":{"state":"running","type":"session.state"}}
+{"raw":27,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":28,"message_id":"call_8097687342137333274","event":{"content":"two","is_error":false,"tool_use_id":"call_8097687342137333274","type":"tool.result"}}
+{"raw":29,"message_id":"step-4","event":{"block_id":"block-29","final":false,"text":"The first `echo` gave `one` and the second `echo` gave `two`.","type":"assistant.text"}}
+{"raw":30,"event":{"context_tokens":13524,"context_window":1048576,"turn_output_tokens":224,"type":"usage.updated"}}
+{"raw":31,"message_id":"step-4","event":{"block_id":"block-29","final":true,"text":"The first `echo` gave `one` and the second `echo` gave `two`.","type":"assistant.text"}}
+{"raw":31,"event":{"duration_ms":3451,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":31,"event":{"state":"idle","type":"session.state"}}
+{"raw":32,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":32,"event":{"state":"running","type":"session.state"}}
+{"raw":32,"event":{"origin":"human","text":"With the tools of the ersa tool server, make only these calls, each once: slow. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.","type":"user.message"}}
+{"raw":33,"event":{"context_tokens":13707,"context_window":1048576,"turn_output_tokens":63,"type":"usage.updated"}}
+{"raw":34,"message_id":"call_16418909095986089395","event":{"input":{"toolSummary":"Call slow tool"},"name":"mcp_ersa_slow","tool_use_id":"call_16418909095986089395","type":"tool.requested"}}
+{"raw":35,"event":{"description":"Call slow tool","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"toolSummary":"Call slow tool"},"request_id":"call_16418909095986089395/3","suggestions":[],"tool_name":"mcp_ersa_slow","tool_use_id":"call_16418909095986089395","type":"permission.requested"}}
+{"raw":35,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":36,"event":{"behavior":"allow","decided_by":"user","request_id":"call_16418909095986089395/3","type":"permission.decided"}}
+{"raw":36,"event":{"state":"running","type":"session.state"}}
+{"raw":37,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":38,"message_id":"call_16418909095986089395","event":{"content":"MCP tool call to server \"ersa\" timed out after 3m0s: context deadline exceeded","is_error":true,"tool_use_id":"call_16418909095986089395","type":"tool.result"}}
+{"raw":39,"message_id":"step-8","event":{"block_id":"block-39","final":false,"text":"`slow` failed with a timeout error after 3m0s (`context deadline exceeded`).","type":"assistant.text"}}
+{"raw":40,"event":{"context_tokens":13827,"context_window":1048576,"turn_output_tokens":132,"type":"usage.updated"}}
+{"raw":41,"message_id":"step-8","event":{"block_id":"block-39","final":true,"text":"`slow` failed with a timeout error after 3m0s (`context deadline exceeded`).","type":"assistant.text"}}
+{"raw":41,"event":{"duration_ms":183499,"is_error":false,"outcome":"success","turn":2,"type":"turn.completed"}}
+{"raw":41,"event":{"state":"idle","type":"session.state"}}
+{"raw":42,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
+{"raw":42,"event":{"state":"running","type":"session.state"}}
+{"raw":42,"event":{"origin":"human","text":"With the tools of the ersa tool server, make only these calls, each once: slow. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.","type":"user.message"}}
+{"raw":43,"event":{"context_tokens":14030,"context_window":1048576,"turn_output_tokens":83,"type":"usage.updated"}}
+{"raw":44,"message_id":"call_15228136689859518403","event":{"input":{"toolSummary":"Call slow tool"},"name":"mcp_ersa_slow","tool_use_id":"call_15228136689859518403","type":"tool.requested"}}
+{"raw":45,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":46,"event":{"description":"Call slow tool","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"toolSummary":"Call slow tool"},"request_id":"call_15228136689859518403/4","suggestions":[],"tool_name":"mcp_ersa_slow","tool_use_id":"call_15228136689859518403","type":"permission.requested"}}
+{"raw":46,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":47,"event":{"behavior":"allow","decided_by":"user","request_id":"call_15228136689859518403/4","type":"permission.decided"}}
+{"raw":47,"event":{"state":"running","type":"session.state"}}
+{"raw":48,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":49,"event":{"backend":"antigravity","kind":"session/cancel","type":"backend.passthrough"}}
+{"raw":50,"message_id":"call_15228136689859518403","event":{"content":"","is_error":true,"tool_use_id":"call_15228136689859518403","type":"tool.result"}}
+{"raw":51,"event":{"duration_ms":6800,"is_error":false,"outcome":"interrupted","turn":3,"type":"turn.completed"}}
+{"raw":51,"event":{"state":"idle","type":"session.state"}}

@@ -539,6 +539,9 @@ export const enUS = {
       namedNote: "Waiting: {name}",
       countNote: { one: "{count} message waiting", other: "{count} messages waiting" },
     },
+    // The status line while the running turn follows another permission mode than the one just chosen, each by the name
+    // its backend gives it (FLOW-NEW-SESSION-R63).
+    modeWaitsNote: "{mode} starts when this turn ends. Until then, {turnMode} applies.",
     detectingProgress: "Detecting the backends on this host…",
     // Every backend on the host is missing (FLOW-NEW-SESSION-R52): Ersa knows only where it looked, so it says it can't
     // find the backend, never that none is installed, by its label when the host lists one alone; and that it looks
@@ -632,7 +635,7 @@ export const enUS = {
       noneLabel: "None",
     },
     // A running session's change that Core refused, said on the status line before Core's reason until the user sends
-    // or opens a chip (FLOW-NEW-SESSION-R30).
+    // or opens a chip (FLOW-NEW-SESSION-R62).
     change: {
       modelError: "Ersa can't change the model.",
       effortError: "Ersa can't change the effort.",

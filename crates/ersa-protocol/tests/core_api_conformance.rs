@@ -87,6 +87,7 @@ fn tile() -> Tile {
             request_id: "r-1".into(),
         }],
         waiting: Some(2),
+        turn_permission_mode: Some("default".into()),
     }
 }
 

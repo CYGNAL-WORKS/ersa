@@ -1,0 +1,31 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/resume","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"6769f51e-b8b3-4283-8117-a3f8588bfae5","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-Nje4dU","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"context_tokens":14055,"context_window":1048576,"type":"usage.updated"}}
+{"raw":14,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":16,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":17,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":19,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":19,"event":{"state":"running","type":"session.state"}}
+{"raw":19,"event":{"origin":"human","text":"Run the shell command `echo ten` and tell me what it printed.","type":"user.message"}}
+{"raw":20,"event":{"context_tokens":14320,"context_window":1048576,"turn_output_tokens":47,"type":"usage.updated"}}
+{"raw":21,"message_id":"call_5152316989155694424","event":{"input":{"CommandLine":"echo ten","WaitMsBeforeAsync":5000,"toolSummary":"Echo ten"},"name":"run_command","target":"echo ten","target_kind":"command","tool_use_id":"call_5152316989155694424","type":"tool.requested"}}
+{"raw":22,"message_id":"call_5152316989155694424","event":{"content":"Command exited with code 0.\n\nCommand output:\nten\r\n","is_error":false,"tool_use_id":"call_5152316989155694424","type":"tool.result"}}
+{"raw":23,"message_id":"step-38","event":{"block_id":"block-23","final":false,"text":"Printed","type":"assistant.text"}}
+{"raw":24,"message_id":"step-38","event":{"block_id":"block-23","final":false,"text":"Printed: `ten`.","type":"assistant.text"}}
+{"raw":25,"event":{"context_tokens":14366,"context_window":1048576,"turn_output_tokens":59,"type":"usage.updated"}}
+{"raw":26,"message_id":"step-38","event":{"block_id":"block-23","final":true,"text":"Printed: `ten`.","type":"assistant.text"}}
+{"raw":26,"event":{"duration_ms":5583,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":26,"event":{"state":"idle","type":"session.state"}}

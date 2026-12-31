@@ -136,20 +136,23 @@ impl View {
             };
             out.push(self.wrap(line.ts.clone(), source, event));
         }
-        self.count_waiting();
+        self.read_projector();
         out
     }
 
-    /// Takes the tile's `waiting` from the projector, as the projector's
-    /// other reports are read: how many messages the backend holds behind
-    /// its running turn, absent when none or once the session has ended
-    /// (PROTO-CORE-API-R81).
-    fn count_waiting(&mut self) {
-        let waiting = match &self.projector {
-            Some(projector) if !self.ended => projector.waiting(),
-            _ => 0,
-        };
+    /// Takes from the projector what the tile says of the running turn, as
+    /// the projector's other reports are read; each is absent once the
+    /// session has ended. `waiting`: how many messages the backend holds
+    /// behind the turn, absent when none (PROTO-CORE-API-R81).
+    /// `turn_permission_mode`: the mode the turn still follows while a
+    /// change waits (PROTO-CORE-API-R205).
+    fn read_projector(&mut self) {
+        let live = self.projector.as_ref().filter(|_| !self.ended);
+        let waiting = live.map_or(0, |projector| projector.waiting());
         self.tile.waiting = (waiting > 0).then_some(u64::from(waiting));
+        self.tile.turn_permission_mode = live
+            .and_then(|projector| projector.turn_permission_mode())
+            .map(String::from);
     }
 
     /// The events one of Core's lifecycle facts yields, learnt at `ts`.
@@ -267,8 +270,10 @@ impl View {
             // A backend that has gone is waiting on nobody.
             Event::SessionEnded(_) => {
                 self.tile.pending.clear();
-                // Nor does it hold any message (PROTO-CORE-API-R81).
+                // Nor does it hold any message (PROTO-CORE-API-R81) or run
+                // a turn (PROTO-CORE-API-R205).
                 self.tile.waiting = None;
+                self.tile.turn_permission_mode = None;
             }
             _ => {}
         }

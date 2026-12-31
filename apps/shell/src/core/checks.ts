@@ -96,6 +96,8 @@ export function checkTile(value: unknown): Tile {
     ...(isNumber(tile.cost_usd_total) ? { cost_usd_total: tile.cost_usd_total } : {}),
     // How many messages wait in the backend, for the composer's status line (FLOW-SEND-MESSAGE-R19).
     ...(isNumber(tile.waiting) && Number.isInteger(tile.waiting) && tile.waiting > 0 ? { waiting: tile.waiting } : {}),
+    // The permission mode the running turn still follows, for the composer's status line (FLOW-NEW-SESSION-R63).
+    ...(isString(tile.turn_permission_mode) ? { turn_permission_mode: tile.turn_permission_mode } : {}),
   };
 }
 

@@ -1,0 +1,149 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/new","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"6769f51e-b8b3-4283-8117-a3f8588bfae5","backend_version":"1.5.31","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-Nje4dU","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":13,"event":{"context_tokens":0,"context_window":1048576,"type":"usage.updated"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"Run these shell commands, each as a call of its own, in this order: `echo one`, `echo two`, `echo three`, `echo four`. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.","type":"user.message"}}
+{"raw":15,"event":{"backend":"antigravity","kind":"session/update/session_info_update","type":"backend.passthrough"}}
+{"raw":16,"event":{"context_tokens":10526,"context_window":1048576,"turn_output_tokens":128,"type":"usage.updated"}}
+{"raw":17,"message_id":"call_7647123553590220008","event":{"input":{"CommandLine":"echo one","WaitMsBeforeAsync":5000,"toolSummary":"Echo one"},"name":"run_command","target":"echo one","target_kind":"command","tool_use_id":"call_7647123553590220008","type":"tool.requested"}}
+{"raw":18,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":19,"event":{"description":"Echo one","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo one","WaitMsBeforeAsync":5000,"toolSummary":"Echo one"},"request_id":"call_7647123553590220008/1","suggestions":[],"tool_name":"run_command","tool_use_id":"call_7647123553590220008","type":"permission.requested"}}
+{"raw":19,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":20,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":21,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":22,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":23,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":24,"event":{"behavior":"allow","decided_by":"user","request_id":"call_7647123553590220008/1","type":"permission.decided"}}
+{"raw":24,"event":{"state":"running","type":"session.state"}}
+{"raw":25,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":26,"message_id":"call_7647123553590220008","event":{"content":"Command exited with code 0.\n\nCommand output:\none\r\n","is_error":false,"tool_use_id":"call_7647123553590220008","type":"tool.result"}}
+{"raw":27,"event":{"context_tokens":10605,"context_window":1048576,"turn_output_tokens":173,"type":"usage.updated"}}
+{"raw":28,"message_id":"call_8019664311105065042","event":{"input":{"CommandLine":"echo two","WaitMsBeforeAsync":5000,"toolSummary":"Echo two"},"name":"run_command","target":"echo two","target_kind":"command","tool_use_id":"call_8019664311105065042","type":"tool.requested"}}
+{"raw":29,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":30,"event":{"description":"Echo two","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo two","WaitMsBeforeAsync":5000,"toolSummary":"Echo two"},"request_id":"call_8019664311105065042/2","suggestions":[],"tool_name":"run_command","tool_use_id":"call_8019664311105065042","type":"permission.requested"}}
+{"raw":30,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":31,"event":{"behavior":"allow","decided_by":"user","request_id":"call_8019664311105065042/2","type":"permission.decided"}}
+{"raw":31,"event":{"state":"running","type":"session.state"}}
+{"raw":32,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":33,"message_id":"call_8019664311105065042","event":{"content":"Command exited with code 0.\n\nCommand output:\ntwo\r\n","is_error":false,"tool_use_id":"call_8019664311105065042","type":"tool.result"}}
+{"raw":34,"event":{"context_tokens":10684,"context_window":1048576,"turn_output_tokens":218,"type":"usage.updated"}}
+{"raw":35,"message_id":"call_1375907470383959729","event":{"input":{"CommandLine":"echo three","WaitMsBeforeAsync":5000,"toolSummary":"Echo three"},"name":"run_command","target":"echo three","target_kind":"command","tool_use_id":"call_1375907470383959729","type":"tool.requested"}}
+{"raw":36,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":37,"event":{"description":"Echo three","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo three","WaitMsBeforeAsync":5000,"toolSummary":"Echo three"},"request_id":"call_1375907470383959729/3","suggestions":[],"tool_name":"run_command","tool_use_id":"call_1375907470383959729","type":"permission.requested"}}
+{"raw":37,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":38,"event":{"behavior":"allow","decided_by":"user","request_id":"call_1375907470383959729/3","type":"permission.decided"}}
+{"raw":38,"event":{"state":"running","type":"session.state"}}
+{"raw":39,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":40,"message_id":"call_1375907470383959729","event":{"content":"Command exited with code 0.\n\nCommand output:\nthree\r\n","is_error":false,"tool_use_id":"call_1375907470383959729","type":"tool.result"}}
+{"raw":41,"event":{"context_tokens":10763,"context_window":1048576,"turn_output_tokens":263,"type":"usage.updated"}}
+{"raw":42,"message_id":"call_8750755869491738404","event":{"input":{"CommandLine":"echo four","WaitMsBeforeAsync":5000,"toolSummary":"Echo four"},"name":"run_command","target":"echo four","target_kind":"command","tool_use_id":"call_8750755869491738404","type":"tool.requested"}}
+{"raw":43,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":44,"event":{"description":"Echo four","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo four","WaitMsBeforeAsync":5000,"toolSummary":"Echo four"},"request_id":"call_8750755869491738404/4","suggestions":[],"tool_name":"run_command","tool_use_id":"call_8750755869491738404","type":"permission.requested"}}
+{"raw":44,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":45,"event":{"behavior":"allow","decided_by":"user","request_id":"call_8750755869491738404/4","type":"permission.decided"}}
+{"raw":45,"event":{"state":"running","type":"session.state"}}
+{"raw":46,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":47,"message_id":"call_8750755869491738404","event":{"content":"Command exited with code 0.\n\nCommand output:\nfour\r\n","is_error":false,"tool_use_id":"call_8750755869491738404","type":"tool.result"}}
+{"raw":48,"message_id":"step-9","event":{"block_id":"block-48","final":false,"text":"Printed: `one`, `two`, `three`, `four`.","type":"assistant.text"}}
+{"raw":49,"event":{"context_tokens":10844,"context_window":1048576,"turn_output_tokens":310,"type":"usage.updated"}}
+{"raw":50,"message_id":"step-9","event":{"block_id":"block-48","final":true,"text":"Printed: `one`, `two`, `three`, `four`.","type":"assistant.text"}}
+{"raw":50,"event":{"duration_ms":15149,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":50,"event":{"state":"idle","type":"session.state"}}
+{"raw":51,"event":{"trigger":"user","turn":2,"type":"turn.started"}}
+{"raw":51,"event":{"state":"running","type":"session.state"}}
+{"raw":51,"event":{"origin":"human","text":"Run the shell command `echo five` and tell me what it printed.","type":"user.message"}}
+{"raw":52,"event":{"context_tokens":11998,"context_window":1048576,"turn_output_tokens":47,"type":"usage.updated"}}
+{"raw":53,"message_id":"call_1541337503632412404","event":{"input":{"CommandLine":"echo five","WaitMsBeforeAsync":5000,"toolSummary":"Echo five"},"name":"run_command","target":"echo five","target_kind":"command","tool_use_id":"call_1541337503632412404","type":"tool.requested"}}
+{"raw":54,"message_id":"call_1541337503632412404","event":{"content":"Command exited with code 0.\n\nCommand output:\nfive\r\n","is_error":false,"tool_use_id":"call_1541337503632412404","type":"tool.result"}}
+{"raw":55,"message_id":"step-13","event":{"block_id":"block-55","final":false,"text":"Printed: `five`.","type":"assistant.text"}}
+{"raw":56,"event":{"context_tokens":12045,"context_window":1048576,"turn_output_tokens":60,"type":"usage.updated"}}
+{"raw":57,"message_id":"step-13","event":{"block_id":"block-55","final":true,"text":"Printed: `five`.","type":"assistant.text"}}
+{"raw":57,"event":{"duration_ms":5169,"is_error":false,"outcome":"success","turn":2,"type":"turn.completed"}}
+{"raw":57,"event":{"state":"idle","type":"session.state"}}
+{"raw":58,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":59,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":60,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":61,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":62,"event":{"trigger":"user","turn":3,"type":"turn.started"}}
+{"raw":62,"event":{"state":"running","type":"session.state"}}
+{"raw":62,"event":{"origin":"human","text":"Run these shell commands, each as a call of its own, in this order: `node -e \"setTimeout(() => console.log('done'), 10000)\"`, `echo six`, `echo seven`. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.","type":"user.message"}}
+{"raw":63,"event":{"context_tokens":11319,"context_window":1048576,"turn_output_tokens":149,"type":"usage.updated"}}
+{"raw":64,"message_id":"call_16502085427533989212","event":{"input":{"CommandLine":"node -e \"setTimeout(() => console.log('done'), 10000)\"","NotificationTimeoutSeconds":15,"WaitMsBeforeAsync":10000,"toolSummary":"Node timeout command"},"name":"run_command","target":"node -e \"setTimeout(() => console.log('done'), 10000)\"","target_kind":"command","tool_use_id":"call_16502085427533989212","type":"tool.requested"}}
+{"raw":65,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":66,"event":{"description":"Node timeout command","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"node -e \"setTimeout(() => console.log('done'), 10000)\"","NotificationTimeoutSeconds":15,"WaitMsBeforeAsync":10000,"toolSummary":"Node timeout command"},"request_id":"call_16502085427533989212/5","suggestions":[],"tool_name":"run_command","tool_use_id":"call_16502085427533989212","type":"permission.requested"}}
+{"raw":66,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":67,"event":{"behavior":"allow","decided_by":"user","request_id":"call_16502085427533989212/5","type":"permission.decided"}}
+{"raw":67,"event":{"state":"running","type":"session.state"}}
+{"raw":68,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":69,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":70,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":71,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":72,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":73,"message_id":"call_16502085427533989212","event":{"content":"Duration: 11s\nCommand exited with code 0.\n\nCommand output:\ndone\n","is_error":false,"tool_use_id":"call_16502085427533989212","type":"tool.result"}}
+{"raw":74,"message_id":"step-17","event":{"block_id":"block-74","final":false,"text":"Launched `node -e \"setTimeout(() => console.log('done'), 10000)\"` and","type":"assistant.text"}}
+{"raw":75,"message_id":"step-17","event":{"block_id":"block-74","final":false,"text":"Launched `node -e \"setTimeout(() => console.log('done'), 10000)\"` and waiting for it to finish.","type":"assistant.text"}}
+{"raw":76,"event":{"context_tokens":11583,"context_window":1048576,"turn_output_tokens":208,"type":"usage.updated"}}
+{"raw":77,"event":{"context_tokens":11929,"context_window":1048576,"turn_output_tokens":285,"type":"usage.updated"}}
+{"raw":78,"message_id":"step-17","event":{"block_id":"block-74","final":true,"text":"Launched `node -e \"setTimeout(() => console.log('done'), 10000)\"` and waiting for it to finish.","type":"assistant.text"}}
+{"raw":78,"message_id":"call_9037215366276804398","event":{"input":{"CommandLine":"echo six","WaitMsBeforeAsync":5000,"toolSummary":"Echo six"},"name":"run_command","target":"echo six","target_kind":"command","tool_use_id":"call_9037215366276804398","type":"tool.requested"}}
+{"raw":79,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":80,"event":{"description":"Echo six","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo six","WaitMsBeforeAsync":5000,"toolSummary":"Echo six"},"request_id":"call_9037215366276804398/6","suggestions":[],"tool_name":"run_command","tool_use_id":"call_9037215366276804398","type":"permission.requested"}}
+{"raw":80,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":81,"event":{"behavior":"allow","decided_by":"user","request_id":"call_9037215366276804398/6","type":"permission.decided"}}
+{"raw":81,"event":{"state":"running","type":"session.state"}}
+{"raw":82,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":83,"message_id":"call_9037215366276804398","event":{"content":"Command exited with code 0.\n\nCommand output:\nsix\r\n","is_error":false,"tool_use_id":"call_9037215366276804398","type":"tool.result"}}
+{"raw":84,"event":{"context_tokens":12008,"context_window":1048576,"turn_output_tokens":330,"type":"usage.updated"}}
+{"raw":85,"message_id":"call_3643635248891054317","event":{"input":{"CommandLine":"echo seven","WaitMsBeforeAsync":5000,"toolSummary":"Echo seven"},"name":"run_command","target":"echo seven","target_kind":"command","tool_use_id":"call_3643635248891054317","type":"tool.requested"}}
+{"raw":86,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":87,"event":{"description":"Echo seven","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"CommandLine":"echo seven","WaitMsBeforeAsync":5000,"toolSummary":"Echo seven"},"request_id":"call_3643635248891054317/7","suggestions":[],"tool_name":"run_command","tool_use_id":"call_3643635248891054317","type":"permission.requested"}}
+{"raw":87,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":88,"event":{"behavior":"allow","decided_by":"user","request_id":"call_3643635248891054317/7","type":"permission.decided"}}
+{"raw":88,"event":{"state":"running","type":"session.state"}}
+{"raw":89,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":90,"message_id":"call_3643635248891054317","event":{"content":"Command exited with code 0.\n\nCommand output:\nseven\r\n","is_error":false,"tool_use_id":"call_3643635248891054317","type":"tool.result"}}
+{"raw":91,"message_id":"step-23","event":{"block_id":"block-91","final":false,"text":"\n\nPrinted: `done`, `six`, `seven`.","type":"assistant.text"}}
+{"raw":92,"event":{"context_tokens":12080,"context_window":1048576,"turn_output_tokens":368,"type":"usage.updated"}}
+{"raw":93,"message_id":"step-23","event":{"block_id":"block-91","final":true,"text":"\n\nPrinted: `done`, `six`, `seven`.","type":"assistant.text"}}
+{"raw":93,"event":{"duration_ms":18933,"is_error":false,"outcome":"success","turn":3,"type":"turn.completed"}}
+{"raw":93,"event":{"state":"idle","type":"session.state"}}
+{"raw":94,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":95,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":96,"event":{"trigger":"user","turn":4,"type":"turn.started"}}
+{"raw":96,"event":{"state":"running","type":"session.state"}}
+{"raw":96,"event":{"origin":"human","text":"Run these shell commands, each as a call of its own, in this order: `node -e \"setTimeout(() => console.log('done'), 10000)\"`, `echo eight`, `echo nine`. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.","type":"user.message"}}
+{"raw":97,"event":{"context_tokens":13340,"context_window":1048576,"turn_output_tokens":93,"type":"usage.updated"}}
+{"raw":98,"message_id":"call_1667999438200253739","event":{"input":{"CommandLine":"node -e \"setTimeout(() => console.log('done'), 10000)\"","NotificationTimeoutSeconds":15,"WaitMsBeforeAsync":10000,"toolSummary":"Node timeout command"},"name":"run_command","target":"node -e \"setTimeout(() => console.log('done'), 10000)\"","target_kind":"command","tool_use_id":"call_1667999438200253739","type":"tool.requested"}}
+{"raw":99,"event":{"backend":"antigravity","kind":"session/set_mode","type":"backend.passthrough"}}
+{"raw":100,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":101,"event":{"backend":"antigravity","kind":"session/update/current_mode_update","type":"backend.passthrough"}}
+{"raw":102,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":103,"message_id":"call_1667999438200253739","event":{"content":"Duration: 12s\nCommand exited with code 0.\n\nCommand output:\ndone\n","is_error":false,"tool_use_id":"call_1667999438200253739","type":"tool.result"}}
+{"raw":104,"message_id":"step-27","event":{"block_id":"block-104","final":false,"text":"Launched `node","type":"assistant.text"}}
+{"raw":105,"message_id":"step-27","event":{"block_id":"block-104","final":false,"text":"Launched `node -e \"setTimeout(() => console.log('done'), 10000)\"` and waiting for","type":"assistant.text"}}
+{"raw":106,"message_id":"step-27","event":{"block_id":"block-104","final":false,"text":"Launched `node -e \"setTimeout(() => console.log('done'), 10000)\"` and waiting for it to finish.","type":"assistant.text"}}
+{"raw":107,"event":{"context_tokens":13590,"context_window":1048576,"turn_output_tokens":138,"type":"usage.updated"}}
+{"raw":108,"event":{"context_tokens":13904,"context_window":1048576,"turn_output_tokens":183,"type":"usage.updated"}}
+{"raw":109,"message_id":"step-27","event":{"block_id":"block-104","final":true,"text":"Launched `node -e \"setTimeout(() => console.log('done'), 10000)\"` and waiting for it to finish.","type":"assistant.text"}}
+{"raw":109,"message_id":"call_10397571315667512980","event":{"input":{"CommandLine":"echo eight","WaitMsBeforeAsync":5000,"toolSummary":"Echo eight"},"name":"run_command","target":"echo eight","target_kind":"command","tool_use_id":"call_10397571315667512980","type":"tool.requested"}}
+{"raw":110,"message_id":"call_10397571315667512980","event":{"content":"Command exited with code 0.\n\nCommand output:\neight\r\n","is_error":false,"tool_use_id":"call_10397571315667512980","type":"tool.result"}}
+{"raw":111,"event":{"context_tokens":13983,"context_window":1048576,"turn_output_tokens":228,"type":"usage.updated"}}
+{"raw":112,"message_id":"call_8964363806034875923","event":{"input":{"CommandLine":"echo nine","WaitMsBeforeAsync":5000,"toolSummary":"Echo nine"},"name":"run_command","target":"echo nine","target_kind":"command","tool_use_id":"call_8964363806034875923","type":"tool.requested"}}
+{"raw":113,"message_id":"call_8964363806034875923","event":{"content":"Command exited with code 0.\n\nCommand output:\nnine\r\n","is_error":false,"tool_use_id":"call_8964363806034875923","type":"tool.result"}}
+{"raw":114,"message_id":"step-33","event":{"block_id":"block-114","final":false,"text":"\n\nPrinted: `done`, `eight`, `nine`.","type":"assistant.text"}}
+{"raw":115,"event":{"context_tokens":14055,"context_window":1048576,"turn_output_tokens":266,"type":"usage.updated"}}
+{"raw":116,"message_id":"step-33","event":{"block_id":"block-114","final":true,"text":"\n\nPrinted: `done`, `eight`, `nine`.","type":"assistant.text"}}
+{"raw":116,"event":{"duration_ms":20839,"is_error":false,"outcome":"success","turn":4,"type":"turn.completed"}}
+{"raw":116,"event":{"state":"idle","type":"session.state"}}

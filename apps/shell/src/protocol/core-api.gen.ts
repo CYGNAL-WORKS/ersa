@@ -1017,6 +1017,10 @@ export interface Tile {
    * How many messages the backend holds behind the running turn; absent when none, or when the session is not live.
    */
   waiting?: number;
+  /**
+   * The permission mode the running turn still follows while a change of it waits for the next turn; absent otherwise, or when the session is not live.
+   */
+  turn_permission_mode?: string;
 }
 export interface HostStatusNotification {
   host_id: Id;

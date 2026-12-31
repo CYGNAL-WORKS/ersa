@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The session controls in the window against a fake Core (FLOW-NEW-SESSION-R30, R11): a running session's model,
+// The session controls in the window against a fake Core (FLOW-NEW-SESSION-R62, R11): a running session's model,
 // effort and permission mode change through Core, a refused change says why on the status line, and a host whose
 // backends can't be listed says that detection failed.
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
@@ -116,7 +116,10 @@ function fakeCore(listed: Session | Session[], more: Answers = {}) {
       };
       act(() => onEvent({ kind: "notification", method: "session.event", params: { event } } as CoreEvent));
     });
-  return { client, calls, becomes, drop, play };
+  // Core sends a session's tile, with what every tile carries beside it.
+  const tile = (session_id: string, tile: Session["tile"], more: object) =>
+    act(() => onEvent({ kind: "notification", method: "session.tile", params: { session_id, tile, created_at: "2026-11-01T09:00:00Z", ...more } } as CoreEvent));
+  return { client, calls, becomes, drop, play, tile };
 }
 
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
@@ -148,7 +151,7 @@ function deferred<T>() {
 const refusal = (message: string) => ({ kind: "rpc", error: { code: -32000, message, data: { kind: "invalid_params" } } });
 
 describe("the session controls under a running session", () => {
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it.each([
     ["Model", "Sonnet 5.5", "session.set_model", { model: "sonnet" }, { model: "claude-sonnet-5-5", model_request: "sonnet" }, "Model: Sonnet 5.5"],
     ["Effort", "High", "session.set_effort", { effort: "high" }, { effort: "high" }, "Effort: High"],
@@ -178,14 +181,35 @@ describe("the session controls under a running session", () => {
     expect(statusLine()).toBeNull();
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R63
+  it("says a permission mode waits for the turn's end from the tile that says so until one that doesn't", async () => {
+    const running: Session["tile"] = { state: "running", pending: [] };
+    const core = fakeCore(session({ permission_mode: "plan", tile: { ...running, turn_permission_mode: "default" } }));
+    await start(core);
+    // As the window first lists it, so one opened during the turn says it too.
+    expect(statusLine()?.textContent).toBe("Plan only starts when this turn ends. Until then, Manual applies.");
+    expect(chip("Permission mode").getAttribute("aria-label")).toBe("Permission mode: Plan only");
+    const tile = (more: Partial<Session["tile"]>) => core.tile("s1", { ...running, ...more }, { permission_mode: "plan" });
+    // A mode the host doesn't list goes by its id, as the chip shows one.
+    tile({ turn_permission_mode: "older" });
+    expect(statusLine()?.textContent).toBe("Plan only starts when this turn ends. Until then, older applies.");
+    // The tile's own mode, as when only this window's answer is still to come, waits for nothing.
+    tile({ turn_permission_mode: "plan" });
+    await waitFor(() => expect(statusLine()).toBeNull());
+    tile({ turn_permission_mode: "default" });
+    expect(statusLine()).not.toBeNull();
+    tile({});
+    await waitFor(() => expect(statusLine()).toBeNull());
+  });
+
+  // verifies: FLOW-NEW-SESSION-R62
   it("lists only the effort levels, with no Default row", async () => {
     await start(fakeCore(session()));
     fireEvent.click(chip("Effort"));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Low", "High"]);
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("keeps a refused change's value and says why on the status line until the user opens a chip", async () => {
     const core = fakeCore(session(), {
       "session.set_effort": () => {
@@ -207,7 +231,7 @@ describe("the session controls under a running session", () => {
     expect(statusLine()).toBeNull();
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("holds each chip on its own, and keeps one change's refusal when another is accepted after it", async () => {
     const effort = deferred<Session>();
     const core = fakeCore(session(), {
@@ -235,7 +259,7 @@ describe("the session controls under a running session", () => {
     expect(statusLine()?.textContent).toBe("Ersa can't change the model. The backend refused the model.");
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("clears a refused change's line when the user sends", async () => {
     const core = fakeCore(session(), {
       "session.set_permission_mode": () => {
@@ -257,7 +281,7 @@ describe("the session controls under a running session", () => {
     expect(statusLine()).toBeNull();
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("opens none of its chips once the session has ended, keeping the chevron's place on model, effort and permission mode", async () => {
     await start(fakeCore(session({ state: "ended", tile: { state: "ended", pending: [] } })));
     for (const name of ["Model", "Effort", "Permission mode"]) {
@@ -268,7 +292,7 @@ describe("the session controls under a running session", () => {
     expect(screen.getByRole("checkbox", { name: "Worktree" })).toMatchObject({ checked: true, disabled: true });
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("opens model, effort and permission mode while the session runs, and the other chips stay read-only", async () => {
     await start(fakeCore(session({ state: "running", tile: { state: "running", pending: [] } })));
     for (const name of ["Model", "Effort", "Permission mode"]) {

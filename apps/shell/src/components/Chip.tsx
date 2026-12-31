@@ -66,7 +66,7 @@ interface ChipProps {
    * chips, which open while it runs, so nothing shifts as it starts and stops (docs/design/COMPOSER.md).
    */
   keepsChevron?: boolean;
-  /** A change is on its way: the chip keeps its look, value and keyboard focus, and does not open (FLOW-NEW-SESSION-R30). */
+  /** A change is on its way: the chip keeps its look, value and keyboard focus, and does not open (FLOW-NEW-SESSION-R62). */
   waiting?: boolean;
   /** Called each time the list opens. */
   onOpen?: () => void;

@@ -40,7 +40,7 @@ describe("a chip as a pill (docs/design/COMPOSER.md, The session controls)", () 
     expect(shown).toContain("Alpha");
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("under a session that is not running keeps its chevron's width, the chevron faded out, so nothing shifts as it starts", () => {
     const shown = html({ readOnly: true, keepsChevron: true });
     expect(shown).toMatch(/class="chip-chevron" data-hidden="true"/);

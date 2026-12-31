@@ -10,7 +10,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{Recorded, fixture};
+use common::{Recorded, fixture, fixture_of};
 use ersa_adapter::Direction::{Backend, Host};
 use ersa_adapter::{Adapter, Direction, Projected, Projector, RawLine};
 use ersa_adapter_antigravity::AntigravityAdapter;
@@ -146,23 +146,24 @@ fn render(projected: &[(usize, Projected)]) -> String {
     text
 }
 
-fn golden(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/1.5.31/{name}.events.jsonl"))
+fn golden(version: &str, name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("tests/golden/{version}/{name}.events.jsonl"))
 }
 
-/// Projects each recording, a log for each of the `count` sessions it ran,
-/// and compares it with its golden files.
-fn check_goldens(recordings: &[(&str, usize)]) {
+/// Projects each recording of CLI `version`, a log for each of the `count`
+/// sessions it ran, and compares it with its golden files.
+fn check_goldens(version: &str, recordings: &[(&str, usize)]) {
     let bless = std::env::var("ERSA_BLESS").is_ok_and(|v| v == "1");
     let mut differing = Vec::new();
     for &(name, count) in recordings {
-        let logs = sessions(&fixture(name));
+        let logs = sessions(&fixture_of(version, name));
         assert_eq!(logs.len(), count, "{name}: a log for each session it ran");
         for (n, log) in logs.iter().enumerate() {
             let rendered = render(&project_with(projector().as_mut(), log));
             let again = render(&project_with(projector().as_mut(), log));
             assert_eq!(rendered, again, "the same log gives the same events");
-            let file = golden(&format!("{name}.{}", n + 1));
+            let file = golden(version, &format!("{name}.{}", n + 1));
             if bless {
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
                 std::fs::write(&file, &rendered).unwrap();
@@ -187,19 +188,24 @@ fn check_goldens(recordings: &[(&str, usize)]) {
 // verifies: PROTO-ANTIGRAVITY-ACP-R39
 #[test]
 fn each_recording_projects_to_its_golden_files() {
-    check_goldens(&[
-        ("02-open-elsewhere", 2),
-        ("04-two-processes", 2),
-        ("05-process-per-session", 2),
-        ("06-steer-and-cancel", 1),
-        ("07-models", 1),
-        ("09-question-and-attachments", 1),
-        ("10-tool-servers", 1),
-        ("13-resume-and-fork", 3),
-        ("16-question-shapes", 1),
-        ("17-images", 1),
-        ("22-delete-command", 1),
-    ]);
+    check_goldens(
+        "1.5.31",
+        &[
+            ("02-open-elsewhere", 2),
+            ("04-two-processes", 2),
+            ("05-process-per-session", 2),
+            ("06-steer-and-cancel", 1),
+            ("07-models", 1),
+            ("09-question-and-attachments", 1),
+            ("10-tool-servers", 1),
+            ("13-resume-and-fork", 3),
+            ("16-question-shapes", 1),
+            ("17-images", 1),
+            ("22-delete-command", 1),
+            ("23-mode-mid-turn", 2),
+        ],
+    );
+    check_goldens("1.6.7", &[("00-tool-servers-again", 3)]);
 }
 
 /// The recordings whose calls name files. They were made on Windows, and a
@@ -210,15 +216,18 @@ fn each_recording_projects_to_its_golden_files() {
 #[cfg(windows)]
 #[test]
 fn each_recording_with_paths_projects_to_its_golden_files() {
-    check_goldens(&[
-        ("01-turn-and-controls", 1),
-        ("08-permissions-and-modes", 1),
-        ("11-plan-mode", 1),
-        ("14-edit-and-long-command", 1),
-        ("18-plan-approved", 1),
-        ("19-attachment-shapes", 1),
-        ("21-resume-shapes", 3),
-    ]);
+    check_goldens(
+        "1.5.31",
+        &[
+            ("01-turn-and-controls", 1),
+            ("08-permissions-and-modes", 1),
+            ("11-plan-mode", 1),
+            ("14-edit-and-long-command", 1),
+            ("18-plan-approved", 1),
+            ("19-attachment-shapes", 1),
+            ("21-resume-shapes", 3),
+        ],
+    );
 }
 
 /// Fixture 14's first prompt has one word of a file changed.
@@ -391,6 +400,141 @@ fn a_mode_and_a_model_are_reported_from_each_line_that_gives_one() {
             ("b", "accept-edits"),
             ("c", "auto"),
         ])
+    );
+}
+
+/// The mode the running turn is said to follow while a change waits, after
+/// each line of `log`: one entry for each change of it, with the line's time.
+fn waits(log: &Log) -> Vec<(u64, Option<String>)> {
+    let mut projector = projector();
+    let mut seen = vec![(0, None)];
+    for line in log {
+        project_with(projector.as_mut(), &vec![line.clone()]);
+        let now = projector.turn_permission_mode().map(String::from);
+        if seen.last().unwrap().1 != now {
+            seen.push((line.1, now));
+        }
+    }
+    seen.remove(0);
+    seen
+}
+
+/// Fixture 23: to `auto` as a request waits and as a command runs, and from
+/// `auto` to `default`. Each is said from the server's answer to the end of
+/// the turn, and a change made between turns never is.
+// verifies: PROTO-ANTIGRAVITY-ACP-R47
+#[test]
+fn a_recorded_change_of_mode_waits_from_its_answer_to_the_turns_end() {
+    let logs = sessions(&fixture("23-mode-mid-turn"));
+    let follows = |mode: &str| Some(mode.to_string());
+    assert_eq!(
+        waits(&logs[0]),
+        [
+            (6229, follows("default")),
+            (19522, None),
+            (34157, follows("default")),
+            (49848, None),
+            (56995, follows("auto")),
+            (74809, None),
+        ]
+    );
+    assert_eq!(waits(&logs[1]), [], "set after a resume, before its turn");
+}
+
+/// What a turn follows as changes come that no recording shows. Each line
+/// after the turn's start is named by its place, which is its time too.
+// verifies: PROTO-ANTIGRAVITY-ACP-R47
+#[test]
+fn a_change_of_mode_waits_only_when_the_running_turn_began_in_another() {
+    let mode = |value: &str| json!({ "id": "o", "category": "mode", "currentValue": value, "options": [] });
+    let set = |id: u64, mode: &str| sent(id, "session/set_mode", json!({ "modeId": mode }));
+    let prompt = |id: u64| sent(id, "session/prompt", json!({ "prompt": [] }));
+    let ended = |id: u64| answer(id, json!({ "stopReason": "end_turn", "usage": {} }));
+    let steered = |id: u64| answer(id, json!({ "stopReason": "end_turn" }));
+    let took = |id: u64| answer(id, json!({}));
+    let updated = |mode: &str| {
+        update(json!({ "sessionUpdate": "current_mode_update", "currentModeId": mode }))
+    };
+    // The session is open in `default`, then `lines`: what is said to be
+    // followed after each.
+    let after = |lines: Vec<(Direction, u64, Value)>| -> Vec<Option<String>> {
+        let mut projector = projector();
+        let open = vec![
+            sent(1, "session/new", json!({ "cwd": "w" })),
+            answer(
+                1,
+                json!({ "sessionId": "s", "configOptions": [mode("default")] }),
+            ),
+        ];
+        project_with(projector.as_mut(), &open);
+        lines
+            .into_iter()
+            .map(|line| {
+                project_with(projector.as_mut(), &vec![line]);
+                projector.turn_permission_mode().map(String::from)
+            })
+            .collect()
+    };
+    let default = || Some("default".to_string());
+
+    let back = vec![
+        prompt(2),
+        set(3, "auto"),
+        took(3),
+        set(4, "default"),
+        took(4),
+    ];
+    assert_eq!(
+        after(back),
+        [None, None, default(), default(), None],
+        "changed back"
+    );
+    let refused = vec![prompt(2), set(3, "auto"), refused(3, -32602, "no")];
+    assert_eq!(after(refused), [None, None, None], "refused");
+    let same = vec![prompt(2), set(3, "default"), took(3)];
+    assert_eq!(after(same), [None, None, None], "the mode it is in");
+    let idle = vec![set(2, "auto"), took(2)];
+    assert_eq!(after(idle), [None, None], "no turn running");
+    let late = vec![set(2, "auto"), prompt(3), took(2), set(4, "plan"), took(4)];
+    let auto = Some("auto".to_string());
+    assert_eq!(
+        after(late),
+        [None, None, None, None, auto],
+        "written before the prompt and answered after it, the turn began in it"
+    );
+    let steer = vec![
+        prompt(2),
+        set(3, "auto"),
+        took(3),
+        prompt(4),
+        steered(2),
+        ended(4),
+    ];
+    assert_eq!(
+        after(steer),
+        [None, None, default(), default(), default(), None],
+        "a message during the turn leaves it as it was"
+    );
+    let queued = vec![
+        prompt(2),
+        set(3, "auto"),
+        took(3),
+        prompt(4),
+        ended(2),
+        ended(4),
+    ];
+    assert_eq!(
+        after(queued),
+        [None, None, default(), default(), None, None],
+        "the turn that follows at once begins in the new mode"
+    );
+    let own = vec![prompt(2), updated("auto")];
+    assert_eq!(after(own), [None, None], "the server's own change");
+    let first = vec![prompt(2), set(3, "auto"), updated("auto"), took(3)];
+    assert_eq!(
+        after(first),
+        [None, None, None, default()],
+        "the update before the answer"
     );
 }
 

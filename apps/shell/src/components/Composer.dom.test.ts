@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ModeWaits } from "../session/controls";
 import type { Sending, Waiting } from "../session/follow";
 import { type FakeRun, dropAnimations, ended, fakeAnimations, motionSetting } from "../theme/motion/testing";
 import { Composer, type Unavailable } from "./Composer";
@@ -20,6 +21,7 @@ type Props = {
   onStop?: () => void;
   stopping?: boolean;
   waiting?: Waiting;
+  modeWaits?: ModeWaits;
   onSend?: (text: string) => Promise<boolean>;
 };
 const draw = (props: Props = {}) => createElement(Composer, { autoFocus: false, onSend: async () => true, ...props });
@@ -160,7 +162,7 @@ describe("the status line above the box", () => {
     expect(words().disabled).toBe(true);
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("says why a change to the session was refused, as an alert led by the danger glyph, with the box as at rest", () => {
     render(draw({ refusedChange: "Ersa can't change the model. The session has ended." }));
     const line = screen.getByRole("alert");
@@ -169,7 +171,7 @@ describe("the status line above the box", () => {
     expect(words().disabled).toBe(false);
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("puts a refused change after a refused message and before detecting the backends (docs/design/COMPOSER.md)", () => {
     const change = "Ersa can't change the effort. The session has ended.";
     const { rerender } = render(draw({ refusedChange: change, sending: { state: "failed", message: "The session has ended." } }));
@@ -260,6 +262,26 @@ describe("stop, while a message is on its way or the agent works", () => {
     });
     expect(sent).toEqual([1]);
     expect(document.querySelectorAll(".composer-attachment")).toHaveLength(0);
+  });
+});
+
+describe("a permission mode that waits for the turn's end", () => {
+  const modeWaits = { mode: "Default", turnMode: "Auto" };
+
+  // verifies: FLOW-NEW-SESSION-R63
+  it("says which mode starts then and which applies until then, heard as a status, ahead of a waiting message", () => {
+    const { rerender } = render(draw({ working: true, onStop: () => {}, modeWaits, waiting: { count: 1 } }));
+    expect(screen.getByRole("status").textContent).toBe("Default starts when this turn ends. Until then, Auto applies.");
+    expect(statusLine()?.textContent).toBe("Default starts when this turn ends. Until then, Auto applies.");
+    rerender(draw({ working: true, onStop: () => {}, waiting: { count: 1 } }));
+    expect(statusLine()?.textContent).toBe("1 message waiting");
+  });
+
+  it("gives way to a send on its way and to a refused change", () => {
+    const { rerender } = render(draw({ onStop: () => {}, modeWaits, sending: { state: "sending", progress: { phase: "starting" } } }));
+    expect(statusLine()?.textContent).toBe("Starting the backend…");
+    rerender(draw({ onStop: () => {}, modeWaits, refusedChange: "Ersa can't change the effort." }));
+    expect(statusLine()?.textContent).toBe("Ersa can't change the effort.");
   });
 });
 

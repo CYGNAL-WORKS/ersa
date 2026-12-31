@@ -65,6 +65,13 @@ pub(crate) struct AntigravityProjector {
     /// The session's model and mode as the server last gave them.
     model: Option<String>,
     mode: Option<String>,
+    /// The prompt that began the current or last turn, by its request's id,
+    /// and the mode in force then, which the server keeps the turn in
+    /// (PROTO-ANTIGRAVITY-ACP, Controls).
+    turn_prompt: u64,
+    turn_mode: Option<String>,
+    /// A change to another mode waits for the turn's end.
+    mode_waits: bool,
 }
 
 /// A request whose answer the projector reads.
@@ -139,6 +146,10 @@ impl Projector for AntigravityProjector {
     fn reported_permission_mode(&self) -> Option<&str> {
         self.mode.as_deref()
     }
+
+    fn turn_permission_mode(&self) -> Option<&str> {
+        self.turn_mode.as_deref().filter(|_| self.mode_waits)
+    }
 }
 
 /// Each method returns no events for a line that projects to nothing but
@@ -187,7 +198,7 @@ impl AntigravityProjector {
     fn prompt(&mut self, line: &RawLine, id: u64, params: &Value) -> Vec<Projected> {
         let mut out = Vec::new();
         if self.prompts.is_empty() {
-            out.push(self.start_turn(line));
+            out.push(self.start_turn(line, id));
         }
         let starts = !out.is_empty();
         self.prompts.push_back(id);
@@ -599,7 +610,7 @@ impl AntigravityProjector {
         // A refusal has no result, so it changes neither.
         self.reports(result);
         match asked {
-            Some(Asked::Mode(mode)) if error.is_none() => self.mode = Some(mode),
+            Some(Asked::Mode(mode)) if error.is_none() => self.mode_set(id, mode),
             Some(Asked::Initialize) => {
                 if let Some(version) = result["agentInfo"]["version"].as_str() {
                     self.version = version.to_string();
@@ -637,6 +648,22 @@ impl AntigravityProjector {
         }
     }
 
+    /// The server took the change to `mode` that request `id` asked for. A
+    /// running turn keeps the mode it began in, so a change written during it
+    /// waits for its end (PROTO-ANTIGRAVITY-ACP-R47). The server reads its
+    /// lines in order, so one written before the turn's prompt was in force
+    /// as the turn began, however late its answer.
+    fn mode_set(&mut self, id: u64, mode: String) {
+        if !self.prompts.is_empty() {
+            if id < self.turn_prompt {
+                self.turn_mode = Some(mode.clone());
+            } else {
+                self.mode_waits = self.turn_mode.as_ref().is_some_and(|began| *began != mode);
+            }
+        }
+        self.mode = Some(mode);
+    }
+
     /// The answer to the prompt at `place` among the unanswered ones
     /// (PROTO-ANTIGRAVITY-ACP-R10).
     fn prompt_answered(&mut self, line: &RawLine, place: usize, message: &Value) -> Vec<Projected> {
@@ -665,16 +692,19 @@ impl AntigravityProjector {
                 final_text: None,
             }),
         ));
-        out.push(if self.prompts.is_empty() {
-            self.state(line)
-        } else {
-            self.start_turn(line)
+        self.mode_waits = false;
+        out.push(match self.prompts.front() {
+            None => self.state(line),
+            Some(&prompt) => self.start_turn(line, prompt),
         });
         out
     }
 
-    fn start_turn(&mut self, line: &RawLine) -> Projected {
+    /// A turn begins with the prompt `prompt`.
+    fn start_turn(&mut self, line: &RawLine, prompt: u64) -> Projected {
         self.turn += 1;
+        self.turn_prompt = prompt;
+        self.turn_mode.clone_from(&self.mode);
         self.turn_began.clone_from(&line.ts);
         at(
             line,
