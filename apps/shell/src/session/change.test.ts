@@ -6,7 +6,7 @@ import { NO_CHANGES, changeAnswered, changeSent, changeSession, refusalSeen, run
 const tile = (state: Session["tile"]["state"]) => ({ tile: { state, pending: [] } });
 
 describe("whether a session's controls change it", () => {
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("only while it runs in Core", () => {
     for (const state of ["starting", "running", "waiting_user", "idle"] as const) expect(runs(tile(state))).toBe(true);
     for (const state of ["ended", "error", "disconnected"] as const) expect(runs(tile(state))).toBe(false);
@@ -19,7 +19,7 @@ describe("changing a running session", () => {
     call: ((method: Method, params: unknown) => new Promise((resolve) => resolve(answer(method, params) as never))) as CoreClient["call"],
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it.each([
     ["model", "session.set_model", { id: "s1", model: "sonnet" }],
     ["effort", "session.set_effort", { id: "s1", effort: "sonnet" }],
@@ -31,7 +31,7 @@ describe("changing a running session", () => {
     expect(changed).toEqual({ model: "claude-sonnet-5-5", model_request: "sonnet", effort: "high", permission_mode: "plan" });
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("says why Core refused, after what could not change", async () => {
     const refused = client(() => {
       throw { kind: "rpc", error: { code: -32000, message: "session.set_model: the session is not live", data: { kind: "invalid_state" } } };
@@ -41,7 +41,7 @@ describe("changing a running session", () => {
 });
 
 describe("a session's changes on their way", () => {
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("keep a refusal's line when another change is accepted later, until the user sends or opens a chip", () => {
     let c = changeSent(NO_CHANGES, "effort");
     c = changeSent(c, "model");
@@ -52,7 +52,7 @@ describe("a session's changes on their way", () => {
     expect(refusalSeen(c)).toEqual({ sending: [] });
   });
 
-  // verifies: FLOW-NEW-SESSION-R30
+  // verifies: FLOW-NEW-SESSION-R62
   it("hold each chip on its own while its change is on its way", () => {
     let c = changeSent(changeSent(NO_CHANGES, "model"), "effort");
     c = changeAnswered(c, "effort");

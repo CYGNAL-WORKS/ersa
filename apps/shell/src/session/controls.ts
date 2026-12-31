@@ -269,3 +269,22 @@ export function sessionShown(
     backend,
   };
 }
+
+/** A permission mode that starts when the running turn ends, and the one that applies until then, by their names. */
+export interface ModeWaits {
+  mode: string;
+  turnMode: string;
+}
+
+/**
+ * What the status line says while a session's running turn follows another permission mode than its chip shows
+ * (FLOW-NEW-SESSION-R63); undefined while it follows that one. Both come from the session, so a change this window
+ * has the answer to before the tile, or the tile before the answer, says nothing it shouldn't.
+ */
+export function modeWaits(session: Pick<Session, "permission_mode" | "tile">, backend: Pick<BackendInfo, "permission_modes">): ModeWaits | undefined {
+  const { permission_mode: mode, tile } = session;
+  const turnMode = tile.turn_permission_mode;
+  if (!mode || turnMode === undefined || turnMode === mode) return undefined;
+  const label = (id: string) => backend.permission_modes.find((m) => m.id === id)?.label ?? id;
+  return { mode: label(mode), turnMode: label(turnMode) };
+}

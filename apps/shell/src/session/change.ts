@@ -1,4 +1,4 @@
-// Changing a running session's model, effort or permission mode from its session controls (FLOW-NEW-SESSION-R30).
+// Changing a running session's model, effort or permission mode from its session controls (FLOW-NEW-SESSION-R62).
 // Kept free of React so the tests drive it with a fake client.
 
 import { t } from "../catalog";

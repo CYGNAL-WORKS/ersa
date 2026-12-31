@@ -63,6 +63,8 @@ describe("tiles and sessions from Core", () => {
     expect(checkTile({ state: "running", pending: [], waiting: 2 })).toEqual({ state: "running", pending: [], waiting: 2 });
     expect(checkTile({ state: "running", pending: [], waiting: "2" })).toEqual({ state: "running", pending: [] });
     expect(checkTile({ state: "running", pending: [], waiting: -1 })).toEqual({ state: "running", pending: [] });
+    expect(checkTile({ state: "running", pending: [], turn_permission_mode: "auto" })).toEqual({ state: "running", pending: [], turn_permission_mode: "auto" });
+    expect(checkTile({ state: "running", pending: [], turn_permission_mode: 2 })).toEqual({ state: "running", pending: [] });
   });
 
   it("that are not a list read as an empty list", () => {

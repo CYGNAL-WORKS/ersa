@@ -731,8 +731,8 @@ pub trait AdapterSession: Send + Sync {
     }
 
     /// Changes one of the running session's controls through the backend,
-    /// at once: sent during a turn, the turn's next model call uses it
-    /// (`session.set_model`, `session.set_effort`,
+    /// at once, during a turn too; when the running turn uses it is the
+    /// backend's (`session.set_model`, `session.set_effort`,
     /// `session.set_permission_mode`). Returns once the backend has taken
     /// it; the value is an id `backend.list` offers, which Core has checked.
     /// The default: the backend cannot change a running session's controls.
@@ -900,6 +900,16 @@ pub trait Projector: Send {
     /// default, for a backend that holds none.
     fn waiting(&self) -> u32 {
         0
+    }
+
+    /// The permission mode the running turn still follows, while a change of
+    /// it waits for the next turn, from the lines projected so far. Core
+    /// shows it as the tile's `turn_permission_mode` while the session is
+    /// live (PROTO-CORE-API-R205). `None`, the default, while the turn
+    /// follows the mode last reported, with no turn running, and for a
+    /// backend whose running turn takes a change.
+    fn turn_permission_mode(&self) -> Option<&str> {
+        None
     }
 }
 

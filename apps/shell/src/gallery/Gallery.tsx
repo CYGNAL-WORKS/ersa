@@ -2523,7 +2523,7 @@ const entries: Entry[] = [
           backend={sessionBackend} controls={sessionControls({ values: { host_id: hello.host.id, project_id: "p1", workspace: "root", backend: "claude-code", model: "opus", effort: "high", permission_mode: "default" } })}
         />,
       ],
-      // Running: model, effort and permission mode open (FLOW-NEW-SESSION-R30).
+      // Running: model, effort and permission mode open (FLOW-NEW-SESSION-R62).
       ["Under a running session", <Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls({ changeable: true })} />],
       // No reading yet: no ring, and no room kept for it (docs/design/COMPOSER.md, The context ring).
       ["Under a session, no reading yet", <Composer autoFocus={false} onSend={async () => false} backend={sessionBackend} controls={sessionControls({ changeable: true, used: undefined })} />],
@@ -2576,6 +2576,8 @@ const entries: Entry[] = [
       // FLOW-SEND-MESSAGE-R20: stop once chosen, until the turn ends, and with keyboard focus on it.
       ["Stop chosen", <Composer autoFocus={false} onSend={async () => false} working stopping onStop={() => {}} />],
       ["Stop chosen, with keyboard focus", <Composer autoFocus={false} onSend={async () => false} working stopping onStop={() => {}} forceSend="focus" />],
+      // FLOW-NEW-SESSION-R63: the running turn follows the permission mode it began in.
+      ["A permission mode that waits for the turn's end", statusRoom(<Composer autoFocus={false} onSend={async () => false} working onStop={() => {}} modeWaits={{ mode: "Auto", turnMode: "Default" }} />)],
       // FLOW-SEND-MESSAGE-R19: a message waiting in the backend, named in the window that sent it, else counted.
       ["A message waiting", statusRoom(<Composer autoFocus={false} onSend={async () => false} working onStop={() => {}} waiting={{ count: 1, name: "Then update the changelog and the release notes for the next version, tag the release once both are merged, and post a short summary of what changed in the team channel" }} />)],
       ["Messages waiting", statusRoom(<Composer autoFocus={false} onSend={async () => false} working onStop={() => {}} waiting={{ count: 2 }} />)],

@@ -1330,6 +1330,10 @@ Waiting: {name}
 
 {count} messages waiting
 
+### `composer.modeWaitsNote`
+
+{mode} starts when this turn ends. Until then, {turnMode} applies.
+
 ### `composer.detectingProgress`
 
 Detecting the backends on this host…

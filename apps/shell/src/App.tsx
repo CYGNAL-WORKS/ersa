@@ -29,7 +29,7 @@ import { type CoreClient, describeError } from "./core/client";
 import { type Connection, type CoreView, type ProjectsView, type SessionsView, connect } from "./core/connection";
 import { type QuitAsk, type ShellControl, answerQuit, busySessions, cancelQuit } from "./core/shell";
 import type { BackendInfo, BackendSignInEndedNotification, OutsideSession, Project, Session, SessionArrangeParams, Workspace } from "./protocol/core-api.gen";
-import { type SessionValues, newestFirst, projectOrder, sessionShown } from "./session/controls";
+import { type SessionValues, modeWaits, newestFirst, projectOrder, sessionShown } from "./session/controls";
 import { backendLabel, canRename, contextUsed, tileOf } from "./session/tile";
 import { type Answers, type Decision, type Reply, answering } from "./session/answers";
 import { shelfAfter, shelfFollowing, shelfOf, useShelfShown } from "./session/shelf";
@@ -713,7 +713,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
     }
   };
 
-  // A running session's model, effort or permission mode, changed from its session controls (FLOW-NEW-SESSION-R30):
+  // A running session's model, effort or permission mode, changed from its session controls (FLOW-NEW-SESSION-R62):
   // the chip reads the old value until Core answers with the backend's word on the new one; a refusal keeps it and
   // the status line says why until the user sends or opens a chip.
   const [changing, setChanging] = useState<Record<string, Changes>>({});
@@ -1459,7 +1459,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               dragDrop={dragDrop}
               workspace={listed?.workspace_id}
               onSend={(text, attachments) => {
-                // Sending clears a refused change's line (FLOW-NEW-SESSION-R30).
+                // Sending clears a refused change's line (FLOW-NEW-SESSION-R62).
                 resetChange(shown.id);
                 // A message of the person's clears the sign-in note once Core has it (FLOW-SIGN-IN-R17), through the
                 // events known as it was sent, so a failure of this message that arrives before Core's answer still shows.
@@ -1474,6 +1474,7 @@ export function App({ client, shell, windowControl }: { client: CoreClient; shel
               }}
               note={sessionNote.note && <SignInNote place="session" {...sessionNote.note} />}
               refusedChange={changeHere.refused}
+              modeWaits={listed && sessionControls && modeWaits(listed, sessionControls.backend)}
               // Stop, from sending until the turn ends: cancels the message on its way, or interrupts the turn (FLOW-SEND-MESSAGE-R03).
               // While it works, Enter still sends, and the message waits in the backend (R18).
               // So does the first message of a session just started, held where it was sent until the transcript shows:

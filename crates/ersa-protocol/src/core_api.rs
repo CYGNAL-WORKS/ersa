@@ -810,6 +810,11 @@ pub struct Tile {
     /// when none, or when the session is not live (PROTO-CORE-API-R81).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<u64>,
+    /// The permission mode the running turn still follows while a change of
+    /// it waits for the next turn; absent otherwise, or when the session is
+    /// not live (PROTO-CORE-API-R205).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_permission_mode: Option<String>,
 }
 
 impl Tile {
@@ -823,6 +828,7 @@ impl Tile {
             cost_usd_total: None,
             pending: Vec::new(),
             waiting: None,
+            turn_permission_mode: None,
         }
     }
 }

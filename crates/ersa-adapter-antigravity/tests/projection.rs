@@ -403,6 +403,141 @@ fn a_mode_and_a_model_are_reported_from_each_line_that_gives_one() {
     );
 }
 
+/// The mode the running turn is said to follow while a change waits, after
+/// each line of `log`: one entry for each change of it, with the line's time.
+fn waits(log: &Log) -> Vec<(u64, Option<String>)> {
+    let mut projector = projector();
+    let mut seen = vec![(0, None)];
+    for line in log {
+        project_with(projector.as_mut(), &vec![line.clone()]);
+        let now = projector.turn_permission_mode().map(String::from);
+        if seen.last().unwrap().1 != now {
+            seen.push((line.1, now));
+        }
+    }
+    seen.remove(0);
+    seen
+}
+
+/// Fixture 23: to `auto` as a request waits and as a command runs, and from
+/// `auto` to `default`. Each is said from the server's answer to the end of
+/// the turn, and a change made between turns never is.
+// verifies: PROTO-ANTIGRAVITY-ACP-R47
+#[test]
+fn a_recorded_change_of_mode_waits_from_its_answer_to_the_turns_end() {
+    let logs = sessions(&fixture("23-mode-mid-turn"));
+    let follows = |mode: &str| Some(mode.to_string());
+    assert_eq!(
+        waits(&logs[0]),
+        [
+            (6229, follows("default")),
+            (19522, None),
+            (34157, follows("default")),
+            (49848, None),
+            (56995, follows("auto")),
+            (74809, None),
+        ]
+    );
+    assert_eq!(waits(&logs[1]), [], "set after a resume, before its turn");
+}
+
+/// What a turn follows as changes come that no recording shows. Each line
+/// after the turn's start is named by its place, which is its time too.
+// verifies: PROTO-ANTIGRAVITY-ACP-R47
+#[test]
+fn a_change_of_mode_waits_only_when_the_running_turn_began_in_another() {
+    let mode = |value: &str| json!({ "id": "o", "category": "mode", "currentValue": value, "options": [] });
+    let set = |id: u64, mode: &str| sent(id, "session/set_mode", json!({ "modeId": mode }));
+    let prompt = |id: u64| sent(id, "session/prompt", json!({ "prompt": [] }));
+    let ended = |id: u64| answer(id, json!({ "stopReason": "end_turn", "usage": {} }));
+    let steered = |id: u64| answer(id, json!({ "stopReason": "end_turn" }));
+    let took = |id: u64| answer(id, json!({}));
+    let updated = |mode: &str| {
+        update(json!({ "sessionUpdate": "current_mode_update", "currentModeId": mode }))
+    };
+    // The session is open in `default`, then `lines`: what is said to be
+    // followed after each.
+    let after = |lines: Vec<(Direction, u64, Value)>| -> Vec<Option<String>> {
+        let mut projector = projector();
+        let open = vec![
+            sent(1, "session/new", json!({ "cwd": "w" })),
+            answer(
+                1,
+                json!({ "sessionId": "s", "configOptions": [mode("default")] }),
+            ),
+        ];
+        project_with(projector.as_mut(), &open);
+        lines
+            .into_iter()
+            .map(|line| {
+                project_with(projector.as_mut(), &vec![line]);
+                projector.turn_permission_mode().map(String::from)
+            })
+            .collect()
+    };
+    let default = || Some("default".to_string());
+
+    let back = vec![
+        prompt(2),
+        set(3, "auto"),
+        took(3),
+        set(4, "default"),
+        took(4),
+    ];
+    assert_eq!(
+        after(back),
+        [None, None, default(), default(), None],
+        "changed back"
+    );
+    let refused = vec![prompt(2), set(3, "auto"), refused(3, -32602, "no")];
+    assert_eq!(after(refused), [None, None, None], "refused");
+    let same = vec![prompt(2), set(3, "default"), took(3)];
+    assert_eq!(after(same), [None, None, None], "the mode it is in");
+    let idle = vec![set(2, "auto"), took(2)];
+    assert_eq!(after(idle), [None, None], "no turn running");
+    let late = vec![set(2, "auto"), prompt(3), took(2), set(4, "plan"), took(4)];
+    let auto = Some("auto".to_string());
+    assert_eq!(
+        after(late),
+        [None, None, None, None, auto],
+        "written before the prompt and answered after it, the turn began in it"
+    );
+    let steer = vec![
+        prompt(2),
+        set(3, "auto"),
+        took(3),
+        prompt(4),
+        steered(2),
+        ended(4),
+    ];
+    assert_eq!(
+        after(steer),
+        [None, None, default(), default(), default(), None],
+        "a message during the turn leaves it as it was"
+    );
+    let queued = vec![
+        prompt(2),
+        set(3, "auto"),
+        took(3),
+        prompt(4),
+        ended(2),
+        ended(4),
+    ];
+    assert_eq!(
+        after(queued),
+        [None, None, default(), default(), None, None],
+        "the turn that follows at once begins in the new mode"
+    );
+    let own = vec![prompt(2), updated("auto")];
+    assert_eq!(after(own), [None, None], "the server's own change");
+    let first = vec![prompt(2), set(3, "auto"), updated("auto"), took(3)];
+    assert_eq!(
+        after(first),
+        [None, None, None, default()],
+        "the update before the answer"
+    );
+}
+
 /// Fixture 13's second process: the view already has what was said before.
 // verifies: PROTO-ANTIGRAVITY-ACP-R41
 #[test]

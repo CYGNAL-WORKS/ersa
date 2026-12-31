@@ -3,6 +3,7 @@ import { type ClipboardEvent, type HTMLAttributes, type KeyboardEvent, type Reac
 import { t } from "../catalog";
 import type { ShellControl } from "../core/shell";
 import { type Attached, addAll, overInline, pastedImage, willCopy } from "../session/attachments";
+import type { ModeWaits } from "../session/controls";
 import { type Draft, type DraftHandle, answered, localDraft } from "../session/draft";
 import type { Sending, Waiting } from "../session/follow";
 import { type AttachWhat, AttachMenu } from "./AttachMenu";
@@ -39,8 +40,10 @@ interface ComposerProps {
   unavailable?: Unavailable;
   /** The last send: on its way, or refused with the reason, which the status line shows (FLOW-SEND-MESSAGE-R05). */
   sending?: Sending;
-  /** Why a change to the session's model, effort or permission mode was refused, until the user sends or opens a chip (FLOW-NEW-SESSION-R30). */
+  /** Why a change to the session's model, effort or permission mode was refused, until the user sends or opens a chip (FLOW-NEW-SESSION-R62). */
   refusedChange?: string;
+  /** The session's new permission mode waits for the running turn's end (FLOW-NEW-SESSION-R63). */
+  modeWaits?: ModeWaits;
   /**
    * Sends the text and attachments. With its own draft, the composer clears what was sent once this resolves true;
    * a session's draft is settled by its owner once the send is answered (session/draft.ts).
@@ -131,7 +134,7 @@ interface ComposerProps {
  * Where the user writes to the agent (docs/design/COMPOSER.md): the status line above the box, and the box holding
  * attach, the words and send. Enter sends; Shift+Enter starts a new line (FLOW-SEND-MESSAGE-R01).
  */
-export function Composer({ unavailable, sending, refusedChange, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, forcePreviewRemove, statusTaken, screenMessage, held: heldByScreen, controls, backend, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
+export function Composer({ unavailable, sending, refusedChange, modeWaits, onSend, draft, covered, onWrite, onAttach, onRead, dragDrop, forceDragOver, forceDialogFailed, workspace, initialAttachments, attachMenuOpen, forceAttachChoice, forcePreviewRemove, statusTaken, screenMessage, held: heldByScreen, controls, backend, note, forceSend, working, onStop, stopping, waiting, quietFocus, initialText = "", force, autoFocus = true, inputRef, takesOver }: ComposerProps) {
   // Its own draft, made once, unless its session holds one.
   const [own] = useState(() => localDraft({ text: initialText, attachments: initialAttachments ?? [] }));
   const store = draft ?? own;
@@ -311,7 +314,7 @@ export function Composer({ unavailable, sending, refusedChange, onSend, draft, c
   const status = (
     <div className="composer-status">
       <StatusSlot
-        message={statusTaken ? undefined : (screenMessage ?? statusMessage({ unavailable, sending, refusedChange, dialogFailed: dialogFailed || !!forceDialogFailed, marked: refusedHere, waiting }))}
+        message={statusTaken ? undefined : (screenMessage ?? statusMessage({ unavailable, sending, refusedChange, dialogFailed: dialogFailed || !!forceDialogFailed, marked: refusedHere, modeWaits, waiting }))}
       />
     </div>
   );
@@ -479,11 +482,12 @@ export function StatusProblem({ children, ...rest }: HTMLAttributes<HTMLParagrap
  * One message at a time, first that Ersa can't reach the sessions, then, while the box is available, a system dialog
  * for attachments that failed to open, then a send whose outcome Ersa can't tell, then a
  * refused message, then a refused change to the session, then detecting backends, then a host with no backend or
- * whose backends could not be listed, then a send on its way, then a message waiting in the backend
+ * whose backends could not be listed, then a send on its way, then a permission mode that waits for the turn's end,
+ * then a message waiting in the backend
  * (docs/design/COMPOSER.md, The status line); nothing, and no height, while there is nothing to say. A message refused
  * for one of its attachments says why beside that attachment instead.
  */
-export function statusMessage({ unavailable, sending, refusedChange, dialogFailed, marked, waiting }: StatusProps): StatusMessage | undefined {
+export function statusMessage({ unavailable, sending, refusedChange, dialogFailed, marked, modeWaits, waiting }: StatusProps): StatusMessage | undefined {
   if (unavailable === "reconnecting" || unavailable === "unreachable") {
     // The rail's foot says the same and is the one that announces it.
     return { key: `away:${unavailable}`, line: <p className="composer-status-line">{t(unavailable === "reconnecting" ? "rail.foot.reconnectingError" : "rail.foot.unreachableError")}</p> };
@@ -556,6 +560,17 @@ export function statusMessage({ unavailable, sending, refusedChange, dialogFaile
       ),
     };
   }
+  // Says what the running turn may still do, so it comes before a message that only waits its turn.
+  if (modeWaits !== undefined) {
+    return {
+      key: `modeWaits:${modeWaits.turnMode}:${modeWaits.mode}`,
+      line: (
+        <p className="composer-status-line" role="status">
+          {t("composer.modeWaitsNote", { mode: modeWaits.mode, turnMode: modeWaits.turnMode })}
+        </p>
+      ),
+    };
+  }
   // Last, a message waiting in the backend: by its name in the window that sent it, else how many wait (R19).
   if (waiting !== undefined && waiting.count > 0) {
     return {
@@ -577,7 +592,7 @@ export function statusMessage({ unavailable, sending, refusedChange, dialogFaile
 
 
 /** What the status line says, as `statusMessage` gives it. */
-export type StatusProps = { unavailable?: Unavailable; sending?: Sending; refusedChange?: string; dialogFailed: boolean; marked: boolean; waiting?: Waiting };
+export type StatusProps = { unavailable?: Unavailable; sending?: Sending; refusedChange?: string; dialogFailed: boolean; marked: boolean; modeWaits?: ModeWaits; waiting?: Waiting };
 
 /**
  * One message of the status line: its line, and its key, which names the message, not its words, so a progress

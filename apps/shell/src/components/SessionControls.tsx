@@ -52,7 +52,7 @@ interface SessionControlsProps {
   disabled?: boolean;
   /** Under a session: its values, as pills that do not open (docs/design/COMPOSER.md, The session controls). */
   readOnly?: boolean;
-  /** Under a session that is running: its model, effort and permission mode chips open (FLOW-NEW-SESSION-R30). */
+  /** Under a session that is running: its model, effort and permission mode chips open (FLOW-NEW-SESSION-R62). */
   changeable?: boolean;
   /** The chips whose change is on its way to Core: each reads its old value and does not open. */
   waiting?: readonly ControlKey[];

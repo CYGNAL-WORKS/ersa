@@ -2355,6 +2355,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "How many messages the backend holds behind the running turn; absent when none, or when the session is not live."
+        },
+        "turn_permission_mode": {
+          "type": "string",
+          "description": "The permission mode the running turn still follows while a change of it waits for the next turn; absent otherwise, or when the session is not live."
         }
       },
       "description": "What the rail renders for a session; Core keeps it current from events. Usage fields are absent until known."

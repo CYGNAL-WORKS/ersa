@@ -94,6 +94,53 @@ async fn a_change_of_mode_during_a_turn_is_sent_at_once() {
     assert_eq!(last, json!(["session/set_mode", "plan"]));
 }
 
+/// The next tile of the session that `wanted` picks.
+async fn tile_where(asking: &mut Asking, wanted: impl Fn(&Value) -> bool) -> Value {
+    let id = asking.id.clone();
+    let told = asking.client.notification_where(|n| {
+        n["method"] == "session.tile"
+            && n["params"]["session_id"] == id
+            && wanted(&n["params"]["tile"])
+    });
+    told.await["params"]["tile"].clone()
+}
+
+/// A change of mode waits for the running turn's end: the tile says which
+/// mode the turn follows until then, in what Core sends and in the list.
+// verifies: PROTO-CORE-API-R205
+// verifies: PROTO-ANTIGRAVITY-ACP-R47
+#[tokio::test(flavor = "multi_thread")]
+async fn the_tile_says_which_mode_the_running_turn_follows_until_it_ends() {
+    for end in ["interrupt", "stop"] {
+        let mut asking = Asking::after("Run `echo ersa`", 1).await;
+        let id = asking.id.clone();
+        assert_eq!(
+            asking.row().await["tile"].get("turn_permission_mode"),
+            None,
+            "nothing changed yet"
+        );
+
+        let change = json!({ "id": id, "permission_mode": "auto" });
+        asking
+            .client
+            .result("session.set_permission_mode", change)
+            .await;
+        let tile = tile_where(&mut asking, |t| t.get("turn_permission_mode").is_some()).await;
+        assert_eq!(tile["turn_permission_mode"], "default");
+        let row = asking.row().await;
+        assert_eq!(row["tile"]["turn_permission_mode"], "default");
+        assert_eq!(row["permission_mode"], "auto");
+
+        let ended = json!({ "id": id });
+        asking.client.result(&format!("session.{end}"), ended).await;
+        let state = if end == "stop" { "ended" } else { "idle" };
+        let tile = tile_where(&mut asking, |t| t["state"] == state).await;
+        assert_eq!(tile.get("turn_permission_mode"), None, "{end}: {tile:#}");
+        let row = asking.row().await;
+        assert_eq!(row["tile"].get("turn_permission_mode"), None, "{end}");
+    }
+}
+
 // verifies: PROTO-ANTIGRAVITY-ACP-R24
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_mode_fails_with_the_servers_reason() {

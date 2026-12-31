@@ -112,7 +112,7 @@ A question that takes several and has none chosen is answered `[]`, which no rec
 - **Models** are the server's own list. Each model's levels are in the answer to setting it: `low`, `medium`, `high`, and `xhigh` for the Gemini models but Carbon; the two Orchestrator models have no `thought_level` at all (fixture 07). The level carries over to the next model, but not across an Orchestrator model: the one after it came back at `medium` where `low` had been set (fixture 07). So the adapter sets the level again after a change of model.
 - **Modes** are `default`, `accept-edits`, `auto` and `plan`, each with the server's own description (fixture 00). Ersa shows its names and descriptions. The vendor's page says Auto is offered only where the CLI has it; where the server refuses a mode, the start or the change fails with the server's reason.
 
-**A change of mode during a turn** waits for the next one, though the server takes it at once: the answer and `current_mode_update` came within milliseconds, and the turn went on as it had begun (fixture 23). A turn begun in `default` and changed to `auto` asked for each later command, whether the change came while a request waited or while a command ran, and the request that waited was not taken back. A turn begun in `auto` and changed to `default` ran its later commands without asking. The next turn followed the new mode. So the mode the session reports (R40) can be ahead of what the running turn does. A change on a resumed session, made before its first message, held for that message.
+**A change of mode during a turn** waits for the next one, though the server takes it at once: the answer and `current_mode_update` came within milliseconds, and the turn went on as it had begun (fixture 23). A turn begun in `default` and changed to `auto` asked for each later command, whether the change came while a request waited or while a command ran, and the request that waited was not taken back. A turn begun in `auto` and changed to `default` ran its later commands without asking. The next turn followed the new mode. So the mode the session reports (R40) can be ahead of what the running turn does, and the adapter says which mode the turn follows until it ends (R47), for every pair of modes, though only those two are recorded. It works that out from its own lines, since the server gives nothing that says it: a request names the mode last set (Permission requests). A change on a resumed session, made before its first message, held for that message.
 
 On a running session too, a model with no levels is sent none, as at the start (R02). When the level can't be set again after a change of model, the change fails with the server's reason, though the model did change; no recording shows the server refusing one.
 
@@ -224,6 +224,7 @@ A turn:
 - **PROTO-ANTIGRAVITY-ACP-R37**: When a turn completes while an earlier prompt is still unanswered, a `turn.started` shall follow, as for a later one (R10).
 - **PROTO-ANTIGRAVITY-ACP-R16**: When Core interrupts a turn, the adapter shall send `session/cancel` and answer each pending permission request with the outcome `cancelled` and each pending question with the action `cancel`, projecting them as decided by the backend.
 - **PROTO-ANTIGRAVITY-ACP-R40**: The adapter shall report as the session's model and mode those the server last gave: in the answer that opens the session, in the answer to setting a model or level, in `current_mode_update` and `config_option_update`, and as the mode of a `session/set_mode` the server accepted.
+- **PROTO-ANTIGRAVITY-ACP-R47**: When the server accepts a `session/set_mode` written after the running turn's first prompt, naming another mode than the one the turn began in, the adapter shall report the mode the turn began in as the one the running turn follows, until the turn completes or the server accepts a change back to it; a message sent during the turn shall not change what is reported.
 
 Asking the person:
 
@@ -282,7 +283,9 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
 - **A permission request or a question that arrives after a cancel and the answers to what was pending.** The adapter leaves it for the person, who can stop again.
 - **A change of model or level during a turn.** The adapter sends it at once (R24), and whether the running turn uses it is not known.
-- **A change to or from `accept-edits` or `plan` during a turn.** Fixture 23 changes between `default` and `auto` alone.
+- **A change to or from `accept-edits` or `plan` during a turn.** Fixture 23 changes between `default` and `auto` alone. The adapter takes each to wait for the next turn, as those do.
+- **A message during a turn after a change of mode.** Whether the server goes on in the mode the turn began in or takes the new one is not known. The adapter goes on saying the old one, since saying nothing would tell a person who has left `auto` that the change is in force when it may not be.
+- **A prompt written before the answer to a change of mode.** The adapter takes the change to be in force for it, since the server reads its lines in order.
 - **What Auto asks for beyond an `echo` and a write in the folder**: git, a build, a command that needs the network, a write outside the folder, and whether a command allowed once asks again. The adapter shows whatever the server asks.
 
 ## Open questions
