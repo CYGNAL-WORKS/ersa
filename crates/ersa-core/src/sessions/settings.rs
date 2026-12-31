@@ -68,7 +68,7 @@ impl SessionManager {
 
 /// What a live session's stream last reported, kept after the run ends until
 /// the record is read again, since the record then holds the same.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Reported {
     pub model: Option<String>,
     pub permission_mode: Option<String>,

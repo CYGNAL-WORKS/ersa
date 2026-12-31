@@ -293,6 +293,90 @@ async fn a_live_session_lists_what_its_stream_reports_and_its_record_once_it_end
     wait_for_values(&mut client, &id, three("model-b", "high", "ask")).await;
 }
 
+/// The model and permission mode of the session's next tile.
+async fn next_tile(client: &mut Client, id: &str) -> (Value, Value) {
+    let tile = tokio::time::timeout(
+        Duration::from_secs(10),
+        client.notification_where(|n| {
+            n["method"] == "session.tile" && n["params"]["session_id"] == id
+        }),
+    )
+    .await
+    .expect("a tile within 10 s");
+    let params = &tile["params"];
+    (params["model"].clone(), params["permission_mode"].clone())
+}
+
+/// A window reads the session list as a session starts, before its backend
+/// says which model it runs on: the tiles tell it, the first time and
+/// whenever the report changes (issue #1132).
+// verifies: PROTO-CORE-API-R203
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reported_model_or_permission_mode_is_sent_as_a_tile() {
+    let backend = Backend::default();
+    let (core, _) = start(&backend, tempdir()).await;
+    let mut client = core.client().await;
+    // Nothing asked for: the list names no model until the backend does.
+    let id = started(&core, &mut client, json!({})).await;
+    // A window attached once the session is idle has had no tile of it.
+    let mut window = core.client().await;
+    let first = row(&mut client, &id).await;
+    assert_eq!(first["model"], Value::Null);
+
+    // The fake's report comes with no turn and leaves the tile as it was,
+    // so nothing but the report can call for each of these. Each names one
+    // new value, or both.
+    for (model, mode) in [
+        ("model-x", "plan"),
+        ("model-b-1", "plan"),
+        ("model-b-1", "auto"),
+    ] {
+        client
+            .result(
+                "session.send",
+                json!({ "id": id, "text": format!("report {model} {mode}") }),
+            )
+            .await;
+        assert_eq!(
+            next_tile(&mut window, &id).await,
+            (json!(model), json!(mode))
+        );
+        let listed = row(&mut client, &id).await;
+        assert_eq!(listed["model"], model);
+        assert_eq!(listed["permission_mode"], mode);
+    }
+}
+
+/// A tile sent for anything else carries both as `session.list` gives them:
+/// Core's request while the backend has reported none.
+// verifies: PROTO-CORE-API-R203
+#[tokio::test(flavor = "multi_thread")]
+async fn every_tile_carries_the_model_and_permission_mode_the_list_gives() {
+    let backend = Backend::default();
+    let (core, _) = start(&backend, tempdir()).await;
+    let mut client = core.client().await;
+    let asked = started(
+        &core,
+        &mut client,
+        json!({ "model": "model-b", "permission_mode": "auto" }),
+    )
+    .await;
+    let mut window = core.client().await;
+    client
+        .result(
+            "session.set_title",
+            json!({ "id": asked, "title": "Named" }),
+        )
+        .await;
+    let listed = row(&mut client, &asked).await;
+    assert_eq!(
+        next_tile(&mut window, &asked).await,
+        (listed["model"].clone(), listed["permission_mode"].clone())
+    );
+    assert_eq!(listed["model"], "model-b");
+    assert_eq!(listed["permission_mode"], "auto");
+}
+
 /// The session's model as the backend reports it and Core's request for it.
 async fn model_and_request(client: &mut Client, id: &str) -> (Value, Value) {
     let row = row(client, id).await;

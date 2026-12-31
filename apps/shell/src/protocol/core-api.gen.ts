@@ -992,6 +992,14 @@ export interface SessionTileNotification {
    * The session's id in its backend, as session.list has it; absent while Core carries none for the session. Core sends a tile when what it carries changes.
    */
   backend_session_id?: string;
+  /**
+   * The session's model as session.list has it; absent while the list has none. Core sends a tile when a live session's backend first reports its model, or reports another.
+   */
+  model?: string;
+  /**
+   * The session's permission mode as session.list has it. Every tile carries it. Core sends a tile when a live session's backend first reports it, or reports another.
+   */
+  permission_mode?: string;
 }
 /**
  * What the rail renders for a session; Core keeps it current from events. Usage fields are absent until known.
