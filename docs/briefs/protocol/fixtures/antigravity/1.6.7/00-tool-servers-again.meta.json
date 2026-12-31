@@ -1,0 +1,590 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.6.7",
+  "scenario": "tool-servers-again",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "With the tools of the ersa tool server, make only these calls, each once: echo with the text one, then echo with the text two. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "prompt",
+      "text": "With the tools of the ersa tool server, make only these calls, each once: slow. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.",
+      "answer": "allow_once",
+      "unanswered": "record",
+      "turnMs": 300000,
+      "wait": true
+    },
+    {
+      "step": "wait",
+      "ms": 30000
+    },
+    {
+      "step": "prompt",
+      "text": "With the tools of the ersa tool server, make only these calls, each once: slow. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.",
+      "answer": "allow_once",
+      "unanswered": "record",
+      "turnMs": 300000,
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "update": "tool_call"
+    },
+    {
+      "step": "wait",
+      "ms": 5000
+    },
+    {
+      "step": "cancel"
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "left"
+    },
+    {
+      "step": "call",
+      "method": "session/fork",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      },
+      "as": "$FORK"
+    },
+    {
+      "step": "prompt",
+      "text": "With the tools of the ersa tool server, make only these calls, each once: echo with the text forked. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.",
+      "answer": "allow_once",
+      "session": "$FORK",
+      "wait": true
+    },
+    {
+      "step": "call",
+      "method": "session/close",
+      "params": {
+        "sessionId": "$FORK"
+      }
+    },
+    {
+      "step": "left"
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "prompt",
+      "text": "With the tools of the ersa tool server, make only these calls, each once: echo with the text resumed. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "auto"
+    },
+    {
+      "step": "prompt",
+      "text": "With the tools of the ersa tool server, make only these calls, each once: echo with the text auto. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "kill"
+    },
+    {
+      "step": "left"
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [
+    {
+      "name": "ersa",
+      "command": "node",
+      "args": [
+        "C:/Users/user/repo/scripts/mcp-canned.mjs",
+        "--always-load",
+        "--slow-ms",
+        "200000",
+        "--notes",
+        "C:/Users/user/AppData/Local/Temp/ersa-rec-MGOqcf/tool-server-notes.jsonl"
+      ],
+      "env": [
+        {
+          "name": "ERSA_RECORDER_GAVE",
+          "value": "lantern"
+        }
+      ]
+    }
+  ],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "tool_server_notes": [
+    {
+      "t": 947,
+      "server": 1,
+      "started": {
+        "variables": [
+          "ALLUSERSPROFILE",
+          "APPDATA",
+          "COMPUTERNAME",
+          "ComSpec",
+          "CommonProgramFiles",
+          "CommonProgramFiles(x86)",
+          "CommonProgramW6432",
+          "DriverData",
+          "ERSA_RECORDER_GAVE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "LOGONSERVER",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "OneDrive",
+          "OneDriveConsumer",
+          "PATHEXT",
+          "PROCESSOR_ARCHITECTURE",
+          "PROCESSOR_IDENTIFIER",
+          "PROCESSOR_LEVEL",
+          "PROCESSOR_REVISION",
+          "PSModulePath",
+          "PUBLIC",
+          "Path",
+          "ProgramData",
+          "ProgramFiles",
+          "ProgramFiles(x86)",
+          "ProgramW6432",
+          "SESSIONNAME",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERDOMAIN",
+          "USERDOMAIN_ROAMINGPROFILE",
+          "USERNAME",
+          "USERPROFILE",
+          "WSLENV",
+          "WT_PROFILE_ID",
+          "WT_SESSION",
+          "windir"
+        ],
+        "given": "lantern"
+      }
+    },
+    {
+      "t": 949,
+      "server": 1,
+      "method": "server/discover",
+      "id": 1
+    },
+    {
+      "t": 949,
+      "server": 1,
+      "answered": 1
+    },
+    {
+      "t": 950,
+      "server": 1,
+      "method": "initialize",
+      "id": 2
+    },
+    {
+      "t": 950,
+      "server": 1,
+      "answered": 2
+    },
+    {
+      "t": 950,
+      "server": 1,
+      "method": "notifications/initialized"
+    },
+    {
+      "t": 950,
+      "server": 1,
+      "method": "tools/list",
+      "id": 3
+    },
+    {
+      "t": 951,
+      "server": 1,
+      "answered": 3
+    },
+    {
+      "t": 3158,
+      "server": 1,
+      "method": "notifications/roots/list_changed"
+    },
+    {
+      "t": 5044,
+      "server": 1,
+      "method": "tools/call",
+      "id": 4
+    },
+    {
+      "t": 5044,
+      "server": 1,
+      "answered": 4
+    },
+    {
+      "t": 5050,
+      "server": 1,
+      "method": "tools/call",
+      "id": 5
+    },
+    {
+      "t": 5050,
+      "server": 1,
+      "answered": 5
+    },
+    {
+      "t": 8675,
+      "server": 1,
+      "method": "notifications/roots/list_changed"
+    },
+    {
+      "t": 10393,
+      "server": 1,
+      "method": "tools/call",
+      "id": 6
+    },
+    {
+      "t": 190392,
+      "server": 1,
+      "method": "notifications/cancelled",
+      "request": 6
+    },
+    {
+      "t": 210400,
+      "server": 1,
+      "answered": 6
+    },
+    {
+      "t": 224273,
+      "server": 1,
+      "method": "notifications/roots/list_changed"
+    },
+    {
+      "t": 225992,
+      "server": 1,
+      "method": "tools/call",
+      "id": 7
+    },
+    {
+      "t": 231000,
+      "server": 1,
+      "method": "notifications/cancelled",
+      "request": 7
+    },
+    {
+      "t": 233110,
+      "server": 1,
+      "ended": "its input closed"
+    },
+    {
+      "t": 236788,
+      "server": 2,
+      "started": {
+        "variables": [
+          "ALLUSERSPROFILE",
+          "APPDATA",
+          "COMPUTERNAME",
+          "ComSpec",
+          "CommonProgramFiles",
+          "CommonProgramFiles(x86)",
+          "CommonProgramW6432",
+          "DriverData",
+          "ERSA_RECORDER_GAVE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "LOGONSERVER",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "OneDrive",
+          "OneDriveConsumer",
+          "PATHEXT",
+          "PROCESSOR_ARCHITECTURE",
+          "PROCESSOR_IDENTIFIER",
+          "PROCESSOR_LEVEL",
+          "PROCESSOR_REVISION",
+          "PSModulePath",
+          "PUBLIC",
+          "Path",
+          "ProgramData",
+          "ProgramFiles",
+          "ProgramFiles(x86)",
+          "ProgramW6432",
+          "SESSIONNAME",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERDOMAIN",
+          "USERDOMAIN_ROAMINGPROFILE",
+          "USERNAME",
+          "USERPROFILE",
+          "WSLENV",
+          "WT_PROFILE_ID",
+          "WT_SESSION",
+          "windir"
+        ],
+        "given": "lantern"
+      }
+    },
+    {
+      "t": 236791,
+      "server": 2,
+      "method": "server/discover",
+      "id": 1
+    },
+    {
+      "t": 236792,
+      "server": 2,
+      "answered": 1
+    },
+    {
+      "t": 236793,
+      "server": 2,
+      "method": "initialize",
+      "id": 2
+    },
+    {
+      "t": 236793,
+      "server": 2,
+      "answered": 2
+    },
+    {
+      "t": 236795,
+      "server": 2,
+      "method": "notifications/initialized"
+    },
+    {
+      "t": 236795,
+      "server": 2,
+      "method": "tools/list",
+      "id": 3
+    },
+    {
+      "t": 236796,
+      "server": 2,
+      "answered": 3
+    },
+    {
+      "t": 239057,
+      "server": 2,
+      "method": "notifications/roots/list_changed"
+    },
+    {
+      "t": 240758,
+      "server": 2,
+      "method": "tools/call",
+      "id": 4
+    },
+    {
+      "t": 240758,
+      "server": 2,
+      "answered": 4
+    },
+    {
+      "t": 251162,
+      "server": 2,
+      "ended": "its input closed"
+    },
+    {
+      "t": 254850,
+      "server": 3,
+      "started": {
+        "variables": [
+          "ALLUSERSPROFILE",
+          "APPDATA",
+          "COMPUTERNAME",
+          "ComSpec",
+          "CommonProgramFiles",
+          "CommonProgramFiles(x86)",
+          "CommonProgramW6432",
+          "DriverData",
+          "ERSA_RECORDER_GAVE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "LOGONSERVER",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "OneDrive",
+          "OneDriveConsumer",
+          "PATHEXT",
+          "PROCESSOR_ARCHITECTURE",
+          "PROCESSOR_IDENTIFIER",
+          "PROCESSOR_LEVEL",
+          "PROCESSOR_REVISION",
+          "PSModulePath",
+          "PUBLIC",
+          "Path",
+          "ProgramData",
+          "ProgramFiles",
+          "ProgramFiles(x86)",
+          "ProgramW6432",
+          "SESSIONNAME",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERDOMAIN",
+          "USERDOMAIN_ROAMINGPROFILE",
+          "USERNAME",
+          "USERPROFILE",
+          "WSLENV",
+          "WT_PROFILE_ID",
+          "WT_SESSION",
+          "windir"
+        ],
+        "given": "lantern"
+      }
+    },
+    {
+      "t": 254854,
+      "server": 3,
+      "method": "server/discover",
+      "id": 1
+    },
+    {
+      "t": 254855,
+      "server": 3,
+      "answered": 1
+    },
+    {
+      "t": 254856,
+      "server": 3,
+      "method": "initialize",
+      "id": 2
+    },
+    {
+      "t": 254858,
+      "server": 3,
+      "answered": 2
+    },
+    {
+      "t": 254858,
+      "server": 3,
+      "method": "notifications/initialized"
+    },
+    {
+      "t": 254861,
+      "server": 3,
+      "method": "tools/list",
+      "id": 3
+    },
+    {
+      "t": 254864,
+      "server": 3,
+      "answered": 3
+    },
+    {
+      "t": 257373,
+      "server": 3,
+      "method": "notifications/roots/list_changed"
+    },
+    {
+      "t": 259700,
+      "server": 3,
+      "method": "tools/call",
+      "id": 4
+    },
+    {
+      "t": 259701,
+      "server": 3,
+      "answered": 4
+    },
+    {
+      "t": 265542,
+      "server": 3,
+      "method": "notifications/roots/list_changed"
+    },
+    {
+      "t": 267945,
+      "server": 3,
+      "method": "tools/call",
+      "id": 5
+    },
+    {
+      "t": 267945,
+      "server": 3,
+      "answered": 5
+    },
+    {
+      "t": 271956,
+      "server": 3,
+      "ended": "its input closed"
+    }
+  ],
+  "tool_servers_left": [
+    {
+      "step": 9,
+      "started": 1,
+      "running": [],
+      "ms": 1
+    },
+    {
+      "step": 13,
+      "started": 2,
+      "running": [
+        2
+      ],
+      "ms": 5042
+    },
+    {
+      "step": 20,
+      "started": 3,
+      "running": [],
+      "ms": 1
+    }
+  ],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": null,
+        "signal": "SIGKILL"
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

@@ -11,7 +11,7 @@ adrs: [0004, 0028, 0031, 0042, 0047, 0055]
 
 How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: what a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one.
 
-**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps, what was skipped and, in fixture 22, what the CLI's own command printed. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22; "the conversations page" is https://antigravity.google/docs/cli/conversations/, read on 2026-12-26. What no recording shows is under Not observed.
+**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. One was made on CLI 1.6.7, `1.6.7/00-tool-servers-again`, called fixture 1.6.7/00. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps, what was skipped and, in fixtures 22 and 24, what the CLI's own command printed. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22; "the conversations page" is https://antigravity.google/docs/cli/conversations/, read on 2026-12-26. What no recording shows is under Not observed.
 
 ## Parties
 
@@ -84,18 +84,18 @@ A permission request or a question that waits holds the session at `waiting_user
 
 A deny ends the turn: the call ends `failed`, the prompt is answered `end_turn`, and the agent says nothing more (fixture 08). The person writes what to do instead as the next message.
 
-What asks, in a new folder (fixtures 01, 08, 10, 11, 18):
+What asks, in a new folder (fixtures 01, 08, 10, 11, 18, 23, 1.6.7/00):
 
 | Mode | A command | A write in the folder | A tool server's tool |
 |---|---|---|---|
 | `default` | asks | does not ask | asks |
 | `accept-edits` | asks | does not ask | not recorded |
-| `auto` | did not ask (`echo`) | does not ask | not recorded |
+| `auto` | did not ask (`echo`, a timer) | does not ask | asks |
 | `plan`, once the person has approved | asks | does not ask | not recorded |
 
 Reading a file did not ask. The server describes `default` as asking before edits, which no recording shows for a write inside the folder. The person's own rules in the CLI's settings apply first (the vendor's page).
 
-**What Auto skips.** The vendor's sandbox page (https://antigravity.google/docs/sandbox, read on 2026-12-28) says Auto runs a command without asking inside the CLI's own terminal sandbox, which has no network by default. A command that has to run outside it, as some package installs and commands that reach a server do on Windows, is judged each time: one the CLI finds safe and reversible runs, and one it finds irreversible asks. With allow once the only yes, each asks again unless a rule in the CLI's settings allows it. How often real work asks is not recorded (Not observed). A request can say why it came: the one in `accept-edits` carries `_meta.antigravity.autoReview` with `decision` `escalated`, the `mode` the server was in and a `trigger` (fixture 08), while those in `default` and `plan` carry none (fixtures 08 and 18). None in `auto` is recorded. Where a request in a session's raw log carries it, it says which mode the server was in; where none does, that settles nothing.
+**What Auto skips.** The vendor's sandbox page (https://antigravity.google/docs/sandbox, read on 2026-12-28) says Auto runs a command without asking inside the CLI's own terminal sandbox, which has no network by default. A command that has to run outside it, as some package installs and commands that reach a server do on Windows, is judged each time: one the CLI finds safe and reversible runs, and one it finds irreversible asks. With allow once the only yes, each asks again unless a rule in the CLI's settings allows it. How often real work asks is not recorded (Not observed). A request can say why it came: those in `accept-edits` and `auto` carry `_meta.antigravity.autoReview` with `decision` `escalated`, the `mode` the session was in and a `trigger` (fixtures 08, 23 and 1.6.7/00), while those in `default` and `plan` carry none (fixtures 08 and 18). The `mode` it names is the one last set, not the one the turn follows (Controls): a turn begun in `default` still asked for an `echo` after the change to `auto`, and the request named `auto` (fixture 23). So where a request in a session's raw log carries it, it says which mode had been set; where none does, that settles nothing.
 
 **Plan mode.** The agent writes its plan with `write_file`, unasked, to `implementation_plan.md` in the CLI's own folder for the session, then asks in its text for a review, and the turn ends (fixture 11). There is no request to approve and the mode stays `plan`. Ersa shows what the backend sends: the plan as that call's edit, and the text. The person approves in their next message, which was enough for the agent to carry the plan out, with the mode still `plan` after it (fixture 18), and leaves plan mode with the mode control.
 
@@ -111,6 +111,8 @@ A question that takes several and has none chosen is answered `[]`, which no rec
 
 - **Models** are the server's own list. Each model's levels are in the answer to setting it: `low`, `medium`, `high`, and `xhigh` for the Gemini models but Carbon; the two Orchestrator models have no `thought_level` at all (fixture 07). The level carries over to the next model, but not across an Orchestrator model: the one after it came back at `medium` where `low` had been set (fixture 07). So the adapter sets the level again after a change of model.
 - **Modes** are `default`, `accept-edits`, `auto` and `plan`, each with the server's own description (fixture 00). Ersa shows its names and descriptions. The vendor's page says Auto is offered only where the CLI has it; where the server refuses a mode, the start or the change fails with the server's reason.
+
+**A change of mode during a turn** waits for the next one, though the server takes it at once: the answer and `current_mode_update` came within milliseconds, and the turn went on as it had begun (fixture 23). A turn begun in `default` and changed to `auto` asked for each later command, whether the change came while a request waited or while a command ran, and the request that waited was not taken back. A turn begun in `auto` and changed to `default` ran its later commands without asking. The next turn followed the new mode. So the mode the session reports (R40) can be ahead of what the running turn does. A change on a resumed session, made before its first message, held for that message.
 
 On a running session too, a model with no levels is sent none, as at the start (R02). When the level can't be set again after a change of model, the change fails with the server's reason, though the model did change; no recording shows the server refusing one.
 
@@ -130,7 +132,15 @@ An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and
 
 ### Tool servers
 
-`session/new`, `session/load` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10). A server's tool is named `mcp_<server>_<tool>`. Ersa's own tools are owed to every session (PRD-ERSA-R12, PROTO-HARNESS-TOOLS-R01), an Antigravity one included, and the server can take them as a process to start. How is not settled (Open questions), so no requirement here gives it yet, and those two stay unmet for Antigravity until one does.
+`session/new`, `session/load`, `session/resume` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10, 1.6.7/00). A server's tool is named `mcp_<server>_<tool>`. Ersa's own tools are owed to every session (PRD-ERSA-R12, PROTO-HARNESS-TOOLS-R01), an Antigravity one included, and the server can take them as a process to start. How is not settled (Open questions), so no requirement here gives it yet, and those two stay unmet for Antigravity until one does.
+
+What the server does with one given as a process (fixture 1.6.7/00):
+
+- **Start.** A new, a forked and a resumed session each started a process of their own for it, given the variables its declaration names beside those the server inherited.
+- **Permission.** Each call asked, `auto` included, and allowing one did not cover the next, even of the same tool in the same turn.
+- **Time.** A call that had no answer after 180 seconds ended `failed` with the text `MCP tool call to server "ersa" timed out after 3m0s: context deadline exceeded`, and the tool server was sent `notifications/cancelled` for it. The agent said so and the turn ended. The answer that came 20 seconds later changed nothing.
+- **Stop.** `session/cancel` during a call ended it `failed` and sent the tool server `notifications/cancelled`; the turn ended `cancelled`.
+- **End.** The process ended when the session's own process ended or was killed. `session/close` alone left it running, for the 5 seconds the recording waited and until the session's process ended.
 
 ## Session record
 
@@ -150,7 +160,7 @@ Whether the session is gone is read from the server's list, not from what the co
 
 The command runs in an empty folder: Core can have deleted the session's own by then, and it can be one the person does not trust. A deletion opens no session, so it needs no trust (R08). Core gives a deletion 30 seconds, and nothing may be deleted once it has told the person that it failed (PROTO-CORE-API-R91), so the adapter ends its command before that.
 
-**What the server cannot do.** It offers no way to rename a session (fixture 03's notes list it as skipped), so the adapter says it can't (R46), Ersa offers no Rename there (FLOW-ORGANIZE-SESSIONS-R52), and a session keeps the title the server gives it. Nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
+**What the server cannot do.** It offers no way to rename a session (fixture 03's notes list it as skipped), and the CLI's own command can't do it for a program: `agy --conversation <id> -p "/rename <title>"` exited 2, saying that `/rename` is not available in print mode, for a session closed, open and never prompted alike, and no title changed (fixture 24). So the adapter says it can't (R46), Ersa offers no Rename there (FLOW-ORGANIZE-SESSIONS-R52), and a session keeps the title the server gives it. Nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
 
 **Forking.** `session/fork` works in a process that has not loaded the original, and into another folder, as a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05): the fork held as many tokens as the original, and a command in it ran in the new folder (fixture 13). It opened with the server's own model, level and mode, and the list gave it the new folder and, for a title, the original's first message. The adapter does not fork yet (Open questions).
 
@@ -179,11 +189,11 @@ A title, usage or settings update can come at any time, after a turn's end inclu
 
 ## Versioning
 
-Tested on 1.5.31, the minimum and the maximum. The protocol's version stays 1 while methods are added, so the version that counts is `agentInfo.version`.
+Tested on 1.5.31, the minimum and the maximum. The protocol's version stays 1 while methods are added, so the version that counts is `agentInfo.version`. CLI 1.6.7 has one recording, fixture 1.6.7/00, whose handshake gives the same capabilities; nothing else is recorded there, so it is not yet in the tested range.
 
 ## Conformance
 
-The adapter's tests replay every fixture that holds a turn through its projection, with a golden file for each, and drive a stand-in server that answers as the fixtures do. Fixtures 03, 15 and 20 were recorded for the load of a session, so their golden is of the history it gives, and none is of their live turns, whose lines are of kinds the other goldens hold. Fixtures 00 and 12 hold no turn and have none.
+The adapter's tests replay every fixture that holds a turn through its projection, with a golden file for each, and drive a stand-in server that answers as the fixtures do. Fixtures 03, 15 and 20 were recorded for the load of a session, so their golden is of the history it gives, and none is of their live turns, whose lines are of kinds the other goldens hold. Fixture 24's turns hold nothing the other goldens lack, so it has none. Fixtures 00 and 12 hold no turn and have none.
 
 ## Requirements
 
@@ -271,11 +281,11 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A message during a turn more than once.**
 - **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
 - **A permission request or a question that arrives after a cancel and the answers to what was pending.** The adapter leaves it for the person, who can stop again.
-- **A change of model, level or mode during a turn.** The adapter sends it at once (R24). Whether a change to `auto` takes back a request already waiting is not known: the adapter leaves it for the person.
-- **A change of mode on a resumed session.** Fixtures 13 and 21 set only the model and the level after a resume. The adapter sets the mode the same way as on a new session, and a refusal fails the start.
+- **A change of model or level during a turn.** The adapter sends it at once (R24), and whether the running turn uses it is not known.
+- **A change to or from `accept-edits` or `plan` during a turn.** Fixture 23 changes between `default` and `auto` alone.
 - **What Auto asks for beyond an `echo` and a write in the folder**: git, a build, a command that needs the network, a write outside the folder, and whether a command allowed once asks again. The adapter shows whatever the server asks.
 
 ## Open questions
 
-- How an Antigravity session is renamed and forked. The server has no way to rename one, and the owner wants it soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Until then Ersa offers no Rename (R46). Fork is recorded (Forking) and not built, and the adapter refuses it until it is.
+- How an Antigravity session is renamed and forked. Neither the server nor the CLI's own command can rename one (What the server cannot do), and the owner wants it soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Until then Ersa offers no Rename (R46). Fork is recorded (Forking) and not built, and the adapter refuses it until it is.
 - How Ersa's harness tools reach an Antigravity session: as a process the CLI starts, which then has to reach Core and say which session it speaks for, or over HTTP (PROTO-HARNESS-TOOLS, Open questions). The first version may go without them, and they come right after it, on the same words of the owner's. And whether an agent may start or message one, which the owner holds. Asked for its tools, the agent named `send_message` and tools for its own subagents, and none that lists sessions (fixture 10); whether `send_message` reaches another session is not recorded.

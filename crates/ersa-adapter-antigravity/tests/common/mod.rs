@@ -32,8 +32,14 @@ pub struct Recorded {
 
 /// The messages of `name`, one of the recordings of CLI 1.5.31.
 pub fn fixture(name: &str) -> Vec<Recorded> {
+    fixture_of("1.5.31", name)
+}
+
+/// The messages of `name`, one of the recordings of CLI `version`.
+pub fn fixture_of(version: &str, name: &str) -> Vec<Recorded> {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/briefs/protocol/fixtures/antigravity/1.5.31")
+        .join("../../docs/briefs/protocol/fixtures/antigravity")
+        .join(version)
         .join(format!("{name}.jsonl"));
     std::fs::read_to_string(&file)
         .unwrap_or_else(|e| panic!("{}: {e}", file.display()))

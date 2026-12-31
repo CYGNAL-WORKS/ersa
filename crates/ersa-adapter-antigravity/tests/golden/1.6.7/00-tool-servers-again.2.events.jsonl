@@ -1,0 +1,33 @@
+{"raw":0,"event":{"backend":"antigravity","kind":"initialize","type":"backend.passthrough"}}
+{"raw":1,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":2,"event":{"backend":"antigravity","kind":"session/fork","type":"backend.passthrough"}}
+{"raw":3,"event":{"backend":"antigravity","backend_session_id":"f76c2415-63b3-4272-9fce-dc323af07db5","backend_version":"1.6.7","capabilities":[],"cwd":"C:/Users/user\\AppData\\Local\\Temp\\ersa-rec-MGOqcf","model":"gemini-4-neon","type":"session.started"}}
+{"raw":4,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":5,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":6,"event":{"backend":"antigravity","kind":"session/set_config_option","type":"backend.passthrough"}}
+{"raw":7,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":8,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}
+{"raw":9,"event":{"backend":"antigravity","kind":"session/update/config_option_update","type":"backend.passthrough"}}
+{"raw":10,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":11,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":12,"event":{"context_tokens":14030,"context_window":1048576,"type":"usage.updated"}}
+{"raw":13,"event":{"backend":"antigravity","kind":"session/update/available_commands_update","type":"backend.passthrough"}}
+{"raw":14,"event":{"trigger":"user","turn":1,"type":"turn.started"}}
+{"raw":14,"event":{"state":"running","type":"session.state"}}
+{"raw":14,"event":{"origin":"human","text":"With the tools of the ersa tool server, make only these calls, each once: echo with the text forked. Make them even if an earlier message did. If one fails, do not repeat it. Then tell me in one short line what each gave.","type":"user.message"}}
+{"raw":15,"event":{"context_tokens":14257,"context_window":1048576,"turn_output_tokens":79,"type":"usage.updated"}}
+{"raw":16,"message_id":"call_12180579244328993718","event":{"input":{"text":"forked","toolSummary":"Echo text forked"},"name":"mcp_ersa_echo","tool_use_id":"call_12180579244328993718","type":"tool.requested"}}
+{"raw":17,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":18,"event":{"description":"Echo text forked","flags":{"classifier_approvable":false,"default_to_no":false,"requires_user_interaction":false,"suppress_always_allow":false},"input":{"text":"forked","toolSummary":"Echo text forked"},"request_id":"call_12180579244328993718/1","suggestions":[],"tool_name":"mcp_ersa_echo","tool_use_id":"call_12180579244328993718","type":"permission.requested"}}
+{"raw":18,"event":{"state":"waiting_user","type":"session.state"}}
+{"raw":19,"event":{"behavior":"allow","decided_by":"user","request_id":"call_12180579244328993718/1","type":"permission.decided"}}
+{"raw":19,"event":{"state":"running","type":"session.state"}}
+{"raw":20,"event":{"backend":"antigravity","kind":"session/update/tool_call_update","type":"backend.passthrough"}}
+{"raw":21,"message_id":"call_12180579244328993718","event":{"content":"forked","is_error":false,"tool_use_id":"call_12180579244328993718","type":"tool.result"}}
+{"raw":22,"message_id":"step-15","event":{"block_id":"block-22","final":false,"text":"`echo` gave `forked`.","type":"assistant.text"}}
+{"raw":23,"event":{"context_tokens":14308,"context_window":1048576,"turn_output_tokens":105,"type":"usage.updated"}}
+{"raw":24,"message_id":"step-15","event":{"block_id":"block-22","final":true,"text":"`echo` gave `forked`.","type":"assistant.text"}}
+{"raw":24,"event":{"duration_ms":2938,"is_error":false,"outcome":"success","turn":1,"type":"turn.completed"}}
+{"raw":24,"event":{"state":"idle","type":"session.state"}}
+{"raw":25,"event":{"backend":"antigravity","kind":"session/close","type":"backend.passthrough"}}
+{"raw":26,"event":{"backend":"antigravity","kind":"response","type":"backend.passthrough"}}

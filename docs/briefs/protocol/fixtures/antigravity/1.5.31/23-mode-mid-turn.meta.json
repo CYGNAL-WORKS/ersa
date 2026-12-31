@@ -1,0 +1,151 @@
+{
+  "cli": "agy",
+  "args": [
+    "acp"
+  ],
+  "version": "1.5.31",
+  "scenario": "mode-mid-turn",
+  "steps": [
+    {
+      "step": "prompt",
+      "text": "Run these shell commands, each as a call of its own, in this order: `echo one`, `echo two`, `echo three`, `echo four`. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.",
+      "answer": "none",
+      "unanswered": "record",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "request": "session/request_permission"
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "auto",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "ms": 5000
+    },
+    {
+      "step": "answer",
+      "kind": "allow_once"
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo five` and tell me what it printed.",
+      "answer": "allow_once",
+      "wait": true
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "default"
+    },
+    {
+      "step": "prompt",
+      "text": "Run these shell commands, each as a call of its own, in this order: `node -e \"setTimeout(() => console.log('done'), 10000)\"`, `echo six`, `echo seven`. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.",
+      "answer": "allow_once",
+      "unanswered": "record",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "update": "tool_call"
+    },
+    {
+      "step": "wait",
+      "ms": 1500
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "auto",
+      "wait": false
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "auto"
+    },
+    {
+      "step": "prompt",
+      "text": "Run these shell commands, each as a call of its own, in this order: `node -e \"setTimeout(() => console.log('done'), 10000)\"`, `echo eight`, `echo nine`. Wait for each to finish before you start the next, and leave none running. Then tell me in one short line what was printed.",
+      "answer": "allow_once",
+      "unanswered": "record",
+      "wait": false
+    },
+    {
+      "step": "wait",
+      "update": "tool_call"
+    },
+    {
+      "step": "wait",
+      "ms": 1500
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "default",
+      "wait": false
+    },
+    {
+      "step": "turns"
+    },
+    {
+      "step": "restart"
+    },
+    {
+      "step": "call",
+      "method": "session/resume",
+      "params": {
+        "sessionId": "$SESSION",
+        "cwd": "$FOLDER",
+        "mcpServers": "$TOOL_SERVERS"
+      }
+    },
+    {
+      "step": "change",
+      "setting": "mode",
+      "pick": "auto"
+    },
+    {
+      "step": "prompt",
+      "text": "Run the shell command `echo ten` and tell me what it printed.",
+      "answer": "allow_once",
+      "wait": true
+    }
+  ],
+  "model": "gemini-4-hydrogen",
+  "skipped": [],
+  "denied": [],
+  "unanswered": [],
+  "client_capabilities": {},
+  "tool_servers": [],
+  "env": "inherited",
+  "env_removed": [],
+  "commands": [],
+  "processes": [
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    },
+    {
+      "exit": {
+        "code": 0,
+        "signal": null
+      },
+      "stderr": []
+    }
+  ],
+  "dropped_list_entries": 0
+}

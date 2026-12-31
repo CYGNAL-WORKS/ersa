@@ -10,7 +10,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{Recorded, fixture};
+use common::{Recorded, fixture, fixture_of};
 use ersa_adapter::Direction::{Backend, Host};
 use ersa_adapter::{Adapter, Direction, Projected, Projector, RawLine};
 use ersa_adapter_antigravity::AntigravityAdapter;
@@ -146,23 +146,24 @@ fn render(projected: &[(usize, Projected)]) -> String {
     text
 }
 
-fn golden(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/1.5.31/{name}.events.jsonl"))
+fn golden(version: &str, name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("tests/golden/{version}/{name}.events.jsonl"))
 }
 
-/// Projects each recording, a log for each of the `count` sessions it ran,
-/// and compares it with its golden files.
-fn check_goldens(recordings: &[(&str, usize)]) {
+/// Projects each recording of CLI `version`, a log for each of the `count`
+/// sessions it ran, and compares it with its golden files.
+fn check_goldens(version: &str, recordings: &[(&str, usize)]) {
     let bless = std::env::var("ERSA_BLESS").is_ok_and(|v| v == "1");
     let mut differing = Vec::new();
     for &(name, count) in recordings {
-        let logs = sessions(&fixture(name));
+        let logs = sessions(&fixture_of(version, name));
         assert_eq!(logs.len(), count, "{name}: a log for each session it ran");
         for (n, log) in logs.iter().enumerate() {
             let rendered = render(&project_with(projector().as_mut(), log));
             let again = render(&project_with(projector().as_mut(), log));
             assert_eq!(rendered, again, "the same log gives the same events");
-            let file = golden(&format!("{name}.{}", n + 1));
+            let file = golden(version, &format!("{name}.{}", n + 1));
             if bless {
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
                 std::fs::write(&file, &rendered).unwrap();
@@ -187,19 +188,24 @@ fn check_goldens(recordings: &[(&str, usize)]) {
 // verifies: PROTO-ANTIGRAVITY-ACP-R39
 #[test]
 fn each_recording_projects_to_its_golden_files() {
-    check_goldens(&[
-        ("02-open-elsewhere", 2),
-        ("04-two-processes", 2),
-        ("05-process-per-session", 2),
-        ("06-steer-and-cancel", 1),
-        ("07-models", 1),
-        ("09-question-and-attachments", 1),
-        ("10-tool-servers", 1),
-        ("13-resume-and-fork", 3),
-        ("16-question-shapes", 1),
-        ("17-images", 1),
-        ("22-delete-command", 1),
-    ]);
+    check_goldens(
+        "1.5.31",
+        &[
+            ("02-open-elsewhere", 2),
+            ("04-two-processes", 2),
+            ("05-process-per-session", 2),
+            ("06-steer-and-cancel", 1),
+            ("07-models", 1),
+            ("09-question-and-attachments", 1),
+            ("10-tool-servers", 1),
+            ("13-resume-and-fork", 3),
+            ("16-question-shapes", 1),
+            ("17-images", 1),
+            ("22-delete-command", 1),
+            ("23-mode-mid-turn", 2),
+        ],
+    );
+    check_goldens("1.6.7", &[("00-tool-servers-again", 3)]);
 }
 
 /// The recordings whose calls name files. They were made on Windows, and a
@@ -210,15 +216,18 @@ fn each_recording_projects_to_its_golden_files() {
 #[cfg(windows)]
 #[test]
 fn each_recording_with_paths_projects_to_its_golden_files() {
-    check_goldens(&[
-        ("01-turn-and-controls", 1),
-        ("08-permissions-and-modes", 1),
-        ("11-plan-mode", 1),
-        ("14-edit-and-long-command", 1),
-        ("18-plan-approved", 1),
-        ("19-attachment-shapes", 1),
-        ("21-resume-shapes", 3),
-    ]);
+    check_goldens(
+        "1.5.31",
+        &[
+            ("01-turn-and-controls", 1),
+            ("08-permissions-and-modes", 1),
+            ("11-plan-mode", 1),
+            ("14-edit-and-long-command", 1),
+            ("18-plan-approved", 1),
+            ("19-attachment-shapes", 1),
+            ("21-resume-shapes", 3),
+        ],
+    );
 }
 
 /// Fixture 14's first prompt has one word of a file changed.
