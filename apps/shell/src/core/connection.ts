@@ -176,7 +176,7 @@ export function connect(
         if (event.method === "session.tile") {
           const session_id = event.params.session_id;
           const tile = checkTile(event.params.tile);
-          const { last_activity_at, title, created_at, backend_session_id } = event.params;
+          const { last_activity_at, title, created_at, backend_session_id, model, permission_mode } = event.params;
           const known =
             current.phase === "connected" &&
             current.sessions.state === "ready" &&
@@ -203,11 +203,21 @@ export function connect(
                       // and sorts by it with no list read (FLOW-ORGANIZE-SESSIONS-R07, R09); one that is not text keeps what was listed.
                       // Every tile carries the backend's id as the list does, absent while Core carries none, so Copy
                       // session ID follows it with no list read (FLOW-RESUME-SESSION-R20, R21).
+                      // Every tile carries the model and the permission mode as the list has them, so the session
+                      // controls name what the backend reports after the list was read (PROTO-CORE-API-R204). A tile
+                      // with no permission mode is an older Core's, which says nothing of either.
                       sessions: view.sessions.sessions.map((s) => {
                         if (s.id !== session_id) return s;
-                        const { title: _listed, backend_session_id: _listedId, ...rest } = s;
+                        const { title: _listed, backend_session_id: _listedId, model: listedModel, ...rest } = s;
+                        const settings =
+                          typeof permission_mode === "string"
+                            ? { permission_mode, ...(typeof model === "string" ? { model } : {}) }
+                            : listedModel === undefined
+                              ? {}
+                              : { model: listedModel };
                         return {
                           ...rest,
+                          ...settings,
                           tile,
                           last_activity_at: laterActivity(s.last_activity_at, last_activity_at),
                           created_at: typeof created_at === "string" ? created_at : s.created_at,

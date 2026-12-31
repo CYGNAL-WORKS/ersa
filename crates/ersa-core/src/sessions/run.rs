@@ -749,15 +749,17 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
         // What the stream reports of the model and permission mode is the
         // session's from now on, over Core's request and the record
         // (PROTO-CORE-API-R71).
-        {
+        let settings_changed = {
             let mut presented = lock(&handle.presented);
+            let before = presented.reported.clone();
             if reported.model.is_some() {
                 presented.reported.model = reported.model;
             }
             if reported.permission_mode.is_some() {
                 presented.reported.permission_mode = reported.permission_mode;
             }
-        }
+            presented.reported != before
+        };
 
         // The backend's own id finds the session's record later; it is the
         // one thing about the session's history Ersa keeps. Stored before
@@ -830,8 +832,11 @@ pub(super) async fn run_pipeline(pipeline: Pipeline) {
         // ends in one batch does.
         // A new title, the backend's announced or generated name, sends one
         // too (PROTO-CORE-API-R83), as does a backend id it named
-        // (FLOW-RESUME-SESSION-R20).
-        if tile != last_tile || activity_changed || title_changed || id_changed {
+        // (FLOW-RESUME-SESSION-R20), and a model or permission mode it
+        // reports anew, which a window that read the list before then would
+        // never hear of (PROTO-CORE-API-R203).
+        if tile != last_tile || activity_changed || title_changed || id_changed || settings_changed
+        {
             send_tile(&tiles, &handle, &tile);
             last_tile = tile;
         }

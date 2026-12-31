@@ -3150,6 +3150,26 @@ describe("the default model on the new-session screen", () => {
     await send();
     expect(paramsOf(core, "session.create")).toMatchObject({ model: "sonnet" });
   });
+
+  // verifies: PROTO-CORE-API-R204
+  // verifies: FLOW-NEW-SESSION-R33
+  it("names the model and permission mode the backend reports once the session has started", async () => {
+    const started = { ...session("s-new", "alpha", "2026-11-03T09:00:00Z"), workspace_id: "w-new", model: "default", model_request: "default", permission_mode: "default" };
+    let listed: Session[] = [];
+    const core = await screenWith([project("alpha")], undefined, {
+      ...starting,
+      "backend.list": () => [{ ...standsIn, permission_modes: [...claude.permission_modes, { id: "plan", label: "Plan", default: false }] }],
+      "session.create": () => ((listed = [started]), started),
+      "session.list": () => listed,
+    });
+    await send();
+    const mode = () => screen.getByRole("button", { name: /^Permission mode:/ }).getAttribute("aria-label");
+    // Listed as it started, before the backend said what it runs on: Core's own request.
+    expect([model().getAttribute("aria-label"), mode()]).toEqual(["Model: Opus 5.5", "Permission mode: Manual"]);
+    const params = { session_id: "s-new", tile: started.tile, created_at: started.created_at, model: "claude-sonnet-5-5", permission_mode: "plan" };
+    await act(async () => core.emit({ kind: "notification", method: "session.tile", params }));
+    expect([model().getAttribute("aria-label"), mode()]).toEqual(["Model: Sonnet 5.5", "Permission mode: Plan"]);
+  });
 });
 
 describe("a message from another session", () => {

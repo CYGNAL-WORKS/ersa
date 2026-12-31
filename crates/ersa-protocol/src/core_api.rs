@@ -1439,6 +1439,14 @@ pub struct SessionTileParams {
     /// reading the list again; absent while Core carries none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend_session_id: Option<String>,
+    /// The session's `model` as `session.list` has it, so the session
+    /// controls name what the backend reports; absent while the list has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The session's `permission_mode` as `session.list` has it. A session
+    /// always has one, so a tile without it is an older Core's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
 }
 
 /// `host.status` params.

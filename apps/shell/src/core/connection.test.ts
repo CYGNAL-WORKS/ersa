@@ -205,6 +205,32 @@ describe("connect", () => {
     expect(reads).toBe(1);
   });
 
+  // verifies: PROTO-CORE-API-R204
+  it("takes a session's model and permission mode from its tile, reading no list, and keeps both when the tile is an older Core's", async () => {
+    let reads = 0;
+    const { client, notify } = fakeClient({ ...answering, "session.list": () => (reads++, Promise.resolve([session])) });
+    const seen: CoreView[] = [];
+    connect(client, (v) => seen.push(v));
+    await settle();
+    const shown = () => {
+      const view = seen.at(-1);
+      const listed = view?.phase === "connected" && view.sessions.state === "ready" ? view.sessions.sessions[0] : undefined;
+      return [listed?.model, listed?.permission_mode];
+    };
+    const tile = { created_at: session.created_at, session_id: "s1", tile: session.tile };
+    expect(shown()).toEqual(["opus", "default"]);
+    notify({ method: "session.tile", params: { ...tile, model: "claude-haiku-5-5", permission_mode: "plan" } });
+    expect(shown()).toEqual(["claude-haiku-5-5", "plan"]);
+    // An older Core's tile says nothing of either.
+    notify({ method: "session.tile", params: tile });
+    expect(shown()).toEqual(["claude-haiku-5-5", "plan"]);
+    // With a mode and no model, the list has no model for the session.
+    notify({ method: "session.tile", params: { ...tile, permission_mode: "plan" } });
+    expect(shown()).toEqual([undefined, "plan"]);
+    await settle();
+    expect(reads).toBe(1);
+  });
+
   // verifies: FLOW-ORGANIZE-SESSIONS-R31
   it("does not let a list read before a turn's end put back the older last activity", async () => {
     let answer: (sessions: Session[]) => void = () => {};

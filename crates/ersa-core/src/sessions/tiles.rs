@@ -9,8 +9,8 @@ pub(super) fn send_current_tile(tiles: &TileHub, handle: &Handle) {
     send_tile(tiles, handle, &handle.state_and_tile().1);
 }
 
-/// Sends a session's tile with its last activity, title and date created,
-/// which every tile carries as `session.list` has them. None is sent for a
+/// Sends a session's tile with its last activity, title, date created, model
+/// and permission mode, which every tile carries as `session.list` has them. None is sent for a
 /// session that is gone.
 pub(super) fn send_tile(tiles: &TileHub, handle: &Handle, tile: &Tile) {
     let Some(row) = handle.stored_row() else {
@@ -21,8 +21,10 @@ pub(super) fn send_tile(tiles: &TileHub, handle: &Handle, tile: &Tile) {
     // learns an id Core comes to carry, or stops carrying (FLOW-RESUME-SESSION-R20).
     let backend_session_id = handle.carried_backend_id(&row, &presented);
     let created_at = presented.date_created();
-    // Every tile carries the title and the date created, so a coalesced
-    // tile never loses a change to either (PROTO-CORE-API-R83, R105).
+    let listed = settings::listed(&row, &presented.recorded, &presented.reported);
+    // Every tile carries the title, the date created, the model and the
+    // permission mode, so a coalesced tile never loses a change to one
+    // (PROTO-CORE-API-R83, R105, R203).
     let params = SessionTileParams {
         session_id: handle.id.clone(),
         tile: tile.clone(),
@@ -30,6 +32,8 @@ pub(super) fn send_tile(tiles: &TileHub, handle: &Handle, tile: &Tile) {
         title: presented.title,
         created_at,
         backend_session_id,
+        model: listed.model,
+        permission_mode: listed.permission_mode,
     };
     tiles.publish(
         &handle.id,
