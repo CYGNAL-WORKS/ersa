@@ -90,7 +90,7 @@ What asks, in a new folder (fixtures 01, 08, 10, 11, 18, 23, 1.6.7/00):
 |---|---|---|---|
 | `default` | asks | does not ask | asks |
 | `accept-edits` | asks | does not ask | not recorded |
-| `auto` | did not ask (`echo`, a timer) | does not ask | asks |
+| `auto` | did not ask (`echo`, a timer) | does not ask | asks (CLI 1.6.7 alone) |
 | `plan`, once the person has approved | asks | does not ask | not recorded |
 
 Reading a file did not ask. The server describes `default` as asking before edits, which no recording shows for a write inside the folder. The person's own rules in the CLI's settings apply first (the vendor's page).
