@@ -6,11 +6,11 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{RecordingSink, answer, fixture, recorded_session, refusal, result_of, sent};
+use common::{RecordingSink, ToolsBy, answer, fixture, recorded_session, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, Direction, ForkOf, OutgoingAttachment, OutgoingMessage,
-    PermissionDecision, RawLine, SessionConfig,
+    PermissionDecision, RawLine, SessionConfig, ToolCommand,
 };
 use ersa_adapter_antigravity::AntigravityAdapter;
 use ersa_protocol::events::PermissionBehavior;
@@ -120,6 +120,45 @@ async fn each_session_has_a_server_of_its_own_that_is_first_sent_the_handshake()
     );
     let new = json!({ "cwd": "C:\\work", "mcpServers": [] });
     assert_eq!(asked[1..], [("session/new".into(), new)]);
+}
+
+/// A new and a resumed session are given Ersa's own tools as a process to
+/// start, by the command Core gives for them.
+// verifies: PROTO-ANTIGRAVITY-ACP-R48
+#[tokio::test]
+async fn ersas_own_tools_are_declared_to_a_new_and_a_resumed_session() {
+    let command = ToolCommand {
+        program: "C:\\Program Files\\Ersa\\ersa-core.exe".into(),
+        args: vec!["harness-tools".into(), "--endpoint".into(), "t-1".into()],
+    };
+    let declared = json!([{ "name": "ersa", "command": command.program,
+        "args": ["harness-tools", "--endpoint", "t-1"], "env": [] }]);
+    let resumed = SessionConfig {
+        resume: Some("s-1".into()),
+        ..trusted()
+    };
+    for (config, method) in [(trusted(), "session/new"), (resumed, "session/resume")] {
+        let sink = Arc::new(RecordingSink {
+            tools: Some(Arc::new(ToolsBy(command.clone()))),
+            ..RecordingSink::default()
+        });
+        let server = server(opening());
+        let _session = start_into(&server, config, &sink).await.unwrap();
+        let asked = asked(&server);
+        assert_eq!(asked[1].0, method);
+        assert_eq!(asked[1].1["mcpServers"], declared, "{method}");
+    }
+}
+
+/// Each tool asks to be loaded from the start, and the person's sessions are
+/// listed by Ersa's tool, the agent having none.
+// verifies: PROTO-ANTIGRAVITY-ACP-R49
+#[test]
+fn ersas_tools_are_asked_for_with_the_sessions_list_and_loaded_from_the_start() {
+    let needs = AntigravityAdapter::with_program("never-run").harness_needs();
+    assert!(needs.list_sessions);
+    let meta = json!({ "antigravity/alwaysLoad": true });
+    assert_eq!(Value::Object(needs.tool_meta), meta);
 }
 
 // verifies: PROTO-ANTIGRAVITY-ACP-R01

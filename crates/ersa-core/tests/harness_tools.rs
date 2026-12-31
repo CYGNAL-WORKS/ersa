@@ -6,8 +6,10 @@
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use ersa_core::Adapter;
+use ersa_adapter::OpenElsewhere;
+use ersa_core::{Adapter, CoreConfig, platform};
 use serde_json::{Value, json};
 use support::fake::{self, FakeAdapter};
 use support::log::Log;
@@ -86,7 +88,7 @@ fn calls_by(log: &Log, id: &str) -> usize {
 /// their own: `tools/list` lists `start_session` on each, and a call on
 /// each is answered as that session, the fork's as the fork and not as
 /// the session it was forked from.
-// verifies: PROTO-HARNESS-TOOLS-R01
+// verifies: PROTO-HARNESS-TOOLS-R11
 #[tokio::test(flavor = "multi_thread")]
 async fn every_session_started_resumed_or_forked_is_served_as_itself() {
     let log = Log::installed();
@@ -132,4 +134,145 @@ async fn every_session_started_resumed_or_forked_is_served_as_itself() {
     call(&fake, 2).await;
     assert_eq!(calls_by(&log, &original), 2);
     assert_eq!(calls_by(&log, &fork), 1);
+}
+
+/// The label of the endpoint in the command start `n`'s server gives.
+async fn endpoint(fake: &FakeAdapter, n: usize) -> String {
+    let served = fake.stats.harness_tools.lock().unwrap()[n].clone();
+    let command = served.0.unwrap().command().await.expect("a command");
+    assert_eq!(command.program, "the-program");
+    let [verb, flag, label] = &command.args[..] else {
+        panic!("{command:?}");
+    };
+    assert_eq!(
+        [verb.as_str(), flag.as_str()],
+        ["harness-tools", "--endpoint"]
+    );
+    label.clone()
+}
+
+/// A connection to the endpoint labelled `label`, as the program makes one.
+async fn reach(label: &str) -> Client {
+    Client::connect(&platform::labelled_endpoint(label).unwrap()).await
+}
+
+/// What `list_sessions` answers over `tools`.
+async fn sessions(tools: &mut Client) -> Value {
+    let call = json!({ "jsonrpc": "2.0", "id": "l", "method": "tools/call",
+        "params": { "name": "list_sessions", "arguments": {} } });
+    tools.send_line(&call.to_string()).await;
+    let answer = tools.read_line().await.expect("an answer");
+    assert_eq!(answer["id"], "l");
+    assert_eq!(answer["result"].get("isError"), None, "{answer:#}");
+    answer["result"].clone()
+}
+
+/// A backend that starts its tool servers itself is given a program and the
+/// label of an endpoint of the run's own. A call over it is answered as the
+/// session whose run it is, and it goes with the run.
+// verifies: PROTO-HARNESS-TOOLS-R13
+// verifies: PROTO-HARNESS-TOOLS-R14
+#[tokio::test(flavor = "multi_thread")]
+async fn each_run_has_an_endpoint_of_its_own_that_goes_when_it_ends() {
+    let log = Log::installed();
+    let mut fake = FakeAdapter::new(1);
+    fake.harness_needs.list_sessions = true;
+    let fake = Arc::new(fake);
+    let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
+    let configure = |config: &mut CoreConfig| {
+        support::detecting(config);
+        config.tools_program = Some("the-program".into());
+    };
+    let core = start_with_adapters(tempdir(), configure, adapters).await;
+    let mut client = core.client().await;
+    let first = idle_session(&core, &mut client).await;
+    let row = support::listed(&mut client, &first).await.unwrap();
+    let mut ids = vec![first];
+    for title in ["Second", "Third"] {
+        let create = json!({ "workspace_id": row["workspace_id"], "backend": fake::BACKEND });
+        let made = client.result("session.create", create).await;
+        let id = made["id"].as_str().unwrap().to_string();
+        fake.stats.started(ids.len() + 1).await;
+        wait_for_state(&mut client, &id, "running").await;
+        let named = json!({ "id": id, "title": title });
+        client.result("session.set_title", named).await;
+        ids.push(id);
+    }
+    let (one, two) = (endpoint(&fake, 0).await, endpoint(&fake, 1).await);
+    assert_ne!(one, two);
+    assert_eq!(endpoint(&fake, 0).await, one, "asked again, the same");
+
+    let (mut of_one, mut of_two) = (reach(&one).await, reach(&two).await);
+    let listed = sessions(&mut of_one).await;
+    let told = |id: &str, title: &str| {
+        json!({ "session_id": id, "title": title, "project": "repo",
+            "backend": fake::BACKEND, "status": "running" })
+    };
+    assert_eq!(
+        listed["structuredContent"],
+        json!({ "sessions": [told(&ids[1], "Second"), told(&ids[2], "Third")] })
+    );
+    let text = listed["content"][0]["text"].as_str().unwrap();
+    assert_eq!(text.lines().count(), 2, "{text}");
+    for said in ["Second", "repo", "running", &ids[1]] {
+        assert!(text.lines().next().unwrap().contains(said), "{text}");
+    }
+    assert_eq!(calls_by(&log, &ids[0]), 1);
+    let others = sessions(&mut of_two).await["structuredContent"]["sessions"].clone();
+    let others: Vec<&Value> = others.as_array().unwrap().iter().collect();
+    assert!(others.iter().all(|s| s["session_id"] != json!(ids[1])));
+    assert_eq!(others.len(), 2);
+    assert_eq!(calls_by(&log, &ids[1]), 1);
+
+    // An archived session is not one of them, nor one whose run has ended.
+    client.result("session.stop", json!({ "id": ids[1] })).await;
+    let listed = sessions(&mut of_one).await["structuredContent"]["sessions"].clone();
+    assert_eq!(listed[0]["status"], "ended", "stopped, and still listed");
+    client
+        .result(
+            "session.set_archived",
+            json!({ "id": ids[1], "archived": true }),
+        )
+        .await;
+    let listed = sessions(&mut of_one).await["structuredContent"]["sessions"].clone();
+    assert_eq!(listed, json!([told(&ids[2], "Third")]));
+
+    // Nor one being deleted: here a deletion that failed part way.
+    client.result("session.stop", json!({ "id": ids[2] })).await;
+    *fake.delete_refusal.lock().unwrap() = Some(OpenElsewhere::No);
+    let workspace = json!({ "id": row["workspace_id"] });
+    let token = client.result("workspace.changes", workspace).await["token"].clone();
+    let delete = json!({ "id": ids[2], "token": token });
+    client.error("session.delete", delete).await;
+    let row = support::listed(&mut client, &ids[2]).await.unwrap();
+    assert_eq!(row["deleting"], "failed");
+    let none = sessions(&mut of_one).await;
+    assert_eq!(none["structuredContent"], json!({ "sessions": [] }));
+    let said = &none["content"][0]["text"];
+    assert_eq!(said, "The person has no other sessions.");
+
+    // Its run over, the second's endpoint is gone, and the connection to it.
+    assert_eq!(of_two.read_line().await, None);
+    let gone = platform::labelled_endpoint(&two).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    // Windows closes a pipe's last instance a moment after it is let go.
+    while platform::connect(&gone).await.is_ok() {
+        assert!(tokio::time::Instant::now() < deadline, "still there");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let served = fake.stats.harness_tools.lock().unwrap()[1].clone();
+    assert_eq!(served.0.unwrap().command().await, None, "nor a new one");
+}
+
+/// With no program to give, there is no way in to offer.
+// verifies: PROTO-HARNESS-TOOLS-R13
+#[tokio::test(flavor = "multi_thread")]
+async fn a_core_with_no_program_gives_no_command() {
+    let fake = Arc::new(FakeAdapter::new(1));
+    let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
+    let core = start_with_adapters(tempdir(), support::detecting, adapters).await;
+    let mut client = core.client().await;
+    idle_session(&core, &mut client).await;
+    let served = fake.stats.harness_tools.lock().unwrap()[0].clone();
+    assert_eq!(served.0.unwrap().command().await, None);
 }

@@ -132,13 +132,13 @@ An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and
 
 ### Tool servers
 
-`session/new`, `session/load`, `session/resume` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10, 1.6.7/00). A server's tool is named `mcp_<server>_<tool>`. Ersa's own tools are owed to every session (PRD-ERSA-R12, PROTO-HARNESS-TOOLS-R01), an Antigravity one included, and the server can take them as a process to start. How is not settled (Open questions), so no requirement here gives it yet, and those two stay unmet for Antigravity until one does.
+`session/new`, `session/load`, `session/resume` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10, 1.6.7/00). A server's tool is named `mcp_<server>_<tool>`. So Ersa's own tools reach an Antigravity session as a process the CLI starts: the program Core gives for the session's run, declared as `ersa` (PROTO-HARNESS-TOOLS, Parties). A load that reads history, a listing and the probe run no tools and declare none. The agent named no tool of its own that lists sessions (fixture 10), so it gets Ersa's `list_sessions`; and a tool the server is to load from the start says so itself, with the vendor's `alwaysLoad` key, under its prefix, in its `_meta`, as fixture 1.6.7/00's tools did, since the server loads a client's tools on demand otherwise.
 
 What the server does with one given as a process (fixture 1.6.7/00):
 
 - **Start.** A new, a forked and a resumed session each started a process of their own for it, given the variables its declaration names beside those the server inherited.
 - **Permission.** Each call asked, `auto` included, and allowing one did not cover the next, even of the same tool in the same turn.
-- **Time.** A call that had no answer after 180 seconds ended `failed` with the text `MCP tool call to server "ersa" timed out after 3m0s: context deadline exceeded`, and the tool server was sent `notifications/cancelled` for it. The agent said so and the turn ended. The answer that came 20 seconds later changed nothing.
+- **Time.** A call that had no answer after 180 seconds ended `failed` with the text `MCP tool call to server "ersa" timed out after 3m0s: context deadline exceeded`, and the tool server was sent `notifications/cancelled` for it. The agent said so and the turn ended. The answer that came 20 seconds later changed nothing. Ersa's server drops the call on that notification and answers nothing (PROTO-HARNESS-TOOLS-R15), so a tool of Ersa's has 180 seconds here.
 - **Stop.** `session/cancel` during a call ended it `failed` and sent the tool server `notifications/cancelled`; the turn ended `cancelled`.
 - **End.** The process ended when the session's own process ended or was killed. `session/close` alone left it running, for the 5 seconds the recording waited and until the session's process ended.
 
@@ -258,6 +258,11 @@ The session record:
 - **PROTO-ANTIGRAVITY-ACP-R46**: The adapter shall tell Core that Antigravity can't rename a session (PROTO-CORE-API-R197).
 - **PROTO-ANTIGRAVITY-ACP-R32**: The adapter shall end the process of a probe that has not finished in 60 seconds, and of a listing or a history read that has not finished in 30, and shall report the read as failed.
 
+Ersa's own tools:
+
+- **PROTO-ANTIGRAVITY-ACP-R48**: When Core gives a way in to the harness tools server as a program to start, the adapter shall declare it as the tool server `ersa`, with the program and its arguments as Core gave them, in `session/new` and `session/resume`; it shall declare no tool server otherwise, nor in a probe, a listing or a history read.
+- **PROTO-ANTIGRAVITY-ACP-R49**: The adapter shall say that the backend has no tool that lists sessions, and that each tool's `_meta` is to hold the vendor's `alwaysLoad` key, under its prefix, set to true.
+
 The connection:
 
 - **PROTO-ANTIGRAVITY-ACP-R33**: When the server sends a request with a method the adapter does not serve, the adapter shall answer it at once with the error -32601, "Method not found".
@@ -286,9 +291,10 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A change to or from `accept-edits` or `plan` during a turn.** Fixture 23 changes between `default` and `auto` alone. The adapter takes each to wait for the next turn, as those do.
 - **A message during a turn after a change of mode.** Whether the server goes on in the mode the turn began in or takes the new one is not known. The adapter goes on saying the old one, since saying nothing would tell a person who has left `auto` that the change is in force when it may not be.
 - **A prompt written before the answer to a change of mode.** The adapter takes the change to be in force for it, since the server reads its lines in order.
+- **A tool server whose program's path holds a space**, and a tool marked `readOnlyHint`. Fixture 1.6.7/00's program was `node` and its tools had no such mark. The adapter gives the path as it is, and the shelf shows whatever the server asks.
 - **What Auto asks for beyond an `echo` and a write in the folder**: git, a build, a command that needs the network, a write outside the folder, and whether a command allowed once asks again. The adapter shows whatever the server asks.
 
 ## Open questions
 
 - How an Antigravity session is renamed and forked. Neither the server nor the CLI's own command can rename one (What the server cannot do), and the owner wants it soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Until then Ersa offers no Rename (R46). Fork is recorded (Forking) and not built, and the adapter refuses it until it is.
-- How Ersa's harness tools reach an Antigravity session: as a process the CLI starts, which then has to reach Core and say which session it speaks for, or over HTTP (PROTO-HARNESS-TOOLS, Open questions). The first version may go without them, and they come right after it, on the same words of the owner's. And whether an agent may start or message one, which the owner holds. Asked for its tools, the agent named `send_message` and tools for its own subagents, and none that lists sessions (fixture 10); whether `send_message` reaches another session is not recorded.
+- How an Antigravity session starts another and how messages reach and leave one, with Ersa's own tools; the owner allowed an agent to write into an Antigravity session on 2026-12-27 ("Allow it"). Asked for its tools, the agent named `send_message` and tools for its own subagents (fixture 10); whether `send_message` reaches another session is not recorded.

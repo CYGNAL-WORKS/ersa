@@ -32,7 +32,7 @@ fn is(kind: &'static str) -> impl Fn(&str) -> Result<(), String> + Send + Sync +
 /// A new Claude Code session declares the server, and the CLI's
 /// `tools/list` is answered by Core's server, under the CLI's own request
 /// id, listing `start_session`.
-// verifies: PROTO-HARNESS-TOOLS-R01
+// verifies: PROTO-HARNESS-TOOLS-R11
 // verifies: PROTO-CLAUDE-CODE-STREAM-R98
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_sessions_cli_lists_the_harness_tools_from_core() {

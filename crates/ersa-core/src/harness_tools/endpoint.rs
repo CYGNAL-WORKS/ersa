@@ -154,3 +154,130 @@ pub async fn join(label: &str) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use ersa_adapter::async_trait;
+    use serde_json::json;
+    use tokio::io::{AsyncBufReadExt, BufReader, Lines, ReadHalf};
+    use tokio::sync::mpsc;
+
+    use super::*;
+
+    /// Answers at once, but for a call of `slow`, which never ends: it says
+    /// when it is reached and when it is dropped.
+    struct Slow(mpsc::UnboundedSender<&'static str>);
+
+    struct SaysDropped(mpsc::UnboundedSender<&'static str>);
+
+    impl Drop for SaysDropped {
+        fn drop(&mut self) {
+            let _ = self.0.send("dropped");
+        }
+    }
+
+    #[async_trait]
+    impl HarnessTools for Slow {
+        async fn message(&self, message: Value) -> Option<Value> {
+            if message["method"] == "slow" {
+                let _dropped = SaysDropped(self.0.clone());
+                self.0.send("reached").unwrap();
+                std::future::pending::<()>().await;
+            }
+            let id = message.get("id")?;
+            Some(json!({ "jsonrpc": "2.0", "id": id, "result": message["method"] }))
+        }
+    }
+
+    struct Peer {
+        lines: Lines<BufReader<ReadHalf<BoxStream>>>,
+        write: WriteHalf<BoxStream>,
+    }
+
+    impl Peer {
+        async fn at(label: &str) -> Peer {
+            let endpoint = platform::labelled_endpoint(label).unwrap();
+            let (read, write) = tokio::io::split(platform::connect(&endpoint).await.unwrap());
+            let lines = BufReader::new(read).lines();
+            Peer { lines, write }
+        }
+
+        async fn send(&mut self, line: impl ToString) {
+            let line = format!("{}\n", line.to_string());
+            self.write.write_all(line.as_bytes()).await.unwrap();
+        }
+
+        /// The next answer; `None` once the endpoint has closed.
+        async fn next(&mut self) -> Option<Value> {
+            let line = tokio::time::timeout(Duration::from_secs(30), self.lines.next_line());
+            // A pipe that is closed under a read gives an error on Windows.
+            let line = line.await.expect("in time").ok().flatten()?;
+            Some(serde_json::from_str(&line).unwrap())
+        }
+    }
+
+    fn request(id: u64, method: &str) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "method": method })
+    }
+
+    async fn told(from: &mut mpsc::UnboundedReceiver<&'static str>) -> &'static str {
+        let told = tokio::time::timeout(Duration::from_secs(30), from.recv());
+        told.await.expect("in time").unwrap()
+    }
+
+    /// Requests are answered, a notification is not, and a call the client
+    /// cancels is dropped where it is and never answered; a line that is no
+    /// JSON is said to be none.
+    // verifies: PROTO-HARNESS-TOOLS-R15
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_canceled_call_is_dropped_and_never_answered() {
+        let (tell, mut heard) = mpsc::unbounded_channel();
+        let endpoint = Endpoint::default();
+        let label = endpoint.open(Arc::new(Slow(tell)), 1000).await.unwrap();
+        let mut peer = Peer::at(&label.unwrap()).await;
+
+        peer.send(request(7, "slow")).await;
+        assert_eq!(told(&mut heard).await, "reached");
+        // Another call goes on beside it.
+        peer.send(request(8, "ping")).await;
+        assert_eq!(peer.next().await.unwrap()["id"], 8);
+        let cancel = json!({ "jsonrpc": "2.0", "method": "notifications/cancelled",
+            "params": { "requestId": 7 } });
+        peer.send(cancel).await;
+        assert_eq!(told(&mut heard).await, "dropped");
+        peer.send("{no json").await;
+        let refused = peer.next().await.unwrap();
+        assert_eq!(refused["error"]["code"], PARSE_ERROR);
+        peer.send(request(9, "ping")).await;
+        assert_eq!(peer.next().await.unwrap()["id"], 9, "7 has no answer");
+    }
+
+    /// A call is dropped when its connection closes, and when the endpoint
+    /// does, which ends the connection.
+    // verifies: PROTO-HARNESS-TOOLS-R15
+    // verifies: PROTO-HARNESS-TOOLS-R13
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_call_goes_with_its_connection_and_with_the_endpoint() {
+        let (tell, mut heard) = mpsc::unbounded_channel();
+        let endpoint = Endpoint::default();
+        let tools: Arc<dyn HarnessTools> = Arc::new(Slow(tell));
+        let label = endpoint.open(Arc::clone(&tools), 1000).await.unwrap();
+        let label = label.unwrap();
+
+        let mut leaves = Peer::at(&label).await;
+        leaves.send(request(1, "slow")).await;
+        assert_eq!(told(&mut heard).await, "reached");
+        drop(leaves);
+        assert_eq!(told(&mut heard).await, "dropped");
+
+        let mut stays = Peer::at(&label).await;
+        stays.send(request(1, "slow")).await;
+        assert_eq!(told(&mut heard).await, "reached");
+        endpoint.close();
+        assert_eq!(told(&mut heard).await, "dropped");
+        assert_eq!(stays.next().await, None);
+        assert_eq!(endpoint.open(tools, 1000).await.unwrap(), None);
+    }
+}
