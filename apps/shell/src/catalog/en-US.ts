@@ -399,6 +399,21 @@ export const enUS = {
         hoursMinutesLabel: "{hours}h {minutes}m",
       },
     },
+    // A tool group's row (docs/design/TRANSCRIPT.md, Tool groups): one phrase for each kind of call its calls made,
+    // then how many failed and stopped, joined by ", ". Each phrase is written as the row's start; after the first its
+    // first letter is lowered: "Edited 1 file, read 3 files, ran 2 commands, 1 failed".
+    group: {
+      editedPart: { one: "Edited {count} file", other: "Edited {count} files" },
+      readPart: { one: "Read {count} file", other: "Read {count} files" },
+      ranPart: { one: "Ran {count} command", other: "Ran {count} commands" },
+      searchedPart: { one: "Ran {count} search", other: "Ran {count} searches" },
+      fetchedPart: { one: "Fetched {count} page", other: "Fetched {count} pages" },
+      delegatedPart: { one: "Ran {count} subagent", other: "Ran {count} subagents" },
+      // A call of a kind with no phrase of its own.
+      usedPart: { one: "Used {count} tool", other: "Used {count} tools" },
+      failedPart: { one: "{count} failed", other: "{count} failed" },
+      stoppedPart: { one: "{count} stopped", other: "{count} stopped" },
+    },
     // The foot of the turn the agent works on (GLOSSARY, Working mark): the working mark, then the time since the turn started and
     // the output tokens it has written so far, as CONTENT.md writes a duration and a count of tokens.
     foot: {

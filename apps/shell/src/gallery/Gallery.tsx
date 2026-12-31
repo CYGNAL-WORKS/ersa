@@ -42,6 +42,7 @@ import { Shelf } from "../components/Shelf";
 import { SessionTitle } from "../components/SessionTitle";
 import { QuestionForm } from "../components/QuestionForm";
 import { ThinkingRow, ToolCard, type ToolContext } from "../components/ToolCard";
+import { ToolRun } from "../components/ToolGroup";
 import { Transcript } from "../components/Transcript";
 import type { CoreView, SessionsView } from "../core/connection";
 import type { Envelope, Event, QuestionAsked } from "../protocol/agent-events.gen";
@@ -53,6 +54,7 @@ import type { SessionView } from "../session/follow";
 import type { Draft } from "../session/questionForm";
 import { type ShelfShows, shownRequest, useShelfShown } from "../session/shelf";
 import { tileOf } from "../session/tile";
+import { rowsOf } from "../session/toolGroup";
 import { EVENT_VERSION, apply, emptyTranscript } from "../session/transcript";
 import { localDraft } from "../session/draft";
 import type { StartRow } from "../session/start";
@@ -936,6 +938,21 @@ function Card({
   const context: ToolContext = { awaiting: new Set(waiting ? [item.key] : []), calls, workspace: toolWorkspace, now: toolNow };
   return <ToolCard item={item} context={context} {...rest} />;
 }
+/** The run of tool calls `steps` make, as the transcript shows it, against the gallery's clock and workspace. */
+function Group({ steps, waiting, ...rest }: { steps: [number, Event][]; waiting?: string } & Omit<Parameters<typeof ToolRun>[0], "run" | "context">) {
+  const row = rowsOf(itemsAt(steps), new Set()).find((r) => r.kind === "run");
+  if (row?.kind !== "run") return null;
+  const context: ToolContext = { awaiting: new Set(waiting ? [`tool:${waiting}`] : []), calls: new Map(), workspace: toolWorkspace, now: toolNow };
+  return <ToolRun run={row.run} context={context} {...rest} />;
+}
+const bashDone: Event = { type: "tool.result", tool_use_id: "b1", content: testOutput, is_error: false };
+const groupThought: Event = { type: "assistant.thinking", block_id: "m/1", final: true };
+const groupDone: [number, Event][] = [[0, readCall], [2, readDone], [3, groupThought], [4, editCall], [5, editDone], [6, bashCall], [42, bashDone]];
+// One call of each kind, for the longest summary.
+const everyKind: [number, Event][] = (["command", "search", "address", "task", undefined] as const).flatMap((kind, i): [number, Event][] => [
+  [7 + i, { type: "tool.requested", tool_use_id: `k${i}`, name: "Tool", input: {}, ...(kind ? { target_kind: kind, target: "it" } : {}) }],
+  [20 + i, { type: "tool.result", tool_use_id: `k${i}`, content: "", is_error: i === 0 }],
+]);
 const thought = (final: boolean, summary?: string) =>
   itemsAt([[0, { type: "assistant.thinking", block_id: "m/0", final, ...(summary ? { summary } : {}) }]])[0] as ThinkingItem;
 const thinkingSummary = "The reconnect test races the subscription. Check the order in connection.ts before touching the fake Core.";
@@ -2019,6 +2036,25 @@ const entries: Entry[] = [
       ["A long command, cut at its end", <div style={{ maxWidth: "var(--size-bubble-max)" }}><Card steps={[[0, longCommandCall]]} id="b1" /></div>],
       ["Read from the record, unfinished", <Card steps={[[0, readCall]]} input="record" />],
       ["Stopped, its turn ended without its result", <Card steps={[[0, bashCall], [9, turnStopped]]} id="b1" />],
+    ],
+  },
+  {
+    name: "ToolGroup",
+    wide: true,
+    states: [
+      ["Closed", <Group steps={groupDone} />],
+      ["Under the pointer", <Group steps={groupDone} force="hover" />],
+      ["Pressed", <Group steps={groupDone} force="pressed" />],
+      ["Keyboard focus", <Group steps={groupDone} force="focus" />],
+      ["Open, with a thought between its calls", <Group steps={groupDone} initialOpen />],
+      ["A call running", <Group steps={groupDone.slice(0, -1)} />],
+      ["An edit running", <Group steps={groupDone.slice(0, 4)} />],
+      ["A call waiting for the user, held open", <Group steps={groupDone.slice(0, 4)} waiting="e1" />],
+      ["One call failed", <Group steps={[...groupDone.slice(0, -1), [42, { ...bashDone, is_error: true } as Event]]} />],
+      ["One call stopped", <Group steps={[...groupDone.slice(0, -1), [42, turnStopped]]} />],
+      ["Every kind of call, cut at its end", <div style={{ maxWidth: "var(--size-bubble-max)" }}><Group steps={[...groupDone.slice(0, 5), ...everyKind]} /></div>],
+      // In the transcript's page, whose gap the thinking's room folds away with it.
+      ["Thinking after its last call", <div className="transcript-page" style={{ padding: 0 }}><Group steps={[...groupDone, [43, { type: "assistant.thinking", block_id: "m/2", final: false }]]} /></div>],
     ],
   },
   {

@@ -394,7 +394,8 @@ describe("a diff card", () => {
   // verifies: FLOW-READ-TRANSCRIPT-R13
   it("says above its lines that a change is made everywhere its text occurs, and only then", () => {
     const everywhere: Event = { ...editCall, tool_use_id: "e2", edits: [{ path: "D:\\Projects\\ersa\\src\\app.ts", old_text: "foo", new_text: "bar", every_occurrence: true }] } as Event;
-    show([editCall, everywhere], ws);
+    // Words between them, so each is a card of its own rather than the two a tool group.
+    show([editCall, { type: "assistant.text", block_id: "m", text: "And everywhere.", final: true }, everywhere], ws);
     const [once, every] = screen.getAllByRole("button", { name: /^Edit src/ });
     if (!once || !every) throw new Error("two cards expected");
     expect(openPart(once).querySelector(".diff-note")).toBeNull();

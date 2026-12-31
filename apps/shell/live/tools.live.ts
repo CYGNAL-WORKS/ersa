@@ -5,7 +5,8 @@ import { settled } from "../e2e/settled";
 
 // Tool cards and the thinking row in the running window (#327): a real Claude Code turn's tool calls show as cards
 // that open and close, a subagent's call sits inside the card of the call that started it, a path in the workspace
-// shows relative to it, and the agent's thinking shows as a row. Read-only tools only, so no permission is asked.
+// shows relative to it, and the agent's thinking shows as a row. The two calls follow one another, so they fold into a
+// tool group (#978), opened here to reach them. Read-only tools only, so no permission is asked.
 test.use({ backend: "claude" });
 
 test("a turn's tool calls show as cards that open and close, with a subagent's call inside its card, and a thinking row", async ({ ersa }) => {
@@ -42,6 +43,15 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
   await page.keyboard.press("Enter");
 
   const transcript = page.getByRole("region", { name: "Transcript" });
+  // The group, once both calls are done: closed, summing them up; opened, it holds their cards.
+  const group = transcript.getByRole("button", { name: /^Read 1 file, ran 1 subagent/ });
+  await expect(group).toBeVisible({ timeout: 300_000 });
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await settled(page);
+  await shot("group-closed-light");
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+
   // The Read card: its path relative to the project folder, done, closed at first.
   const read = transcript.getByRole("button", { name: /^Read docs[\\/]notes\.txt, Done$/ });
   await expect(read).toBeVisible({ timeout: 240_000 });
@@ -51,8 +61,8 @@ test("a turn's tool calls show as cards that open and close, with a subagent's c
   // The Agent card, with its Glob call inside it and not as a block of the turn.
   const agent = transcript.getByRole("button", { name: /^Agent Count files, Done$/ });
   await expect(agent).toBeVisible({ timeout: 300_000 });
-  await expect(transcript.locator(".transcript-page > .tool-card .tool-calls .tool-row[aria-label^='Glob']")).toHaveCount(1);
-  await expect(transcript.locator(".transcript-page > .tool-card > .tool-row[aria-label^='Glob']")).toHaveCount(0);
+  await expect(transcript.locator(".tool-group-body > .tool-card .tool-calls .tool-row[aria-label^='Glob']")).toHaveCount(1);
+  await expect(transcript.locator(".tool-group-body > .tool-card > .tool-row[aria-label^='Glob']")).toHaveCount(0);
 
   // The thinking row.
   await expect(transcript.locator(".thinking-row").first()).toHaveText(/^(Thinking…|Thought)$/);

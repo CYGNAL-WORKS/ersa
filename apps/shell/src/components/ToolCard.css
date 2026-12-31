@@ -41,17 +41,17 @@
 
 /* Under the pointer the edge turns ink-faint and the fill steps up to surface-raised; pressed it sinks to canvas;
    with keyboard focus the edge turns ink (DESIGN.md, Pointer and press). */
-.tool-card:has(> .tool-row:hover:where(:not(:focus-visible))),
+.tool-card:has(> .tool-row:hover:not([aria-disabled="true"]):where(:not(:focus-visible))),
 .tool-card:has(> .tool-row[data-force="hover"]) {
   border-color: var(--color-ink-faint);
 }
 
-.tool-row:hover:where(:not(:focus-visible)),
+.tool-row:hover:not([aria-disabled="true"]):where(:not(:focus-visible)),
 .tool-row[data-force="hover"] {
   background: var(--color-surface-raised);
 }
 
-.tool-row:active,
+.tool-row:active:not([aria-disabled="true"]),
 .tool-row[data-force="pressed"] {
   background: var(--color-canvas);
 }
@@ -64,6 +64,12 @@
 .tool-card:has(> .tool-row:focus-visible),
 .tool-card:has(> .tool-row[data-force="focus"]) {
   border-color: var(--color-ink);
+}
+
+/* A group a waiting call holds open: its row can't close it for now, so it takes no pointer look, and keeps its tone,
+   since what it says is what the person is asked about (docs/design/TRANSCRIPT.md, Tool groups). */
+.tool-row[aria-disabled="true"] {
+  cursor: default;
 }
 
 /* The state mark's place, size-icon square, the same whatever the state, so the row never moves. */

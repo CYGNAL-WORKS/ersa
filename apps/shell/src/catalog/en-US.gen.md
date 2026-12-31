@@ -952,6 +952,96 @@ Image from {tool}
 
 {hours}h {minutes}m
 
+### `transcript.group.editedPart`
+
+#### `one`
+
+Edited {count} file
+
+#### `other`
+
+Edited {count} files
+
+### `transcript.group.readPart`
+
+#### `one`
+
+Read {count} file
+
+#### `other`
+
+Read {count} files
+
+### `transcript.group.ranPart`
+
+#### `one`
+
+Ran {count} command
+
+#### `other`
+
+Ran {count} commands
+
+### `transcript.group.searchedPart`
+
+#### `one`
+
+Ran {count} search
+
+#### `other`
+
+Ran {count} searches
+
+### `transcript.group.fetchedPart`
+
+#### `one`
+
+Fetched {count} page
+
+#### `other`
+
+Fetched {count} pages
+
+### `transcript.group.delegatedPart`
+
+#### `one`
+
+Ran {count} subagent
+
+#### `other`
+
+Ran {count} subagents
+
+### `transcript.group.usedPart`
+
+#### `one`
+
+Used {count} tool
+
+#### `other`
+
+Used {count} tools
+
+### `transcript.group.failedPart`
+
+#### `one`
+
+{count} failed
+
+#### `other`
+
+{count} failed
+
+### `transcript.group.stoppedPart`
+
+#### `one`
+
+{count} stopped
+
+#### `other`
+
+{count} stopped
+
 ### `transcript.foot.workingLabel`
 
 Working
