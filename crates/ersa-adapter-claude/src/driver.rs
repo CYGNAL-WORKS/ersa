@@ -28,7 +28,7 @@ use ersa_adapter::{
     ModelReport, OpenElsewhere, OutgoingMessage, PermissionDecision, Process, ProcessExit,
     ProcessSpec, Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary,
     RelaunchSettings, Removal, Requested, SessionConfig, SessionControl, SignInStartError,
-    StartedSignIn, TitleRules, Transport, async_trait,
+    StartedSignIn, TitleRules, ToolCalls, Transport, async_trait,
 };
 use ersa_protocol::core_api::{Choice, ModelChoice};
 use ersa_protocol::events::PermissionBehavior;
@@ -1005,7 +1005,7 @@ impl ClaudeAdapter {
             stderr_tail: Mutex::default(),
             next_id: AtomicU64::new(1),
             harness: harness_tools,
-            calls: harness::Calls::default(),
+            calls: ToolCalls::default(),
         });
         let stderr = process
             .take_stderr()
@@ -1182,7 +1182,7 @@ struct Shared {
     /// CLI in `initialize`; none for the model probe and a sign-in.
     harness: Option<Arc<dyn HarnessTools>>,
     /// The server's calls the CLI is waiting on.
-    calls: harness::Calls,
+    calls: ToolCalls,
 }
 
 impl Shared {

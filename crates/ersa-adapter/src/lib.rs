@@ -35,6 +35,7 @@ mod platform;
 mod raw;
 pub mod recording;
 mod remove;
+mod tool_calls;
 mod transport;
 
 // `#[cfg(feature = "...")]` compiles the module only when the feature is on.
@@ -55,6 +56,7 @@ pub use local::LocalTransport;
 pub use platform::path_key;
 pub use raw::{Direction, RawLine};
 pub use remove::{Removal, remove_tree};
+pub use tool_calls::ToolCalls;
 pub use transport::{LineReader, LineWriter, Process, ProcessExit, ProcessSpec, Transport};
 
 // Adapters implement `#[async_trait]` traits, so they need the attribute too;
