@@ -658,9 +658,9 @@ impl AntigravityProjector {
         out.push(at(
             line,
             Event::TurnCompleted(TurnCompleted {
-                turn: self.turn,
+                turn: Some(self.turn),
                 outcome,
-                duration_ms: millis_between(&self.turn_began, &line.ts),
+                duration_ms: Some(millis_between(&self.turn_began, &line.ts)),
                 is_error: outcome == TurnOutcome::Error,
                 final_text: None,
             }),

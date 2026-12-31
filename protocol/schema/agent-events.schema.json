@@ -12,7 +12,7 @@
       "properties": {
         "v": {
           "description": "Event schema version. Bumped when any event's meaning or shape changes, including the lifecycle events Core emits itself.",
-          "const": 9
+          "const": 10
         },
         "session_id": { "type": "string", "minLength": 1 },
         "seq": {
@@ -56,6 +56,7 @@
         { "$ref": "#/$defs/session.notice" },
         { "$ref": "#/$defs/turn.started" },
         { "$ref": "#/$defs/turn.completed" },
+        { "$ref": "#/$defs/task.ended" },
         { "$ref": "#/$defs/user.message" },
         { "$ref": "#/$defs/assistant.text" },
         { "$ref": "#/$defs/assistant.thinking" },
@@ -136,7 +137,8 @@
     "turn.completed": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "turn", "outcome", "duration_ms", "is_error"],
+      "description": "A turn's end. Read from a session record's mark of an interrupted turn, it carries no turn and no duration_ms, since a record keeps neither.",
+      "required": ["type", "outcome", "is_error"],
       "properties": {
         "type": { "const": "turn.completed" },
         "turn": { "$ref": "#/$defs/turn_index" },
@@ -144,6 +146,17 @@
         "duration_ms": { "type": "integer", "minimum": 0 },
         "is_error": { "type": "boolean" },
         "final_text": { "type": "string" }
+      }
+    },
+    "task.ended": {
+      "type": "object",
+      "description": "A background task the agent started has ended and reported to the session.",
+      "additionalProperties": false,
+      "required": ["type", "status"],
+      "properties": {
+        "type": { "const": "task.ended" },
+        "tool_use_id": { "type": "string", "description": "The call that started the task." },
+        "status": { "enum": ["completed", "failed", "stopped"] }
       }
     },
     "turn_index": {

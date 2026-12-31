@@ -20,6 +20,7 @@ const eventFields: Record<string, Record<string, (v: unknown) => boolean>> = {
   "session.ended": { reason: isString },
   "session.notice": { message: isString },
   "turn.completed": { outcome: isString },
+  "task.ended": { status: isString, tool_use_id: optional(isString) },
   "user.message": { text: isString },
   "assistant.text": { block_id: isString, text: isString, final: (v) => typeof v === "boolean" },
   "assistant.thinking": { block_id: isString, final: (v) => typeof v === "boolean", summary: optional(isString) },

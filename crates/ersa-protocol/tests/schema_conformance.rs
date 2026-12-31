@@ -52,11 +52,27 @@ fn examples() -> Vec<Event> {
             trigger: TurnTrigger::User,
         }),
         Event::TurnCompleted(TurnCompleted {
-            turn: 1,
+            turn: Some(1),
             outcome: TurnOutcome::Success,
-            duration_ms: 4210,
+            duration_ms: Some(4210),
             is_error: false,
             final_text: Some("Done.".into()),
+        }),
+        // As a session record's mark of an interrupted turn gives it.
+        Event::TurnCompleted(TurnCompleted {
+            turn: None,
+            outcome: TurnOutcome::Interrupted,
+            duration_ms: None,
+            is_error: true,
+            final_text: None,
+        }),
+        Event::TaskEnded(TaskEnded {
+            tool_use_id: Some("t-0".into()),
+            status: TaskStatus::Completed,
+        }),
+        Event::TaskEnded(TaskEnded {
+            tool_use_id: None,
+            status: TaskStatus::Stopped,
         }),
         Event::UserMessage(UserMessage {
             text: "Rename the module".into(),

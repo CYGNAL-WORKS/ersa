@@ -412,6 +412,45 @@ describe("a turn Core has not shown yet", () => {
   });
 });
 
+describe("an interrupted turn read from the session's record", () => {
+  // A send to a stopped session starts it, and Core gives the window its record afresh: a turn the person interrupted
+  // earlier ends in it, with no number (PROTO-CLAUDE-CODE-STREAM-R105), while the send's own turn has yet to show.
+  // verifies: FLOW-SEND-MESSAGE-R03
+  // verifies: FLOW-SEND-MESSAGE-R21
+  it("ends neither the turn a send has just started nor the stop chosen for it", async () => {
+    const event = (seq: number, e: unknown, input = "record") =>
+      ({ v: EVENT_VERSION, session_id: "s-replay", seq, ts: "2026-01-01T00:00:00Z", source: { input }, event: e }) as never;
+    const { follower, last, calls } = following({ "session.subscribe": () => Promise.resolve({ last_seq: -1 }), "session.send": () => Promise.resolve({ turn: 1 }), "session.interrupt": () => Promise.resolve({}) });
+    follower.attached();
+    await settle();
+    expect(await follower.send("go on")).toBe(true);
+    await follower.interrupt();
+    follower.receive(event(0, { type: "user.message", origin: "human", text: "Earlier" }));
+    follower.receive(event(1, { type: "turn.completed", outcome: "interrupted", is_error: true }));
+    expect(last().transcript.lastSeq).toBe(1);
+    expect(last().turnPending).toBe(true);
+    await follower.interrupt();
+    expect(calls.filter((c) => c.method === "session.interrupt")).toHaveLength(1);
+    // The turn itself, once it shows and ends.
+    follower.receive(event(2, { type: "turn.started", turn: 1, trigger: "user" }, "live"));
+    follower.receive(event(3, { type: "turn.completed", turn: 1, outcome: "interrupted", duration_ms: 1, is_error: true }, "live"));
+    expect([last().turnPending, last().stopChosen]).toEqual([undefined, undefined]);
+  });
+
+  // The record's end can come while the send is still on its way: it is not that send's turn showing.
+  // verifies: FLOW-SEND-MESSAGE-R03
+  it("doesn't count as the turn of a send Core has not answered yet", async () => {
+    let accept: (answer: unknown) => void = () => {};
+    const { follower, last } = following({ "session.send": () => new Promise((r) => (accept = r)) });
+    const sent = follower.send("go on");
+    await settle();
+    follower.receive({ v: EVENT_VERSION, session_id: "s-replay", seq: 0, ts: "2026-01-01T00:00:00Z", source: { input: "record" }, event: { type: "turn.completed", outcome: "interrupted", is_error: true } } as never);
+    accept({ turn: 1 });
+    expect(await sent).toBe(true);
+    expect(last().turnPending).toBe(true);
+  });
+});
+
 describe("a second send after a turn has run", () => {
   const event = (seq: number, e: unknown) =>
     ({ v: EVENT_VERSION, session_id: "s-replay", seq, ts: "2026-01-01T00:00:00Z", source: { input: "backend" }, event: e }) as never;

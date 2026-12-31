@@ -18,7 +18,7 @@ import type {
 } from "../protocol/agent-events.gen";
 
 /** The event schema version this Interface renders (PROTO-AGENT-EVENTS, Versioning). */
-export const EVENT_VERSION: Envelope["v"] = 9;
+export const EVENT_VERSION: Envelope["v"] = 10;
 
 /** What came with a user's message, as the event carries it (PROTO-AGENT-EVENTS, user.message). */
 export type MessageAttachment = NonNullable<Extract<Envelope["event"], { type: "user.message" }>["attachments"]>[number];
@@ -225,7 +225,8 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
     // not events), or implied by the items around them.
     case "turn.completed": {
       // A call with no result when its turn ends never will have one: it has stopped (FLOW-READ-TRANSCRIPT-R16). The
-      // backend sends every result of a turn before the turn's end, which only the live stream carries.
+      // backend sends every result of a turn before the turn's end. A record keeps an end only where a turn was
+      // interrupted, with no `turn` of its own: the calls before it stopped just the same.
       const ended = { ...next, items: stopUnfinished(next.items), working: undefined };
       // A turn that ended other than by finishing says so; one that
       // succeeded needs no mark, its last words are on the page.
@@ -234,8 +235,8 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
         : add(ended, { kind: "notice", key: `turn:${envelope.seq}`, message: t(turnOutcome[event.outcome] ?? "transcript.turn.endedEarlyNote") });
     }
     case "turn.started":
-      // Only the live stream carries turns (the record holds messages), so a turn read from history is never one being
-      // worked on. A new turn drops the last one's tokens, which belonged to it (PROTO-AGENT-EVENTS, usage.updated).
+      // Only the live stream carries a turn's start (the record holds messages), so a turn read from history is never
+      // one being worked on. A new turn drops the last one's tokens, which belonged to it (PROTO-AGENT-EVENTS, usage.updated).
       return { ...next, working: { since: envelope.ts } };
     case "usage.updated": {
       // The rest of a report is the tile's (Core carries it); the windows are read here for the session controls' ring
@@ -245,6 +246,8 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
       const working = next.working && typeof tokens === "number" ? { working: { ...next.working, outputTokens: tokens } } : {};
       return { ...next, ...windows, ...working };
     }
+    // Shown nowhere yet.
+    case "task.ended":
     case "session.started":
     case "backend.passthrough":
       return next;

@@ -359,23 +359,7 @@ impl RecordSystem {
             return LocalCommandOutput::Echo;
         }
         // One wrapper after another; only whitespace may sit between them.
-        // The text inside a wrapper is kept exactly.
-        let mut texts = Vec::new();
-        let mut rest = content.trim();
-        while !rest.is_empty() {
-            let inner = ["stdout", "stderr"].into_iter().find_map(|stream| {
-                let open = format!("<local-command-{stream}>");
-                let close = format!("</local-command-{stream}>");
-                let after = rest.strip_prefix(open.as_str())?;
-                let end = after.find(close.as_str())?;
-                Some((&after[..end], &after[end + close.len()..]))
-            });
-            let Some((text, after)) = inner else {
-                return LocalCommandOutput::Drifted;
-            };
-            texts.push(text);
-            rest = after.trim_start();
-        }
-        LocalCommandOutput::Output(texts)
+        crate::markup::command_output(content)
+            .map_or(LocalCommandOutput::Drifted, LocalCommandOutput::Output)
     }
 }
