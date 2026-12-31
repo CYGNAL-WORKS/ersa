@@ -38,7 +38,7 @@ use crate::{BACKEND, MAX_TESTED_VERSION};
 
 /// The version of this projection. Bump it whenever the events produced for
 /// some raw log would change, so Core re-projects cached sessions.
-pub const PROJECTOR_VERSION: u32 = 15;
+pub const PROJECTOR_VERSION: u32 = 16;
 
 /// How long the CLI has to answer `generate_session_title`: a model writes
 /// the name, so longer than other control requests (PROTO-CLAUDE-CODE-STREAM-R49).
@@ -562,6 +562,17 @@ impl ClaudeProjector {
             .and_then(Value::as_str)
             .map(String::from)
             .or_else(|| self.stream_message.get(&stream.parent_tool_use_id).cloned());
+        // A subagent's words and thinking as they stream show nowhere, as its
+        // complete blocks do not (PROTO-CLAUDE-CODE-STREAM-R109). Its message's
+        // start and token counts are still read below.
+        if stream.parent_tool_use_id.is_some()
+            && matches!(
+                stream.event,
+                StreamEvent::ContentBlockStart { .. } | StreamEvent::ContentBlockDelta { .. }
+            )
+        {
+            return vec![passthrough(line, value)];
+        }
         match stream.event {
             StreamEvent::MessageStart { message } => {
                 self.stream_message
@@ -1442,6 +1453,11 @@ pub(crate) fn reply_events(
         let block_id = block_id(&message.id, *seen);
         *seen += 1;
         match block {
+            // A subagent's own words and thinking: the transcript shows the
+            // session's agent speaking, and these are not its words
+            // (PROTO-CLAUDE-CODE-STREAM-R109).
+            ContentBlock::Text { .. } | ContentBlock::Thinking { .. }
+                if parent_tool_use_id.is_some() => {}
             ContentBlock::Text { text, .. } => events.push(Event::AssistantText(AssistantText {
                 block_id,
                 text,

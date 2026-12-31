@@ -904,8 +904,9 @@ fn text_delta(text: &str) -> Value {
 }
 
 // verifies: PROTO-AGENT-EVENTS-R07
+// verifies: PROTO-CLAUDE-CODE-STREAM-R109
 #[test]
-fn interleaved_main_and_subagent_streams_keep_their_own_blocks() {
+fn a_subagents_stream_shows_nothing_and_leaves_the_main_agents_block_alone() {
     let events = events(&log(&[
         (Host, USER_MESSAGE),
         (Backend, &stream(None, message_start("main"))),
@@ -922,36 +923,111 @@ fn interleaved_main_and_subagent_streams_keep_their_own_blocks() {
         texts,
         [
             r#"assistant.text main/0 "Hel" false"#,
-            r#"assistant.text sub/0 "Sub" false"#,
             r#"assistant.text main/0 "Hello" false"#,
         ]
     );
 }
 
+fn thinking_delta(text: &str) -> Value {
+    json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "thinking_delta", "thinking": text } })
+}
+
+/// The types of the events the last of `lines` projects to.
+fn types_of_last(lines: &[(ersa_adapter::Direction, &str)]) -> Vec<&'static str> {
+    let last = lines.len() as u64 - 1;
+    project(&log(lines))
+        .iter()
+        .filter(|(to, _)| *to == last)
+        .map(|(_, p)| p.event.type_name())
+        .collect()
+}
+
+// verifies: PROTO-CLAUDE-CODE-STREAM-R109
+#[test]
+fn a_subagents_words_and_thinking_are_no_words_of_the_agents() {
+    let reply = |parent: Option<&str>, block: Value| {
+        json!({ "type": "assistant", "session_id": "s", "uuid": "u9", "parent_tool_use_id": parent,
+            "message": { "id": "m9", "model": "m", "role": "assistant", "content": [block] } })
+        .to_string()
+    };
+    let text = json!({ "type": "text", "text": "31 files" });
+    let thought = json!({ "type": "thinking", "thinking": "Count them.", "signature": "" });
+    let call =
+        json!({ "type": "tool_use", "id": "toolu_2", "name": "Glob", "input": { "pattern": "*" } });
+
+    for (block, shown) in [
+        (&text, "assistant.text"),
+        (&thought, "assistant.thinking"),
+        (&call, "tool.requested"),
+    ] {
+        let own = reply(None, block.clone());
+        assert_eq!(
+            types_of_last(&[(Host, USER_MESSAGE), (Backend, &own)]),
+            [shown]
+        );
+    }
+    for block in [&text, &thought] {
+        let subagents = reply(Some("toolu_1"), block.clone());
+        assert_eq!(
+            types_of_last(&[(Host, USER_MESSAGE), (Backend, &subagents)]),
+            ["backend.passthrough"]
+        );
+    }
+    // Its calls still show, inside the card of the call that started it.
+    let subagents = reply(Some("toolu_1"), call);
+    assert_eq!(
+        types_of_last(&[(Host, USER_MESSAGE), (Backend, &subagents)]),
+        ["tool.requested"]
+    );
+
+    // As they stream: the thinking's start and growth, and the text's growth.
+    for event in [
+        thinking_start(0),
+        thinking_delta("Count"),
+        text_delta("31 fi"),
+    ] {
+        let start = stream(Some("toolu_1"), message_start("sub"));
+        let opened = stream(Some("toolu_1"), thinking_start(0));
+        let line = stream(Some("toolu_1"), event);
+        assert_eq!(
+            types_of_last(&[
+                (Host, USER_MESSAGE),
+                (Backend, &start),
+                (Backend, &opened),
+                (Backend, &line)
+            ]),
+            ["backend.passthrough"]
+        );
+    }
+}
+
 // verifies: PROTO-AGENT-EVENTS-R07
+// verifies: PROTO-CLAUDE-CODE-STREAM-R109
 #[test]
 fn blocks_still_streaming_when_the_turn_ends_are_finished() {
     let result = &fixture("11-stream-permission-prompt-tool-stdio").stdout[10];
     let projection = project(&log(&[
         (Host, USER_MESSAGE),
         (Backend, &stream(None, message_start("main"))),
+        (Backend, &stream(None, text_delta("First"))),
         (Backend, &stream(Some("toolu_sub"), message_start("sub"))),
         (Backend, &stream(Some("toolu_sub"), text_delta("Sub"))),
+        (Backend, &stream(None, message_start("later"))),
         (Backend, &stream(None, text_delta("Interrupted mid"))),
         // An interrupt or API error: no complete `assistant` lines, then the end.
         (Backend, result),
     ]));
-    // Finished in the order their streams started.
+    // Finished in the order their streams started, the subagent's not at all.
     let at_result: Vec<String> = projection
         .iter()
-        .filter(|(to, _)| *to == 5)
+        .filter(|(to, _)| *to == 7)
         .map(|(_, p)| summary(std::slice::from_ref(&p.event)).remove(0))
         .collect();
     assert_eq!(
         at_result,
         [
-            r#"assistant.text sub/0 "Sub" true"#,
-            r#"assistant.text main/0 "Interrupted mid" true"#,
+            r#"assistant.text main/0 "First" true"#,
+            r#"assistant.text later/0 "Interrupted mid" true"#,
             "turn.completed 1 Success",
             "usage.updated",
             "session.state Idle",

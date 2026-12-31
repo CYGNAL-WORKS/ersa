@@ -23,7 +23,7 @@ The user opens a session, or sends a message (`FLOW-SEND-MESSAGE`) and watches t
 2. Each tool call shows as a tool card: one row with its state, the tool, what it acts on, and how long it took. The user opens a card to see the call's input and output, and closes it again.
 3. Consecutive tool calls fold into one tool group, as Claude Desktop folds a run of calls (`claude-desktop/tool-groups-2026-12-15.txt`): one row that sums up what they did, as "Read 3 files, ran 2 commands", and that shows the call running now in its place while one runs. The user opens the group to see each call's card, and closes it again.
 4. A call that changes files shows as a diff card: the same row with the lines added and removed, and the change itself shown open from the start, once its tool group, if it is in one, is open.
-5. Calls a subagent makes sit inside the card of the call that started the subagent.
+5. Calls a subagent makes sit inside the card of the call that started the subagent. What a Claude Code subagent says and thinks does not show as the agent's words or thinking (PROTO-CLAUDE-CODE-STREAM-R109); its report shows as the output of that call when the call waits for it.
 6. A link in the agent's words opens in the system's default handler: a web address in the browser, an email address in the mail app.
 
 `docs/design/TRANSCRIPT.md` says how each of these looks.
