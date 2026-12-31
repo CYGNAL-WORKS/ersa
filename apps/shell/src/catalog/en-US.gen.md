@@ -860,6 +860,38 @@ The turn stopped at its turn limit.
 
 The turn ended early.
 
+### `transcript.task.completedNote`
+
+Background task completed: {name}
+
+### `transcript.task.failedNote`
+
+Background task failed: {name}
+
+### `transcript.task.stoppedNote`
+
+Background task stopped: {name}
+
+### `transcript.task.endedNote`
+
+Background task ended: {name}
+
+### `transcript.task.unnamedCompletedNote`
+
+A background task completed.
+
+### `transcript.task.unnamedFailedNote`
+
+A background task failed.
+
+### `transcript.task.unnamedStoppedNote`
+
+A background task stopped.
+
+### `transcript.task.unnamedEndedNote`
+
+A background task ended.
+
 ### `transcript.notSignedInError`
 
 {backend} wasn't signed in.

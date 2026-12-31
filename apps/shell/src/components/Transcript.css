@@ -195,6 +195,19 @@
   line-height: var(--type-ui-small-leading);
 }
 
+/* A note that arrived while the person watches fades in (DESIGN.md, Motion: Enter). */
+.transcript-note[data-arrived],
+.transcript-ended[data-arrived] {
+  animation: motion-fade var(--motion-settle) var(--motion-ease-out);
+}
+
+/* A background task's end: one line, a long name cut with an ellipsis at its end (docs/design/TRANSCRIPT.md, Notes). */
+.transcript-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .transcript-ended {
   padding-top: var(--space-sm);
   border-top: var(--line-hairline) solid var(--color-line);

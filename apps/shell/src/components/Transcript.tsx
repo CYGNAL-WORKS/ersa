@@ -209,9 +209,12 @@ export function Transcript({
   );
 }
 
+/** What fades in whole when it arrives: a message to the agent, and a note (DESIGN.md, Motion: Enter). */
+const ENTERS: ReadonlySet<Item["kind"]> = new Set(["user", "notice", "task", "ended"]);
+
 /** What arrived while the person watches (useArrivals). */
 interface Arrivals {
-  /** The messages to the agent that arrived live, for as long as the transcript is drawn: each fades in once. */
+  /** The messages to the agent and the notes that arrived live, for as long as the transcript is drawn: each fades in once. */
   arrived: ReadonlySet<string>;
   /** The items new or changed in this change, which arrived live. */
   arriving: ReadonlySet<string>;
@@ -241,10 +244,10 @@ function useArrivals(items: readonly Item[], live: boolean, fresh: boolean, held
     s.seen.set(item.key, item);
     if (!watching) continue;
     arriving.add(item.key);
-    if (before !== undefined || item.kind !== "user") continue;
+    if (before !== undefined || !ENTERS.has(item.kind)) continue;
     // The first message, held where it was sent until now, takes that place as it stands: it doesn't fade in again
     // (FLOW-NEW-SESSION-R59).
-    if (heldFirst && !s.tookHeld) {
+    if (item.kind === "user" && heldFirst && !s.tookHeld) {
       s.tookHeld = true;
       continue;
     }
@@ -310,7 +313,7 @@ const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.le
 interface BlockProps {
   item: Exclude<Item, Tool>;
   answer?: Answer;
-  /** A message to the agent that arrived live: its bubble fades in. */
+  /** A message to the agent, or a note, that arrived live: it fades in. */
   arrived?: true;
   /** The item arrived or changed live in this change: the agent's words it gained fade in. */
   arriving?: true;
@@ -485,11 +488,36 @@ const Block = memo(function Block({ item, answer, arrived, arriving, glows, live
         </p>
       );
     case "notice":
-      return <p className="transcript-note">{item.message}</p>;
+      return (
+        <p className="transcript-note" data-arrived={arrived}>
+          {item.message}
+        </p>
+      );
+    case "task": {
+      // A way of ending this window doesn't know, from a newer Core, is said without it, as a turn's is.
+      const words = taskEnded[item.status] ?? taskEndedOther;
+      return (
+        <p className="transcript-note transcript-task" data-arrived={arrived}>
+          {item.name === undefined ? t(words.unnamed) : t(words.named, { name: <Revealed text={item.name} /> })}
+        </p>
+      );
+    }
     case "ended":
-      return <p className="transcript-ended">{item.reason}</p>;
+      return (
+        <p className="transcript-ended" data-arrived={arrived}>
+          {item.reason}
+        </p>
+      );
   }
 });
+
+/** What a background task's note says, by how the task ended (FLOW-READ-TRANSCRIPT-R26). */
+const taskEnded = {
+  completed: { named: "transcript.task.completedNote", unnamed: "transcript.task.unnamedCompletedNote" },
+  failed: { named: "transcript.task.failedNote", unnamed: "transcript.task.unnamedFailedNote" },
+  stopped: { named: "transcript.task.stoppedNote", unnamed: "transcript.task.unnamedStoppedNote" },
+} as const;
+const taskEndedOther = { named: "transcript.task.endedNote", unnamed: "transcript.task.unnamedEndedNote" } as const;
 
 /** A card's state: the shared glyph and a word. */
 function Status({ tone, children }: { tone?: "positive"; children: ReactNode }) {
