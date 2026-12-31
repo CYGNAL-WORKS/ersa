@@ -32,6 +32,11 @@ pub struct CoreConfig {
     /// Runs this program instead of each backend's own when detecting
     /// backends. For tests, which must not depend on what is installed.
     pub backend_program_override: Option<String>,
+    /// The `ersa-core` program, which a backend that starts its tool servers
+    /// itself is given to start (`ersa-core harness-tools`,
+    /// PROTO-HARNESS-TOOLS-R13). `None`, as in a Core inside a test's own
+    /// process, gives such a backend no harness tools.
+    pub tools_program: Option<PathBuf>,
     /// How long a new connection may take to send `core.hello` before Core
     /// closes it.
     pub handshake_timeout: Duration,
@@ -413,6 +418,7 @@ impl CoreConfig {
             data_dir,
             endpoint: platform::default_endpoint()?,
             backend_program_override: None,
+            tools_program: None,
             handshake_timeout: HANDSHAKE_TIMEOUT,
             max_line_bytes: MAX_LINE_BYTES,
             replay: false,

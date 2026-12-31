@@ -2126,7 +2126,11 @@ mod tests {
             Arc::clone(&manager.admission),
             Arc::default(),
             mpsc::unbounded_channel().0,
-            harness_tools::Reach::default(),
+            harness_tools::Server::new(
+                "s-gated",
+                ersa_adapter::HarnessNeeds::default(),
+                harness_tools::Reach::default(),
+            ),
         ));
         let finished = watch::Sender::new(false);
         let live = Live {

@@ -65,6 +65,15 @@ enum Command {
         #[command(flatten)]
         endpoint: EndpointArg,
     },
+    /// Join this process's input and output to a running session's harness
+    /// tools, for a backend that starts its tool servers itself
+    /// (PROTO-HARNESS-TOOLS, Parties). Core gives the backend this command;
+    /// nobody types it.
+    HarnessTools {
+        /// The label of the session's own endpoint.
+        #[arg(long, value_name = "LABEL")]
+        endpoint: String,
+    },
 }
 
 /// The label a replay server serves when given none: never the user's own
@@ -130,7 +139,21 @@ async fn main() -> ExitCode {
             pace,
             endpoint,
         } => replay(fixture, pace, endpoint).await,
+        Command::HarnessTools { endpoint } => harness_tools(&endpoint).await,
     }
+}
+
+async fn harness_tools(endpoint: &str) -> ExitCode {
+    let code = match ersa_core::harness_tools::join(endpoint).await {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("ersa-core: cannot reach the session's tools: {e}");
+            1
+        }
+    };
+    // Not returned: the runtime would wait for the thread that reads stdin,
+    // which ends only when the backend closes it.
+    std::process::exit(code)
 }
 
 async fn serve(data_dir: Option<PathBuf>, endpoint: EndpointArg) -> ExitCode {
@@ -161,6 +184,11 @@ async fn serve(data_dir: Option<PathBuf>, endpoint: EndpointArg) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // This program, for a backend that starts its tool servers itself.
+    // Without it such a backend's sessions go without Ersa's tools.
+    config.tools_program = std::env::current_exe()
+        .inspect_err(|e| tracing::warn!(error = %e, "cannot name this program"))
+        .ok();
     let server = match Server::bind_with(config, registered_adapters()).await {
         Ok(server) => server,
         Err(e @ ServeError::AlreadyRunning { .. }) => {

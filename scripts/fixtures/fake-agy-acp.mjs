@@ -408,7 +408,7 @@ async function prompt(id, { sessionId, prompt }) {
     return end("end_turn");
   }
   // Named calls to a tool server, one after another, as agy 1.5.31 sent them:
-  // each asks permission, unless the mode is `auto`.
+  // each asks permission, in `auto` too, as agy 1.6.7 does.
   const [, named, listedCalls] = /^With the tools of the (\S+) tool server, make only these calls, each once: ([^.]+)\./.exec(text) ?? [];
   if (named) {
     const tools = toolServers.get(sessionId).find((s) => s.name === named);
@@ -416,12 +416,17 @@ async function prompt(id, { sessionId, prompt }) {
       const input = words ? { text: words } : {};
       const toolCall = { toolCallId: `${named}-${tool}-${n}`, name: `mcp_${named}_${tool}`, title: `Run mcp_${named}_${tool}`, kind: "other", status: "pending", rawInput: { ...input, toolSummary: `Call ${tool}` } };
       update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
-      if (find(sessionId).mode !== "auto") await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS });
+      const { outcome } = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result ?? {};
+      if (outcome?.optionId === "no") {
+        update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "failed" });
+        return end("end_turn");
+      }
       const canceled = new Promise((resolve) => (turn.onCancel = () => resolve("canceled")));
       const limit = Number(process.env.FAKE_AGY_TOOL_LIMIT_MS);
       const answer = await Promise.race([tools.call("tools/call", { name: tool, arguments: input }), canceled, ...(limit ? [pause(limit).then(() => "late")] : [])]);
       if (typeof answer === "string") tools.cancelLast();
-      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: typeof answer === "string" ? "failed" : "completed", rawOutput: answer === "late" ? "The call timed out." : answer.result?.content?.[0]?.text });
+      const said = answer === "late" ? "The call timed out." : answer.result?.content?.[0]?.text;
+      update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: typeof answer === "string" ? "failed" : "completed", content: said && [{ type: "content", content: { type: "text", text: said } }], rawOutput: said });
       if (answer === "canceled") return end("cancelled");
     }
     chunk(sessionId, "Done.");

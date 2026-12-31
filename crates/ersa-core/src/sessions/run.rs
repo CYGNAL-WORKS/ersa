@@ -89,7 +89,11 @@ impl SessionManager {
             Arc::clone(&self.admission),
             Arc::clone(&handle.raw_next),
             fed_tx,
-            self.harness_reach.clone(),
+            harness_tools::Server::new(
+                &handle.id,
+                adapter.harness_needs(),
+                self.harness_reach.clone(),
+            ),
         ));
         let (started_tx, started_rx) = watch::channel(Started::Pending);
         // Counted from the run's first line, so a run that has written no
@@ -257,7 +261,7 @@ impl CoreSink {
         admission: Arc<Admission>,
         next_index: Arc<AtomicU64>,
         fed: mpsc::UnboundedSender<Fed>,
-        harness_reach: harness_tools::Reach,
+        harness_tools: harness_tools::Server,
     ) -> Self {
         CoreSink {
             session_id: session_id.to_string(),
@@ -273,7 +277,7 @@ impl CoreSink {
             stop_requested: AtomicBool::new(false),
             exit_seen: watch::Sender::new(false),
             ended: watch::Sender::new(false),
-            harness_tools: Arc::new(harness_tools::Server::new(session_id, harness_reach)),
+            harness_tools: Arc::new(harness_tools),
         }
     }
 
@@ -320,6 +324,7 @@ impl CoreSink {
     /// pipeline that died with no exit), and an exit reported after this is
     /// ignored, so it is never taken for the end of a later run.
     pub(super) fn let_go(&self) {
+        self.harness_tools.close();
         let mut inner = lock(&self.inner);
         if !inner.ended {
             inner.ended = true;
@@ -380,6 +385,7 @@ impl CoreSink {
     /// once, and a client that has seen `session.ended` must find the run
     /// ending, not running.
     fn end_with(&self, inner: &mut SinkInner, fact: LifecycleFact) {
+        self.harness_tools.close();
         self.admission.report(Report::RunEnding {
             session: self.session_id.clone(),
         });

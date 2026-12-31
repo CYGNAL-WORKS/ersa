@@ -5,13 +5,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ersa_adapter::{
-    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, ImageLimits,
-    ListedRecord, ModelReport, OutgoingMessage, PermissionDecision, Process, ProcessSpec,
-    Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary, SessionConfig,
-    SessionControl, TitleRules, Transport, async_trait,
+    Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, HarnessNeeds,
+    ImageLimits, ListedRecord, ModelReport, OutgoingMessage, PermissionDecision, Process,
+    ProcessSpec, Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary,
+    SessionConfig, SessionControl, TitleRules, ToolCommand, Transport, async_trait,
 };
 use ersa_protocol::events::PermissionBehavior;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::connection::{Connection, RequestError};
 use crate::controls::{LEVEL, MODEL, setting};
@@ -128,6 +128,18 @@ impl Adapter for AntigravityAdapter {
         None
     }
 
+    /// The CLI's agent has no tool that lists the person's sessions
+    /// (PROTO-ANTIGRAVITY-ACP, Tool servers), and loads a tool from the start
+    /// only when the tool says so (R49).
+    fn harness_needs(&self) -> HarnessNeeds {
+        let mut tool_meta = Map::new();
+        tool_meta.insert("antigravity/alwaysLoad".into(), json!(true));
+        HarnessNeeds {
+            list_sessions: true,
+            tool_meta,
+        }
+    }
+
     fn image_limits(&self) -> ImageLimits {
         attachments::IMAGES
     }
@@ -157,12 +169,13 @@ impl Adapter for AntigravityAdapter {
         if config.fork_of.is_some() {
             return refuse("Ersa can't fork an Antigravity session yet.");
         }
+        let tool_servers = tool_servers(sink.as_ref()).await;
         let process = self
             .spawn(transport.as_ref(), &["acp"], &config.cwd)
             .await?;
         let serves = &[PERMISSION, ELICITATION];
         let connection = Connection::open(process, sink, serves, unreadable)?;
-        match open_session(&connection, &config).await {
+        match open_session(&connection, &config, tool_servers).await {
             Ok((id, controls)) => Ok(Box::new(AntigravitySession {
                 connection,
                 id,
@@ -252,6 +265,19 @@ struct Controls {
     level: Option<String>,
 }
 
+/// The tool servers a session is started with: Ersa's own, as the program
+/// Core gives for it, when it gives one (PROTO-ANTIGRAVITY-ACP-R48).
+async fn tool_servers(sink: &dyn AdapterSink) -> Value {
+    let command = match sink.harness_tools() {
+        Some(tools) => tools.command().await,
+        None => None,
+    };
+    let declared = command.map(|ToolCommand { program, args }| {
+        json!({ "name": "ersa", "command": program, "args": args, "env": [] })
+    });
+    Value::from_iter(declared)
+}
+
 /// Opens the session `config` names, or a new one, with the settings Core
 /// named, and returns its id and what changing them takes.
 ///
@@ -261,6 +287,7 @@ struct Controls {
 async fn open_session(
     connection: &Connection,
     config: &SessionConfig,
+    tool_servers: Value,
 ) -> Result<(String, Controls), RequestError> {
     initialize(connection, START_LIMIT).await?;
     // One Core holds an id for but found no record of
@@ -272,7 +299,7 @@ async fn open_session(
         None => ("session/new", json!({})),
     };
     params["cwd"] = json!(config.cwd);
-    params["mcpServers"] = json!([]);
+    params["mcpServers"] = tool_servers;
     let mut settings = connection.request(method, params, START_LIMIT).await?;
     let missing = |missing| RequestError::Unreadable { method, missing };
     let session = settings["sessionId"].as_str().or(config.resume.as_deref());
