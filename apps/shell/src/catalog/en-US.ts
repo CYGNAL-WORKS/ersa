@@ -357,14 +357,17 @@ export const enUS = {
       endedEarlyNote: "The turn ended early.",
     },
     // A background task that ended, by what the call that started it acts on, as a subagent's task: "Background task
-    // completed: Count files". The unnamed ones are for a task whose call isn't in the transcript or names nothing.
+    // completed: Count files". The unnamed ones are for a task whose call isn't in the transcript or names nothing, the
+    // ended ones for a task that ended in a way this version of Ersa doesn't know.
     task: {
       completedNote: "Background task completed: {name}",
       failedNote: "Background task failed: {name}",
       stoppedNote: "Background task stopped: {name}",
+      endedNote: "Background task ended: {name}",
       unnamedCompletedNote: "A background task completed.",
       unnamedFailedNote: "A background task failed.",
       unnamedStoppedNote: "A background task stopped.",
+      unnamedEndedNote: "A background task ended.",
     },
     // In place of the backend's own message when a message failed because the backend isn't signed in: the
     // backend's message names a command nobody using Ersa can run (FLOW-SIGN-IN-R16). {backend} is its label.

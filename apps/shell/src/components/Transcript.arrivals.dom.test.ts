@@ -86,6 +86,20 @@ describe("arrivals in the transcript", () => {
     expect(document.querySelector(".transcript-peer")?.hasAttribute("data-arrived")).toBe(true);
   });
 
+  it("fades in the notes that arrive: a background task's end, a turn's, and the session's", () => {
+    const { rerender } = render(draw(history));
+    const task: Event = { type: "task.ended", status: "completed" };
+    const shown = more(history, envelope(2, task));
+    rerender(draw(shown));
+    expect(arrived()).toEqual(["A background task completed."]);
+    rerender(draw(more(shown, envelope(3, { type: "turn.completed", turn: 1, outcome: "interrupted", duration_ms: 5, is_error: true }), envelope(4, { type: "session.ended", reason: "user_stopped" }))));
+    expect(arrived()).toHaveLength(3);
+    // Chosen again, the session shows them at once.
+    cleanup();
+    render(draw(shown));
+    expect(arrived()).toEqual([]);
+  });
+
   it("fades the agent's text piece by piece as it grows, from transparent, each piece once", () => {
     const { rerender } = render(draw(history));
     let shown = more(history, wrote(2, "m2/0", "Retry"));
@@ -343,6 +357,13 @@ describe("a session this window has just started from the new-session screen (CO
     // And it goes on fading what streams after, as a piece of its own (here, with no stylesheet, none stops fading).
     rerender(drawFresh(more(firstTurn, wrote(2, "m1/0", "Looking at it. Found it.")), live, { liveFrom: 1 }));
     expect(pieces()).toEqual(["Looking at it.", " Found it."]);
+  });
+
+  it("lets a note ahead of the first message fade in, and the first message still take its place as it stands", () => {
+    const { rerender } = render(drawFresh(emptyTranscript, { state: "subscribing" }, { catchingUp: true }, sent));
+    const notice = envelope(0, { type: "session.notice", level: "info", code: "backend_version_untested", message: "Reading the project." });
+    rerender(drawFresh(more(emptyTranscript, notice, said(1, "Fix the reconnect.")), live, { liveFrom: 1 }));
+    expect(arrived()).toEqual(["Reading the project."]);
   });
 
   // verifies: FLOW-NEW-SESSION-R58
