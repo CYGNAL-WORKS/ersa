@@ -385,7 +385,6 @@ impl CoreSink {
     /// once, and a client that has seen `session.ended` must find the run
     /// ending, not running.
     fn end_with(&self, inner: &mut SinkInner, fact: LifecycleFact) {
-        self.harness_tools.close();
         self.admission.report(Report::RunEnding {
             session: self.session_id.clone(),
         });
