@@ -164,6 +164,12 @@ describe("a background task that ended", () => {
     expect(said(shown)).toEqual(["A background task completed.", "A background task failed.", "A background task stopped."]);
   });
 
+  it("says only that it ended when a newer Core names a way of ending this window doesn't know", () => {
+    const killed = (seq: number, id?: string) => over(seq, "killed" as "stopped", id);
+    const shown = play([asked(0, "a", { target: "Count files", target_kind: "task" }), killed(1, "a"), killed(2)]);
+    expect(said(shown)).toEqual(["Background task ended: Count files", "A background task ended."]);
+  });
+
   // verifies: FLOW-READ-TRANSCRIPT-R20
   // verifies: FLOW-READ-TRANSCRIPT-R26
   it("ends a tool group's run", () => {

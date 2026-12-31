@@ -872,6 +872,10 @@ Background task failed: {name}
 
 Background task stopped: {name}
 
+### `transcript.task.endedNote`
+
+Background task ended: {name}
+
 ### `transcript.task.unnamedCompletedNote`
 
 A background task completed.
@@ -883,6 +887,10 @@ A background task failed.
 ### `transcript.task.unnamedStoppedNote`
 
 A background task stopped.
+
+### `transcript.task.unnamedEndedNote`
+
+A background task ended.
 
 ### `transcript.notSignedInError`
 
