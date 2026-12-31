@@ -198,8 +198,12 @@ test("a start that fails before the session exists carries the column back benea
   const { page } = ersa;
   const folder = await addFolder(ersa, "first-send-fails");
   gate(folder, "hold");
-  const words = await compose(page, "Fix the build");
+  // Where the box stands holding the two lines it will hold when it comes back: the screen centres it, so each line it
+  // grows by raises its top by half a line.
+  const words = await compose(page, "Fix the build\nand the tests");
+  await expect.poll(() => running(page, ".new-session")).toBe(0);
   const before = await boxRect(page);
+  await words.fill("Fix the build");
   await words.press("Enter");
   await expect(screenOf(page)).toHaveAttribute("data-sent", "");
   await expect.poll(() => running(page, ".new-session")).toBe(0);
@@ -214,6 +218,7 @@ test("a start that fails before the session exists carries the column back benea
   await expect.poll(() => running(page, ".new-session")).toBe(0);
   const back = await boxRect(page);
   expect(back.top).toBeCloseTo(before.top, 0);
+  expect(back.height).toBeCloseTo(before.height, 0);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".new-session-wordmark")!).opacity)).toBe("1");
   await ersa.shot("failed-start-back-beneath-the-wordmark");
 });
