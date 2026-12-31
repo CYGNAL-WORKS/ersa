@@ -318,14 +318,27 @@ async fn a_reported_model_or_permission_mode_is_sent_as_a_tile() {
     let mut client = core.client().await;
     // Nothing asked for: the list names no model until the backend does.
     let id = started(&core, &mut client, json!({})).await;
-    // A window attached once the session is idle has had no tile of it.
+    // The fake says it is running from its start, and idle after each
+    // report. Idle already, and that tile taken, it has no state left to
+    // change, so nothing but the report can call for each tile below.
     let mut window = core.client().await;
+    client
+        .result("session.send", json!({ "id": id, "text": "idle" }))
+        .await;
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        window.notification_where(|n| {
+            n["method"] == "session.tile"
+                && n["params"]["session_id"] == id
+                && n["params"]["tile"]["state"] == "idle"
+        }),
+    )
+    .await
+    .expect("the idle tile within 10 s");
     let first = row(&mut client, &id).await;
     assert_eq!(first["model"], Value::Null);
 
-    // The fake's report comes with no turn and leaves the tile as it was,
-    // so nothing but the report can call for each of these. Each names one
-    // new value, or both.
+    // Each names one new value, or both.
     for (model, mode) in [
         ("model-x", "plan"),
         ("model-b-1", "plan"),
