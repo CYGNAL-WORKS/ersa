@@ -356,6 +356,7 @@ impl SessionManager {
         if let Some((fact, ts)) = lock(&handle.ending).clone() {
             events.extend(view.lifecycle(&fact, &ts));
         }
+        self.addresses.name_senders(&mut events);
         Ok((view, events))
     }
 }

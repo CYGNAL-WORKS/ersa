@@ -2718,3 +2718,103 @@ async fn a_session_stopped_before_its_name_is_stored_ends() {
     );
     assert_eq!(session_row(&mut client, &id).await["state"], "ended");
 }
+
+/// The sender each message from another session names, among `events`.
+fn senders(events: &[Value]) -> Vec<Value> {
+    events
+        .iter()
+        .filter(|e| e["event"]["origin"] == "peer_session")
+        .map(|e| e["event"]["peer"].clone())
+        .collect()
+}
+
+/// The peers of the messages session `id` heard, from every event Core holds
+/// of it.
+async fn heard(core: &TestCore, id: &str) -> Vec<Value> {
+    let mut client = core.client().await;
+    let from = json!({ "id": id, "from_seq": 0 });
+    let answer = client.result("session.subscribe", from).await;
+    let last = answer["last_seq"].as_i64().unwrap();
+    let mut events = Vec::new();
+    while events.len() as i64 <= last {
+        let event = client
+            .notification_where(|n| n["method"] == "session.event")
+            .await;
+        events.push(event["params"]["event"].clone());
+    }
+    senders(&events)
+}
+
+/// Sends session `id` a message and waits for the turn it starts to be over.
+async fn said(client: &mut Client, id: &str, text: &str) {
+    client
+        .result("session.send", json!({ "id": id, "text": text }))
+        .await;
+    client
+        .notification_where(|n| {
+            n["method"] == "session.event"
+                && n["params"]["event"]["session_id"] == id
+                && n["params"]["event"]["event"]["type"] == "session.state"
+                && n["params"]["event"]["event"]["state"] == "idle"
+        })
+        .await;
+}
+
+/// A message from another session says which of Ersa's sessions sent it, by
+/// the address the sender's backend gave it, live and read back from the
+/// record. One from an address no live session of Ersa's has given names
+/// none; one already shown keeps its sender when the sender stops.
+// verifies: PROTO-AGENT-EVENTS-R29
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_from_another_session_names_the_session_that_sent_it() {
+    let records = Records::default();
+    let (core, _) = start_fake(FakeAdapter::with_records(Arc::clone(&records))).await;
+    let mut client = core.client().await;
+    let sender = idle_session(&core, &mut client).await;
+    let workspace_id = session_row(&mut client, &sender).await["workspace_id"].clone();
+    let new = json!({ "workspace_id": workspace_id, "backend": fake::BACKEND });
+    let receiver = client.result("session.create", new).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    client
+        .result(
+            "session.subscribe",
+            json!({ "id": receiver, "from_seq": 0 }),
+        )
+        .await;
+    said(&mut client, &sender, "address uds:a").await;
+    said(&mut client, &receiver, "hear from uds:a").await;
+    said(&mut client, &receiver, "hear from uds:elsewhere").await;
+
+    let known = json!({ "address": "uds:a", "name": "scratch-a", "session_id": sender });
+    let unknown = json!({ "address": "uds:elsewhere", "name": "scratch-a" });
+    let both = [known, unknown.clone()];
+    assert_eq!(heard(&core, &receiver).await, both);
+
+    // The receiver stopped: its transcript is read from its record.
+    drop(client);
+    let mut client = core.client().await;
+    client
+        .result("session.stop", json!({ "id": receiver }))
+        .await;
+    assert_eq!(heard(&core, &receiver).await, both);
+
+    // The sender stopping takes nothing from what a window is showing; the
+    // record read again finds no live session with that address.
+    let mut watching = core.client().await;
+    let from = json!({ "id": receiver, "from_seq": 0 });
+    watching.result("session.subscribe", from).await;
+    client.result("session.stop", json!({ "id": sender })).await;
+    assert_eq!(heard(&core, &receiver).await, both);
+    drop(watching);
+    let nameless = json!({ "address": "uds:a", "name": "scratch-a" });
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while heard(&core, &receiver).await != [nameless.clone(), unknown.clone()] {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "a stopped sender's address is let go"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}

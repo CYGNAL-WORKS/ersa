@@ -454,6 +454,13 @@ impl View {
     pub fn reported_permission_mode(&self) -> Option<&str> {
         self.projector.as_ref()?.reported_permission_mode()
     }
+
+    /// The backend's address for the session
+    /// ([`Projector::messaging_address`]); `None` before it gives one, and
+    /// once the live run is over.
+    pub fn messaging_address(&self) -> Option<&str> {
+        self.projector.as_ref()?.messaging_address()
+    }
 }
 
 fn state(state: LifecycleState, reason: Option<String>) -> Event {

@@ -203,7 +203,7 @@ describe("a message the backend wrote", () => {
   });
 
   it("is only the backend's: the person's and another session's show", () => {
-    const shown = play([said(0, "Mine"), envelope(1, { type: "user.message", origin: "peer_session", peer: { session_id: "p1", name: "Docs" }, text: "Theirs" })]);
+    const shown = play([said(0, "Mine"), envelope(1, { type: "user.message", origin: "peer_session", peer: { address: "uds:p1", name: "Docs" }, text: "Theirs" })]);
     expect(shown.items).toEqual([
       { kind: "user", key: "user:0", text: "Mine" },
       { kind: "user", key: "user:1", text: "Theirs", origin: "peer_session", peer: "Docs" },

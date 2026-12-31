@@ -3152,6 +3152,74 @@ describe("the default model on the new-session screen", () => {
   });
 });
 
+describe("a message from another session", () => {
+  const from = (seq: number, peer: object): CoreEvent =>
+    ({
+      kind: "notification",
+      method: "session.event",
+      params: {
+        event: { v: EVENT_VERSION, session_id: "s2", seq, ts: "2026-12-30T09:00:00Z", source: { backend: "claude-code", backend_version: "2.1.330", input: "live" }, event: { type: "user.message", origin: "peer_session", text: "Done.", peer } },
+      },
+    }) as CoreEvent;
+  const opener = (name: string) => screen.queryByRole("button", { name: `Open ${name}` });
+  const shown = async (listed = sessions) => {
+    const core = fakeCore({ "session.list": () => listed, "session.subscribe": () => ({ view: "v1", last_seq: -1 }), "session.unsubscribe": () => ({}) });
+    render(createElement(App, { client: core.client }));
+    await settle();
+    await settle();
+    return core;
+  };
+
+  // verifies: FLOW-CO-WORK-R04
+  it("opens the session that sent it from its header, with focus on that session's composer", async () => {
+    const core = await shown();
+    await core.emit(from(0, { address: "uds:a", name: "planner", session_id: "s1" }));
+    opener("planner")!.focus();
+    fireEvent.click(opener("planner")!);
+    await settle();
+    await settle();
+    expect(document.querySelector('.session[aria-current="true"]')?.closest("[data-session-id]")?.getAttribute("data-session-id")).toBe("s1");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+  });
+
+  // verifies: FLOW-CO-WORK-R04
+  it("opens an archived session too, which has no composer, with focus in the rail", async () => {
+    const core = await shown(sessions.map((s) => (s.id === "s1" ? { ...s, archived: true } : s)));
+    await core.emit(from(0, { address: "uds:a", name: "planner", session_id: "s1" }));
+    opener("planner")!.focus();
+    fireEvent.click(opener("planner")!);
+    await settle();
+    await settle();
+    expect(opener("planner")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Rail" }).contains(document.activeElement)).toBe(true);
+  });
+
+  // verifies: FLOW-CO-WORK-R04
+  it("only says who sent it when the window lists no such session, or Core knows none", async () => {
+    const core = await shown();
+    await core.emit(from(0, { address: "uds:b", name: "deleted", session_id: "s9" }));
+    await core.emit(from(1, { address: "uds:c", name: "elsewhere" }));
+    expect([opener("deleted"), opener("elsewhere")]).toEqual([null, null]);
+    expect(screen.getByRole("group", { name: "Message from deleted" }).textContent).toContain("From deleted");
+    expect(screen.getByRole("group", { name: "Message from elsewhere" }).textContent).toContain("From elsewhere");
+  });
+
+  // verifies: FLOW-CO-WORK-R04
+  it("keeps its header, unavailable and still holding focus, while Ersa can't reach Core", async () => {
+    const core = await shown();
+    await core.emit(from(0, { address: "uds:a", name: "planner", session_id: "s1" }));
+    opener("planner")!.focus();
+    core.drop();
+    await settle();
+    expect(document.activeElement).toBe(opener("planner"));
+    expect(opener("planner")!.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(opener("planner")!);
+    await settle();
+    expect(opener("planner")).not.toBeNull();
+  });
+});
+
 // A session chosen again (FLOW-READ-TRANSCRIPT-R18): App keeps what it showed of each session, and its follower starts
 // from it.
 describe("a session chosen again", () => {

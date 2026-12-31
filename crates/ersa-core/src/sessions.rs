@@ -70,6 +70,7 @@ use crate::projection::View;
 use crate::raw_log::RawLog;
 use crate::state::{Holds, Point};
 
+mod addresses;
 mod backend_only;
 mod bring_in;
 mod delete;
@@ -87,6 +88,7 @@ mod run;
 mod send;
 mod settings;
 mod tiles;
+use addresses::Addresses;
 use handle::{Handle, Presented, in_turn};
 use hub::{Hub, announced, announcements, publish};
 use open_elsewhere::{ask_open_elsewhere, notice_if_open_elsewhere, pid_list};
@@ -303,6 +305,9 @@ pub struct SessionManager {
     /// How each session's harness tools server reaches Core, to start a
     /// session for it (PROTO-HARNESS-TOOLS, start_session).
     harness_reach: harness_tools::Reach,
+    /// Which session each backend address belongs to, so a message between
+    /// sessions says which one sent it.
+    addresses: Arc<Addresses>,
 }
 
 /// The answer for a command about session `session_id`, in workspace
@@ -441,6 +446,7 @@ impl SessionManager {
             following_in_flight: Arc::default(),
             following_summaries: Arc::default(),
             harness_reach: harness_tools::Reach::default(),
+            addresses: Arc::default(),
         }
     }
 
@@ -766,12 +772,13 @@ impl SessionManager {
         // A new session has no record yet: the backend has not been told
         // anything, so its events are the live stream's from the start. A
         // fork starts from the conversation it copies.
-        let (view, events) = View::open(
+        let (view, mut events) = View::open(
             &handle.id,
             &handle.backend,
             Some(adapter.projector()),
             &begin.record,
         );
+        self.addresses.name_senders(&mut events);
         lock(&handle.hub).install(&handle.id, view, &events);
         // A session either starts before shutdown and is stopped by it, or
         // does not start at all: admission refuses the launch once Core is
@@ -2193,6 +2200,7 @@ mod tests {
             adapter: Arc::clone(&adapter) as Arc<dyn Adapter>,
             transport: Arc::new(ersa_adapter::LocalTransport),
             holds: Holds::default(),
+            addresses: Arc::default(),
         }));
 
         // Held on a thread of its own, the session's title cannot be
@@ -2261,6 +2269,7 @@ mod tests {
             adapter: Arc::clone(&adapter) as Arc<dyn Adapter>,
             transport: Arc::new(ersa_adapter::LocalTransport),
             holds: Holds::default(),
+            addresses: Arc::default(),
         }));
 
         // What a client reads: the raw log's lines, and the last event

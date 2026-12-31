@@ -60,6 +60,10 @@ interface TranscriptProps {
    * backend's own message.
    */
   backend?: string;
+  /** The sessions the window can open, by id: a message from one of them links to it (FLOW-CO-WORK-R04). */
+  sessions?: ReadonlySet<string>;
+  /** Opens a session. Kept stable across renders, as onDecide is. */
+  onOpenSession?: (id: string) => void;
   /**
    * The session this window has just started from the new-session screen (FLOW-NEW-SESSION-R59): its header fades in,
    * and what its first catch-up brings, the agent's words, fades in as watched, not as history (docs/design/COMPOSER.md,
@@ -91,6 +95,8 @@ export function Transcript({
   workspace,
   now,
   backend,
+  sessions,
+  onOpenSession,
   fresh,
   first,
 }: TranscriptProps) {
@@ -187,6 +193,7 @@ export function Transcript({
                   onDecide={onDecide}
                   onAnswer={onAnswer}
                   onOpenLink={onOpenLink}
+                  onOpenSender={row.item.kind === "user" && row.item.peerSession !== undefined && sessions?.has(row.item.peerSession) ? onOpenSession : undefined}
                   backend={backend}
                 />
               ),
@@ -324,6 +331,8 @@ interface BlockProps {
   onDecide: Decide;
   onAnswer: AnswerQuestion;
   onOpenLink?: OpenLink;
+  /** Opens the session that sent this message, when the window can. */
+  onOpenSender?: (id: string) => void;
   /** The session's backend by its label (TranscriptProps). */
   backend?: string;
 }
@@ -447,17 +456,31 @@ function UserBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; 
 
 /**
  * A message another session sent this one (FLOW-CO-WORK-R02): where the person's own sits, since it is a message to
- * the agent as theirs is, but its own bubble, headed by the session that sent it, so it is never read as theirs.
+ * the agent as theirs is, but its own bubble, headed by the session that sent it, so it is never read as theirs. The
+ * header opens that session when the window can (R04); while Ersa can't reach Core it stays, unavailable.
  */
-function PeerBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; arrived?: true }) {
+function PeerBubble({ item, arrived, live, onOpen }: { item: Extract<Item, { kind: "user" }>; arrived?: true; live: boolean; onOpen?: (id: string) => void }) {
   const label = item.peer === undefined ? t("transcript.peerUnnamedLabel") : t("transcript.peerLabel", { name: item.peer });
   const from = item.peer === undefined ? t("transcript.peerUnnamedFrom") : t("transcript.peerFrom", { name: item.peer });
+  const sender = item.peerSession;
+  const open = String(item.peer === undefined ? "" : t("transcript.peerOpenLabel", { name: item.peer }));
+  const words = (
+    <>
+      <Icon icon={MessagesSquare} size="icon-xs" />
+      <span className="transcript-peer-name">{from}</span>
+    </>
+  );
   return (
     <div className="transcript-user transcript-peer" role="group" aria-label={label} data-arrived={arrived}>
-      <p className="transcript-peer-from" aria-hidden="true">
-        <Icon icon={MessagesSquare} size="icon-xs" />
-        <span className="transcript-peer-name">{from}</span>
-      </p>
+      {onOpen && sender !== undefined ? (
+        <button type="button" className="transcript-peer-from" aria-label={open} title={open} aria-disabled={!live || undefined} onClick={() => live && onOpen(sender)}>
+          {words}
+        </button>
+      ) : (
+        <p className="transcript-peer-from" aria-hidden="true">
+          {words}
+        </p>
+      )}
       {item.text !== "" && <p className="transcript-text">{item.text}</p>}
     </div>
   );
@@ -467,10 +490,10 @@ function PeerBubble({ item, arrived }: { item: Extract<Item, { kind: "user" }>; 
  * One block. Memoised: items keep their identity until their own event
  * changes them, so a streamed delta re-renders one block, not the page.
  */
-const Block = memo(function Block({ item, answer, arrived, arriving, glows, live, onDecide, onAnswer, onOpenLink, backend }: BlockProps) {
+const Block = memo(function Block({ item, answer, arrived, arriving, glows, live, onDecide, onAnswer, onOpenLink, onOpenSender, backend }: BlockProps) {
   switch (item.kind) {
     case "user":
-      return item.origin === "peer_session" ? <PeerBubble item={item} arrived={arrived} /> : <UserBubble item={item} arrived={arrived} />;
+      return item.origin === "peer_session" ? <PeerBubble item={item} arrived={arrived} live={live} onOpen={onOpenSender} /> : <UserBubble item={item} arrived={arrived} />;
     case "assistant":
       // Formatted text, never HTML (FLOW-READ-TRANSCRIPT-R01).
       return <AgentText text={item.text} onOpenLink={onOpenLink} item={item} arriving={arriving} />;

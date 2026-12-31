@@ -36,11 +36,14 @@ pub(crate) fn peer_message(
     }
     let field = |key: &str| origin.get(key).and_then(Value::as_str).map(String::from);
     let text = field("body").unwrap_or_else(|| inside_element(&text()));
-    // Both or neither: the protocol's `peer` needs the two. The CLI gives no
-    // session id of Ersa's, so the sender's address stands for it; the
-    // transcript shows only the name.
+    // Both or neither: the protocol's `peer` needs the two. Which of Ersa's
+    // sessions has the address is Core's to say.
     let peer = match (field("from"), field("name")) {
-        (Some(session_id), Some(name)) => Some(Peer { session_id, name }),
+        (Some(address), Some(name)) => Some(Peer {
+            address,
+            name,
+            session_id: None,
+        }),
         _ => None,
     };
     Some(UserMessage {
@@ -95,8 +98,9 @@ This came from another Claude session."
         assert_eq!(
             message.peer,
             Some(Peer {
-                session_id: "uds:x".into(),
-                name: "scratch-a".into()
+                address: "uds:x".into(),
+                name: "scratch-a".into(),
+                session_id: None,
             })
         );
     }

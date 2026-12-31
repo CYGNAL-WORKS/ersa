@@ -19,7 +19,7 @@ import type {
 } from "../protocol/agent-events.gen";
 
 /** The event schema version this Interface renders (PROTO-AGENT-EVENTS, Versioning). */
-export const EVENT_VERSION: Envelope["v"] = 10;
+export const EVENT_VERSION: Envelope["v"] = 11;
 
 /** What came with a user's message, as the event carries it (PROTO-AGENT-EVENTS, user.message). */
 export type MessageAttachment = NonNullable<Extract<Envelope["event"], { type: "user.message" }>["attachments"]>[number];
@@ -34,10 +34,10 @@ export type TargetKind = NonNullable<ToolRequested["target_kind"]>;
 export type Item =
   /**
    * A message to the agent, and what came with it in the order sent (FLOW-SEND-MESSAGE-R11); `origin` when it is
-   * another session's rather than the person's own, and `peer` names that session when the backend does
-   * (FLOW-CO-WORK-R02).
+   * another session's rather than the person's own, `peer` names that session when the backend does
+   * (FLOW-CO-WORK-R02), and `peerSession` is its id when it is one of Ersa's (R04).
    */
-  | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session"; peer?: string }
+  | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session"; peer?: string; peerSession?: string }
   /** The agent's words. Several events share a block and grow its text until one is `final`. */
   | { kind: "assistant"; key: string; text: string; final: boolean }
   /**
@@ -160,7 +160,7 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
         key: `user:${envelope.seq}`,
         text: event.text,
         ...(event.attachments?.length ? { attachments: event.attachments } : {}),
-        ...(event.origin === "peer_session" ? { origin: event.origin, ...(event.peer ? { peer: event.peer.name } : {}) } : {}),
+        ...(event.origin === "peer_session" ? { origin: event.origin, ...(event.peer ? { peer: event.peer.name, ...(event.peer.session_id ? { peerSession: event.peer.session_id } : {}) } : {}) } : {}),
       });
     case "assistant.text":
       return put(next, { kind: "assistant", key: `text:${event.block_id}`, text: event.text, final: event.final });

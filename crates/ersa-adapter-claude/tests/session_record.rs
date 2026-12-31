@@ -2118,7 +2118,7 @@ fn a_message_from_another_session_is_from_that_session_read_back() {
             message
                 .peer
                 .as_ref()
-                .is_some_and(|p| p.session_id.starts_with(r"uds:\\.\pipe\LOCAL\cc-msg-")),
+                .is_some_and(|p| p.address.starts_with(r"uds:\\.\pipe\LOCAL\cc-msg-")),
             "{name}"
         );
     }

@@ -43,7 +43,9 @@
 //!   (`can_use_tool`); allowed, it writes the word `probe` to the path the
 //!   answer gives, so a check sees the answer reached it. Sent `peer`, it
 //!   delivers a message from another session named `scratch-a`, as the
-//!   CLI delivers one with a `peer` origin (2.1.330/06-pair-messaging-b).
+//!   CLI delivers one with a `peer` origin (2.1.330/06-pair-messaging-b);
+//!   sent `address`, it announces that session's address as its own, as the
+//!   CLI's `system/init` does, so the message links to this session.
 //!   Sent `start <title>`, it calls Ersa's harness tool `start_session`
 //!   with that title and the first message `hello`, as the CLI carries a
 //!   tool call to the server `ersa` (an `mcp_message`, 2.1.330/10-mcp-tool-calls),
@@ -295,11 +297,28 @@ fn report_limits() {
     let _ = out.flush();
 }
 
+/// Where the session named `scratch-a` is reached.
+const PEER_PIPE: &str = r"\\.\pipe\LOCAL\cc-msg-stand-in";
+
+/// Writes the `system/init` line of a turn, which says where other sessions
+/// reach this one (PROTO-CLAUDE-CODE-STREAM-R108).
+fn announce_address() {
+    let line = serde_json::json!({
+        "type": "system",
+        "subtype": "init",
+        "session_id": "stand-in",
+        "messaging_socket_path": PEER_PIPE,
+    });
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
 /// Writes a message from another session as the CLI delivers one: an echoed
 /// `user` line whose `origin` names the sender and holds its words, its text
 /// wrapping them in the CLI's element (PROTO-CLAUDE-CODE-STREAM, `user`).
 fn deliver_peer_message() {
-    let from = r"uds:\\.\pipe\LOCAL\cc-msg-stand-in";
+    let from = format!("uds:{PEER_PIPE}");
     let line = serde_json::json!({
         "type": "user",
         "message": {
@@ -512,6 +531,9 @@ fn answer_initialize() {
             }
             if said(&message, "image") {
                 report_image_call();
+            }
+            if said(&message, "address") {
+                announce_address();
             }
             if said(&message, "peer") {
                 deliver_peer_message();

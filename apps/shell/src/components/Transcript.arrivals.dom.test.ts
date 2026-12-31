@@ -24,7 +24,7 @@ const envelope = (seq: number, event: Event, input: "live" | "record" = "live"):
 const said = (seq: number, text: string, input: "live" | "record" = "live") => envelope(seq, { type: "user.message", origin: "human", text }, input);
 const wrote = (seq: number, block: string, text: string, final = false, input: "live" | "record" = "live") =>
   envelope(seq, { type: "assistant.text", block_id: block, text, final }, input);
-const peer = (seq: number, text: string) => envelope(seq, { type: "user.message", origin: "peer_session", peer: { session_id: "p1", name: "Docs" }, text });
+const peer = (seq: number, text: string) => envelope(seq, { type: "user.message", origin: "peer_session", peer: { address: "uds:p1", name: "Docs" }, text });
 
 const history = [said(0, "Fix the reconnect.", "record"), wrote(1, "m1/0", "Fixed it.", true, "record")].reduce(apply, emptyTranscript);
 const more = (transcript: Model, ...envelopes: Envelope[]) => envelopes.reduce(apply, transcript);

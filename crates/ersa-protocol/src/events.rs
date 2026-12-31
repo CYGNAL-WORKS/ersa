@@ -47,7 +47,9 @@ use serde_json::{Map, Value};
 ///
 /// 10: `task.ended`; `turn.completed` read from a session record carries no
 /// `turn` and no `duration_ms`.
-pub const PROJECTION_VERSION: u32 = 10;
+///
+/// 11: a peer's backend address is `address`, and its `session_id` is Ersa's.
+pub const PROJECTION_VERSION: u32 = 11;
 
 /// One event as Core streams it: a typed payload plus where it came from.
 ///
@@ -381,12 +383,18 @@ pub enum MessageOrigin {
     System,
 }
 
-/// The session a `peer_session` message came from.
+/// The session a `peer_session` message came from. The adapter gives the
+/// backend's address for it and its name; Core adds the id of the session of
+/// its own that has that address, when there is one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
-    pub session_id: String,
+    /// The backend's address for the sending session: opaque to a client.
+    pub address: String,
     pub name: String,
+    /// Ersa's id for the sending session, when it is one Core knows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

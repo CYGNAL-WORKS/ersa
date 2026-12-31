@@ -616,13 +616,15 @@ const longPath: Event[] = [
 ];
 // FLOW-CO-WORK-R02: messages from other sessions. One starts a turn beside the person's own; one a turn takes in after
 // a tool; one from a session with a long name; one from a session the backend doesn't name.
-const peer = (name: string) => ({ session_id: `uds:${name}`, name });
+const peer = (name: string, session_id?: string) => ({ address: `uds:${name}`, name, ...(session_id ? { session_id } : {}) });
 const fromPeers: Event[] = [
   { type: "user.message", origin: "human", text: "Ask the reviewer session to check the composer." },
   { type: "assistant.text", block_id: "m1/0", text: "Sent. I'll go on when it answers.", final: true },
   { type: "user.message", origin: "peer_session", peer: peer("composer-review"), text: "Checked: the composer's focus edge is right in both themes. One nit in COMPOSER.md, line 40." },
   { type: "assistant.text", block_id: "m2/0", text: "The reviewer found one nit. Fixing it now.", final: true },
 ];
+// FLOW-CO-WORK-R04: from one of Ersa's sessions, which the header opens.
+const fromListed: Event[] = [{ type: "user.message", origin: "peer_session", peer: peer("composer-review", "listed"), text: "Checked: the composer's focus edge is right in both themes." }];
 const fromPeerMidTurn: Event[] = [
   { type: "user.message", origin: "human", text: "Run the tests." },
   { type: "tool.requested", tool_use_id: "p1", name: "Bash", input: { command: "pnpm test" }, target_kind: "command", target: "pnpm test" },
@@ -771,6 +773,8 @@ const transcriptStates: [string, SessionView, answers?: Record<string, Answer>][
   ["Attachments", sessionView(withAttachments)],
   ["Message from another session", sessionView(fromPeers)],
   ["Messages from other sessions mid-turn", sessionView(fromPeerMidTurn)],
+  ["Message from a session the window lists", sessionView(fromListed)],
+  ["Message from a session the window lists, Core away", sessionView(fromListed, { stream: { state: "offline" } })],
   ["Background tasks that ended", sessionView(tasksEnded)],
   ["Failed", sessionView(failing)],
   ["Not receiving events", sessionView([], { stream: { state: "failed", message: "Core closed the connection" } })],
@@ -1993,7 +1997,7 @@ const entries: Entry[] = [
     states: [
       ...transcriptStates.map(([label, view, answers]): [string, ReactNode] => [
         label,
-        <Transcript title="Fix the flaky reconnect test" view={view} answers={answers} onDecide={() => {}} onAnswer={() => {}} onRetry={() => {}} now={transcriptNow} />,
+        <Transcript title="Fix the flaky reconnect test" view={view} answers={answers} onDecide={() => {}} onAnswer={() => {}} onRetry={() => {}} now={transcriptNow} sessions={new Set(["listed"])} onOpenSession={() => {}} />,
       ]),
       ["Arriving, held part-way", <Arriving />],
       // FLOW-NEW-SESSION-R59: the session just started takes the screen's place, its first message where it stood.
