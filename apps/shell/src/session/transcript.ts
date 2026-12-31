@@ -31,12 +31,12 @@ export type ToolImage = NonNullable<ToolResult["images"]>[number];
 export type TargetKind = NonNullable<ToolRequested["target_kind"]>;
 
 export type Item =
-  /** The user's words, and what came with them in the order sent (FLOW-SEND-MESSAGE-R11). */
   /**
-   * A message to the agent; `origin` when it is not the person's own (the backend's, or another session's), and for
-   * another session's, `peer` names that session when the backend does (FLOW-CO-WORK-R02).
+   * A message to the agent, and what came with it in the order sent (FLOW-SEND-MESSAGE-R11); `origin` when it is
+   * another session's rather than the person's own, and `peer` names that session when the backend does
+   * (FLOW-CO-WORK-R02).
    */
-  | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session" | "system"; peer?: string }
+  | { kind: "user"; key: string; text: string; attachments?: MessageAttachment[]; origin?: "peer_session"; peer?: string }
   /** The agent's words. Several events share a block and grow its text until one is `final`. */
   | { kind: "assistant"; key: string; text: string; final: boolean }
   /**
@@ -149,13 +149,15 @@ export function apply(transcript: Transcript, envelope: Envelope): Transcript {
     case "session.notice":
       return add(next, { kind: "notice", key: `notice:${envelope.seq}`, message: event.message });
     case "user.message":
+      // What the backend wrote into the conversation is no message of anyone's: it shows nothing
+      // (FLOW-READ-TRANSCRIPT-R25).
+      if (event.origin === "system") return next;
       return add(next, {
         kind: "user",
         key: `user:${envelope.seq}`,
         text: event.text,
         ...(event.attachments?.length ? { attachments: event.attachments } : {}),
-        ...(event.origin !== "human" ? { origin: event.origin } : {}),
-        ...(event.origin === "peer_session" && event.peer ? { peer: event.peer.name } : {}),
+        ...(event.origin === "peer_session" ? { origin: event.origin, ...(event.peer ? { peer: event.peer.name } : {}) } : {}),
       });
     case "assistant.text":
       return put(next, { kind: "assistant", key: `text:${event.block_id}`, text: event.text, final: event.final });
