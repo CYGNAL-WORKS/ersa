@@ -87,7 +87,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, userInfo } from "node:os";
 import { join, relative } from "node:path";
@@ -140,17 +140,39 @@ const STORE = join(homedir(), ".fake-agy", "sessions.json");
 // Another folder's session, which every list returns whatever folder it is
 // asked for, as the real server did in a research run.
 const FOREIGN = { sessionId: "f0f0f0f0-1111-4222-8333-444444444444", cwd: "C:\\Users\\pat.owner\\farm", title: "Turnip ledger plan", updatedAt: "2026-12-01T09:00:00Z" };
-const sessions = () => (existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : []);
-const find = (id) => sessions().find((s) => s.sessionId === id);
-// Written whole, then renamed into place: two processes share the store, and
-// one never reads the other's half-written file.
-const store = (list) => {
+// Several processes share the store, so each reads and changes it alone: two
+// that started together once lost each other's session, and on Windows a file
+// another reads can't be replaced. A lock left by a process that was killed
+// goes after two seconds.
+const LOCK = `${STORE}.lock`;
+const alone = (act) => {
   mkdirSync(join(homedir(), ".fake-agy"), { recursive: true });
-  writeFileSync(`${STORE}.${process.pid}`, JSON.stringify(list));
-  renameSync(`${STORE}.${process.pid}`, STORE);
+  for (const until = Date.now() + 2_000; ; ) {
+    try {
+      mkdirSync(LOCK);
+      break;
+    } catch {
+      if (Date.now() > until) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+  try {
+    return act();
+  } finally {
+    rmSync(LOCK, { recursive: true, force: true });
+  }
 };
-const save = (session) => store([...sessions().filter((s) => s.sessionId !== session.sessionId), session]);
-const remove = (id) => store(sessions().filter((s) => s.sessionId !== id));
+const read = () => (existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : []);
+const sessions = () => alone(read);
+const find = (id) => sessions().find((s) => s.sessionId === id);
+// Written whole, then renamed into place, for a test that reads the file itself.
+const change = (to) =>
+  alone(() => {
+    writeFileSync(`${STORE}.new`, JSON.stringify(to(read())));
+    renameSync(`${STORE}.new`, STORE);
+  });
+const save = (session) => change((list) => [...list.filter((s) => s.sessionId !== session.sessionId), session]);
+const remove = (id) => change((list) => list.filter((s) => s.sessionId !== id));
 
 if (args[0] === "conversations" && args[1] === "clean") {
   const [flag, id] = args.slice(2);
