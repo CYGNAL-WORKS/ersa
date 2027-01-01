@@ -92,6 +92,7 @@ impl SessionManager {
             harness_tools::Server::new(
                 &handle.id,
                 adapter.harness_needs(),
+                adapter.title_rules().is_some(),
                 self.harness_reach.clone(),
             ),
         ));

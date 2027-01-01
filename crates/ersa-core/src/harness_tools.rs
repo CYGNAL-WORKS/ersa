@@ -6,8 +6,9 @@
 //! is given a program to start, joined to an endpoint of the run's own
 //! ([`endpoint`]).
 //!
-//! It serves `start_session`, or, to a backend that can't list the person's
-//! sessions itself, `list_sessions`. No harness tool can ever operate a
+//! It serves `start_session` to a session whose backend can name the session
+//! it starts, and `list_sessions` to one whose backend can't list the
+//! person's sessions itself. No harness tool can ever operate a
 //! permission control: those come over the backend's own protocol.
 
 mod endpoint;
@@ -79,13 +80,19 @@ pub struct Server {
 }
 
 impl Server {
-    /// The server for session `caller`, whose backend needs `needs`,
-    /// reaching Core through `reach`.
-    pub fn new(caller: impl Into<String>, needs: HarnessNeeds, reach: Reach) -> Self {
+    /// The server for session `caller`, whose backend needs `needs` and, as
+    /// `renames` says, can rename a session, reaching Core through `reach`.
+    pub fn new(
+        caller: impl Into<String>,
+        needs: HarnessNeeds,
+        renames: bool,
+        reach: Reach,
+    ) -> Self {
         Server {
             tools: Arc::new(Tools {
                 caller: caller.into(),
                 needs,
+                renames,
                 reach,
             }),
             endpoint: endpoint::Endpoint::default(),
@@ -132,6 +139,8 @@ struct Tools {
     /// Ersa's id for the session whose backend these answer.
     caller: String,
     needs: HarnessNeeds,
+    /// The backend can rename a session.
+    renames: bool,
     reach: Reach,
 }
 
@@ -139,11 +148,14 @@ impl Tools {
     /// The tools this session's backend is served, each with the `_meta` it
     /// asks for.
     fn listed(&self) -> Vec<Value> {
-        let mut tools = vec![if self.needs.list_sessions {
-            list_sessions_tool()
-        } else {
-            start_session_tool()
-        }];
+        let mut tools = Vec::new();
+        // It names the session it starts, on the caller's backend (R02).
+        if self.renames {
+            tools.push(start_session_tool());
+        }
+        if self.needs.list_sessions {
+            tools.push(list_sessions_tool());
+        }
         if !self.needs.tool_meta.is_empty() {
             for tool in &mut tools {
                 tool["_meta"] = Value::Object(self.needs.tool_meta.clone());
@@ -334,11 +346,7 @@ mod tests {
     use super::*;
 
     async fn ask(message: Value) -> Option<Value> {
-        ask_as(HarnessNeeds::default(), message).await
-    }
-
-    async fn ask_as(needs: HarnessNeeds, message: Value) -> Option<Value> {
-        let server = Server::new("s-1", needs, Reach::default());
+        let server = Server::new("s-1", HarnessNeeds::default(), true, Reach::default());
         server.message(message).await
     }
 
@@ -448,36 +456,5 @@ mod tests {
 
         let pong = ask(request(4, "ping", json!({}))).await.unwrap();
         assert_eq!(pong["result"], json!({}));
-    }
-
-    /// A backend that can't list the person's sessions itself is listed
-    /// `list_sessions` with the `_meta` it asks for, and not
-    /// `start_session`, which it then can't call either.
-    // verifies: PROTO-HARNESS-TOOLS-R12
-    #[tokio::test]
-    async fn a_backend_that_cant_list_sessions_is_served_the_tool_that_does() {
-        let meta = json!({ "vendor/load": true });
-        let needs = HarnessNeeds {
-            list_sessions: true,
-            tool_meta: meta.as_object().unwrap().clone(),
-        };
-        let listed = ask_as(needs.clone(), request(1, "tools/list", json!({})))
-            .await
-            .unwrap();
-        let tools = listed["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 1, "{tools:#?}");
-        assert_eq!(tools[0]["name"], "list_sessions");
-        assert_eq!(tools[0]["annotations"], json!({ "readOnlyHint": true }));
-        assert_eq!(tools[0]["_meta"], meta);
-        let takes = json!({ "type": "object", "properties": {} });
-        assert_eq!(tools[0]["inputSchema"], takes);
-
-        let call = |tool: &str| request(2, "tools/call", json!({ "name": tool }));
-        let started = ask_as(needs.clone(), call("start_session")).await.unwrap();
-        assert_eq!(started["error"]["code"], INVALID_PARAMS);
-        let answer = ask_as(needs, call("list_sessions")).await.unwrap();
-        assert_eq!(answer["result"]["isError"], true, "no Core to ask");
-        let unlisted = ask(call("list_sessions")).await.unwrap();
-        assert_eq!(unlisted["error"]["code"], INVALID_PARAMS);
     }
 }

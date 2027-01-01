@@ -264,6 +264,43 @@ async fn each_run_has_an_endpoint_of_its_own_that_goes_when_it_ends() {
     assert_eq!(served.0.unwrap().command().await, None, "nor a new one");
 }
 
+/// A session is listed what its backend can use: `start_session` where the
+/// backend can name the session it starts, `list_sessions` where it has no
+/// tool of its own that lists them, each with the `_meta` the adapter asks
+/// for. What is not listed can't be called.
+// verifies: PROTO-HARNESS-TOOLS-R12
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_is_listed_the_tools_its_backend_can_use() {
+    let meta = json!({ "vendor/load": true });
+    let all = ["start_session", "list_sessions"];
+    for (renames, listed_to_it) in [(false, &all[1..]), (true, &all[..])] {
+        let mut fake = FakeAdapter::new(1);
+        fake.harness_needs.list_sessions = true;
+        fake.harness_needs.tool_meta = meta.as_object().unwrap().clone();
+        fake.title_rules = fake.title_rules.filter(|_| renames);
+        let fake = Arc::new(fake);
+        let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
+        let core = start_with_adapters(tempdir(), support::detecting, adapters).await;
+        let mut client = core.client().await;
+        idle_session(&core, &mut client).await;
+
+        assert_eq!(listed(&fake, 0).await, listed_to_it);
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let answer = ask(&fake, 0, list).await;
+        let tools = answer["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().all(|tool| tool["_meta"] == meta), "{tools:#?}");
+        let lists = tools.last().unwrap();
+        assert_eq!(lists["annotations"], json!({ "readOnlyHint": true }));
+        let takes = json!({ "type": "object", "properties": {} });
+        assert_eq!(lists["inputSchema"], takes);
+        if !renames {
+            let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": { "name": "start_session", "arguments": {} } });
+            assert_eq!(ask(&fake, 0, call).await["error"]["code"], -32602);
+        }
+    }
+}
+
 /// With no program to give, there is no way in to offer.
 // verifies: PROTO-HARNESS-TOOLS-R13
 #[tokio::test(flavor = "multi_thread")]

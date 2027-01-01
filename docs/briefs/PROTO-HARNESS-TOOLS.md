@@ -11,7 +11,7 @@ adrs: [0014, 0037, 0051, 0052]
 
 ## Intent
 
-The MCP tools Ersa exposes to every session's backend. It serves two: starting a session in its own isolated workspace, and, to a backend with no tool of its own for it, listing the person's sessions. It offers no tool for messaging the person: a session's updates stay in the session (ADR 0052). Later ones are named here so nothing is built beside them: where the backend's own tools don't reach, messaging sessions, and starting them from a backend that is listed `list_sessions` alone today, since Claude Code's own tools reach other Claude Code sessions; session metadata; user-defined tools the owner adds; and the interface-driving tools for show-me (focus a pane, highlight a control, explain), which require visible per-invocation consent and can never operate permission controls. Permission requests do not go through this server: for Claude Code they arrive over the CLI's control channel (ADR 0014, `FLOW-APPROVE-PERMISSION`).
+The MCP tools Ersa exposes to every session's backend. It serves two: starting a session in its own isolated workspace, to a backend that can name the session it starts, and listing the person's sessions, to a backend with no tool of its own for it. It offers no tool for messaging the person: a session's updates stay in the session (ADR 0052). Later ones are named here so nothing is built beside them: where the backend's own tools don't reach, messaging sessions, since Claude Code's own tools reach other Claude Code sessions; session metadata; user-defined tools the owner adds; and the interface-driving tools for show-me (focus a pane, highlight a control, explain), which require visible per-invocation consent and can never operate permission controls. Permission requests do not go through this server: for Claude Code they arrive over the CLI's control channel (ADR 0014, `FLOW-APPROVE-PERMISSION`).
 
 ## Parties
 
@@ -27,7 +27,7 @@ The server speaks MCP. It answers `initialize` in the protocol version the clien
 
 ### start_session
 
-Starts a session in a new isolated workspace and gives it its first message, as Claude Desktop's sessions start one (`claude-desktop/session-tools-2026-12-04.txt`). Input:
+Starts a session in a new isolated workspace and gives it its first message, as Claude Desktop's sessions start one (`claude-desktop/session-tools-2026-12-04.txt`). The new session runs on the caller's backend under the title the caller gives (R02), so it is listed only to a session whose backend can rename one (PROTO-CORE-API-R197): on another, every call would stop at the name. Input:
 
 - `title` (string, required): the new session's name, taken as `session.set_title` takes a title (PROTO-CORE-API-R70), then not empty and fewer than 60 characters, as Claude Desktop's title is.
 - `message` (string, required, not empty): the new session's first message.
@@ -49,7 +49,7 @@ Lists the person's sessions, so that an agent whose backend can't list them can 
 
 The answer's text has a line for each session, with its title, project, backend, status and id, or says there are none. `structuredContent` is `{ sessions: [{ session_id, title, project, backend, status }] }`: `title` is absent while the session has none, `project` is the project's name, `backend` is its id and `status` is the session's `state`. The tool is marked `readOnlyHint: true`. The backend asks the person before a call as its own rules say, and Ersa never answers that request itself (FLOW-CO-WORK).
 
-It is listed only to a session whose backend has no tool that lists sessions, which the backend's adapter says. Such a session is not listed `start_session` yet.
+It is listed only to a session whose backend has no tool that lists sessions, which the backend's adapter says.
 
 ## Requirements
 
@@ -63,15 +63,15 @@ It is listed only to a session whose backend has no tool that lists sessions, wh
 - **PROTO-HARNESS-TOOLS-R08**: When the started session has accepted its first message, Core shall answer `start_session` with text naming the session by its title and `structuredContent` `{ session_id, title }`, where `title` is the name its backend announced.
 - **PROTO-HARNESS-TOOLS-R09**: When the backend cancels a `start_session` call before Core has answered it, Core shall send no answer, start no further step, and, while the new session's backend is not running, remove the session and the workspace it made for the call; once that backend is running, Core shall leave the session.
 - **PROTO-HARNESS-TOOLS-R10**: For `start_session`, Core shall store the calling session as the new session's starting session (`started_by`, PROTO-CORE-API) and put the new session in the calling session's section, or in none when the caller is in none, in the same change that stores the session.
-- **PROTO-HARNESS-TOOLS-R11**: Core shall serve the harness tools server to every session it starts, resumes or forks, and for a `tools/list` from a session whose backend can list the person's sessions itself shall list `start_session` alone, with its input as this brief gives it and a description saying that the title becomes the new session's name, that a message sent to it with the backend's own tool carries the sender's address for the reply, and that a session started in another permission mode may have messages between the two held for the person's approval.
-- **PROTO-HARNESS-TOOLS-R12**: For a `tools/list` from a session whose backend's adapter says it has no tool that lists sessions, Core shall list `list_sessions` alone, marked `readOnlyHint: true`; every tool it lists shall carry the `_meta` the adapter asks for; and a `tools/call` naming a tool not listed to the calling session shall get the error -32602.
+- **PROTO-HARNESS-TOOLS-R11**: Core shall serve the harness tools server to every session it starts, resumes or forks, and for a `tools/list` from a session whose backend can rename a session shall list `start_session`, with its input as this brief gives it and a description saying that the title becomes the new session's name, that a message sent to it with the backend's own tool carries the sender's address for the reply, and that a session started in another permission mode may have messages between the two held for the person's approval.
+- **PROTO-HARNESS-TOOLS-R12**: For a `tools/list` from a session whose backend's adapter says it has no tool that lists sessions, Core shall list `list_sessions`, marked `readOnlyHint: true`; every tool it lists shall carry the `_meta` the adapter asks for; and a `tools/call` naming a tool not listed to the calling session shall get the error -32602.
 - **PROTO-HARNESS-TOOLS-R13**: When an adapter asks for a way in for a backend that starts its tool servers itself, Core shall give the command of a program that carries each line between its input and output and an endpoint of that run's own, unchanged, and ends when either closes; Core shall answer what comes over that endpoint as the run's session, and shall close it, with every connection to it, when the run ends.
 - **PROTO-HARNESS-TOOLS-R14**: For `list_sessions`, Core shall answer with every session `session.list` gives but the caller's own, the archived ones and those being deleted, in the same order, each with its id, title, project's name, backend and state, as `structuredContent` and as a line of text.
 - **PROTO-HARNESS-TOOLS-R15**: When the backend cancels a call that came over a run's endpoint, or the connection or endpoint that carried it closes, Core shall drop the call where it is and send no answer to it.
 
 ## Out of scope
 
-- Ersa's own tool for messaging sessions, and `start_session` for a session of a backend that is listed `list_sessions`.
+- Ersa's own tool for messaging sessions.
 - Starting a session on another host or in another project.
 
 ## Open questions

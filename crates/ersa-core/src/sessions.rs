@@ -2129,6 +2129,7 @@ mod tests {
             harness_tools::Server::new(
                 "s-gated",
                 ersa_adapter::HarnessNeeds::default(),
+                true,
                 harness_tools::Reach::default(),
             ),
         ));
