@@ -829,6 +829,10 @@ pub struct HarnessNeeds {
     /// The backend has no tool of its own that lists the person's sessions,
     /// so Ersa's `list_sessions` is served to it (PROTO-HARNESS-TOOLS-R12).
     pub list_sessions: bool,
+    /// The backend has no tool of its own that messages the person's other
+    /// sessions, so `start_session` tells its agent of none
+    /// (PROTO-HARNESS-TOOLS-R16).
+    pub message_sessions: bool,
     /// What each tool's `_meta` holds, in the backend's own words.
     pub tool_meta: Map<String, Value>,
 }

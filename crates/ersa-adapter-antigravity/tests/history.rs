@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Recorded, Servers, answer, ends, fixture, lists, refusal, result_of, sent};
+use common::{Recorded, Servers, answer, ends, fixture, lists, lists_at, refusal, result_of, sent};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{Adapter, AdapterError, RecordEvent};
 use ersa_adapter_antigravity::AntigravityAdapter;
@@ -165,6 +165,19 @@ async fn a_session_the_list_does_not_hold_is_not_loaded_and_has_no_history() {
     let asked = sent(&server);
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert_eq!(asked[1]["method"], "session/list");
+}
+
+/// Renamed before its first message: loading it would wait on nothing.
+// verifies: PROTO-ANTIGRAVITY-ACP-R55
+#[tokio::test]
+async fn a_session_listed_with_no_turn_is_not_loaded_and_has_no_history() {
+    let server = lists_at(&["never"], "0001-01-01T00:00:00Z");
+
+    let history = read(&server, "never", true).await.unwrap();
+
+    assert_eq!(*history, []);
+    let asked = sent(&server);
+    assert_eq!(asked.len(), 2, "{asked:?}");
 }
 
 /// Its process would run the hooks of the project's folder.

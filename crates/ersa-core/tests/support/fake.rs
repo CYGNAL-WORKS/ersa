@@ -115,6 +115,8 @@ pub struct Stats {
     /// The harness tools server Core's sink offered each session started,
     /// in the same order.
     pub harness_tools: Mutex<Vec<Served>>,
+    /// Whether a running backend refuses a rename.
+    pub refuse_renames: AtomicBool,
     /// Renames sent to a running backend.
     pub live_renames: AtomicUsize,
     /// Renames written to a record.
@@ -1596,6 +1598,9 @@ impl AdapterSession for FakeSession {
             backend_session_id, self.session_id,
             "renamed the wrong session"
         );
+        if self.stats.refuse_renames.load(Ordering::SeqCst) {
+            return Err(AdapterError::Protocol("the fake takes no name.".into()));
+        }
         self.sink.record(
             Direction::Host,
             json!({ "t": "rename", "title": title }).to_string(),

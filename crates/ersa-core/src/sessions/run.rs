@@ -211,7 +211,7 @@ pub(super) struct CoreSink {
     /// Becomes true when the fact that ends the session is queued.
     ended: watch::Sender<bool>,
     /// The harness tools server this run's backend reaches, answering as
-    /// this session (PROTO-HARNESS-TOOLS-R11). Every run gets one: a new
+    /// this session (PROTO-HARNESS-TOOLS-R16). Every run gets one: a new
     /// session's, a resumed one's and a fork's all start through
     /// [`SessionManager::launch`], which makes this sink.
     harness_tools: Arc<harness_tools::Server>,

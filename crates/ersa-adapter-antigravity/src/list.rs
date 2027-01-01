@@ -25,6 +25,10 @@ use crate::probe::{NoSession, STOP_GRACE, empty_folder};
 /// (PROTO-ANTIGRAVITY-ACP, Requirements, The session record).
 const LIST_LIMIT: Duration = Duration::from_secs(30);
 
+/// The `updatedAt` of a session that has had no turn. The server lists one
+/// only once it has been renamed (fixture 1.6.7/01).
+const NEVER: &str = "0001-01-01T00:00:00Z";
+
 /// What a listing found, shared by everyone who waited for it.
 type Answer = Result<Arc<Vec<Entry>>, Arc<AdapterError>>;
 
@@ -48,6 +52,12 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
+    /// Whether the session has had a turn. One that has not has no record to
+    /// read or go on from, renamed or not (PROTO-ANTIGRAVITY-ACP-R55).
+    pub(crate) fn has_record(&self) -> bool {
+        self.updated_at.as_deref() != Some(NEVER)
+    }
+
     /// `None` for an entry without an id, which nothing could ask for.
     fn read(entry: &Value) -> Option<Entry> {
         let text = |field: &str| entry[field].as_str().map(String::from);
@@ -69,7 +79,8 @@ pub(crate) async fn in_folder(
 ) -> Result<Vec<ListedRecord>, AdapterError> {
     let entries = entries(adapter, transport).await?;
     let folder = path_key(cwd);
-    let of_folder = entries.iter().filter_map(|entry| {
+    let recorded = entries.iter().filter(|entry| entry.has_record());
+    let of_folder = recorded.filter_map(|entry| {
         let cwd = entry.cwd.clone().filter(|cwd| path_key(cwd) == folder)?;
         Some(ListedRecord {
             backend_session_id: entry.id.clone(),
@@ -110,13 +121,32 @@ pub(crate) async fn version(
     Ok(entry.map(|entry| entry.updated_at.unwrap_or_default()))
 }
 
+/// Whether the server lists session `id`, and the empty folder it ran in. It
+/// has exited by then, so it holds no conversation open.
+///
+/// A list of its own: one already on its way (PROTO-ANTIGRAVITY-ACP-R27) may
+/// have been read before the session's first message, or before its deletion.
+pub(crate) async fn holds(
+    adapter: &AntigravityAdapter,
+    transport: &dyn Transport,
+    id: &str,
+    deadline: Instant,
+) -> Result<(TempDir, bool), AdapterError> {
+    let (folder, connection) = open(adapter, transport, Arc::new(NoSession)).await?;
+    let entries = ask(&connection, deadline).await;
+    connection.close(STOP_GRACE).await;
+    let listed = entries?.iter().any(|entry| entry.id == id);
+    Ok((folder, listed))
+}
+
 async fn entry(
     adapter: &AntigravityAdapter,
     transport: Arc<dyn Transport>,
     id: &str,
 ) -> Result<Option<Entry>, AdapterError> {
     let entries = entries(adapter, transport).await?;
-    Ok(entries.iter().find(|entry| entry.id == id).cloned())
+    let mut recorded = entries.iter().filter(|entry| entry.has_record());
+    Ok(recorded.find(|entry| entry.id == id).cloned())
 }
 
 /// Every session the server lists: the answer of the listing on its way, or

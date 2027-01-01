@@ -31,11 +31,18 @@ pub struct Input {
     pub permission_mode: Option<String>,
 }
 
-/// The session started: Ersa's id for it, and the name its backend
-/// announced.
+/// The session started: Ersa's id for it, and its name.
 pub struct Started {
     pub session_id: String,
-    pub title: String,
+    pub name: Name,
+}
+
+/// What a started session is called.
+pub enum Name {
+    /// The title asked for, as its backend announced it.
+    Given(String),
+    /// Its backend could not give it the title, for the reason in words.
+    NotGiven(String),
 }
 
 /// Why `start_session` started nothing, or stopped part way: words for the
@@ -145,9 +152,20 @@ pub async fn start_session(
         },
     )
     .await;
-    if let Err(e) = named {
-        return Err(Some(left_behind(&session, &plan.title, "name it", &e)));
-    }
+    let not_named = match named {
+        Ok(_) => None,
+        // The name is how the caller's own tool would reach it. Without
+        // such a tool the work can go on under a name of the backend's.
+        Err(e) if plan.name_needed => {
+            return Err(Some(left_behind(
+                &session,
+                Some(&plan.title),
+                "name it",
+                &e,
+            )));
+        }
+        Err(e) => Some(why(&e)),
+    };
     if cancelled(&cancel) {
         return Err(None);
     }
@@ -160,24 +178,28 @@ pub async fn start_session(
         .await;
     if let Err(e) = sent {
         let e = ApiError::from(e);
+        // Not by a name it was refused.
+        let title = not_named.is_none().then_some(plan.title.as_str());
         return Err(Some(left_behind(
             &session,
-            &plan.title,
+            title,
             "send it its first message",
             &e,
         )));
     }
-    // The name the backend announced, which is the one its own tools
-    // address the session by (R08).
-    let title = core
-        .sessions
-        .get(&session)
-        .ok()
-        .and_then(|listed| listed.title)
-        .unwrap_or(plan.title);
+    let name = match not_named {
+        Some(why) => Name::NotGiven(why),
+        // The name the backend announced, which is the one its own tools
+        // address the session by (R08).
+        None => {
+            let listed = core.sessions.get(&session).ok();
+            let title = listed.and_then(|listed| listed.title);
+            Name::Given(title.unwrap_or(plan.title))
+        }
+    };
     Ok(Started {
         session_id: session,
-        title,
+        name,
     })
 }
 
@@ -187,6 +209,8 @@ struct Plan {
     project: ersa_protocol::core_api::Project,
     backend: String,
     title: String,
+    /// The caller's agent reaches the new session by its name.
+    name_needed: bool,
     model: Option<String>,
     effort: Option<String>,
     permission_mode: String,
@@ -255,6 +279,7 @@ async fn plan(core: &Core, caller: &str, input: &Input) -> Result<Plan, String> 
         project,
         backend: row.backend,
         title,
+        name_needed: !adapter.harness_needs().message_sessions,
         model,
         effort,
         permission_mode,
@@ -320,9 +345,13 @@ fn why(e: &ApiError) -> String {
 
 /// Says which step failed and why, once the new session runs: it stays, so
 /// the answer names it.
-fn left_behind(session: &str, title: &str, step: &str, e: &ApiError) -> String {
+fn left_behind(session: &str, title: Option<&str>, step: &str, e: &ApiError) -> String {
+    let started = match title {
+        Some(title) => format!("the session {title:?}"),
+        None => "a session".into(),
+    };
     format!(
-        "Ersa started the session {title:?} ({session}), but could not {step}: {}. \
+        "Ersa started {started} ({session}), but could not {step}: {}. \
          The session stays, and the person can open it.",
         why(e)
     )

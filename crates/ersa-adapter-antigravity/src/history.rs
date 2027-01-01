@@ -59,7 +59,8 @@ async fn load(
     deadline: Instant,
 ) -> Result<(), RequestError> {
     let entries = list::ask(connection, deadline).await?;
-    if !entries.iter().any(|entry| entry.id == id) {
+    let mut recorded = entries.iter().filter(|entry| entry.has_record());
+    if !recorded.any(|entry| entry.id == id) {
         return Ok(());
     }
     let left = deadline.saturating_duration_since(Instant::now());

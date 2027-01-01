@@ -205,7 +205,10 @@ fn each_recording_projects_to_its_golden_files() {
             ("23-mode-mid-turn", 2),
         ],
     );
-    check_goldens("1.6.7", &[("00-tool-servers-again", 3)]);
+    check_goldens(
+        "1.6.7",
+        &[("00-tool-servers-again", 3), ("01-rename-ways", 5)],
+    );
 }
 
 /// The recordings whose calls name files. They were made on Windows, and a

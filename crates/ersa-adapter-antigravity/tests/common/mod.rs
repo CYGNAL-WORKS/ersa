@@ -283,12 +283,15 @@ pub async fn ends(servers: &Servers, server: &FakeTransport) {
 /// A server that answers the handshake, then the list with `sessions`, all of the
 /// folder `C:\work`.
 pub fn lists(sessions: &[&str]) -> FakeTransport {
+    lists_at(sessions, "2026-12-22T01:45:41Z")
+}
+
+/// [`lists`], with the time of each one's last turn.
+pub fn lists_at(sessions: &[&str], updated_at: &str) -> FakeTransport {
     let handshake = result_of(&fixture("00-probe"), |m| m["method"] == "initialize");
     let entries: Vec<Value> = sessions
         .iter()
-        .map(
-            |id| json!({ "sessionId": id, "cwd": "/C:/work", "updatedAt": "2026-12-22T01:45:41Z" }),
-        )
+        .map(|id| json!({ "sessionId": id, "cwd": "/C:/work", "updatedAt": updated_at }))
         .collect();
     FakeTransport::new(Vec::<String>::new())
         .hold_open()
