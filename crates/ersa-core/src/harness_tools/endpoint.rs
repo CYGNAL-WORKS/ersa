@@ -230,7 +230,6 @@ mod tests {
     /// Requests are answered, a notification is not, and a call the client
     /// cancels is dropped where it is and never answered; a line that is no
     /// JSON is said to be none.
-    // verifies: PROTO-HARNESS-TOOLS-R15
     #[tokio::test(flavor = "multi_thread")]
     async fn a_canceled_call_is_dropped_and_never_answered() {
         let (tell, mut heard) = mpsc::unbounded_channel();
@@ -256,8 +255,6 @@ mod tests {
 
     /// A call is dropped when its connection closes, and when the endpoint
     /// does, which ends the connection.
-    // verifies: PROTO-HARNESS-TOOLS-R15
-    // verifies: PROTO-HARNESS-TOOLS-R13
     #[tokio::test(flavor = "multi_thread")]
     async fn a_call_goes_with_its_connection_and_with_the_endpoint() {
         let (tell, mut heard) = mpsc::unbounded_channel();

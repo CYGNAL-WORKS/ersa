@@ -598,6 +598,60 @@ async fn a_call_cancelled_before_the_backend_runs_leaves_nothing() {
     );
 }
 
+/// A call that came over a run's own endpoint stops where it is when the
+/// client cancels it, and when its connection closes: it has no answer, and
+/// what it made is gone.
+// verifies: PROTO-HARNESS-TOOLS-R15
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_over_an_endpoint_is_dropped_when_canceled_or_cut_off() {
+    let Setup {
+        core: _core,
+        fake,
+        mut client,
+        project_id,
+        workspace_id,
+    } = setup_with(|config| config.tools_program = Some("the-program".into())).await;
+    let lead = caller(&mut client, &workspace_id, json!({})).await;
+    let before = workspaces(&mut client, &project_id).await;
+    let command = server(&fake, 0).command().await.expect("a command");
+    let endpoint = ersa_core::platform::labelled_endpoint(&command.args[2]).unwrap();
+    let held = fake.start_gate.lock().await;
+
+    for canceled in [true, false] {
+        let mut tools = Client::connect(&endpoint).await;
+        let start = call(json!({ "title": "Helper", "message": "m" }));
+        tools.send_line(&start.to_string()).await;
+        until("the new session is listed", async || {
+            let ids = session_ids(&mut client).await;
+            seen(ids.len() == 2, format!("{} sessions", ids.len()))
+        })
+        .await;
+        if canceled {
+            let cancel = json!({ "jsonrpc": "2.0", "method": "notifications/cancelled",
+                "params": { "requestId": 7 } });
+            tools.send_line(&cancel.to_string()).await;
+        } else {
+            drop(tools);
+            tools = Client::connect(&endpoint).await;
+        }
+        until("the session and its workspace are gone", async || {
+            let ids = session_ids(&mut client).await;
+            let made = workspaces(&mut client, &project_id).await;
+            let gone = ids == [lead.clone()] && made == before;
+            seen(
+                gone,
+                format!("{} sessions, {} workspaces", ids.len(), made.len()),
+            )
+        })
+        .await;
+        // The next answer is to the next request: the call has none.
+        let ping = json!({ "jsonrpc": "2.0", "id": 8, "method": "ping" });
+        tools.send_line(&ping.to_string()).await;
+        assert_eq!(tools.read_line().await.unwrap()["id"], 8);
+    }
+    drop(held);
+}
+
 /// A call cancelled once the new session's backend runs: the session is the
 /// person's, and stays.
 // verifies: PROTO-HARNESS-TOOLS-R09
