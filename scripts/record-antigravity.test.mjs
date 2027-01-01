@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { guardHub } from "./antigravity-hub.mjs";
 import { GIVEN, MCP_TOOLS, answerMcp } from "./mcp-canned.mjs";
 import { SCENARIOS, WORD, answerQuestion, choose, cleanRefusal, describeCall, guardCommand, guardIncoming, guardOutgoing, NOT_OWN, offers, record as recordHere, slugOf, stepLine, stopFindings, turnDeadline, wentOn } from "./record-antigravity.mjs";
 import { ownerWordRefusal, removeFolder } from "./recorder-process.mjs";
@@ -729,32 +730,41 @@ test("the only commands started beside acp: the version, the sign-in status, and
   for (const id of [undefined, "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", own.slice(0, 8), "short", "--older-than"]) assert.equal(guardCommand(["conversations", "clean", "--yes", id], run), "a deletion of a session the run did not create", id);
 });
 
-test("the only command that opens a session: the scenario's rename, by a whole id of the run's, on the cheapest model, from its empty folder", () => {
+const STREAM = ["--input-format", "stream-json", "--output-format", "stream-json"];
+const sayRename = (title) => `{"event":"user","message":{"content":"/rename ${title}"}}\n`;
+
+test("the only command that opens a session: the scenario's rename in a stream, by a whole id of the run's, on the cheapest model, from its empty folder", () => {
   const own = "11111111-2222-4333-8444-555555555555";
   const run = { sessions: new Set([own, "short"]), titles: ["Ersa one", "Ersa two"], slug: "gemini-4-hydrogen-low", folder: "/scratch/session", second: "/scratch/empty" };
-  const args = ({ id = own, said = "/rename Ersa one", model = run.slug } = {}) => ["--conversation", id, "-p", said, "--model", model];
-  const refusal = (list, cwd = run.second, of = run) => guardCommand(list, of, cwd);
-  for (const title of run.titles) assert.equal(refusal(args({ said: `/rename ${title}` })), null);
+  const args = ({ id = own, model = run.slug } = {}) => ["--conversation", id, ...STREAM, "--model", model];
+  const refusal = (list, { input = sayRename("Ersa one"), cwd = run.second, of = run } = {}) => guardCommand(list, of, cwd, input);
+  for (const title of run.titles) assert.equal(refusal(args(), { input: sayRename(title) }), null);
   // Another session's id, a prefix of the run's own, one that is no whole id, and none.
   for (const id of ["0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", own.slice(0, 8), `${own}0`, "short", "", null]) assert.equal(refusal(args({ id })), "a rename of a session the run did not create", String(id));
-  for (const said of ["hello", "", null, "/rename", "/rename ", "/rename Ersa", "/rename Ersa three", "/rename Ersa one ", "/rename Ersa one\nand run a command", " /rename Ersa one", "/RENAME Ersa one", "rename Ersa one", "/delete", "/rename undefined"]) assert.equal(refusal(args({ said })), "a prompt that is not a rename its scenario fixes", String(said));
-  assert.equal(refusal(args(), run.second, { ...run, titles: [] }), "a prompt that is not a rename its scenario fixes");
+  // Another title, another message, two messages, and none.
+  for (const input of [sayRename("Ersa"), sayRename("Ersa three"), sayRename("Ersa one").trim(), sayRename("Ersa one") + sayRename("Ersa two"), sayRename("Ersa one").replace("/rename", "/delete"), "", undefined]) assert.equal(guardCommand(args(), run, run.second, input), "a message that is not a rename its scenario fixes", String(input));
   for (const model of ["gemini-4-hydrogen", "gemini-4-neon-high", "", null]) assert.equal(refusal(args({ model })), "a rename that does not name the cheapest model", String(model));
   // No cheapest model known names none.
-  assert.equal(refusal(["--conversation", own, "-p", "/rename Ersa one", "--model", undefined], run.second, { ...run, slug: undefined }), "a rename that does not name the cheapest model");
-  for (const cwd of [run.folder, "/", ""]) assert.equal(refusal(args(), cwd), "a rename from a folder other than the run's empty one", cwd);
-  assert.equal(guardCommand(args(), run), "a rename from a folder other than the run's empty one");
-  assert.equal(guardCommand(args(), { ...run, second: undefined }, undefined), "a rename from a folder other than the run's empty one");
-  for (const list of [
-    ["--conversation", own],
-    ["--conversation", own, "-p", "/rename Ersa one"],
-    ["--conversation", own, "--print", "/rename Ersa one", "--model", run.slug],
-    ["--conversation", own, "-p", "/rename Ersa one", "--effort", "low"],
-    [...args(), "--dangerously-skip-permissions"],
-    ["-p", "/rename Ersa one", "--conversation", own, "--model", run.slug],
-    ["-c", own, "-p", "/rename Ersa one", "--model", run.slug],
-    ["-p", "/rename Ersa one"],
-  ]) assert.match(refusal(list), /^a command the recorder does not start/, list.join(" "));
+  assert.equal(refusal([...args().slice(0, -1), undefined], { of: { ...run, slug: undefined } }), "a rename that does not name the cheapest model");
+  for (const cwd of [run.folder, "/", ""]) assert.equal(refusal(args(), { cwd }), "a rename from a folder other than the run's empty one", cwd);
+  for (const list of [["--conversation", own], ["--conversation", own, "-p", "/rename Ersa one", "--model", run.slug], [...args(), "--dangerously-skip-permissions"], [...STREAM, "--conversation", own, "--model", run.slug], ["-p", "/rename Ersa one"]]) assert.match(refusal(list), /^a command the recorder does not start/, list.join(" "));
+});
+
+test("the hub starts on a port alone, from the run's empty folder, and is asked only to read or name a session of the run's", () => {
+  const own = "11111111-2222-4333-8444-555555555555";
+  const run = { sessions: new Set([own, "short"]), titles: ["Ersa one"], folder: "/scratch/session", second: "/scratch/empty" };
+  assert.equal(guardCommand(["--hub", "--hub-port", "4411"], run, run.second), null);
+  for (const cwd of [run.folder, undefined]) assert.equal(guardCommand(["--hub", "--hub-port", "4411"], run, cwd), "a hub in a folder other than the run's empty one");
+  for (const list of [["--hub"], ["--hub", "--hub-port", "x"], ["--hub", "--hub-port", "4411", "--remote-control"], ["--hub", "--add-dir", "C:\\"]]) assert.match(guardCommand(list, run, run.second), /^a command the recorder does not start/, list.join(" "));
+  const refusal = (method, body) => guardHub(method, body, run, (id) => id.length === 36);
+  const sets = (annotations) => refusal("UpdateConversation", { conversationId: own, annotations });
+  assert.equal(refusal("GetConversation", { conversationId: own }), null);
+  assert.equal(sets({ title: "Ersa one" }), null);
+  for (const method of ["ListConversations", "CreateConversation", "DeleteConversation", ""]) assert.match(refusal(method, { conversationId: own }), /^a call of the hub's the recorder does not make/, method);
+  for (const id of ["0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", "short"]) assert.equal(refusal("GetConversation", { conversationId: id }), "a hub call for a session the run did not create");
+  for (const annotations of [undefined, {}, { title: "Ersa" }, { title: "Ersa one", archived: true }, { archived: true }]) assert.equal(sets(annotations), "a hub call that is more than a title its scenario fixes", JSON.stringify(annotations));
+  assert.equal(refusal("GetConversation", { conversationId: own, annotations: { title: "Ersa one" } }), "a hub call that is more than a title its scenario fixes");
+  assert.equal(refusal("GetConversation", { conversationId: own, pageSize: 20 }), "a hub call that is more than a title its scenario fixes");
 });
 
 test("the cheapest model as the CLI's own --model takes it: the id the server lists with the level in it", () => {
@@ -767,45 +777,64 @@ test("the cheapest model as the CLI's own --model takes it: the id the server li
 });
 
 // Every start of the CLI for a rename: its arguments and its folder.
-const renames = (t) => fakeLog(t).filter((e) => e.start && e.args[0] === "--conversation");
+const renames = (t) => fakeLog(t).filter((e) => e.start && ["--conversation", "--hub"].includes(e.args[0]));
 // The titles each session list gave the run's sessions, in the order asked.
 const titlesListed = (ls) => ls.filter((l) => l.from === "client" && l.message.method === "session/list").map((l) => Object.fromEntries(answerTo(ls, l.message, l.process).result.sessions.map((x) => [x.sessionId, x.title])));
 
-test("rename-command: a session renamed closed, open, unprompted and to 300 characters, by one command each, with three prompts", async () => {
+const WAYS = SCENARIOS["rename-ways"];
+const TITLES = WAYS.steps.filter((x) => x.step === "rename").map((x) => x.title);
+// The scenario with its holds cut and its command short, in this process.
+const quickRename = (t, env) => {
+  const quick = (x) => ({ ...x, ...(x.ms && { ms: 50 }), ...(x.text?.includes("10000") && { text: x.text.replace("10000", "1000") }) });
+  SCENARIOS["quick-rename"] = { ...WAYS, steps: WAYS.steps.map(quick) };
+  return inProcess(t, "quick-rename", { ERSA_RECORDER_STANDIN_HUB_HOLD_MS: "50", ...env }).finally(() => delete SCENARIOS["quick-rename"]);
+};
+const quickFiles = async (t, env) => {
+  const result = await quickRename(t, env);
+  assert.ok(!result.refused, result.refused);
+  const files = written(t);
+  return { files, ls: lines(files, "00-quick-rename"), m: meta(files, "00-quick-rename") };
+};
+
+test("rename-ways: where the stream refuses, the hub names a session closed, open, unprompted and to 300 characters", async () => {
   const t = setup();
   try {
-    const { files, ls, meta: m } = await recorded(t, "rename-command");
-    assert.deepEqual(Object.keys(files).sort(), ["00-rename-command.jsonl", "00-rename-command.meta.json"]);
-    const [first, second] = ls.filter((l) => l.from === "client" && l.message.method === "session/new").map((l) => answerTo(ls, l.message, l.process).result.sessionId);
-    const [closed, open, unprompted, long] = SCENARIOS["rename-command"].steps.filter((x) => x.step === "rename").map((x) => x.title);
+    const { files, ls, m } = await quickFiles(t);
+    const [first, cut, second] = ls.filter((l) => l.from === "client" && l.message.method === "session/new").map((l) => answerTo(ls, l.message, l.process).result.sessionId);
+    const [, closed, open, unprompted, long] = TITLES;
     assert.equal(long.length, 300);
     assert.equal(long.trim(), long);
-    assert.deepEqual(SCENARIOS["rename-command"].steps.filter((x) => x.ms).map((x) => x.ms), [5_000, 5_000]);
-    const command = (id, title) => ["--conversation", id, "-p", `/rename ${title}`, "--model", "gemini-flash-lite-low"];
-    const expected = [command(first, closed), command(first, open), command(second, unprompted), command(first, long)];
-    assert.deepEqual(renames(t).map((e) => e.args), expected);
-    assert.deepEqual(m.commands.map((c) => [c.args, c.exit, c.stdout, c.stderr]), expected.map((args) => [args, 0, "Renamed.\n", ""]));
-    for (const { t: began, ms } of m.commands) assert.ok(began > 0 && ms > 0 && ms < 30_000, `${began} ${ms}`);
-    // From one folder, which is not the sessions'.
-    const folder = fakeLog(t).find((e) => e.start && e.args[0] === "acp").cwd;
-    assert.equal(new Set(renames(t).map((e) => e.cwd)).size, 1);
-    assert.notEqual(renames(t)[0].cwd, folder);
-    // No process was up at the first and the last; one was at the second, two at the third.
-    const log = fakeLog(t);
-    const upAt = (i) => log.slice(0, i).filter((e) => e.start && e.args[0] === "acp" && !log.slice(0, i).some((x) => x.ended === e.pid)).length;
-    assert.deepEqual(log.flatMap((e, i) => (e.start && e.args[0] === "--conversation" ? [upAt(i)] : [])), [0, 1, 2, 0]);
-    assert.deepEqual([1, 2, 3, 4, 5].map((n) => after(ls, n).filter((x) => x.startsWith("session/") && x !== "session/set_config_option")), [
-      ["session/new", "session/prompt"],
-      ["session/list", "session/load"],
-      ["session/resume", "session/prompt", "session/list"],
-      ["session/list", "session/new", "session/list", "session/prompt", "session/list"],
-      ["session/list"],
+    assert.deepEqual(WAYS.steps.filter((x) => x.ms).map((x) => x.ms), [1_500, 5_000, 5_000]);
+    const [stream, ...hubs] = m.commands;
+    assert.deepEqual(stream.args, ["--conversation", first, ...STREAM, "--model", "gemini-flash-lite-low"]);
+    assert.equal(stream.exit, 2);
+    // The opening event by its plain values: its tools are named as left out.
+    assert.deepEqual(stream.events, [
+      { type: "init", conversation_id: first, permission_mode: "request-review", left_out: ["tools"] },
+      { type: "result", status: "ERROR", error: "/rename is answered by the CLI" },
     ]);
-    const both = { [first]: open, [second]: unprompted };
-    assert.deepEqual(titlesListed(ls), [{ [first]: closed }, { [first]: open }, { [first]: open }, both, both, { [first]: long, [second]: unprompted }]);
-    assert.equal(fakeLog(t).filter((e) => e.prompted).length, 3);
-    // The stand-in's rename opens no session, so no hook ran during one.
-    assert.deepEqual([...new Set(Object.values(m.hooks).flat().map((h) => h.when))].sort(), ["after the load", "before the load"]);
+    assert.equal(hubs.length, 4);
+    const named = [[first, closed], [first, open], [second, unprompted], [first, long]];
+    for (const [i, hub] of hubs.entries()) {
+      const [id, title] = named[i];
+      assert.deepEqual([hub.args.slice(0, 2), hub.still_up_after], [["--hub", "--hub-port"], false]);
+      assert.ok(hub.ready_ms > 0 && hub.ready_ms <= hub.ms);
+      const asked = [["GetConversation", { conversationId: id }], ["UpdateConversation", { conversationId: id, annotations: { title } }], ["GetConversation", { conversationId: id }]];
+      // The first also asks, a while later, what the interrupted session does.
+      if (i === 0) asked.push(["GetConversation", { conversationId: cut }]);
+      assert.deepEqual(hub.calls.map((c) => [c.method, c.body]), asked);
+      assert.deepEqual(hub.calls.slice(1, 3).map((c) => [c.status, c.answer.annotations.title]), [[200, title], [200, title]]);
+      assert.deepEqual(hub.calls[0].answer.metadata, ["projectId"]);
+    }
+    assert.equal(hubs[0].calls[3].answer.state.runState, "RUN_STATE_IDLE");
+    assert.equal(new Set(renames(t).map((e) => e.cwd)).size, 1);
+    assert.notEqual(renames(t)[0].cwd, fakeLog(t).find((e) => e.start && e.args[0] === "acp").cwd);
+    const titles = titlesListed(ls).map((listed) => [listed[first], listed[second]]);
+    const before = "Reply with only the word hello".slice(0, 30);
+    assert.deepEqual(titles, [[before, undefined], [closed, undefined], [open, undefined], [open, undefined], [open, unprompted], [open, unprompted], [long, unprompted]]);
+    assert.equal(fakeLog(t).filter((e) => e.prompted).length, 4);
+    // Nothing of the person's, and no token: the stand-in's hub prints one.
+    for (const [name, text] of Object.entries(files)) assert.doesNotMatch(text, /the_persons_own_tool|the-persons-project|#t=/, name);
     assert.deepEqual([m.skipped, m.denied, m.unanswered], [[], [], []]);
     assertCheap(t);
   } finally {
@@ -813,51 +842,61 @@ test("rename-command: a session renamed closed, open, unprompted and to 300 char
   }
 });
 
-// The scenario with its holds cut, in this process.
-const quickRename = (t, env) => {
-  SCENARIOS["quick-rename"] = { ...SCENARIOS["rename-command"], steps: SCENARIOS["rename-command"].steps.map((x) => (x.ms ? { ...x, ms: 50 } : x)) };
-  return inProcess(t, "quick-rename", env).finally(() => delete SCENARIOS["quick-rename"]);
-};
-
-test("rename-command: a /rename the agent answered as a message is in the loaded history, and a hook it ran is placed during that command", async () => {
+test("rename-ways: once a list shows that the stream's rename took, every rename goes by the stream and no hub starts", async () => {
   const t = setup();
   try {
-    // An earlier run's session, from another folder, which holds a title this
-    // run's own sessions never get.
-    const [title] = SCENARIOS["rename-command"].steps.filter((x) => x.step === "rename").map((x) => x.title);
-    mkdirSync(join(t.home, ".fake-agy"), { recursive: true });
-    writeFileSync(join(t.home, ".fake-agy", "sessions.json"), JSON.stringify([{ sessionId: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", cwd: "C:\\elsewhere", title, updatedAt: "2026-12-02T09:00:00Z", history: ["x"] }]));
-    const result = await quickRename(t, { FAKE_AGY_MISBEHAVE: "rename-as-message" });
-    assert.ok(!result.refused, result.refused);
-    const files = written(t);
-    const ls = lines(files, "00-quick-rename");
-    const loaded = ls.filter((l) => l.process === 2 && l.message.params?.update?.sessionUpdate === "user_message_chunk").map((l) => l.message.params.update.content.text);
-    assert.deepEqual(loaded, ["Reply with only the word hello.", `/rename ${title}`]);
-    const m = meta(files, "00-quick-rename");
-    assert.deepEqual(m.commands.map((c) => c.stdout), Array(4).fill("I can't rename this conversation.\n"));
-    assert.deepEqual(m.hooks.PreInvocation.map((h) => h.when), ["before the load", "during command 1", "during command 2", "after the load", "during command 3", "after the load", "during command 4"]);
-    for (const text of Object.values(files)) assert.ok(!text.includes("0f6f107f"));
+    const { ls, m } = await quickFiles(t, { FAKE_AGY_MISBEHAVE: "rename-takes" });
+    assert.deepEqual(renames(t).map((e) => e.args[0]), Array(5).fill("--conversation"));
+    assert.deepEqual(fakeLog(t).filter((e) => e.streamed).map((e) => e.streamed), TITLES.map((title) => `/rename ${title}`));
+    assert.deepEqual(m.commands.map((c) => c.exit), Array(5).fill(0));
+    assert.equal(Object.values(titlesListed(ls)[0])[0], TITLES[0]);
   } finally {
     t.done();
   }
 });
 
-test("rename-command: a rename whose output names another conversation is recorded without that output", async () => {
+test("rename-ways: an interrupted session the hub takes up again is seen running, and a hub that never answers is noted", async () => {
   const t = setup();
   try {
-    const result = await quickRename(t, { FAKE_AGY_MISBEHAVE: "rename-foreign" });
-    assert.ok(!result.refused, result.refused);
-    const files = written(t);
-    const m = meta(files, "00-quick-rename");
-    assert.deepEqual(m.commands.map((c) => Object.keys(c)), Array(4).fill(["args", "t", "ms", "exit"]));
+    const { m } = await quickFiles(t, { FAKE_AGY_MISBEHAVE: "hub-resumes" });
+    assert.equal(m.commands[1].calls[3].answer.state.runState, "RUN_STATE_RUNNING");
+  } finally {
+    t.done();
+  }
+  const silent = setup();
+  try {
+    const { m } = await quickFiles(silent, { FAKE_AGY_MISBEHAVE: "hub-silent", ERSA_RECORDER_STANDIN_HUB_READY_MS: "300" });
+    for (const hub of m.commands.slice(1)) assert.deepEqual([hub.ready, hub.calls, hub.ready_ms], [false, [], undefined]);
+  } finally {
+    silent.done();
+  }
+});
+
+test("rename-ways: a /rename the agent answered as a message is in the loaded history, and a hook it ran is placed during that command", async () => {
+  const t = setup();
+  try {
+    const { ls, m } = await quickFiles(t, { FAKE_AGY_MISBEHAVE: "rename-as-message" });
+    const loaded = ls.filter((l) => l.message.params?.update?.sessionUpdate === "user_message_chunk").map((l) => l.message.params.update.content.text);
+    assert.deepEqual(loaded, ["Reply with only the word hello.", `/rename ${TITLES[0]}`]);
+    assert.ok(m.hooks.PreInvocation.some((h) => h.when === "during command 1"), JSON.stringify(m.hooks));
+  } finally {
+    t.done();
+  }
+});
+
+test("rename-ways: a stream whose output names another conversation is recorded without that output", async () => {
+  const t = setup();
+  try {
+    const { files, m } = await quickFiles(t, { FAKE_AGY_MISBEHAVE: "rename-foreign" });
+    assert.deepEqual(Object.keys(m.commands[0]), ["args", "t", "ms", "exit"]);
     assertNoOther(files);
-    assert.deepEqual([...new Set(m.skipped.map((x) => x.why))], ["the rename's output named another conversation, so it is not written: check your Antigravity session list"]);
+    assert.deepEqual(m.skipped.map((x) => x.why), ["the rename's output named another conversation, so it is not written: check your Antigravity session list"]);
   } finally {
     t.done();
   }
 });
 
-test("rename-command: a server that lists no name for the model the command takes stops the run before any prompt", async () => {
+test("rename-ways: a server that lists no name for the model the command takes stops the run before any prompt", async () => {
   const t = setup();
   try {
     const result = await quickRename(t, { FAKE_AGY_MISBEHAVE: "no-slugs" });
@@ -870,7 +909,7 @@ test("rename-command: a server that lists no name for the model the command take
 
 test("the rename of a session the run did not make stops the run before anything starts", async () => {
   const t = setup();
-  SCENARIOS.forgetful = { secondFolder: true, steps: [{ step: "rename", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", title: "Ersa" }] };
+  SCENARIOS.forgetful = { secondFolder: true, steps: [{ step: "rename", by: "stream", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", title: "Ersa" }] };
   try {
     const result = await inProcess(t, "forgetful");
     assert.equal(result.refused, "the recorder would start a rename of a session the run did not create");
@@ -1135,7 +1174,7 @@ test("a stop's line says what each kind of step was", () => {
   assert.equal(stepLine(steps, 2), 'during step 3 of 5: prompt "Describe each thing attached here in one short line."');
   assert.equal(stepLine(SCENARIOS["turn-and-controls"].steps, 1), "during step 2 of 6: change thought_level next");
   assert.equal(stepLine(SCENARIOS.models.steps, 0), "during step 1 of 3: models");
-  assert.equal(stepLine(SCENARIOS["rename-command"].steps, 1), "during step 2 of 22: rename Ersa scratch renamed closed");
+  assert.equal(stepLine(SCENARIOS["rename-ways"].steps, 1), "during step 2 of 30: rename Ersa scratch renamed in a stream");
   assert.equal(stepLine(SCENARIOS["mode-mid-turn"].steps, 4), "during step 5 of 23: answer allow_once");
   const steer = SCENARIOS["steer-and-cancel"].steps;
   assert.deepEqual([1, 3, 5, 6].map((i) => stepLine(steer, i)), ["during step 2 of 14: wait agent_message_chunk", "during step 4 of 14: turns", "during step 6 of 14: wait session/request_permission", "during step 7 of 14: cancel"]);
@@ -1943,7 +1982,7 @@ test("a tool server still running when a step looks is named", async () => {
 });
 
 test("a tool server that outlives a killed process is noted, then ended with the run, whether it finishes or stops", async () => {
-  const stop = { step: "rename", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", title: "Ersa" };
+  const stop = { step: "rename", by: "stream", session: "0f6f107f-c720-4c9a-8e12-7d4b1f9a2c08", title: "Ersa" };
   for (const more of [[], [stop]]) {
     const t = setup();
     SCENARIOS.outlived = { ...SCENARIOS["tool-servers-again"], secondFolder: true, steps: [SCENARIOS["tool-servers-again"].steps[0], { step: "kill" }, { step: "left" }, ...more] };
@@ -2042,8 +2081,8 @@ test("the prompts that record a silence: a resumed question, a long command, one
   assert.deepEqual(marked, [
     ["resume-and-fork", "record", "Which word did I ask "],
     ["edit-and-long-command", "record", "Run the shell command"],
-    ["rename-command", "record", "Reply with only the w"],
-    ["rename-command", "record", "Reply with only the w"],
+    ["rename-ways", "record", "Reply with only the w"],
+    ["rename-ways", "record", "Reply with only the w"],
     ["tool-servers-again", "record", "With the tools of the"],
     ["tool-servers-again", "record", "With the tools of the"],
     ["mode-mid-turn", "record", "Run these shell comma"],

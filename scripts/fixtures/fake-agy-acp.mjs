@@ -3,8 +3,10 @@
 // speaks enough of the Agent Client Protocol to play the recorder's
 // scenarios; `--version`, `login --status` and `conversations clean` answer
 // as one-shot commands, `clean` in the shape agy 1.5.31 printed, and so does
-// `--conversation <id> -p "/rename <title>"`, whose words are made up: no
-// recording shows them. It runs the
+// `--conversation <id>` with streaming JSON in and out, whose refusal of
+// `/rename` is the vendor's headless page's and whose other events are made up,
+// and `--hub`, whose answers are in the shape the CLI describes to its own
+// agents: no recording shows either. It runs the
 // hooks of a session's folder (their script, under this Node): SessionStart
 // for a new session, PreInvocation at each prompt.
 // It carries what the recorder must keep out of a fixture: an email, a home
@@ -58,9 +60,11 @@
 // `clean-fails` (the real deletion exits 1),
 // `clean-two` (the dry run
 // shows a second conversation), `clean-foreign` (the listed foreign one),
-// `rename-as-message` (a `/rename` goes to the agent as a message, which runs
+// `rename-takes` (a `/rename` in streaming JSON names the session),
+// `rename-as-message` (it goes to the agent as a message, which runs
 // the folder's hooks), `rename-foreign` (its output names the foreign
-// session), `servers-outlive` (a tool server
+// session), `hub-silent` (the hub never answers), `hub-resumes` (the hub takes
+// up a session whose turn was cut off), `servers-outlive` (a tool server
 // whose input stays open once this process has ended), `no-slugs` (a new session lists no model with its level),
 // `unknown-flag` and `exit-at-once` (see below), `never-answers` (the named
 // prompt gets one message chunk and no answer; on a cancel, a permission
@@ -84,6 +88,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { homedir, userInfo } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,25 +187,54 @@ function hooks(cwd, event) {
   }
 }
 
-// One turn of print mode on a session: `/rename` names it, whether or not it
-// was ever prompted; anything else is a message.
+// One message in streaming JSON on a session. `/rename`, which the CLI answers
+// itself, ends it with an error, as the vendor's headless page has it.
 if (args[0] === "--conversation") {
-  const [, id, , said] = args;
+  const id = args[1];
   const session = find(id);
-  const title = MISBEHAVE !== "rename-as-message" && /^\/rename (.+)$/.exec(said)?.[1];
-  if (!session) {
-    console.error(`No conversation ${id}.`);
-    process.exit(1);
-  }
-  if (title) {
+  const { content } = JSON.parse(readFileSync(0, "utf8")).message;
+  const title = /^\/rename (.+)$/.exec(content)?.[1];
+  const say = (event) => console.log(JSON.stringify(event));
+  log({ streamed: content });
+  say({ type: "init", conversation_id: id, permission_mode: "request-review", tools: ["the_persons_own_tool"] });
+  if (MISBEHAVE === "rename-foreign") say({ type: "result", status: "SUCCESS", text: `Renamed ${id}, beside ${FOREIGN.sessionId}.` });
+  else if (MISBEHAVE === "rename-takes") {
     save({ ...session, title });
-    console.log(MISBEHAVE === "rename-foreign" ? `Renamed ${id}, beside ${FOREIGN.sessionId}.` : "Renamed.");
-  } else {
+    say({ type: "result", status: "SUCCESS" });
+  } else if (MISBEHAVE === "rename-as-message") {
     hooks(session.cwd, "PreInvocation");
-    save({ ...session, title: session.title ?? said.slice(0, 30), history: [...(session.history ?? []), said] });
-    console.log("I can't rename this conversation.");
+    save({ ...session, history: [...(session.history ?? []), content] });
+    say({ type: "result", status: "SUCCESS", text: "I can't rename this conversation." });
+  } else {
+    say({ type: "result", status: "ERROR", error: "/rename is answered by the CLI" });
+    process.exit(2);
   }
   process.exit(0);
+}
+
+// The hub: a server on this machine that reads and names one session at a
+// time, for a caller with its token.
+if (args[0] === "--hub") {
+  const token = process.env.ANTIGRAVITY_SERVER_CSRF_TOKEN;
+  console.log(`http://localhost:${args[2]}/#t=${token}`);
+  createServer(async (request, response) => {
+    const answer = (status, body) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    if (MISBEHAVE === "hub-silent") return;
+    if (request.url === "/healthz") return answer(200, {});
+    if (request.headers["x-antigravity-csrf-token"] !== token) return answer(403, { code: "permission_denied" });
+    let text = "";
+    for await (const part of request) text += part;
+    const body = JSON.parse(text);
+    const method = request.url.split("/").pop();
+    log({ hub: method, body });
+    const session = find(body.conversationId);
+    if (!session) return answer(404, { code: "not_found", message: "conversation not found" });
+    if (method === "UpdateConversation") save({ ...session, title: body.annotations.title });
+    const { title } = find(body.conversationId);
+    const runState = MISBEHAVE === "hub-resumes" && session.cut ? "RUN_STATE_RUNNING" : "RUN_STATE_IDLE";
+    answer(200, { id: body.conversationId, metadata: { projectId: "the-persons-project" }, annotations: { title }, state: { summary: "A summary", runState } });
+  }).listen(Number(args[2]), "localhost");
+  await new Promise(() => {});
 }
 
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
@@ -515,7 +549,9 @@ async function prompt(id, { sessionId, prompt }) {
     running = waits && text.includes("in the background");
     if (waits && !running) {
       update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "in_progress" });
+      save({ ...find(sessionId), cut: true });
       await Promise.race([modeChange(turn), pause(Number(/(\d+)\)"$/.exec(command)[1]))]);
+      save({ ...find(sessionId), cut: false });
     }
     if (running) update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: "completed", rawOutput: "Command running in the background." });
     else update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: toolCall.toolCallId, status: allowed ? "completed" : "failed", ...printed });

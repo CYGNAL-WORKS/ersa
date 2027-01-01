@@ -78,13 +78,17 @@
 // Beside `acp` it starts only `--version`, `login --status` and `conversations
 // clean` with `--dry-run` or `--yes` and the whole id of one session the run
 // made (guardCommand); the real deletion only when the dry run shows that
-// conversation alone (cleanRefusal); and `--conversation <id> -p "/rename
-// <title>" --model <the cheapest>`, from the run's empty second folder, for
-// the whole id of a session the run made and a title its scenario fixes: a
-// `/rename` the CLI does not take goes to the model as a message, so the model
-// is named. Each needs the owner's word. What `clean` or a rename
-// printed is written only when it shows no other conversation, whose
-// title is the person's prompt. What is not written, and a deletion that
+// conversation alone (cleanRefusal); `--conversation <id>` with streaming JSON
+// in and out, given `/rename <title>` as its one message, from the run's empty
+// second folder, for the whole id of a session the run made and a title its
+// scenario fixes: a `/rename` the CLI does not take can go to the model as a
+// message, so the cheapest model is named; and `--hub`, from the same folder,
+// asked only to read a session the run made and to set such a title
+// (scripts/antigravity-hub.mjs). Each needs the owner's word. What `clean` or a
+// rename printed is written only when it shows no other conversation, whose
+// title is the person's prompt; of the stream's opening event, which can list
+// the person's own tools, only the plain values are; and of what the hub
+// printed, which holds a token, nothing. What is not written, and a deletion that
 // failed, the terminal and the meta file's skipped entries say.
 // Every stop names on the terminal the step in play (stepLine); a prompt
 // sent without waiting for it may run on into later steps, and be what
@@ -110,6 +114,7 @@ import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import { HUB_TOKEN, askHub, freePort, guardHub, healthy } from "./antigravity-hub.mjs";
 import { GIVEN, MCP_CANNED, answerMcp } from "./mcp-canned.mjs";
 import { GIF, JPEG, WEBP, png } from "./pictures.mjs";
 import { nextFixtureNumber, redact, scrubUserName, writeRecording } from "./redact.mjs";
@@ -140,8 +145,9 @@ export const namedAgy = () => process.env.ERSA_AGY || "agy";
 // `expect: "several"` notes when no question offered several choices;
 // `unanswered: "record"` cancels it past its deadline and goes on
 // (promptOrCancel), where any other prompt stops the run; `turnMs` is this
-// turn's deadline where the usual one is too short.
-const prompt = (text, { answer, session, wait = true, in: process, needs, question, expect, unanswered, turnMs } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), ...(process && { in: process }), ...(needs && { needs }), ...(question && { question }), ...(expect && { expect }), ...(unanswered && { unanswered }), ...(turnMs && { turnMs }), wait });
+// turn's deadline where the usual one is too short; `cutOff` is one whose
+// process a later step ends under it, so that no answer is owed.
+const prompt = (text, { answer, session, wait = true, in: process, needs, question, expect, unanswered, turnMs, cutOff } = {}) => ({ step: "prompt", text, ...(answer && { answer }), ...(session && { session }), ...(process && { in: process }), ...(needs && { needs }), ...(question && { question }), ...(expect && { expect }), ...(unanswered && { unanswered }), ...(turnMs && { turnMs }), ...(cutOff && { cutOff }), wait });
 // A wait for a session update of a kind, a request of a method (each since
 // the latest prompt), or a time.
 const waitFor = (what) => ({ step: "wait", ...what });
@@ -185,9 +191,13 @@ const reply = (text) => ({ step: "reply", text });
 // Ends every process, has `agy conversations clean` preview the deletion of
 // `session`, then delete it when the preview shows that conversation alone.
 const clean = (session = "$SESSION") => ({ step: "clean", session });
-// Has the CLI's own command name `session`, from the run's second folder,
-// which stays empty: every process ended first, or with `open`, all still up.
-const rename = (title, { session = "$SESSION", open } = {}) => ({ step: "rename", session, title, ...(open && { open }) });
+// Names `session`, from the run's second folder, which stays empty: every
+// process ended first, or with `open`, all still up. `by` is `stream`, a
+// `/rename` in streaming JSON, or `hub`, the hub's own call; a `hub` one goes
+// by the stream after all once a list has shown a title the stream gave, and
+// starts no hub. With `watch`, the hub is then asked what that session is
+// doing, a while after it started.
+const rename = (title, by, { session = "$SESSION", open, watch } = {}) => ({ step: "rename", session, title, by, ...(open && { open }), ...(watch && { watch }) });
 // Ends the latest process by force, and nothing it started: a tool server that
 // outlives it ends with the run (record).
 const kill = () => ({ step: "kill" });
@@ -235,6 +245,8 @@ const LISTED_LOAD = [call("session/list", {}), call("session/load", { sessionId:
 // How long the recording stays open after a rename for what a process that
 // holds the session sends.
 const RENAME_HOLD_MS = 5_000;
+// How long the hub stays up before it is asked about an interrupted session.
+const HUB_HOLD_MS = 5_000;
 // 300 characters, numbered so that a cut shows where it fell.
 const LONG_TITLE = `Ersa scratch long titles ${Array.from({ length: 69 }, (_, i) => String(i + 1).padStart(3, "0")).join(" ")}`;
 // What the canned server's notes are kept in, in the run's folder; how long
@@ -502,36 +514,48 @@ export const SCENARIOS = {
       call("session/resume", { sessionId: "$UNKNOWN", ...OWN }, { mayFail: true, recordSilence: RESUME_SILENCE_MS, mayExit: true }),
     ],
   },
-  // The CLI's own rename of a session `agy acp` made: with no process up, then
-  // listed, loaded and resumed by others; while a process holds it open, then
-  // after that process's next turn; of a session never prompted, then after its
-  // first turn; and to a long title. What the command prints is recorded and
-  // never read, so each prompt after it is sent whatever it said.
-  "rename-command": {
+  // The ways a program has to rename a session `agy acp` made (the CLI's own
+  // `/rename` is refused in print mode, fixture 24): in streaming JSON first,
+  // and by the hub where a list then shows that the stream's did not take.
+  // With no process up, then listed, loaded and resumed by others; while a
+  // process holds it open, then after that process's next turn; of a session
+  // never prompted, then after its first turn; and to a long title. Before the
+  // first hub, a session's process is ended by force during a command: a
+  // server of the CLI's can take up interrupted work as it starts
+  // (changelog 1.5.24), which a rename must not do.
+  "rename-ways": {
     secondFolder: true,
     hooks: true,
     files: hookFiles,
     steps: [
       prompt(HELLO),
-      rename("Ersa scratch renamed closed"),
+      rename("Ersa scratch renamed in a stream", "stream"),
+      start(),
+      call("session/list", {}),
+      call("session/new", OWN, { as: "$CUT" }),
+      prompt(runInTurn(TEN_SECONDS), { session: "$CUT", answer: "allow_once", wait: false, cutOff: true }),
+      waitFor({ update: "tool_call" }),
+      waitFor({ ms: RUNNING_MS }),
+      kill(),
+      rename("Ersa scratch renamed closed", "hub", { watch: "$CUT" }),
       start(),
       call("session/list", {}),
       call("session/load", { sessionId: "$SESSION", ...OWN }, { mayFail: true, recordSilence: LOAD_SILENCE_MS }),
       restart(),
       call("session/resume", { sessionId: "$SESSION", ...OWN }),
-      rename("Ersa scratch renamed open", { open: true }),
+      rename("Ersa scratch renamed open", "hub", { open: true }),
       waitFor({ ms: RENAME_HOLD_MS }),
       prompt(HELLO, { unanswered: "record" }),
       call("session/list", {}),
       start(),
       call("session/list", {}),
       call("session/new", OWN, { as: "$SECOND" }),
-      rename("Ersa scratch renamed unprompted", { session: "$SECOND", open: true }),
+      rename("Ersa scratch renamed unprompted", "hub", { session: "$SECOND", open: true }),
       waitFor({ ms: RENAME_HOLD_MS }),
       call("session/list", {}),
       prompt(HELLO, { session: "$SECOND", unanswered: "record" }),
       call("session/list", {}),
-      rename(LONG_TITLE),
+      rename(LONG_TITLE, "hub"),
       start(),
       call("session/list", {}),
     ],
@@ -812,26 +836,52 @@ const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // Why the run may not start the one-shot command `args` in the folder `cwd`,
 // or null.
-export function guardCommand(args, run, cwd) {
+export function guardCommand(args, run, cwd, input) {
   const line = args.join(" ");
   if (line === "--version" || line === "login --status") return null;
-  if (args[0] === "--conversation") return renameRefusal(args, run, cwd);
+  if (args[0] === "--conversation") return renameRefusal(args, run, cwd, input);
+  if (args[0] === "--hub") {
+    if (args.length !== 3 || args[1] !== "--hub-port" || !/^\d{4,5}$/.test(args[2])) return `a command the recorder does not start (${line})`;
+    return run.second && cwd === run.second ? null : "a hub in a folder other than the run's empty one";
+  }
   const [command, verb, flag, id, ...more] = args;
   if (command !== "conversations" || verb !== "clean" || !["--dry-run", "--yes"].includes(flag) || more.length) return `a command the recorder does not start (${line})`;
   if (!run.sessions.has(id) || !SESSION_ID.test(id)) return "a deletion of a session the run did not create";
   return null;
 }
 
-// Why the run may not start `args`, a command that opens a session, or null:
-// only the rename its scenario fixes passes, word for word.
-function renameRefusal(args, run, cwd) {
-  const [, id, print, said, flag, model, ...more] = args;
-  if (print !== "-p" || flag !== "--model" || more.length) return `a command the recorder does not start (${args.join(" ")})`;
+// The one message a rename's stream is given.
+const said = (title) => JSON.stringify({ event: "user", message: { content: `/rename ${title}` } }) + "\n";
+const STREAM = ["--input-format", "stream-json", "--output-format", "stream-json", "--model"];
+
+// Why the run may not start `args`, a command that opens a session, or may not
+// give it `input`, or null: only the rename its scenario fixes passes, word
+// for word.
+function renameRefusal(args, run, cwd, input) {
+  const [, id, ...rest] = args;
+  const model = rest.pop();
+  if (rest.length !== STREAM.length || rest.some((arg, i) => arg !== STREAM[i])) return `a command the recorder does not start (${args.join(" ")})`;
   if (!run.sessions.has(id) || !SESSION_ID.test(id)) return "a rename of a session the run did not create";
-  if (!run.titles.some((title) => said === `/rename ${title}`)) return "a prompt that is not a rename its scenario fixes";
+  if (!run.titles.some((title) => input === said(title))) return "a message that is not a rename its scenario fixes";
   if (!run.slug || model !== run.slug) return "a rename that does not name the cheapest model";
   if (!run.second || cwd !== run.second) return "a rename from a folder other than the run's empty one";
   return null;
+}
+
+// What a rename's stream printed, a line an event: an opening event, whose
+// lists can hold the person's own tools, by its plain values alone.
+function eventsOf(stdout) {
+  return stdout.split("\n").filter((line) => line.trim()).map((line) => {
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return { not_json: line.length };
+    }
+    if (["step_update", "result"].includes(event.type ?? event.event)) return event;
+    const plain = Object.entries(event).filter(([, value]) => value === null || typeof value !== "object");
+    return { ...Object.fromEntries(plain), left_out: Object.keys(event).filter((key) => !plain.some(([kept]) => kept === key)) };
+  });
 }
 
 // The cheapest model at its lowest level as the CLI's `--model` takes it: a
@@ -1279,6 +1329,7 @@ function resolveParams(params, run) {
     $SESSION: run.names.$SESSION,
     $FORK: run.names.$FORK,
     $SECOND: run.names.$SECOND,
+    $CUT: run.names.$CUT,
     $FOLDER: folder,
     $SECOND_FOLDER: run.second,
     $FOLDER_LOWER: folder.replace(/^[A-Z]:/, (d) => d.toLowerCase()),
@@ -1501,6 +1552,8 @@ async function play(run, latest, steps) {
       // permission request may run.
       for (const block of params.prompt) if (block?.type === "text") for (const [, command] of block.text.matchAll(/`([^`]+)`/g)) run.asked.add(command.trim());
       const turnMs = turnDeadline(run.agy, process.env, s.turnMs);
+      // Its process is ended under it, so it is owed no answer.
+      if (s.cutOff) return server.wait(server.send("session/prompt", params), turnMs, "the answer to session/prompt", { mayPass: true, mayExit: true });
       const answer = s.unanswered === "record" ? promptOrCancel(run, server, params, i, turnMs) : server.request("session/prompt", params, turnMs);
       owed.add(answer);
       return answer;
@@ -1639,10 +1692,13 @@ async function play(run, latest, steps) {
     if (s.step === "rename") {
       if (!s.open) for (const each of run.servers) if (!each.ended) await each.end();
       const id = resolveParams(s.session, run).params;
-      const done = await oneShot(run, ["--conversation", id, "-p", `/rename ${s.title}`, "--model", run.slug], run.second);
-      const other = showsOther(done, id);
-      run.commands.push(other ? unprinted(done) : done);
-      if (other) report("the rename's output named another conversation, so it is not written: check your Antigravity session list", done);
+      if (s.by === "stream") run.streamed = s.title;
+      if (s.by === "stream" || streamTook(run)) {
+        const { stdout, ...done } = await oneShot(run, ["--conversation", id, ...STREAM, run.slug], run.second, said(s.title));
+        const other = showsOther({ ...done, stdout }, id);
+        run.commands.push(other ? unprinted(done) : { ...done, events: eventsOf(stdout) });
+        if (other) report("the rename's output named another conversation, so it is not written: check your Antigravity session list", { ...done, stdout });
+      } else run.commands.push(await hubRename(run, id, s.title, s.watch && run.names[s.watch]));
     }
     if (s.step === "kill") {
       server.ended = true;
@@ -1666,15 +1722,15 @@ async function play(run, latest, steps) {
 // started on the transcript's clock, how long it took, its exit and output. One still running after its
 // deadline is stopped with everything it started (a sign-in it opened among
 // them), and says so.
-async function oneShot(run, args, cwd = run.folder) {
-  const refusal = guardCommand(args, run, cwd);
+async function oneShot(run, args, cwd = run.folder, input = "") {
+  const refusal = guardCommand(args, run, cwd, input);
   if (refusal) {
     run.stop(`the recorder would start ${refusal}`);
     throw new Stop(run.refused);
   }
   const began = Date.now();
   const child = startProcess(run.agy, args, WORD, { cwd, env: run.env });
-  child.stdin.end();
+  child.stdin.end(input);
   let stdout = "";
   let stderr = "";
   child.stdout.on("data", (d) => (stdout += d));
@@ -1693,6 +1749,60 @@ async function oneShot(run, args, cwd = run.folder) {
   // and its exit code says what the brief needs.
   const output = args[0] === "login" ? {} : { stdout, stderr };
   return { args, ...took, exit: exit.code, ...(exit.signal && { signal: exit.signal }), ...(exit.stopped && { stopped: exit.stopped }), ...output };
+}
+
+// `ms`, which a stand-in's run may shorten, so a test need not wait it out.
+const standInMs = (run, name, ms) => (isStandIn(run.agy) && Number(process.env[`ERSA_RECORDER_STANDIN_${name}_MS`])) || ms;
+
+// Whether a session list has shown the title a stream gave.
+const streamTook = (run) => run.streamed !== undefined && run.lines.some((l) => l.from === "server" && l.message?.result?.sessions?.some((x) => x.title === run.streamed));
+
+// Names the session `id` by a hub of the run's own, up for this alone: what it
+// was asked and answered, how long it took to answer at all, and whether its
+// port was free again once it had been stopped. With `watch`, what that session
+// is doing a while later.
+async function hubRename(run, id, title, watch) {
+  const args = ["--hub", "--hub-port", String(await freePort())];
+  const refusal = guardCommand(args, run, run.second);
+  if (refusal) {
+    run.stop(`the recorder would start ${refusal}`);
+    throw new Stop(run.refused);
+  }
+  const port = Number(args[2]);
+  const token = randomUUID();
+  const began = Date.now();
+  const child = startProcess(run.agy, args, WORD, { cwd: run.second, env: { ...run.env, [HUB_TOKEN]: token } });
+  // Read, so the hub never waits on a full pipe, and not kept: it prints an
+  // address that holds a token.
+  child.stdout.resume();
+  child.stderr.resume();
+  let exit;
+  const exited = new Promise((resolve) => {
+    child.on("error", (error) => resolve((exit = { code: null, signal: `spawn error: ${error.code ?? error.message}` })));
+    child.on("exit", (code, signal) => resolve((exit = { code, signal })));
+  });
+  const calls = [];
+  const ask = async (method, body) => {
+    const refused = guardHub(method, body, run, (whole) => SESSION_ID.test(whole));
+    if (refused) run.stop(`the recorder would make ${refused}`);
+    else calls.push(await askHub(port, token, method, body));
+  };
+  const ready = await healthy(port, standInMs(run, "HUB_READY", DEADLINE.command), () => exit !== undefined);
+  const readyMs = Date.now() - began;
+  if (ready) {
+    await ask("GetConversation", { conversationId: id });
+    await ask("UpdateConversation", { conversationId: id, annotations: { title } });
+    await ask("GetConversation", { conversationId: id });
+    if (watch) {
+      await new Promise((resolve) => setTimeout(resolve, standInMs(run, "HUB_HOLD", HUB_HOLD_MS)));
+      await ask("GetConversation", { conversationId: watch });
+    }
+  }
+  const endedItself = exit;
+  stopTree(child);
+  await within(exited, DEADLINE.exitGrace);
+  if (run.refused) throw new Stop(run.refused);
+  return { args, t: began - run.started, ms: Date.now() - began, ...(ready ? { ready_ms: readyMs } : { ready: false }), ...(endedItself && { ended_itself: endedItself }), calls, still_up_after: await healthy(port, 1_000, () => false) };
 }
 
 // Each hook event's runs, as the folder's hook noted them: when, on the
