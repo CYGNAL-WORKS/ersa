@@ -267,15 +267,22 @@ async fn each_run_has_an_endpoint_of_its_own_that_goes_when_it_ends() {
 /// A session is listed what its backend can use: `start_session` where the
 /// backend can name the session it starts, `list_sessions` where it has no
 /// tool of its own that lists them, each with the `_meta` the adapter asks
-/// for. What is not listed can't be called.
+/// for. What is not listed is no tool it has: calling it is an error, and
+/// gives it nothing.
 // verifies: PROTO-HARNESS-TOOLS-R12
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_is_listed_the_tools_its_backend_can_use() {
     let meta = json!({ "vendor/load": true });
     let all = ["start_session", "list_sessions"];
-    for (renames, listed_to_it) in [(false, &all[1..]), (true, &all[..])] {
+    let cases = [
+        (false, true, &all[1..]),
+        (true, true, &all[..]),
+        (true, false, &all[..1]),
+        (false, false, &all[..0]),
+    ];
+    for (renames, needs_list, listed_to_it) in cases {
         let mut fake = FakeAdapter::new(1);
-        fake.harness_needs.list_sessions = true;
+        fake.harness_needs.list_sessions = needs_list;
         fake.harness_needs.tool_meta = meta.as_object().unwrap().clone();
         fake.title_rules = fake.title_rules.filter(|_| renames);
         let fake = Arc::new(fake);
@@ -289,14 +296,18 @@ async fn a_session_is_listed_the_tools_its_backend_can_use() {
         let answer = ask(&fake, 0, list).await;
         let tools = answer["result"]["tools"].as_array().unwrap();
         assert!(tools.iter().all(|tool| tool["_meta"] == meta), "{tools:#?}");
-        let lists = tools.last().unwrap();
-        assert_eq!(lists["annotations"], json!({ "readOnlyHint": true }));
-        let takes = json!({ "type": "object", "properties": {} });
-        assert_eq!(lists["inputSchema"], takes);
-        if !renames {
+        if needs_list {
+            let lists = tools.last().unwrap();
+            assert_eq!(lists["annotations"], json!({ "readOnlyHint": true }));
+            let takes = json!({ "type": "object", "properties": {} });
+            assert_eq!(lists["inputSchema"], takes);
+        }
+        for tool in all {
             let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                "params": { "name": "start_session", "arguments": {} } });
-            assert_eq!(ask(&fake, 0, call).await["error"]["code"], -32602);
+                "params": { "name": tool, "arguments": {} } });
+            let code = ask(&fake, 0, call).await["error"]["code"].clone();
+            let refused = !listed_to_it.contains(&tool);
+            assert_eq!(code == json!(-32602), refused, "{tool} of {listed_to_it:?}");
         }
     }
 }
