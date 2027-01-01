@@ -89,7 +89,12 @@ impl SessionManager {
             Arc::clone(&self.admission),
             Arc::clone(&handle.raw_next),
             fed_tx,
-            self.harness_reach.clone(),
+            harness_tools::Server::new(
+                &handle.id,
+                adapter.harness_needs(),
+                adapter.title_rules().is_some(),
+                self.harness_reach.clone(),
+            ),
         ));
         let (started_tx, started_rx) = watch::channel(Started::Pending);
         // Counted from the run's first line, so a run that has written no
@@ -206,7 +211,7 @@ pub(super) struct CoreSink {
     /// Becomes true when the fact that ends the session is queued.
     ended: watch::Sender<bool>,
     /// The harness tools server this run's backend reaches, answering as
-    /// this session (PROTO-HARNESS-TOOLS-R01). Every run gets one: a new
+    /// this session (PROTO-HARNESS-TOOLS-R11). Every run gets one: a new
     /// session's, a resumed one's and a fork's all start through
     /// [`SessionManager::launch`], which makes this sink.
     harness_tools: Arc<harness_tools::Server>,
@@ -257,7 +262,7 @@ impl CoreSink {
         admission: Arc<Admission>,
         next_index: Arc<AtomicU64>,
         fed: mpsc::UnboundedSender<Fed>,
-        harness_reach: harness_tools::Reach,
+        harness_tools: harness_tools::Server,
     ) -> Self {
         CoreSink {
             session_id: session_id.to_string(),
@@ -273,7 +278,7 @@ impl CoreSink {
             stop_requested: AtomicBool::new(false),
             exit_seen: watch::Sender::new(false),
             ended: watch::Sender::new(false),
-            harness_tools: Arc::new(harness_tools::Server::new(session_id, harness_reach)),
+            harness_tools: Arc::new(harness_tools),
         }
     }
 
@@ -320,6 +325,7 @@ impl CoreSink {
     /// pipeline that died with no exit), and an exit reported after this is
     /// ignored, so it is never taken for the end of a later run.
     pub(super) fn let_go(&self) {
+        self.harness_tools.close();
         let mut inner = lock(&self.inner);
         if !inner.ended {
             inner.ended = true;

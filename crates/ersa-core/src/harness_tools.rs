@@ -1,18 +1,27 @@
 //! The harness tools server: the MCP tools Core serves every session's
-//! backend (PROTO-HARNESS-TOOLS). Each session gets a [`Server`] of its own,
-//! which the adapter reaches through the session's sink, so a call is
-//! answered as the session whose backend made it: no socket, port or token
-//! says who is calling (Parties).
+//! backend (PROTO-HARNESS-TOOLS). Each run of a session gets a [`Server`] of
+//! its own, which the adapter reaches through the session's sink, so a call
+//! is answered as the session whose backend made it: no port or token says
+//! who is calling (Parties). A backend that starts its tool servers itself
+//! is given a program to start, joined to an endpoint of the run's own
+//! ([`endpoint`]).
 //!
-//! It serves one tool, `start_session`. No harness tool can ever operate a
-//! permission control: those come over the backend's own control channel.
+//! It serves `start_session` to a session whose backend can name the session
+//! it starts, and `list_sessions` to one whose backend can't list the
+//! person's sessions itself. No harness tool can ever operate a
+//! permission control: those come over the backend's own protocol.
+
+mod endpoint;
 
 use std::sync::{Arc, OnceLock, Weak};
 
-use ersa_adapter::{HarnessTools, async_trait};
+use ersa_adapter::{HarnessNeeds, HarnessTools, ToolCommand, async_trait};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
+pub use endpoint::join;
+
+use crate::api::list_sessions::list_sessions;
 use crate::api::start_session::{self, Input};
 use crate::state::Core;
 
@@ -42,6 +51,12 @@ new session runs in a permission mode other than yours, messages between the two
 be held for the person's approval instead of delivered. Answers once the new session has \
 taken its first message.";
 
+/// What `list_sessions`'s description tells the agent
+/// (PROTO-HARNESS-TOOLS-R14).
+const LIST_SESSIONS_DESCRIPTION: &str = "Lists the person's other sessions in Ersa, on every \
+project and backend: each one's id, title, project, backend and status. Leaves out this session \
+and the archived ones.";
+
 /// How every session's server reaches Core, set once Core is shared. Held
 /// weakly: Core holds its sessions, and each session its server.
 #[derive(Clone, Default)]
@@ -58,20 +73,95 @@ impl Reach {
     }
 }
 
-/// The harness tools server for one session.
+/// The harness tools server for one run of a session.
 pub struct Server {
-    /// Ersa's id for the session whose backend this server answers.
-    caller: String,
-    reach: Reach,
+    tools: Arc<Tools>,
+    endpoint: endpoint::Endpoint,
 }
 
 impl Server {
-    /// The server for session `caller`, reaching Core through `reach`.
-    pub fn new(caller: impl Into<String>, reach: Reach) -> Self {
+    /// The server for session `caller`, whose backend needs `needs` and, as
+    /// `renames` says, can rename a session, reaching Core through `reach`.
+    pub fn new(
+        caller: impl Into<String>,
+        needs: HarnessNeeds,
+        renames: bool,
+        reach: Reach,
+    ) -> Self {
         Server {
-            caller: caller.into(),
-            reach,
+            tools: Arc::new(Tools {
+                caller: caller.into(),
+                needs,
+                renames,
+                reach,
+            }),
+            endpoint: endpoint::Endpoint::default(),
         }
+    }
+
+    /// The run has ended: nothing reaches its endpoint from now on, and the
+    /// calls that came over it are dropped (PROTO-HARNESS-TOOLS-R13).
+    pub fn close(&self) {
+        self.endpoint.close();
+    }
+}
+
+#[async_trait]
+impl HarnessTools for Server {
+    async fn message(&self, message: Value) -> Option<Value> {
+        self.tools.message(message).await
+    }
+
+    /// An endpoint that can't be opened costs the session its tools, not its
+    /// start.
+    async fn command(&self) -> Option<ToolCommand> {
+        let core = self.tools.reach.core()?;
+        let program = core.config.tools_program.as_ref()?;
+        let tools: Arc<dyn HarnessTools> = self.tools.clone();
+        let opened = self.endpoint.open(tools, core.config.max_line_bytes).await;
+        let label = opened
+            .inspect_err(|e| {
+                tracing::warn!(session = %self.tools.caller, error = %e,
+                    "could not open the session's harness tools endpoint");
+            })
+            .ok()??;
+        Some(ToolCommand {
+            program: program.to_string_lossy().into_owned(),
+            args: ["harness-tools", "--endpoint", &label]
+                .map(String::from)
+                .into(),
+        })
+    }
+}
+
+/// The tools, answering one session.
+struct Tools {
+    /// Ersa's id for the session whose backend these answer.
+    caller: String,
+    needs: HarnessNeeds,
+    /// The backend can rename a session.
+    renames: bool,
+    reach: Reach,
+}
+
+impl Tools {
+    /// The tools this session's backend is served, each with the `_meta` it
+    /// asks for.
+    fn listed(&self) -> Vec<Value> {
+        let mut tools = Vec::new();
+        // It names the session it starts, on the caller's backend (R02).
+        if self.renames {
+            tools.push(start_session_tool());
+        }
+        if self.needs.list_sessions {
+            tools.push(list_sessions_tool());
+        }
+        if !self.needs.tool_meta.is_empty() {
+            for tool in &mut tools {
+                tool["_meta"] = Value::Object(self.needs.tool_meta.clone());
+            }
+        }
+        tools
     }
 
     /// The answer to one JSON-RPC request, `id` already read from it.
@@ -86,7 +176,7 @@ impl Server {
                 "serverInfo": { "name": SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
             })),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": [start_session_tool()] })),
+            "tools/list" => Ok(json!({ "tools": self.listed() })),
             "tools/call" => match self.call(params).await {
                 Some(result) => result,
                 // Cancelled: no answer (R09).
@@ -107,9 +197,29 @@ impl Server {
         // Which session called which tool, never with what: the arguments
         // hold the person's and the agent's words.
         tracing::info!(session = %self.caller, tool, "a session called a harness tool");
+        // A tool that is not listed to this session is none it has.
+        let listed = self.listed().iter().any(|listed| listed["name"] == tool);
         match tool {
-            "start_session" => self.start_session(&params["arguments"]).await.map(Ok),
+            "start_session" if listed => self.start_session(&params["arguments"]).await.map(Ok),
+            "list_sessions" if listed => Some(Ok(self.list_sessions().await)),
             _ => Some(Err((INVALID_PARAMS, format!("no tool {tool}")))),
+        }
+    }
+
+    /// `list_sessions` (PROTO-HARNESS-TOOLS-R14).
+    async fn list_sessions(&self) -> Value {
+        let Some(core) = self.reach.core() else {
+            return refusal("Ersa is shutting down, so it can't list the sessions.");
+        };
+        match list_sessions(&core, &self.caller).await {
+            Ok((text, sessions)) => json!({
+                "content": [{ "type": "text", "text": text }],
+                "structuredContent": { "sessions": sessions },
+            }),
+            Err(e) => {
+                tracing::error!(error = %e, "could not list the sessions for a harness tool");
+                refusal("Ersa could not read the list of sessions.")
+            }
         }
     }
 
@@ -167,7 +277,7 @@ fn input(arguments: &Value) -> Result<Input, String> {
 }
 
 #[async_trait]
-impl HarnessTools for Server {
+impl HarnessTools for Tools {
     async fn message(&self, message: Value) -> Option<Value> {
         // A notification (no `id`) gets no answer, and none needs anything
         // done: `notifications/initialized` says the client is ready, and
@@ -209,6 +319,17 @@ fn start_session_tool() -> Value {
     })
 }
 
+/// `list_sessions` as `tools/list` lists it: it takes nothing and changes
+/// nothing.
+fn list_sessions_tool() -> Value {
+    json!({
+        "name": "list_sessions",
+        "description": LIST_SESSIONS_DESCRIPTION,
+        "inputSchema": { "type": "object", "properties": {} },
+        "annotations": { "readOnlyHint": true },
+    })
+}
+
 /// A tool's refusal: a result with `isError` true and why, in words, for the
 /// agent to read and pass on.
 fn refusal(why: &str) -> Value {
@@ -225,7 +346,8 @@ mod tests {
     use super::*;
 
     async fn ask(message: Value) -> Option<Value> {
-        Server::new("s-1", Reach::default()).message(message).await
+        let server = Server::new("s-1", HarnessNeeds::default(), true, Reach::default());
+        server.message(message).await
     }
 
     fn request(id: i64, method: &str, params: Value) -> Value {
@@ -236,7 +358,7 @@ mod tests {
     /// `09-mcp-server-start`): `initialize`, the `initialized`
     /// notification, then `tools/list`, which lists `start_session` with
     /// its input and a description saying what R01 asks.
-    // verifies: PROTO-HARNESS-TOOLS-R01
+    // verifies: PROTO-HARNESS-TOOLS-R11
     #[tokio::test]
     async fn the_server_starts_and_lists_start_session() {
         let initialized = ask(request(
@@ -291,7 +413,7 @@ mod tests {
     /// not its input, or no Core to start a session in, a refusal the agent
     /// reads (`isError` with why); an unknown tool or method is a JSON-RPC
     /// error, as MCP has it.
-    // verifies: PROTO-HARNESS-TOOLS-R01
+    // verifies: PROTO-HARNESS-TOOLS-R11
     #[tokio::test]
     async fn a_call_is_dispatched_by_the_tools_name() {
         let call = |name: &str| {

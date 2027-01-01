@@ -74,6 +74,13 @@ pub trait Adapter: Send + Sync {
     /// (PROTO-CORE-API-R197). No default: every backend has its own.
     fn title_rules(&self) -> Option<TitleRules>;
 
+    /// What this backend needs of Ersa's own tools (PROTO-HARNESS-TOOLS).
+    /// The default: the backend's own tools list the person's sessions, and
+    /// a tool is listed as it is.
+    fn harness_needs(&self) -> HarnessNeeds {
+        HarnessNeeds::default()
+    }
+
     /// The backend version that made `recording`, read from its notes, when
     /// the recording is one of this adapter's backend; otherwise why it is
     /// not, which the replay server gives when no registered adapter
@@ -815,6 +822,25 @@ pub trait AdapterSink: Send + Sync {
     }
 }
 
+/// What a backend needs of the harness tools server's tools
+/// ([`Adapter::harness_needs`]).
+#[derive(Debug, Clone, Default)]
+pub struct HarnessNeeds {
+    /// The backend has no tool of its own that lists the person's sessions,
+    /// so Ersa's `list_sessions` is served to it (PROTO-HARNESS-TOOLS-R12).
+    pub list_sessions: bool,
+    /// What each tool's `_meta` holds, in the backend's own words.
+    pub tool_meta: Map<String, Value>,
+}
+
+/// A program that joins its input and output to the harness tools server
+/// ([`HarnessTools::command`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolCommand {
+    pub program: String,
+    pub args: Vec<String>,
+}
+
 /// Ersa's harness tools server as one session's backend reaches it
 /// (PROTO-HARNESS-TOOLS). It speaks MCP: the adapter carries each JSON-RPC
 /// message the backend sends the server to [`HarnessTools::message`] and
@@ -831,8 +857,20 @@ pub trait HarnessTools: Send + Sync {
     /// never reaches the server. So a tool that must undo work when it is
     /// stopped part way does so when its future is dropped, as a session's
     /// start is when a stop drops it. The adapter drops every call still
-    /// running when the backend's process ends, too.
+    /// running when the backend's process ends, too. [`ToolCalls`] does all
+    /// of this.
+    ///
+    /// [`ToolCalls`]: crate::ToolCalls
     async fn message(&self, message: Value) -> Option<Value>;
+
+    /// The way in for a backend that starts its tool servers itself: a
+    /// program for it to start, which speaks MCP over its input and output
+    /// and is answered as this session (PROTO-HARNESS-TOOLS-R13). `None`,
+    /// the default, when there is none to give; the session then goes
+    /// without the tools. It works until the session's run ends.
+    async fn command(&self) -> Option<ToolCommand> {
+        None
+    }
 }
 
 /// Turns one live session's raw lines into Ersa events

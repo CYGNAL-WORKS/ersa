@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
-    AdapterSink, Direction, LineReader, LineWriter, Process, ProcessExit, ProcessSpec, Transport,
-    async_trait,
+    AdapterSink, Direction, HarnessTools, LineReader, LineWriter, Process, ProcessExit,
+    ProcessSpec, ToolCommand, Transport, async_trait,
 };
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -101,6 +101,22 @@ pub fn sent(transport: &FakeTransport) -> Vec<Value> {
 pub struct RecordingSink {
     pub lines: Mutex<Vec<(Direction, String)>>,
     pub exits: Mutex<Vec<Option<i32>>>,
+    /// What it offers as Ersa's own tools.
+    pub tools: Option<Arc<dyn HarnessTools>>,
+}
+
+/// Ersa's own tools, reached by the program the test names.
+pub struct ToolsBy(pub ToolCommand);
+
+#[async_trait]
+impl HarnessTools for ToolsBy {
+    async fn message(&self, _message: Value) -> Option<Value> {
+        None
+    }
+
+    async fn command(&self) -> Option<ToolCommand> {
+        Some(self.0.clone())
+    }
 }
 
 impl RecordingSink {
@@ -121,6 +137,10 @@ impl AdapterSink for RecordingSink {
     }
 
     fn stderr_line(&self, _line: String) {}
+
+    fn harness_tools(&self) -> Option<Arc<dyn HarnessTools>> {
+        self.tools.clone()
+    }
 
     fn process_exited(&self, exit: io::Result<ProcessExit>) {
         self.exits.lock().unwrap().push(exit.unwrap().code);

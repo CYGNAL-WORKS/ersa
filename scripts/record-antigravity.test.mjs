@@ -1743,11 +1743,11 @@ test("tool-servers-again: started for a new, a forked and a resumed session with
     const opened = sent(ls).filter((x) => x.params?.mcpServers);
     assert.deepEqual(opened.map((x) => x.method), ["session/new", "session/fork", "session/resume"]);
     for (const x of opened) assert.deepEqual(x.params.mcpServers, m.tool_servers);
-    // Six turns; permission asked for each call but the one in `auto`.
+    // Six turns; permission asked for each call, the one in `auto` too.
     assert.equal(fakeLog(t).filter((e) => e.prompted).length, 6);
     const asked = ls.filter((l) => l.message.method === "session/request_permission").map((l) => l.message.params.toolCall.rawInput.text ?? "slow");
-    assert.deepEqual(asked, ["one", "two", "slow", "slow", "forked", "resumed"]);
-    assert.deepEqual(outcomes(t), Array(6).fill("once"));
+    assert.deepEqual(asked, ["one", "two", "slow", "slow", "forked", "resumed", "auto"]);
+    assert.deepEqual(outcomes(t), Array(7).fill("once"));
     // The notes: three starts, each with the names of its variables and the
     // value of one.
     const notes = m.tool_server_notes;

@@ -35,6 +35,7 @@ mod platform;
 mod raw;
 pub mod recording;
 mod remove;
+mod tool_calls;
 mod transport;
 
 // `#[cfg(feature = "...")]` compiles the module only when the feature is on.
@@ -45,16 +46,17 @@ pub mod fake;
 // rather than reaching into private module paths.
 pub use adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, CallOffOnDrop,
-    ConversationEnd, Effort, ForkOf, HarnessTools, ImageLimits, ListedRecord, ModelReport,
-    OpenElsewhere, OutgoingAttachment, OutgoingMessage, PermissionDecision, Projected, Projector,
-    QuestionReply, RecordDeletion, RecordEvent, RecordSummary, Recorded, RecordedSettings,
-    RelaunchSettings, Requested, SessionConfig, SessionControl, SignIn, SignInEnd,
-    SignInStartError, StartedSignIn, TitleRules,
+    ConversationEnd, Effort, ForkOf, HarnessNeeds, HarnessTools, ImageLimits, ListedRecord,
+    ModelReport, OpenElsewhere, OutgoingAttachment, OutgoingMessage, PermissionDecision, Projected,
+    Projector, QuestionReply, RecordDeletion, RecordEvent, RecordSummary, Recorded,
+    RecordedSettings, RelaunchSettings, Requested, SessionConfig, SessionControl, SignIn,
+    SignInEnd, SignInStartError, StartedSignIn, TitleRules, ToolCommand,
 };
 pub use local::LocalTransport;
 pub use platform::path_key;
 pub use raw::{Direction, RawLine};
 pub use remove::{Removal, remove_tree};
+pub use tool_calls::ToolCalls;
 pub use transport::{LineReader, LineWriter, Process, ProcessExit, ProcessSpec, Transport};
 
 // Adapters implement `#[async_trait]` traits, so they need the attribute too;

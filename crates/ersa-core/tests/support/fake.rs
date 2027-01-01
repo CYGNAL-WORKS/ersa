@@ -73,10 +73,10 @@ use std::sync::{Arc, Mutex};
 use ersa_adapter::recording::Recording;
 use ersa_adapter::{
     Adapter, AdapterError, AdapterSession, AdapterSink, BackendChoices, CallOff, ConversationEnd,
-    Direction, ImageLimits, ModelReport, OpenElsewhere, OutgoingMessage, PermissionDecision,
-    ProcessExit, ProcessSpec, Projected, Projector, RawLine, RecordDeletion, RecordEvent,
-    RecordSummary, RelaunchSettings, Requested, SessionConfig, SessionControl, SignIn, SignInEnd,
-    SignInStartError, StartedSignIn, TitleRules, Transport, async_trait,
+    Direction, HarnessNeeds, ImageLimits, ModelReport, OpenElsewhere, OutgoingMessage,
+    PermissionDecision, ProcessExit, ProcessSpec, Projected, Projector, RawLine, RecordDeletion,
+    RecordEvent, RecordSummary, RelaunchSettings, Requested, SessionConfig, SessionControl, SignIn,
+    SignInEnd, SignInStartError, StartedSignIn, TitleRules, Transport, async_trait,
 };
 use ersa_core::CoreConfig;
 use ersa_core::replay::{Pace, Replay};
@@ -473,6 +473,8 @@ pub struct FakeAdapter {
     /// as Claude Code's, unless a test says otherwise; `None` for a backend
     /// that can't rename a session.
     pub title_rules: Option<TitleRules>,
+    /// What the fake needs of Ersa's own tools.
+    pub harness_needs: HarnessNeeds,
     /// What each session's record says of its model, effort and permission
     /// mode, by the backend's id for it; none for a session not in it.
     pub recorded_settings: RecordedSettingsMap,
@@ -680,6 +682,7 @@ impl FakeAdapter {
             let_go: std::time::Duration::ZERO,
             stop_delay: std::time::Duration::ZERO,
             name: BACKEND,
+            harness_needs: HarnessNeeds::default(),
             title_rules: Some(TitleRules {
                 max_chars: 200,
                 one_line: true,
@@ -825,6 +828,10 @@ impl Adapter for FakeAdapter {
 
     fn title_rules(&self) -> Option<TitleRules> {
         self.title_rules
+    }
+
+    fn harness_needs(&self) -> HarnessNeeds {
+        self.harness_needs.clone()
     }
 
     /// A version command that runs on any host and prints `1.0.0`, so a test
