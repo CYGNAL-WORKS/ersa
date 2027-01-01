@@ -157,7 +157,12 @@ pub async fn start_session(
         // The name is how the caller's own tool would reach it. Without
         // such a tool the work can go on under a name of the backend's.
         Err(e) if plan.name_needed => {
-            return Err(Some(left_behind(&session, &plan.title, "name it", &e)));
+            return Err(Some(left_behind(
+                &session,
+                Some(&plan.title),
+                "name it",
+                &e,
+            )));
         }
         Err(e) => Some(why(&e)),
     };
@@ -173,9 +178,11 @@ pub async fn start_session(
         .await;
     if let Err(e) = sent {
         let e = ApiError::from(e);
+        // Not by a name it was refused.
+        let title = not_named.is_none().then_some(plan.title.as_str());
         return Err(Some(left_behind(
             &session,
-            &plan.title,
+            title,
             "send it its first message",
             &e,
         )));
@@ -338,9 +345,13 @@ fn why(e: &ApiError) -> String {
 
 /// Says which step failed and why, once the new session runs: it stays, so
 /// the answer names it.
-fn left_behind(session: &str, title: &str, step: &str, e: &ApiError) -> String {
+fn left_behind(session: &str, title: Option<&str>, step: &str, e: &ApiError) -> String {
+    let started = match title {
+        Some(title) => format!("the session {title:?}"),
+        None => "a session".into(),
+    };
     format!(
-        "Ersa started the session {title:?} ({session}), but could not {step}: {}. \
+        "Ersa started {started} ({session}), but could not {step}: {}. \
          The session stays, and the person can open it.",
         why(e)
     )

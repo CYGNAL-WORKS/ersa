@@ -553,6 +553,22 @@ async fn a_name_refused_stops_only_a_start_that_needs_it() {
             let named = json!({ "session_id": left[0] });
             assert_eq!(result["structuredContent"], named);
             assert_eq!(last, "Help with the notes.");
+
+            // Refused its first message as well, it is not named by a title
+            // it has not got.
+            let arguments = json!({ "title": "Helper", "message": "stopped before the write" });
+            let result = start_session(&fake, 0, arguments).await;
+            assert_eq!(result["isError"], true, "{result:#}");
+            let said = text(&result);
+            assert!(
+                said.contains("could not send it its first message"),
+                "{said}"
+            );
+            assert!(!said.contains("Helper"), "{said}");
+            let known = [&lead, left[0]];
+            let now = session_ids(&mut client).await;
+            let second = now.iter().find(|id| !known.contains(id)).unwrap();
+            assert!(said.contains(second.as_str()), "{said}");
         }
     }
 }
