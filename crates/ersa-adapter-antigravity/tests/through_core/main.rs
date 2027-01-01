@@ -17,6 +17,7 @@ mod interrupt;
 mod listing;
 mod permissions;
 mod questions;
+mod rename;
 mod resume;
 mod session;
 
@@ -97,7 +98,6 @@ fn defaults(choices: &Value) -> Vec<&str> {
 
 // verifies: PROTO-ANTIGRAVITY-ACP-R21
 // verifies: PROTO-ANTIGRAVITY-ACP-R22
-// verifies: PROTO-ANTIGRAVITY-ACP-R46
 #[tokio::test]
 async fn an_installed_cli_is_listed_with_its_version_models_levels_and_modes() {
     let backend = listed_misbehaving("").await;
@@ -124,7 +124,7 @@ async fn an_installed_cli_is_listed_with_its_version_models_levels_and_modes() {
     let modes = &backend["permission_modes"];
     assert_eq!(ids(modes), ["default", "accept-edits", "auto", "plan"]);
     assert_eq!(defaults(modes), ["default"]);
-    assert_eq!(backend["cannot"], json!(["rename"]));
+    assert_eq!(backend.get("cannot"), None, "it can rename a session");
 }
 
 #[tokio::test]

@@ -13,6 +13,7 @@
 //! - `controls` holds the modes and levels, and reads the server's settings.
 //! - `delete` has the CLI delete a session's conversation.
 //! - `history` reads a stopped session's conversation from the CLI.
+//! - `hub` renames a session through the CLI's web service.
 //! - `list` asks the CLI for its sessions, with their titles.
 //! - `probe` asks the CLI whether it is signed in and which models it has.
 //! - `projector` turns a session's raw lines into Ersa events.
@@ -25,6 +26,7 @@ mod controls;
 mod delete;
 mod driver;
 mod history;
+mod hub;
 mod list;
 mod platform;
 mod probe;

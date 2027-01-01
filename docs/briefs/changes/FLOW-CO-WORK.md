@@ -1,5 +1,6 @@
 # FLOW-CO-WORK: changes
 
+- 2026-12-31: building #1106. Starting a session from an Antigravity one was still to come; it is built, and the agent is told that it can't message the session it starts. No requirement IDs changed.
 - 2026-12-31: building #1105. Ersa's own tools for listing sessions were to come with a second backend, and every session was said to be Claude Code's. An Antigravity session is now offered `list_sessions`. Starting a session was offered to every session; it is offered where the backend can name the one it starts, which Antigravity can't yet. Messaging from one is still to come.
 - 2026-12-30: building #861. The message's header links to the session that sent it, closing the departure from Claude Desktop the line of 2026-12-05 records. A sender Core can't match, one that has stopped before the transcript was read or one outside Ersa, is named as before. FLOW-CO-WORK-R04 added.
 - 2026-12-05: for #853 (pull request #868): a tool's image is named by its tool, "Image from" and the tool's name, for assistive technology, in its place when it fails to draw, and on its fallback chip (`TRANSCRIPT.md`, Tool cards). "Attached image" would say someone attached it. A call the owner may overrule. No requirement IDs changed.

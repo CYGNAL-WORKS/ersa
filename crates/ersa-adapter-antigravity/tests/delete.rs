@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{Servers, Stuck, answer, fixture, lists, refusal, result_of};
+use common::{Servers, Stuck, answer, fixture, lists, lists_at, refusal, result_of};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
     Adapter, AdapterError, CallOff, Process, ProcessSpec, RecordDeletion, Transport, async_trait,
@@ -108,6 +108,20 @@ async fn a_listed_session_is_deleted_by_the_command_with_its_whole_id() {
     assert_eq!(ran[0].args, ["conversations", "clean", "--yes", SESSION]);
     let folder = ran[0].cwd.as_deref().unwrap();
     assert!(!Path::new(folder).exists(), "{folder} is left");
+}
+
+/// Renamed before its first message, so it is listed with no turn.
+// verifies: PROTO-ANTIGRAVITY-ACP-R55
+#[tokio::test]
+async fn a_session_listed_with_no_turn_is_deleted_by_the_command() {
+    let never = lists_at(&[SESSION], "0001-01-01T00:00:00Z");
+    let clean = FakeTransport::new(["Deleted"]).with_exit_code(0);
+    let cli = Cli::new([never, lists(&[])], clean);
+
+    let result = delete(&cli, SESSION, &CallOff::default()).await;
+
+    assert_eq!(result.unwrap(), RecordDeletion::Deleted);
+    assert_eq!(cli.cleaned().len(), 1);
 }
 
 /// The command would take the second as a prefix of the listed one.

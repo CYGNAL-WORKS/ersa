@@ -6,7 +6,7 @@
 // `--conversation <id>` with streaming JSON in and out, whose refusal of
 // `/rename` is the vendor's headless page's and whose other events are made up,
 // and `--hub`, whose answers are in the shape the CLI describes to its own
-// agents: no recording shows either. It runs the
+// agents (1.6.7/01-rename-ways has the real answers of both). It runs the
 // hooks of a session's folder (their script, under this Node): SessionStart
 // for a new session, PreInvocation at each prompt.
 // It carries what the recorder must keep out of a fixture: an email, a home
@@ -446,8 +446,8 @@ async function prompt(id, { sessionId, prompt }) {
   const [, named, listedCalls] = /^With the tools of the (\S+) tool server, make only these calls, each once: ([^.]+)\./.exec(text) ?? [];
   if (named) {
     const tools = toolServers.get(sessionId).find((s) => s.name === named);
-    for (const [n, [, tool, words]] of [...listedCalls.matchAll(/(\w+)(?: with the text (\w+))?(?:, then |$)/g)].entries()) {
-      const input = words ? { text: words } : {};
+    for (const [n, [, tool, words, title]] of [...listedCalls.matchAll(/(\w+)(?: with the text (\w+))?(?: with the title (\w+))?(?:, then |$)/g)].entries()) {
+      const input = { ...(words && { text: words }), ...(title && { title, message: "Say hello" }) };
       const toolCall = { toolCallId: `${named}-${tool}-${n}`, name: `mcp_${named}_${tool}`, title: `Run mcp_${named}_${tool}`, kind: "other", status: "pending", rawInput: { ...input, toolSummary: `Call ${tool}` } };
       update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
       const { outcome } = (await ask("session/request_permission", { sessionId, toolCall, options: PERMISSION_OPTIONS })).result ?? {};

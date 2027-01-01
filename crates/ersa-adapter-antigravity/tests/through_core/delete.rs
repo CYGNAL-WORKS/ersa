@@ -13,15 +13,15 @@ use crate::support::{Client, TestCore, detecting, listed, start_with_adapters, t
 
 /// A session in an isolated workspace, idle after a turn for each of its
 /// messages.
-struct Started {
-    cli: TempDir,
+pub(crate) struct Started {
+    pub(crate) cli: TempDir,
     _core: TestCore,
-    client: Client,
-    id: String,
+    pub(crate) client: Client,
+    pub(crate) id: String,
     workspace: Value,
 }
 
-async fn started(messages: &[&str]) -> Started {
+pub(crate) async fn started(messages: &[&str]) -> Started {
     let cli = tempdir();
     // Any variable but the one for misbehaving, which a file sets later.
     let program = install_with(cli.path(), "FAKE_AGY_LIST_MS", "0");
@@ -60,10 +60,15 @@ impl Started {
     }
 }
 
-/// The ids of the sessions the stand-in holds.
-fn held(cli: &Path) -> Vec<String> {
+/// The sessions the stand-in holds.
+pub(crate) fn sessions(cli: &Path) -> Vec<Value> {
     let file = std::fs::read_to_string(cli.join("home/.fake-agy/sessions.json")).unwrap();
-    let sessions: Vec<Value> = serde_json::from_str(&file).unwrap();
+    serde_json::from_str(&file).unwrap()
+}
+
+/// Their ids.
+fn held(cli: &Path) -> Vec<String> {
+    let sessions = sessions(cli);
     let ids = sessions.iter().map(|s| s["sessionId"].as_str().unwrap());
     ids.map(String::from).collect()
 }

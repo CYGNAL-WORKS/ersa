@@ -1,11 +1,11 @@
 //! The CLI's one-shot commands: those that answer and exit, beside the
-//! server, `agy acp`.
+//! server, `agy acp`; and how a process of its own is run to its end.
 
 use std::future::Future;
 use std::pin::pin;
 use std::time::Duration;
 
-use ersa_adapter::{AdapterError, LineReader, ProcessExit, Transport};
+use ersa_adapter::{AdapterError, LineReader, Process, ProcessExit, Transport};
 
 use crate::driver::AntigravityAdapter;
 
@@ -31,6 +31,15 @@ pub(crate) async fn run(
 ) -> Result<Option<Ended>, AdapterError> {
     let mut process = adapter.spawn(transport, args, cwd).await?;
     drop(process.take_stdin());
+    until_end(process, stop).await
+}
+
+/// Waits for `process` to exit, reading what it prints. `None` when `stop`
+/// came first: the process is killed then.
+pub(crate) async fn until_end(
+    mut process: Box<dyn Process>,
+    stop: impl Future<Output = ()>,
+) -> Result<Option<Ended>, AdapterError> {
     let (out, err) = (process.take_stdout(), process.take_stderr());
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let exit = {

@@ -4,24 +4,24 @@ type: protocol
 title: Antigravity over the Agent Client Protocol
 status: ready
 references: [PROTO-AGENT-EVENTS, PROTO-CORE-API, PROTO-HARNESS-TOOLS, FLOW-ARCHIVE-DELETE-SESSION]
-adrs: [0004, 0028, 0031, 0042, 0047, 0055]
+adrs: [0004, 0028, 0031, 0042, 0047, 0055, 0061, 0062]
 ---
 
 # Antigravity over the Agent Client Protocol
 
 How the Antigravity adapter drives the person's own Antigravity CLI through its Agent Client Protocol server and maps what it sends onto `PROTO-AGENT-EVENTS` (ADR 0055). The aim is parity with Claude Code: what a person does with a Claude Code session in Ersa, they do the same way with an Antigravity one.
 
-**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. One was made on CLI 1.6.7, `1.6.7/00-tool-servers-again`, called fixture 1.6.7/00. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps, what was skipped and, in fixtures 22 and 24, what the CLI's own command printed. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22; "the conversations page" is https://antigravity.google/docs/cli/conversations/, read on 2026-12-26. What no recording shows is under Not observed.
+**Evidence.** The recordings of the real server, CLI 1.5.31 on Windows, in `protocol/fixtures/antigravity/1.5.31/`; "fixture 03" below is `03-history-and-list` there. Two were made on CLI 1.6.7, `1.6.7/00-tool-servers-again` and `1.6.7/01-rename-ways`, called fixtures 1.6.7/00 and 1.6.7/01. Each line of a `.jsonl` holds one message with its direction, its process and its time; the `.meta.json` holds the command line, the steps, what was skipped and, in fixtures 22, 24 and 1.6.7/01, what the CLI's own commands printed or answered. The home folder, the login and the plan are placeholders, and a list's entries for other folders were left out and counted. "The vendor's page" is https://antigravity.google/docs/cli/acp.md, and "the reference page" https://antigravity.google/docs/cli/reference, both read on 2026-12-22; "the conversations page" is https://antigravity.google/docs/cli/conversations/, read on 2026-12-26. What no recording shows is under Not observed.
 
 ## Parties
 
-The adapter is the client and `agy acp` the server. Each session has a server process of its own, which the adapter starts and ends (ADR 0055). The probe, a listing and a read of a session's history each run on a process of their own that ends with the read, and a deletion asks for the list on processes of its own. Two processes on one folder run side by side without disturbing each other (fixture 04). The CLI can also keep a process per session behind one server (`--process-per-session`, fixture 05); Ersa does not pass it, since each of its servers holds one session.
+The adapter is the client and `agy acp` the server. Each session has a server process of its own, which the adapter starts and ends (ADR 0055). The probe, a listing and a read of a session's history each run on a process of their own that ends with the read, and a deletion asks for the list on processes of its own. A rename alone goes another way, through the CLI's hub (Renaming). Two processes on one folder run side by side without disturbing each other (fixture 04). The CLI can also keep a process per session behind one server (`--process-per-session`, fixture 05); Ersa does not pass it, since each of its servers holds one session.
 
 ## Transport and framing
 
 JSON-RPC 2.0 over stdio, one message a line, requests in both directions. The adapter numbers its own requests; the server's have string ids (`"1"`). Closing stdin ends the server, with exit code 0 (every fixture). A line that is not JSON projects to `backend.passthrough`. Ersa's id for a request of the server's, a permission or a question, is `<toolCallId>/<the request's id>`: the server counts its requests from `"1"` in each process, and a view can hold more than one process's run. The server waits for the answer to each of its requests, so one the adapter does not serve is answered with JSON-RPC's own error, "Method not found" (-32601), and not left (R33).
 
-The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what `agy --version` prints (fixture 00). The server started with only a minimal environment (fixture 00), so the adapter adds nothing to the environment it inherits and removes nothing from it: the variables that choose a sign-in or a provider are the person's own configuration.
+The program is `agy`, found as PROTO-CORE-API-R148 says, and its version is what `agy --version` prints (fixture 00). The server started with only a minimal environment (fixture 00), so the adapter adds nothing to the environment it inherits and removes nothing from it: the variables that choose a sign-in or a provider are the person's own configuration. A hub alone is given one more, its token (Renaming).
 
 ## Messages
 
@@ -132,13 +132,13 @@ An image goes as an `image` block with base64 `data` and its `mimeType`: PNG and
 
 ### Tool servers
 
-`session/new`, `session/load`, `session/resume` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10, 1.6.7/00). A server's tool is named `mcp_<server>_<tool>`. So Ersa's own tools reach an Antigravity session as a process the CLI starts: the program Core gives for the session's run, declared as `ersa` (PROTO-HARNESS-TOOLS, Parties). A load that reads history, a listing and the probe run no tools and declare none. The agent named no tool of its own that lists sessions (fixture 10), so it gets Ersa's `list_sessions`; and a tool the server is to load from the start says so itself, with the vendor's `alwaysLoad` key, under its prefix, in its `_meta`, as fixture 1.6.7/00's tools did, since the server loads a client's tools on demand otherwise.
+`session/new`, `session/load`, `session/resume` and `session/fork` take tool servers: a process to start, or an HTTP address; none over the connection itself (fixtures 00, 10, 1.6.7/00). A server's tool is named `mcp_<server>_<tool>`. So Ersa's own tools reach an Antigravity session as a process the CLI starts: the program Core gives for the session's run, declared as `ersa` (PROTO-HARNESS-TOOLS, Parties). A load that reads history, a listing and the probe run no tools and declare none. The agent named no tool of its own that lists sessions (fixture 10), so it gets Ersa's `list_sessions`; its `send_message` is for its own subagents, and no recording has it reach another session, so Ersa tells it of no way to message one; and a tool the server is to load from the start says so itself, with the vendor's `alwaysLoad` key, under its prefix, in its `_meta`, as fixture 1.6.7/00's tools did, since the server loads a client's tools on demand otherwise.
 
 What the server does with one given as a process (fixture 1.6.7/00):
 
 - **Start.** A new, a forked and a resumed session each started a process of their own for it, given the variables its declaration names beside those the server inherited.
 - **Permission.** Each call asked, `auto` included, and allowing one did not cover the next, even of the same tool in the same turn.
-- **Time.** A call that had no answer after 180 seconds ended `failed` with the text `MCP tool call to server "ersa" timed out after 3m0s: context deadline exceeded`, and the tool server was sent `notifications/cancelled` for it. The agent said so and the turn ended. The answer that came 20 seconds later changed nothing. Ersa's server drops the call on that notification and answers nothing (PROTO-HARNESS-TOOLS-R15), so a tool of Ersa's has 180 seconds here.
+- **Time.** A call that had no answer after 180 seconds ended `failed` with the text `MCP tool call to server "ersa" timed out after 3m0s: context deadline exceeded`, and the tool server was sent `notifications/cancelled` for it. The agent said so and the turn ended. The answer that came 20 seconds later changed nothing. Ersa's server drops the call on that notification and answers nothing (PROTO-HARNESS-TOOLS-R15), so a tool of Ersa's has 180 seconds here. A `start_session` cut off so is canceled: what it made is removed unless the new session's backend already ran (PROTO-HARNESS-TOOLS-R09), so an agent that tries again starts nothing twice.
 - **Stop.** `session/cancel` during a call ended it `failed` and sent the tool server `notifications/cancelled`; the turn ended `cancelled`.
 - **End.** The process ended when the session's own process ended or was killed. `session/close` alone left it running, for the 5 seconds the recording waited and until the session's process ended.
 
@@ -160,7 +160,15 @@ Whether the session is gone is read from the server's list, not from what the co
 
 The command runs in an empty folder: Core can have deleted the session's own by then, and it can be one the person does not trust. A deletion opens no session, so it needs no trust (R08). Core gives a deletion 30 seconds, and nothing may be deleted once it has told the person that it failed (PROTO-CORE-API-R91), so the adapter ends its command before that.
 
-**What the server cannot do.** It offers no way to rename a session (fixture 03's notes list it as skipped), and the CLI's own command can't do it for a program: `agy --conversation <id> -p "/rename <title>"` exited 2, saying that `/rename` is not available in print mode, for a session closed, open and never prompted alike, and no title changed (fixture 24). So the adapter says it can't (R46), Ersa offers no Rename there (FLOW-ORGANIZE-SESSIONS-R52), and a session keeps the title the server gives it. Nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
+**Renaming.** The server offers no way to rename a session (fixture 03's notes list it as skipped), and the CLI's own `/rename` works in its own screen alone: in print mode and in streaming JSON it exited 2, saying that it is not available there, and no title changed (fixtures 24 and 1.6.7/01). The CLI's hub can (ADR 0061): `agy --hub --hub-port <port>`, a web service on this machine that the vendor's page (https://antigravity.google/docs/cli/hub) says never opens a browser by itself. It takes the token each call must carry from the variable `ANTIGRAVITY_SERVER_CSRF_TOKEN`. Ersa makes one for each rename and never gives it as an argument, which other programs can read.
+
+Once `GET /healthz` answers 200, `POST /product.v1.ConversationService/UpdateConversation` with `{ conversationId, annotations: { title } }`, the header `Connect-Protocol-Version: 1` and the token in `x-antigravity-csrf-token` sets the title. Fixture 1.6.7/01 has it for a session that was closed, for one open in another process, and for one with no message yet. Each later list gave the new title, a load and a resume announced it, and the process that had the session open announced it at its next prompt. No title of the CLI's own replaced it, in the first turn of the session renamed before it included. A title of 300 characters came back whole. The hub answered within half a second of its start. None of the folder's hooks ran while one was up, and a session whose turn had been cut off stayed idle, so a rename starts no work and, opening no session, needs no trust (R08).
+
+Core gives a rename 30 seconds, and nothing may be renamed once it has told the person that it failed, so the adapter ends its hub before that. A stopped session is looked for in the server's list first, since what the hub does with an id it does not know is not recorded. The hub came with CLI 1.6.0; an older CLI ends at once, and the rename says which version it needs.
+
+A session renamed before its first message is listed, with `0001-01-01T00:00:00Z` as its `updatedAt` (fixture 1.6.7/01), where one never renamed is not. It has no turn to go on from and no last activity, so Ersa takes it to have no record, and starting it again opens a new session in its place, without the name. It can still be renamed and deleted.
+
+**What the server cannot do.** Nothing says that another process has a session open: a second process loaded and prompted one the first still held, with no error to either, and the first never heard of the second's turn (fixture 02). The backend has no register to ask, so the adapter reports a session as not open elsewhere (PROTO-AGENT-EVENTS, `session.notice`), and Ersa gives no warning when a session is also open in a terminal. Archiving is Ersa's own mark and works as for any session.
 
 **Forking.** `session/fork` works in a process that has not loaded the original, and into another folder, as a fork into a new isolated workspace needs (FLOW-FORK-SESSION-R05): the fork held as many tokens as the original, and a command in it ran in the new folder (fixture 13). It opened with the server's own model, level and mode, and the list gave it the new folder and, for a title, the original's first message. The adapter does not fork yet (Open questions).
 
@@ -189,7 +197,7 @@ A title, usage or settings update can come at any time, after a turn's end inclu
 
 ## Versioning
 
-Tested on 1.5.31, the minimum and the maximum. The protocol's version stays 1 while methods are added, so the version that counts is `agentInfo.version`. CLI 1.6.7 has one recording, fixture 1.6.7/00, whose handshake gives the same capabilities; nothing else is recorded there, so it is not yet in the tested range.
+Tested on 1.5.31, the minimum and the maximum. The protocol's version stays 1 while methods are added, so the version that counts is `agentInfo.version`. CLI 1.6.7 has two recordings, whose handshakes give the same capabilities; nothing else is recorded there, so it is not yet in the tested range. Renaming is recorded there alone.
 
 ## Conformance
 
@@ -255,13 +263,19 @@ The session record:
 - **PROTO-ANTIGRAVITY-ACP-R43**: When Core deletes a session, the adapter shall ask for the server's list on a process of its own, which has ended before anything is deleted; when the list holds that very id, it shall run `agy conversations clean --yes` with it, in a new empty folder, and otherwise count the session as deleted and run no command.
 - **PROTO-ANTIGRAVITY-ACP-R44**: The adapter shall report a session it ran the command for as deleted only when the command exited 0, without waiting for anything it left running, and a list asked for after it no longer holds the session, and shall otherwise fail with the command's exit code and what it printed, less its table; when either list can't be read, the deletion shall fail with that reason.
 - **PROTO-ANTIGRAVITY-ACP-R45**: When Core calls a deletion off, the adapter shall start no command for it, and it shall end a command still running 25 seconds after the deletion began and report the deletion as failed.
-- **PROTO-ANTIGRAVITY-ACP-R46**: The adapter shall tell Core that Antigravity can't rename a session (PROTO-CORE-API-R197).
+- ~~**PROTO-ANTIGRAVITY-ACP-R46**~~: retired 2026-12-31, see PROTO-ANTIGRAVITY-ACP-R50.
+- **PROTO-ANTIGRAVITY-ACP-R50**: When Core renames a session, live or stopped, before its first message too, the adapter shall run `agy --hub` for that rename alone, on a free port and in a new empty folder, with a token made for it in `ANTIGRAVITY_SERVER_CSRF_TOKEN` and in no argument, and once it is ready shall ask it to set that session's title and nothing else.
+- **PROTO-ANTIGRAVITY-ACP-R51**: The adapter shall report a rename as done only when the hub answered the request with status 200, and shall otherwise fail with the hub's reason, or saying that renaming needs Antigravity 1.6.0 or later when the hub ended before it answered; a rename not done 25 seconds after it began shall fail; and the hub shall have ended, and its folder be gone, before the adapter reports either.
+- **PROTO-ANTIGRAVITY-ACP-R52**: When Core renames a stopped session that the server does not list, the adapter shall report that it has no record and start no hub; a CLI that is missing shall be reported as that.
+- **PROTO-ANTIGRAVITY-ACP-R53**: The adapter shall state that a title is one line of at most 300 characters.
+- **PROTO-ANTIGRAVITY-ACP-R55**: A session whose entry gives `0001-01-01T00:00:00Z` as its `updatedAt` shall be taken to have no record (R30, R42) and be left out of a folder's sessions (R26), and shall be renamed and deleted as one that is listed (R43, R52).
 - **PROTO-ANTIGRAVITY-ACP-R32**: The adapter shall end the process of a probe that has not finished in 60 seconds, and of a listing or a history read that has not finished in 30, and shall report the read as failed.
 
 Ersa's own tools:
 
 - **PROTO-ANTIGRAVITY-ACP-R48**: When Core gives a way in to the harness tools server as a program to start, the adapter shall declare it as the tool server `ersa`, with the program and its arguments as Core gave them, in `session/new` and `session/resume`; it shall declare no tool server otherwise, nor in a probe, a listing or a history read.
-- **PROTO-ANTIGRAVITY-ACP-R49**: The adapter shall say that the backend has no tool that lists sessions, and that each tool's `_meta` is to hold the vendor's `alwaysLoad` key, under its prefix, set to true.
+- ~~**PROTO-ANTIGRAVITY-ACP-R49**~~: retired 2026-12-31, see PROTO-ANTIGRAVITY-ACP-R54.
+- **PROTO-ANTIGRAVITY-ACP-R54**: The adapter shall say that the backend has no tool that lists the person's sessions and none that messages them, and that each tool's `_meta` is to hold the vendor's `alwaysLoad` key, under its prefix, set to true.
 
 The connection:
 
@@ -283,6 +297,11 @@ What a recording would settle. Each names what the adapter does until one does.
 - **A deletion while another process has the session open**, such as a terminal. The conversations page says the command skips it. The deletion then fails with the command's words, after Core has deleted an isolated workspace's folder, since nothing tells the adapter of the other process before (What the server cannot do; FLOW-ARCHIVE-DELETE-SESSION, Variations and errors).
 - **A deletion of a session with subagents**, and what the command prints for it.
 - **A deletion ended part way.** The conversations page says subagents go before their parent, so what is left is still listed, and can be deleted again.
+- **A rename during a turn, or within the first second of a session's first message**, when the CLI makes its own title. The adapter sends it at once, and reports whatever title the server announces after (R15).
+- **Two hubs at once, or one beside a hub of the person's own.** Each of Ersa's has a port and a token of its own.
+- **A hub asked for the title alone and ended at its answer.** The recorder read the conversation before and after.
+- **The list of a new process for a session renamed before its first message**, and a resume of one. Ersa asks for neither (R55).
+- **The hub on a CLI older than 1.6.0.**
 - **Signed out, the CLI's sign-in from start to finish, and a rate limit.**
 - **A message during a turn more than once.**
 - **A cancel with no turn running.** The adapter sends it all the same, as it does for Claude Code.
@@ -296,5 +315,5 @@ What a recording would settle. Each names what the adapter does until one does.
 
 ## Open questions
 
-- How an Antigravity session is renamed and forked. Neither the server nor the CLI's own command can rename one (What the server cannot do), and the owner wants it soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Until then Ersa offers no Rename (R46). Fork is recorded (Forking) and not built, and the adapter refuses it until it is.
-- How an Antigravity session starts another and how messages reach and leave one, with Ersa's own tools; the owner allowed an agent to write into an Antigravity session on 2026-12-27 ("Allow it"). Asked for its tools, the agent named `send_message` and tools for its own subagents (fixture 10); whether `send_message` reaches another session is not recorded.
+- How an Antigravity session is forked, which the owner wants soon after the first version (2026-12-24): "we need parity, need to figure out how to support this, should look at vsix to see how it works with antigravity to support these features. Can ship v1 without, but should add right away". Fork is recorded (Forking) and not built, and the adapter refuses it until it is.
+- How messages reach and leave an Antigravity session, with Ersa's own tools; an agent may write into one (ADR 0062). Asked for its tools, the agent named `send_message` and tools for its own subagents (fixture 10); whether `send_message` reaches another session is not recorded.

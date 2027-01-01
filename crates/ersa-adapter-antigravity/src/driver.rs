@@ -1,5 +1,6 @@
 //! The adapter as Core sees it, and how it starts the CLI.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -18,7 +19,7 @@ use crate::controls::{LEVEL, MODEL, setting};
 use crate::probe::STOP_GRACE;
 use crate::projector::{AntigravityProjector, PERMISSION, call_id, request_id};
 use crate::questions::{self, ELICITATION};
-use crate::{attachments, controls, delete, history, list, probe};
+use crate::{attachments, controls, delete, history, hub, list, probe};
 
 /// How long the server has to answer each request of a session's start
 /// (PROTO-ANTIGRAVITY-ACP-R05).
@@ -65,10 +66,22 @@ impl AntigravityAdapter {
         args: &[&str],
         cwd: &str,
     ) -> Result<Box<dyn Process>, AdapterError> {
+        self.spawn_with(transport, args, cwd, BTreeMap::new()).await
+    }
+
+    /// [`AntigravityAdapter::spawn`], with the variables `env` added.
+    pub(crate) async fn spawn_with(
+        &self,
+        transport: &dyn Transport,
+        args: &[&str],
+        cwd: &str,
+        env: BTreeMap<String, String>,
+    ) -> Result<Box<dyn Process>, AdapterError> {
         let spec = ProcessSpec {
             program: self.program.clone(),
             args: args.iter().map(|arg| arg.to_string()).collect(),
             cwd: Some(cwd.into()),
+            env,
             ..ProcessSpec::default()
         };
         transport.spawn(spec).await.map_err(|e| {
@@ -123,19 +136,23 @@ impl Adapter for AntigravityAdapter {
         }
     }
 
-    /// The server has no way to rename a session (PROTO-ANTIGRAVITY-ACP-R46).
+    /// PROTO-ANTIGRAVITY-ACP-R53.
     fn title_rules(&self) -> Option<TitleRules> {
-        None
+        Some(TitleRules {
+            max_chars: hub::MAX_TITLE_CHARS,
+            one_line: true,
+        })
     }
 
-    /// The CLI's agent has no tool that lists the person's sessions
-    /// (PROTO-ANTIGRAVITY-ACP, Tool servers), and loads a tool from the start
-    /// only when the tool says so (R49).
+    /// The CLI's agent has no tool that lists or messages the person's
+    /// sessions (PROTO-ANTIGRAVITY-ACP, Tool servers), and loads a tool from
+    /// the start only when the tool says so (R54).
     fn harness_needs(&self) -> HarnessNeeds {
         let mut tool_meta = Map::new();
         tool_meta.insert("antigravity/alwaysLoad".into(), json!(true));
         HarnessNeeds {
             list_sessions: true,
+            message_sessions: true,
             tool_meta,
         }
     }
@@ -177,6 +194,8 @@ impl Adapter for AntigravityAdapter {
         let connection = Connection::open(process, sink, serves, unreadable)?;
         match open_session(&connection, &config, tool_servers).await {
             Ok((id, controls)) => Ok(Box::new(AntigravitySession {
+                adapter: self.clone(),
+                transport,
                 connection,
                 id,
                 cwd: config.cwd,
@@ -232,6 +251,18 @@ impl Adapter for AntigravityAdapter {
         }
         let history = history::read(self, transport, cwd, backend_session_id).await?;
         Ok(Arc::new(history))
+    }
+
+    /// Nothing here opens the session or works in its folder, so it needs no
+    /// trust.
+    async fn rename_record(
+        &self,
+        transport: Arc<dyn Transport>,
+        _cwd: &str,
+        backend_session_id: &str,
+        title: &str,
+    ) -> Result<(), AdapterError> {
+        hub::rename_stopped(self, transport.as_ref(), backend_session_id, title).await
     }
 
     /// Core has stopped its own process for the session by now. Nothing here
@@ -368,6 +399,9 @@ fn why_not_started(error: RequestError) -> String {
 /// A running session: one server process that holds this session alone
 /// (PROTO-ANTIGRAVITY-ACP, Parties). Dropping it kills the process.
 struct AntigravitySession {
+    /// What starts the CLI beside this process, for a rename.
+    adapter: AntigravityAdapter,
+    transport: Arc<dyn Transport>,
     connection: Connection,
     /// The server's id for the session.
     id: String,
@@ -532,6 +566,13 @@ impl AdapterSession for AntigravitySession {
             let _ = self.connection.answer(&id, result).await;
         }
         Ok(())
+    }
+
+    /// The server has no rename, so a process of its own does it. This one
+    /// announces the title at its next prompt (fixture 1.6.7/01).
+    async fn rename(&self, backend_session_id: &str, title: &str) -> Result<(), AdapterError> {
+        let transport = self.transport.as_ref();
+        hub::rename_live(&self.adapter, transport, backend_session_id, title).await
     }
 
     /// Returns once the server has answered, and fails with its reason when

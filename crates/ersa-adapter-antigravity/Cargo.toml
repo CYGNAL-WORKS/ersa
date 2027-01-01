@@ -18,6 +18,8 @@ tempfile.workspace = true
 time = { workspace = true, features = ["parsing"] }
 tokio.workspace = true
 tracing.workspace = true
+# The token of the hub a rename runs.
+uuid.workspace = true
 
 [dev-dependencies]
 # The fake transport, for the stand-in servers.

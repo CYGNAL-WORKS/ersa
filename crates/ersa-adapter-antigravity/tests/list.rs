@@ -7,7 +7,9 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Servers, answer, ends, fixture, recorded_session, refusal, result_of, sent};
+use common::{
+    Servers, answer, ends, fixture, fixture_of, recorded_session, refusal, result_of, sent,
+};
 use ersa_adapter::fake::FakeTransport;
 use ersa_adapter::{
     Adapter, AdapterError, ListedRecord, Process, ProcessSpec, Transport, async_trait,
@@ -217,6 +219,37 @@ async fn a_session_the_list_does_not_hold_has_no_summary_and_no_version() {
     assert_eq!(summary.unwrap(), None);
     let version = adapter.record_version(transport(), FOLDER, "gone").await;
     assert_eq!(version.unwrap(), None);
+}
+
+/// The server lists a session renamed before its first message, with no time
+/// of a turn (fixture 1.6.7/01). Read as one, it would have been inactive for
+/// two thousand years, and resuming it would go on from nothing.
+// verifies: PROTO-ANTIGRAVITY-ACP-R55
+#[tokio::test(start_paused = true)]
+async fn a_session_listed_with_no_turn_has_no_record() {
+    let recording = fixture_of("1.6.7", "01-rename-ways");
+    let listed = recording.iter().filter_map(|m| {
+        let sessions = m.message["result"]["sessions"].as_array()?;
+        let named = |s: &&Value| s["title"] == "Ersa scratch renamed unprompted";
+        sessions.iter().find(named).cloned()
+    });
+    let listed: Vec<Value> = listed.collect();
+    // Before its first message, then after it.
+    let (never, prompted) = (&listed[0], &listed[1]);
+    let id = never["sessionId"].as_str().unwrap();
+    let folder = never["cwd"].as_str().unwrap();
+    for (entry, recorded) in [(never, false), (prompted, true)] {
+        let servers = Servers::new((0..3).map(|_| listing(json!([entry]))));
+        let transport = || Arc::clone(&servers) as Arc<dyn Transport>;
+        let adapter = adapter();
+
+        let summary = adapter.summarize_record(transport(), FOLDER, id).await;
+        assert_eq!(summary.unwrap().is_some(), recorded);
+        let version = adapter.record_version(transport(), FOLDER, id).await;
+        assert_eq!(version.unwrap().is_some(), recorded);
+        let listed = adapter.list_records(transport(), folder).await.unwrap();
+        assert_eq!(listed.len(), usize::from(recorded));
+    }
 }
 
 /// Taken for the whole list, the first page would say that the session has no

@@ -151,12 +151,13 @@ async fn ersas_own_tools_are_declared_to_a_new_and_a_resumed_session() {
 }
 
 /// Each tool asks to be loaded from the start, and the person's sessions are
-/// listed by Ersa's tool, the agent having none.
-// verifies: PROTO-ANTIGRAVITY-ACP-R49
+/// listed by Ersa's tool, the agent having none, nor one that messages them.
+// verifies: PROTO-ANTIGRAVITY-ACP-R54
 #[test]
 fn ersas_tools_are_asked_for_with_the_sessions_list_and_loaded_from_the_start() {
     let needs = AntigravityAdapter::with_program("never-run").harness_needs();
     assert!(needs.list_sessions);
+    assert!(needs.message_sessions);
     let meta = json!({ "antigravity/alwaysLoad": true });
     assert_eq!(Value::Object(needs.tool_meta), meta);
 }

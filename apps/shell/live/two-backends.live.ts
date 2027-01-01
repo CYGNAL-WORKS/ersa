@@ -4,15 +4,15 @@ import type { Page } from "@playwright/test";
 import { addProject, expect, test } from "./harness";
 
 // A session of each backend side by side in the running app (#1059; FLOW-ORGANIZE-SESSIONS-R52), against a real Core
-// and a stand-in for each CLI: both start and answer, and only the one whose backend can rename a session offers it,
-// in its tile's menu and in the header.
+// and a stand-in for each CLI: both start and answer, and each can be renamed, in its tile's menu and in the header.
+// Antigravity's takes its new name, which the CLI's own hub gives it (#1104).
 test.use({ antigravity: true });
 
 /** Until no transition runs, so a screenshot shows no menu part-way; a spinner never ends, so it isn't waited for. */
 const settled = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => "transitionProperty" in a).length)).toBe(0);
 
-test("a session of each backend runs side by side, and only Claude Code's offers Rename", async ({ ersa }) => {
+test("a session of each backend runs side by side, and each can be renamed", async ({ ersa }) => {
   const { page } = ersa;
   const folder = path.join(ersa.dir, "two-backends");
   mkdirSync(folder);
@@ -53,20 +53,26 @@ test("a session of each backend runs side by side, and only Claude Code's offers
   await expect(transcript).toContainText("Tidy the changelog", { timeout: 60_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  // Its title is text, and its menu holds everything but Rename.
   const title = page.locator(".session-heading");
-  await expect(title).not.toHaveAttribute("tabindex", "0");
+  await expect(title).toHaveAttribute("tabindex", "0");
   const menuOf = async (tile: typeof antigravity) => {
     await tile.click({ button: "right" });
     const menu = page.locator('.menu:not([aria-hidden="true"])[role="menu"]').first();
     await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toBeVisible();
     return menu;
   };
-  const without = await menuOf(antigravity);
-  await expect(without.getByRole("menuitem", { name: /^Rename/ })).toHaveCount(0);
+  const menu = await menuOf(antigravity);
   await settled(page);
-  await ersa.shot("antigravity-no-rename");
-  await page.keyboard.press("Escape");
+  await ersa.shot("antigravity-rename");
+  await menu.getByRole("menuitem", { name: /^Rename/ }).click();
+  const field = antigravity.getByRole("textbox");
+  await field.fill("Changelog, tidied");
+  await field.press("Enter");
+  await expect(field).toHaveCount(0, { timeout: 30_000 });
+  await expect(antigravity).toContainText("Changelog, tidied");
+  await expect(title).toContainText("Changelog, tidied");
+  await settled(page);
+  await ersa.shot("antigravity-renamed");
 
   const claudeTile = rail.locator(`[data-session-id="${claude}"]`);
   await claudeTile.click();

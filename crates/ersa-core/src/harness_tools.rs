@@ -36,20 +36,27 @@ const PROTOCOL_VERSION: &str = "2025-11-25";
 // not have, and parameters it cannot take (an unknown tool, in MCP).
 use ersa_protocol::core_api::rpc::code::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND};
 
-/// What `start_session`'s description tells the agent (PROTO-HARNESS-TOOLS,
-/// Messages, and R01): the title is the name the backend's own messaging
-/// tool reaches the new session by, a message sent that way carries the
-/// sender's address, and a session in another permission mode may have
-/// those messages held for the person's approval.
-const START_SESSION_DESCRIPTION: &str = "Starts a new session in its own isolated workspace \
+/// What `start_session`'s description tells the agent, before and after what
+/// it says of messages (PROTO-HARNESS-TOOLS-R16).
+const START_SESSION: &str = "Starts a new session in its own isolated workspace \
 of this project, on this machine, and sends it `message` as its first message. The new \
 session runs with your model and effort, and in your permission mode unless you name another \
 with `permission_mode`; a mode that asks less than yours is refused. `title` becomes the new \
-session's name: message it with your own tool for messaging sessions, addressed by that name. \
-A message you send that way carries your address, and the new session replies to it. If the \
-new session runs in a permission mode other than yours, messages between the two of you may \
-be held for the person's approval instead of delivered. Answers once the new session has \
-taken its first message.";
+session's name";
+const START_SESSION_ANSWERS: &str = " Answers once the new session has taken its first message.";
+
+/// Of messages, where the backend has a tool of its own for them: the title
+/// is the name it reaches the new session by, a message sent that way
+/// carries the sender's address, and a session in another permission mode
+/// may have those messages held for the person's approval.
+const ITS_OWN_MESSAGES: &str = ": message it with your own tool for messaging sessions, \
+addressed by that name. A message you send that way carries your address, and the new session \
+replies to it. If the new session runs in a permission mode other than yours, messages between \
+the two of you may be held for the person's approval instead of delivered.";
+
+/// Of messages, where it has none.
+const NO_MESSAGES: &str = ". You can't message it afterwards and it can't message you, so put \
+everything it needs in `message`. The person reads its work and answers it in Ersa.";
 
 /// What `list_sessions`'s description tells the agent
 /// (PROTO-HARNESS-TOOLS-R14).
@@ -151,7 +158,7 @@ impl Tools {
         let mut tools = Vec::new();
         // It names the session it starts, on the caller's backend (R02).
         if self.renames {
-            tools.push(start_session_tool());
+            tools.push(start_session_tool(self.needs.message_sessions));
         }
         if self.needs.list_sessions {
             tools.push(list_sessions_tool());
@@ -238,6 +245,11 @@ impl Tools {
                 "Ersa is shutting down, so it can't start a session.",
             ));
         };
+        let next = if self.needs.message_sessions {
+            "The person can follow it in Ersa."
+        } else {
+            "Message it by that name with your tool for messaging sessions."
+        };
         let (_cancel, cancelled) = watch::channel(());
         let caller = self.caller.clone();
         let task = tokio::spawn(async move {
@@ -246,8 +258,7 @@ impl Tools {
         Some(match task.await {
             Ok(Ok(started)) => json!({
                 "content": [{ "type": "text", "text": format!(
-                    "Started the session {:?} with your message. Message it by that name \
-                     with your tool for messaging sessions.",
+                    "Started the session {:?} with your message. {next}",
                     started.title
                 ) }],
                 "structuredContent": { "session_id": started.session_id, "title": started.title },
@@ -294,10 +305,17 @@ impl HarnessTools for Tools {
 /// `start_session` as `tools/list` lists it: its input as
 /// PROTO-HARNESS-TOOLS gives it. The rules on a title's length and an
 /// empty message are the tool's to refuse in words (R05), not the schema's.
-fn start_session_tool() -> Value {
+/// `no_messages`: the backend has no tool that messages sessions.
+fn start_session_tool(no_messages: bool) -> Value {
+    let messages = if no_messages {
+        NO_MESSAGES
+    } else {
+        ITS_OWN_MESSAGES
+    };
+    let description = [START_SESSION, messages, START_SESSION_ANSWERS].concat();
     json!({
         "name": "start_session",
-        "description": START_SESSION_DESCRIPTION,
+        "description": description,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -357,8 +375,8 @@ mod tests {
     /// The MCP start, as Claude Code 2.1.330 sends it (fixture
     /// `09-mcp-server-start`): `initialize`, the `initialized`
     /// notification, then `tools/list`, which lists `start_session` with
-    /// its input and a description saying what R01 asks.
-    // verifies: PROTO-HARNESS-TOOLS-R11
+    /// its input and a description.
+    // verifies: PROTO-HARNESS-TOOLS-R16
     #[tokio::test]
     async fn the_server_starts_and_lists_start_session() {
         let initialized = ask(request(
@@ -396,24 +414,13 @@ mod tests {
         for property in properties.values() {
             assert_eq!(property["type"], "string");
         }
-
-        let description = tool["description"].as_str().unwrap();
-        for said in [
-            "`title` becomes the new session's name",
-            "your own tool for messaging sessions",
-            "carries your address, and the new session replies to it",
-            "permission mode other than yours",
-            "held for the person's approval",
-        ] {
-            assert!(description.contains(said), "{said:?} in {description:?}");
-        }
     }
 
     /// A call of `start_session` is the tool's own: with arguments that are
     /// not its input, or no Core to start a session in, a refusal the agent
     /// reads (`isError` with why); an unknown tool or method is a JSON-RPC
     /// error, as MCP has it.
-    // verifies: PROTO-HARNESS-TOOLS-R11
+    // verifies: PROTO-HARNESS-TOOLS-R16
     #[tokio::test]
     async fn a_call_is_dispatched_by_the_tools_name() {
         let call = |name: &str| {

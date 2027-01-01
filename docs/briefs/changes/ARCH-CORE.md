@@ -1,5 +1,6 @@
 # ARCH-CORE: changes
 
+- 2026-12-31: building #1104 (ADR 0061). Adapters and Security gain the Antigravity CLI's own web service, run for the second a rename takes; the open question on the remote design gains how a rename reaches it on a remote host, which the adapter's transport does not carry. No requirement IDs changed.
 - 2026-12-31: building #1105. Security said that the harness tools server opens no socket, which Antigravity can't be served without: it opens a local endpoint for each run of a session whose backend takes only a process, open to this user alone, and still no port and no token.
 - 2026-12-15: the owner's decision of 2026-12-15 (ADR 0055): Antigravity is the second backend, in the place Copilot held. Adapters lists the Antigravity adapter and puts Copilot's after it; M3 builds the Antigravity adapter and begins now, and the second-backend spike beside M2 is gone, since M3's own protocol brief does its work. No requirement IDs changed.
 - 2026-12-15: owner's decision of 2026-12-15 (ADR 0056): new worktrees go in the project's worktrees folder, by default `.ersa/worktrees` in the project's own folder, where this said a configurable root outside the project tree, which no record explained. No requirement IDs changed.

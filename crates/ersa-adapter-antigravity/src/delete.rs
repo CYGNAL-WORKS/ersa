@@ -3,17 +3,14 @@
 //! Deleting).
 
 use std::io;
-use std::sync::Arc;
 use std::time::Duration;
 
 use ersa_adapter::{AdapterError, CallOff, RecordDeletion, Transport};
-use tempfile::TempDir;
 use tokio::time::Instant;
 
 use crate::command::{self, Ended};
 use crate::driver::AntigravityAdapter;
 use crate::list;
-use crate::probe::{NoSession, STOP_GRACE};
 
 /// How long the whole deletion may take before its command is ended. Core
 /// gives up after 30 seconds and tells the person the record is kept, so
@@ -33,7 +30,7 @@ pub(crate) async fn conversation(
     call_off: &CallOff,
 ) -> Result<RecordDeletion, AdapterError> {
     let deadline = Instant::now() + DELETE_LIMIT;
-    let (folder, listed) = lists(adapter, transport, id, deadline).await?;
+    let (folder, listed) = list::holds(adapter, transport, id, deadline).await?;
     if !listed {
         return Ok(RecordDeletion::Deleted);
     }
@@ -56,28 +53,10 @@ pub(crate) async fn conversation(
     // The server's list says whether the conversation is gone, not what the
     // command prints: it can delete a session's subagents and not the session,
     // and no recording has its words then (PROTO-ANTIGRAVITY-ACP-R44).
-    if ended.exit.success() && !lists(adapter, transport, id, deadline).await?.1 {
+    if ended.exit.success() && !list::holds(adapter, transport, id, deadline).await?.1 {
         return Ok(RecordDeletion::Deleted);
     }
     Err(AdapterError::Protocol(why_not_deleted(&ended)))
-}
-
-/// Whether the server lists session `id`, and the empty folder it ran in. It
-/// has exited by then, so it holds no conversation open.
-///
-/// A list of its own: one already on its way (PROTO-ANTIGRAVITY-ACP-R27) may
-/// have been read before the session's first message, or before its deletion.
-async fn lists(
-    adapter: &AntigravityAdapter,
-    transport: &dyn Transport,
-    id: &str,
-    deadline: Instant,
-) -> Result<(TempDir, bool), AdapterError> {
-    let (folder, connection) = list::open(adapter, transport, Arc::new(NoSession)).await?;
-    let entries = list::ask(&connection, deadline).await;
-    connection.close(STOP_GRACE).await;
-    let listed = entries?.iter().any(|entry| entry.id == id);
-    Ok((folder, listed))
 }
 
 /// The command's own words, without its table's lines, which are indented:

@@ -88,7 +88,7 @@ fn calls_by(log: &Log, id: &str) -> usize {
 /// their own: `tools/list` lists `start_session` on each, and a call on
 /// each is answered as that session, the fork's as the fork and not as
 /// the session it was forked from.
-// verifies: PROTO-HARNESS-TOOLS-R11
+// verifies: PROTO-HARNESS-TOOLS-R16
 #[tokio::test(flavor = "multi_thread")]
 async fn every_session_started_resumed_or_forked_is_served_as_itself() {
     let log = Log::installed();
@@ -308,6 +308,60 @@ async fn a_session_is_listed_the_tools_its_backend_can_use() {
             let code = ask(&fake, 0, call).await["error"]["code"].clone();
             let refused = !listed_to_it.contains(&tool);
             assert_eq!(code == json!(-32602), refused, "{tool} of {listed_to_it:?}");
+        }
+    }
+}
+
+/// A backend with a tool of its own that messages sessions is told how to
+/// reach the new one by it, in the description and in the answer. One with
+/// none is told of none, and that the first message is all it can say.
+// verifies: PROTO-HARNESS-TOOLS-R16
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backend_that_cannot_message_a_session_is_not_told_to() {
+    let named = "`title` becomes the new session's name";
+    let its_own = [
+        named,
+        "message it with your own tool for messaging sessions",
+        "carries your address, and the new session replies to it",
+        "permission mode other than yours",
+        "held for the person's approval",
+    ];
+    let none = [
+        named,
+        "can't message it afterwards and it can't message you",
+        "put everything it needs in `message`",
+        "The person reads its work and answers it in Ersa",
+    ];
+    for (needs, said, answered) in [
+        (
+            false,
+            &its_own[..],
+            "Message it by that name with your tool",
+        ),
+        (true, &none[..], "The person can follow it in Ersa."),
+    ] {
+        let mut fake = FakeAdapter::new(1);
+        fake.harness_needs.message_sessions = needs;
+        let fake = Arc::new(fake);
+        let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
+        let core = start_with_adapters(tempdir(), support::detecting, adapters).await;
+        let mut client = core.client().await;
+        idle_session(&core, &mut client).await;
+
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let tool = ask(&fake, 0, list).await["result"]["tools"][0].clone();
+        let description = tool["description"].as_str().unwrap();
+        for said in said {
+            assert!(description.contains(said), "{said:?} in {description:?}");
+        }
+        let start = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "start_session", "arguments": { "title": "Helper", "message": "m" } } });
+        let answer = ask(&fake, 0, start).await["result"].clone();
+        let text = answer["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("\"Helper\""), "{text}");
+        assert!(text.contains(answered), "{text}");
+        for words in [description, text] {
+            assert_eq!(words.contains("messaging sessions"), !needs, "{words}");
         }
     }
 }
