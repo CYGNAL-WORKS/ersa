@@ -123,7 +123,9 @@ async fn serve(listener: TcpListener, hub: Hub, calls: Arc<Mutex<Vec<String>>>) 
             (if ready { 200 } else { 503 }, "ok")
         } else {
             calls.lock().unwrap().push(request);
-            (*status, body.as_str())
+            // Not ready, it can name nothing yet.
+            let ready = asked.load(Ordering::SeqCst) > 1;
+            (if ready { *status } else { 503 }, body.as_str())
         };
         // In chunks, as a server that does not know the length sends it.
         let answer = format!(
