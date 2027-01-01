@@ -31,11 +31,18 @@ pub struct Input {
     pub permission_mode: Option<String>,
 }
 
-/// The session started: Ersa's id for it, and the name its backend
-/// announced.
+/// The session started: Ersa's id for it, and its name.
 pub struct Started {
     pub session_id: String,
-    pub title: String,
+    pub name: Name,
+}
+
+/// What a started session is called.
+pub enum Name {
+    /// The title asked for, as its backend announced it.
+    Given(String),
+    /// Its backend could not give it the title, for the reason in words.
+    NotGiven(String),
 }
 
 /// Why `start_session` started nothing, or stopped part way: words for the
@@ -145,9 +152,15 @@ pub async fn start_session(
         },
     )
     .await;
-    if let Err(e) = named {
-        return Err(Some(left_behind(&session, &plan.title, "name it", &e)));
-    }
+    let not_named = match named {
+        Ok(_) => None,
+        // The name is how the caller's own tool would reach it. Without
+        // such a tool the work can go on under a name of the backend's.
+        Err(e) if plan.name_needed => {
+            return Err(Some(left_behind(&session, &plan.title, "name it", &e)));
+        }
+        Err(e) => Some(why(&e)),
+    };
     if cancelled(&cancel) {
         return Err(None);
     }
@@ -167,17 +180,19 @@ pub async fn start_session(
             &e,
         )));
     }
-    // The name the backend announced, which is the one its own tools
-    // address the session by (R08).
-    let title = core
-        .sessions
-        .get(&session)
-        .ok()
-        .and_then(|listed| listed.title)
-        .unwrap_or(plan.title);
+    let name = match not_named {
+        Some(why) => Name::NotGiven(why),
+        // The name the backend announced, which is the one its own tools
+        // address the session by (R08).
+        None => {
+            let listed = core.sessions.get(&session).ok();
+            let title = listed.and_then(|listed| listed.title);
+            Name::Given(title.unwrap_or(plan.title))
+        }
+    };
     Ok(Started {
         session_id: session,
-        title,
+        name,
     })
 }
 
@@ -187,6 +202,8 @@ struct Plan {
     project: ersa_protocol::core_api::Project,
     backend: String,
     title: String,
+    /// The caller's agent reaches the new session by its name.
+    name_needed: bool,
     model: Option<String>,
     effort: Option<String>,
     permission_mode: String,
@@ -255,6 +272,7 @@ async fn plan(core: &Core, caller: &str, input: &Input) -> Result<Plan, String> 
         project,
         backend: row.backend,
         title,
+        name_needed: !adapter.harness_needs().message_sessions,
         model,
         effort,
         permission_mode,

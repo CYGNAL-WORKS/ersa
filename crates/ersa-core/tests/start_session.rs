@@ -30,7 +30,12 @@ async fn setup() -> Setup {
 
 /// [`setup`], with `configure` applied to Core's configuration.
 async fn setup_with(configure: impl FnOnce(&mut ersa_core::CoreConfig)) -> Setup {
-    let fake = Arc::new(FakeAdapter::new(1));
+    setup_of(FakeAdapter::new(1), configure).await
+}
+
+/// [`setup_with`], with `fake` as the backend.
+async fn setup_of(fake: FakeAdapter, configure: impl FnOnce(&mut ersa_core::CoreConfig)) -> Setup {
+    let fake = Arc::new(fake);
     let adapters: Vec<Arc<dyn Adapter>> = vec![Arc::clone(&fake) as Arc<dyn Adapter>];
     let configured = |config: &mut ersa_core::CoreConfig| {
         support::detecting(config);
@@ -438,7 +443,7 @@ async fn a_project_with_no_isolated_workspaces_is_refused() {
 /// A backend that fails to start: the answer says which step failed, with
 /// the backend's reason, and Core removes the session and the workspace it
 /// made, since nobody else is there to.
-// verifies: PROTO-HARNESS-TOOLS-R07
+// verifies: PROTO-HARNESS-TOOLS-R17
 #[tokio::test(flavor = "multi_thread")]
 async fn a_start_that_fails_before_the_backend_runs_leaves_nothing() {
     let Setup {
@@ -471,7 +476,7 @@ async fn a_start_that_fails_before_the_backend_runs_leaves_nothing() {
 
 /// A first message refused once the new session's backend runs: the
 /// session is the person's, so it stays, and the answer names it.
-// verifies: PROTO-HARNESS-TOOLS-R07
+// verifies: PROTO-HARNESS-TOOLS-R17
 #[tokio::test(flavor = "multi_thread")]
 async fn a_first_message_refused_once_running_leaves_the_session() {
     let Setup {
@@ -501,6 +506,55 @@ async fn a_first_message_refused_once_running_leaves_the_session() {
     assert_eq!(left.len(), 1, "sessions other than the caller");
     assert!(text(&result).contains("\"Helper\""), "{result:#}");
     assert!(text(&result).contains(left[0].as_str()), "{result:#}");
+}
+
+/// A name the backend refuses. The caller's own tool would reach the session
+/// by it, so the start stops there and the session stays. A backend with no
+/// such tool needs no name: the session gets its work all the same, and the
+/// answer says it has no name of the caller's.
+// verifies: PROTO-HARNESS-TOOLS-R17
+// verifies: PROTO-HARNESS-TOOLS-R18
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_refused_stops_only_a_start_that_needs_it() {
+    for needed in [true, false] {
+        let mut fake = FakeAdapter::new(1);
+        fake.harness_needs.message_sessions = !needed;
+        let Setup {
+            core: _core,
+            fake,
+            mut client,
+            workspace_id,
+            ..
+        } = setup_of(fake, |_| {}).await;
+        let lead = caller(&mut client, &workspace_id, json!({})).await;
+        fake.stats
+            .refuse_renames
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+
+        let arguments = json!({ "title": "Helper", "message": "Help with the notes." });
+        let result = start_session(&fake, 0, arguments).await;
+
+        let said = text(&result);
+        assert!(
+            said.contains("could not name it: the fake takes no name."),
+            "{said}"
+        );
+        let ids = session_ids(&mut client).await;
+        let left: Vec<&String> = ids.iter().filter(|id| **id != lead).collect();
+        assert_eq!(left.len(), 1, "it stays");
+        let messages = fake.stats.messages.lock().unwrap().clone();
+        let last = &messages.last().unwrap().text;
+        if needed {
+            assert_eq!(result["isError"], true, "{result:#}");
+            assert!(said.contains(left[0].as_str()), "{said}");
+            assert_eq!(last, "idle", "the caller's own");
+        } else {
+            assert_eq!(result["isError"], Value::Null, "{result:#}");
+            let named = json!({ "session_id": left[0] });
+            assert_eq!(result["structuredContent"], named);
+            assert_eq!(last, "Help with the notes.");
+        }
+    }
 }
 
 /// Every attached client hears of the new session as soon as Core lists

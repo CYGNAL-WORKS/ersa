@@ -22,7 +22,7 @@ use tokio::sync::watch;
 pub use endpoint::join;
 
 use crate::api::list_sessions::list_sessions;
-use crate::api::start_session::{self, Input};
+use crate::api::start_session::{self, Input, Name, Started};
 use crate::state::Core;
 
 /// The server's name: the one the backend lists its tools under
@@ -256,13 +256,22 @@ impl Tools {
             start_session::start_session(&core, &caller, input, cancelled).await
         });
         Some(match task.await {
-            Ok(Ok(started)) => json!({
-                "content": [{ "type": "text", "text": format!(
-                    "Started the session {:?} with your message. {next}",
-                    started.title
-                ) }],
-                "structuredContent": { "session_id": started.session_id, "title": started.title },
-            }),
+            Ok(Ok(Started { session_id, name })) => {
+                let (text, started) = match name {
+                    Name::Given(title) => (
+                        format!("Started the session {title:?} with your message. {next}"),
+                        json!({ "session_id": session_id, "title": title }),
+                    ),
+                    Name::NotGiven(why) => (
+                        format!(
+                            "Started a session with your message, but could not name it: {why} \
+                             {next}"
+                        ),
+                        json!({ "session_id": session_id }),
+                    ),
+                };
+                json!({ "content": [{ "type": "text", "text": text }], "structuredContent": started })
+            }
             Ok(Err(Some(why))) => refusal(&why),
             // Cancelled: this future is being dropped, and answers nothing.
             Ok(Err(None)) => return None,
